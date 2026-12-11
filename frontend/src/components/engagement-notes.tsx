@@ -5,7 +5,7 @@ import Markdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { canAttemptVisual } from './notes-source'
-import { Textarea } from './ui/textarea'
+import { useAppForm } from '../lib/app-form'
 
 const loadRichNotesEditor = createClientOnlyFn(() => import('./rich-notes-editor'))
 const RichNotesEditor = lazy(loadRichNotesEditor)
@@ -19,6 +19,10 @@ export function EngagementNotesInput({ initial, label, spanish }: { initial: str
   const hydrated = useHydrated()
   const [sourceOnly, setSourceOnly] = useState(() => !canAttemptVisual(initial))
   const [unsupported, setUnsupported] = useState(sourceOnly)
+  // Internal form only backs TextareaField; the surrounding page form still
+  // reads the textarea DOM value (name="notes") at submit.
+  const form = useAppForm({ defaultValues: { notes: initial }, onSubmit: async () => {} })
+  const onRichChange = (value: string) => { setNotes(value); form.setFieldValue('notes', value) }
   return <div>
     {hydrated && sourceOnly && <>
       <fieldset disabled aria-label={spanish ? 'Formato' : 'Formatting'}>
@@ -27,7 +31,9 @@ export function EngagementNotesInput({ initial, label, spanish }: { initial: str
       <button type="button" onClick={() => { if (canAttemptVisual(notes)) { setUnsupported(false); setSourceOnly(false) } else setUnsupported(true) }}>{spanish ? 'Edición visual' : 'Visual editing'}</button>
       {unsupported && <p role="status">{spanish ? 'Este Markdown contiene contenido que no se puede conservar visualmente. Sigue editándolo en modo de código fuente.' : 'This Markdown contains content that cannot be preserved visually. Continue editing it in source mode.'}</p>}
     </>}
-    <label>{label}<Textarea name="notes" value={notes} maxLength={5000} onChange={(event) => setNotes(event.target.value)} hidden={hydrated && !sourceOnly} /></label>
-    {hydrated && !sourceOnly && <Suspense fallback={<p>{spanish ? 'Cargando editor…' : 'Loading editor…'}</p>}><RichNotesEditor initial={notes} label={label} spanish={spanish} onChange={setNotes} onSource={() => { setUnsupported(false); setSourceOnly(true) }} onUnsupported={() => { setUnsupported(true); setSourceOnly(true) }} /></Suspense>}
+    <form.AppField name="notes">
+      {(field) => <field.TextareaField label={label} labelClassName="" name="notes" maxLength={5000} hidden={hydrated && !sourceOnly} onInput={(event) => setNotes(event.currentTarget.value)} />}
+    </form.AppField>
+    {hydrated && !sourceOnly && <Suspense fallback={<p>{spanish ? 'Cargando editor…' : 'Loading editor…'}</p>}><RichNotesEditor initial={notes} label={label} spanish={spanish} onChange={onRichChange} onSource={() => { setUnsupported(false); setSourceOnly(true) }} onUnsupported={() => { setUnsupported(true); setSourceOnly(true) }} /></Suspense>}
   </div>
 }

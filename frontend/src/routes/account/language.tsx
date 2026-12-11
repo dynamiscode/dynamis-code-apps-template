@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { accountOptions, updateAccountLocale } from '../../server/account'
 import { useAppForm } from '../../lib/app-form'
 import { Alert } from '../../components/ui/alert'
+import { RoutePending } from '../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../lib/locale'
+import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
+import { headingPageClass } from '../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 type AccountLocale = '' | 'en' | 'es'
 
 const OPTIONS: AccountLocale[] = ['', 'en', 'es']
@@ -36,19 +39,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
-
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/account/language')({
   head: () => ({ meta: [{ title: 'Language' }] }),
@@ -58,7 +48,7 @@ export const Route = createFileRoute('/account/language')({
     // a failed load propagates to the error boundary as before. Same
     // shared key as /account (accountOptions, key ['account']).
     const result = await context.queryClient.query(accountOptions())
-    if (result.status === 'signed-out') throw redirect({ href: '/login?return_to=%2Faccount%2Flanguage' })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: '/account/language' })
     return result
   },
   component: LanguagePage,
@@ -75,8 +65,7 @@ function LanguagePage() {
   // loader-provided ok view, as before.
   const { data: queryData } = useSuspenseQuery(accountOptions())
   const data = queryData.status === 'ok' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const effective: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const effective = useLocale()
   const labels = LABELS[effective]
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -96,7 +85,7 @@ function LanguagePage() {
       setSaved(false)
       try {
         const result = await updateAccountLocale({ data: { locale: value.locale, csrf: data.csrf ?? '' } })
-        if (result.status === 401) { window.location.href = '/login?return_to=%2Faccount%2Flanguage'; return }
+        if (result.status === 401) { window.location.href = loginReturnTo('/account/language'); return }
         if (result.problem) {
           setError(result.problem.code === 'invalid-locale' ? labels.invalid : (result.problem.detail ?? labels.unable))
           return
@@ -118,7 +107,7 @@ function LanguagePage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.heading}</h1>
+        <h1 className={headingPageClass}>{labels.heading}</h1>
         <p className="mt-1">{labels.description}</p>
       </header>
 

@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Problem, RecoverableWorkspacesContext, RestoreRecoverableWorkspaceResult } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateMutation, privateUIFetch, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -45,6 +45,8 @@ export const loadRecoverableWorkspaces = createServerFn({ method: 'GET' }).middl
 // server-side sessionMiddleware, so resource identity alone is the key.
 export function recoverableWorkspacesOptions() {
   return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['recoverable-workspaces'] as const,
     queryFn: () => loadRecoverableWorkspaces(),
@@ -57,17 +59,17 @@ export type RestoreWorkspaceOutcome =
 export const restoreRecoverableWorkspace = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; confirm: boolean; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<RestoreWorkspaceOutcome> => {
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/workspaces/recoverable/${encodeURIComponent(String(data.workspaceId))}/restore`,
-      method: 'POST',
-      session: context.session,
-      csrf: data.csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify({ confirm: data.confirm }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-    const result = (await response.json()) as RestoreRecoverableWorkspaceResult
-    return { status: response.status, result, problem: null }
+    return privateMutation<RestoreRecoverableWorkspaceResult>(
+      () =>
+        privateUIFetch({
+          path: `/_internal/ui/v1/workspaces/recoverable/${encodeURIComponent(String(data.workspaceId))}/restore`,
+          method: 'POST',
+          session: context.session,
+          csrf: data.csrf,
+          origin: context.origin,
+          requestId: context.requestId,
+          body: JSON.stringify({ confirm: data.confirm }),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
   })

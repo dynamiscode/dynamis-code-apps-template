@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { EngagementBoardContext, EngagementBoardMoveResult, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -19,26 +19,26 @@ const boardBase = (workspaceId: number) =>
 export const loadEngagementBoard = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; kind: EngagementBoardKind }) => input)
   .handler(async ({ data, context }): Promise<EngagementBoardLoadResult> => {
-    const response = await privateUIFetch({
-      path: `${boardBase(data.workspaceId)}?kind=${encodeURIComponent(data.kind)}`,
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
     // 403 (member without engagements:read) and 404 (non-member concealed by
     // Go) are the one denied state; no board data accompanies either.
-    if (response.status === 403 || response.status === 404) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load the engagement board')
-    }
+    const result = await loadPrivateGet<EngagementBoardContext>(
+      () =>
+        privateUIFetch({
+          path: `${boardBase(data.workspaceId)}?kind=${encodeURIComponent(data.kind)}`,
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403, 404],
+        errorMessage: 'Unable to load the engagement board',
+      },
+    )
+    if (result.status !== 'ok') return result
     return {
       status: 'ok',
-      board: (await response.json()) as EngagementBoardContext,
+      board: result.data,
       csrf: context.csrfCookie,
     }
   })
@@ -95,31 +95,22 @@ export const moveEngagementBoardItem = createServerFn({ method: 'POST' }).middle
       csrf: string
     }) => input,
   )
-  .handler(async ({ data, context }): Promise<EngagementBoardMoveOutcome> => {
-    const response = await privateUIFetch({
-      path: `${boardBase(data.workspaceId)}/move`,
-      method: 'POST',
-      session: context.session,
-      csrf: data.csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify({
-        engagementId: data.engagementId,
-        stageId: data.stageId,
-        expectedStageId: data.expectedStageId,
-      }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) {
-      return {
-        status: response.status,
-        result: null,
-        problem: ((await readProblem(response)) ?? null) as Problem | null,
-      }
-    }
-    return {
-      status: response.status,
-      result: (await response.json()) as EngagementBoardMoveResult,
-      problem: null,
-    }
-  })
+  .handler(async ({ data, context }): Promise<EngagementBoardMoveOutcome> =>
+    privateMutation<EngagementBoardMoveResult>(
+      () =>
+        privateUIFetch({
+          path: `${boardBase(data.workspaceId)}/move`,
+          method: 'POST',
+          session: context.session,
+          csrf: data.csrf,
+          origin: context.origin,
+          requestId: context.requestId,
+          body: JSON.stringify({
+            engagementId: data.engagementId,
+            stageId: data.stageId,
+            expectedStageId: data.expectedStageId,
+          }),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    ),
+  )

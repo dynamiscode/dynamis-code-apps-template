@@ -87,6 +87,8 @@ export const loadManagedInvitationContinuation = createServerFn({ method: 'GET' 
 // server-side and never enters a key or page data.
 export function managedInvitationContinuationOptions() {
   return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['managed-invitation-continuation-check'] as const,
     queryFn: () => loadManagedInvitationContinuation(),

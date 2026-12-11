@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import {
   completePasskeyEnrollment,
   completeTOTPEnrollment,
@@ -17,8 +17,10 @@ import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
+import { RoutePending } from '../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../lib/locale'
+import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -97,19 +99,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
-
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/account/security')({
   server: { handlers: { POST: ({ request }) => handleSecurityForm(request) } },
@@ -120,7 +109,7 @@ export const Route = createFileRoute('/account/security')({
     // a failed load propagates to the error boundary as before. Key
     // ['account-security']: loadSecurity takes no input (no workspaceId).
     const result = await context.queryClient.query(securityOptions())
-    if (result.status === 'signed-out') throw redirect({ href: '/login?return_to=%2Faccount%2Fsecurity' })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: '/account/security' })
     return result
   },
   component: SecurityPage,
@@ -153,8 +142,7 @@ function SecurityPage() {
   // FORM migrations below (TOTP/passkey/password forms) untouched.
   const { data: queryData } = useSuspenseQuery(securityOptions())
   const data = queryData.status === 'ok' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const csrf = data.csrf ?? ''
@@ -191,7 +179,7 @@ function SecurityPage() {
         return labels.confirmationRequired!
       case 'session-required':
       case 'session-invalid':
-        window.location.href = '/login?return_to=%2Faccount%2Fsecurity'
+        window.location.href = loginReturnTo('/account/security')
         return labels.genericError!
       default:
         return problem?.detail || fallback

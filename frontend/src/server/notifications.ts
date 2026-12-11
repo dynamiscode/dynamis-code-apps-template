@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { infiniteQueryOptions } from '@tanstack/react-query'
 
 import type { NotificationsContext, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { loadPrivateGet, privateUIFetch, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -20,25 +20,19 @@ export const loadNotifications = createServerFn({ method: 'GET' }).middleware([s
       page: String(data.page),
       pageSize: String(data.pageSize),
     })
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/notifications?${query.toString()}`,
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load notifications')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as NotificationsContext,
-      csrf: context.csrfCookie,
-    }
+    const result = await loadPrivateGet<NotificationsContext>(
+      () =>
+        privateUIFetch({
+          path: `/_internal/ui/v1/notifications?${query.toString()}`,
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      { onUnauthorized: () => clearSessionCookies(), errorMessage: 'Unable to load notifications' },
+    )
+    if (result.status === 'signed-out') return result
+    if (result.status === 'denied') throw new Error('Unable to load notifications')
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // ADR0028 (R8/QUERY-27 pilot): append-only JS feed over the same page-param
@@ -62,19 +56,19 @@ export function notificationsInfiniteOptions(query: { filter: NotificationFilter
     // staleTime 0: loader prefetches carry authorized data; never serve the
     // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
-    // SSE-owned query (parity clients.ts): focus refetch would double-fetch
-    // beside SSE reset; refresh only on SSE/navigation.
-    refetchOnWindowFocus: false,
-    // ADR0028 term 2: bounded accumulation (5 x PAGE_SIZE 20 = 100 rows).
-    maxPages: NOTIFICATIONS_MAX_PAGES,
     queryKey: ['notifications', { filter: query.filter, page: query.page, pageSize: query.pageSize }] as const,
-    initialPageParam: query.page,
     queryFn: ({ pageParam }) =>
       loadNotifications({ data: { filter: query.filter, page: pageParam, pageSize: query.pageSize } }),
+    initialPageParam: query.page,
     getNextPageParam: (lastPage) =>
       lastPage.status === 'ok' && lastPage.context.page < lastPage.context.totalPages
         ? lastPage.context.page + 1
         : undefined,
+    // ADR0028 term 2: bounded accumulation (5 x PAGE_SIZE 20 = 100 rows).
+    maxPages: NOTIFICATIONS_MAX_PAGES,
+    // SSE-owned query (parity clients.ts): focus refetch would double-fetch
+    // beside SSE reset; refresh only on SSE/navigation.
+    refetchOnWindowFocus: false,
   })
 }
 

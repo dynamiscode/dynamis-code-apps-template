@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { AttestWorkspaceCreatorRequest, Problem, SetWorkspaceAllowanceRequest, WorkspaceAllowanceContext, WorkspaceAllowanceResult } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceAllowancesLoadResult =
@@ -52,9 +52,8 @@ export type WorkspaceAllowancesView =
 // session/CSRF/token values.
 export function workspaceAllowancesOptions() {
   return queryOptions({
-    // staleTime 0: loader prefetches carry authorized admin data; never
-    // serve the router-wide cache across navigations (revoked admin/MFA
-    // access must bite).
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['workspace-allowances'] as const,
     queryFn: () => loadWorkspaceAllowances(),
@@ -72,18 +71,19 @@ export const setWorkspaceAllowance = createServerFn({ method: 'POST' })
   .validator((input: { userId: number; body: SetWorkspaceAllowanceRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<SetAllowanceOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/admin/workspace-allowances/${encodeURIComponent(data.userId)}`,
-      method: 'PUT',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify(data.body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, result: (await response.json()) as WorkspaceAllowanceResult, problem: null }
+    return privateMutation<WorkspaceAllowanceResult>(
+      () =>
+        privateUIFetch({
+          path: `/_internal/ui/v1/admin/workspace-allowances/${encodeURIComponent(data.userId)}`,
+          method: 'PUT',
+          session: getCookies()[sessionCookieName],
+          csrf: data.csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: JSON.stringify(data.body),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
   })
 
 export type AttestCreatorOutcome =

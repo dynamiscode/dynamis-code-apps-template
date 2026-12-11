@@ -9,36 +9,21 @@ import { Input } from '../components/ui/input'
 import { loadShellContext } from '../server/shell'
 import { loadSignInContext, signIn } from '../server/sign-in'
 import { publicOrigin } from '../server/private-ui'
+import { safeReturnTo } from '../lib/auth-redirects'
+import { catchPrefault } from '../lib/search-schemas'
+import { headingPageClass } from '../lib/table-classes'
 
 const MFA_ENDED_ERROR =
   'The verification attempt ended. It may have expired or had too many failed attempts. Sign in again to retry.'
 const GENERIC_ERROR = 'The email or password is invalid.'
 const OIDC_ERROR = 'The identity provider sign-in could not be completed.'
 
-// Defense in depth before any full-page navigation: Go already sanitizes
-// return targets, but the browser rechecks that only a local path is used.
-function safeReturnTo(value: string | undefined): string {
-  if (!value || value.length > 2048 || value.includes('\\')) return '/'
-  for (const char of value) {
-    if (char < ' ' || char === '\x7f') return '/'
-  }
-  let parsed: URL
-  try {
-    parsed = new URL(value, 'http://sign-in.local')
-  } catch {
-    return '/'
-  }
-  if (parsed.origin !== 'http://sign-in.local') return '/'
-  if (parsed.pathname === '/login' || parsed.pathname === '/setup') return '/'
-  return `${parsed.pathname}${parsed.search}`
-}
 
-// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator)
 const loginSearchSchema = z.object({
-  return_to: z.string().optional().catch(undefined).prefault(undefined),
-  mfa: z.string().optional().catch(undefined).prefault(undefined),
-  oidc: z.string().optional().catch(undefined).prefault(undefined),
-  error: z.string().optional().catch(undefined).prefault(undefined),
+  return_to: catchPrefault(z.string()),
+  mfa: catchPrefault(z.string()),
+  oidc: catchPrefault(z.string()),
+  error: catchPrefault(z.string()),
 })
 
 export const Route = createFileRoute('/login')({
@@ -140,7 +125,7 @@ function SignIn() {
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="sign-in-heading" className="rounded-lg border border-input bg-background shadow-xl">
         <div className="p-6 sm:p-8">
-          <h1 id="sign-in-heading" className="text-2xl font-bold">
+          <h1 id="sign-in-heading" className={headingPageClass}>
             Sign in
           </h1>
           <p className="mt-1">Sign in to continue to your workspace.</p>

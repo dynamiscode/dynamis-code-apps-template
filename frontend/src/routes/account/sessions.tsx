@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { sessionsOptions, revokeSession } from '../../server/sessions'
 import { useMutation, useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
@@ -11,8 +11,11 @@ import { clearSessionCookies } from '../../server/session'
 import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
 import { Badge } from '../../components/ui/badge'
+import { RoutePending } from '../../lib/route-boundaries'
+import { useLocale, intlLocale, type Locale } from '../../lib/locale'
+import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
+import { headingPageClass } from '../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -49,20 +52,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const sessionsTableFeatures = tableFeatures({})
 type SessionsTableFeatures = typeof sessionsTableFeatures
 
-const LOGIN_RETURN = '/login?return_to=%2Faccount%2Fsessions'
-const rootApi = getRouteApi('__root__')
-
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/account/sessions')({
   server: { handlers: { POST: async ({ request }) => {
@@ -93,14 +82,14 @@ export const Route = createFileRoute('/account/sessions')({
     // a failed load propagates to the error boundary as before. Key
     // ['account-sessions']: loadSessions takes no input (no workspaceId).
     const result = await context.queryClient.query(sessionsOptions())
-    if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: '/account/sessions' })
     return result
   },
   component: SessionsPage,
 })
 
 function formatDate(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 }
 
 function SessionsPage() {
@@ -114,8 +103,7 @@ function SessionsPage() {
   // QUERY-21 mutation below untouched.
   const { data: queryData } = useSuspenseQuery(sessionsOptions())
   const data = queryData.status === 'ok' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const csrf = data.csrf ?? ''
@@ -143,11 +131,11 @@ function SessionsPage() {
     setRevoked(false)
     try {
       const result = await revokeMutation.mutateAsync(session)
-      if (result.status === 401) { window.location.href = LOGIN_RETURN; return }
+      if (result.status === 401) { window.location.href = loginReturnTo('/account/sessions'); return }
       if (result.result) {
         // Revoking the current session ended this local session (BFF cleared
         // the cookies); send the browser to sign-in.
-        if (result.result.currentSessionRevoked) { window.location.href = LOGIN_RETURN; return }
+        if (result.result.currentSessionRevoked) { window.location.href = loginReturnTo('/account/sessions'); return }
         setRevoked(true)
         await queryClient.invalidateQueries({ queryKey: ['account-sessions'] })
         return
@@ -237,7 +225,7 @@ function SessionsPage() {
     <div className="flex flex-col gap-8">
       <header>
         <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1">{labels.description}</p>
       </header>
 

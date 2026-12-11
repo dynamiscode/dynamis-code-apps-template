@@ -6,7 +6,10 @@ import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { Link, createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../lib/route-boundaries'
+import { formatTime, useLocale, type Locale } from '../../../../../lib/locale'
+import { CsrfHidden } from '../../../../../lib/app-form'
 import {
   createWorkspaceWebhook,
   deleteWorkspaceWebhook,
@@ -17,7 +20,6 @@ import {
 import { handleWebhookForm } from '../../../../../server/webhooks-form'
 import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-types'
 
-type Locale = 'en' | 'es'
 
 // Legacy webhook strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -95,19 +97,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/')({
   head: () => ({ meta: [{ title: 'Webhooks' }] }),
@@ -130,11 +120,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks
   component: WorkspaceWebhooksPage,
 })
 
-function formatTime(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',
-  }).format(new Date(iso)) + ' UTC'
-}
 
 function WorkspaceWebhooksPage() {
   const loaderData = Route.useLoaderData()
@@ -154,8 +139,7 @@ function WorkspaceWebhooksPage() {
 }
 
 function WorkspaceWebhooksStatusView({ data }: { data: WorkspaceWebhooksView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
@@ -174,8 +158,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   // resolved value, not a throw, so its branch below renders unchanged.
   const { data } = useSuspenseQuery(workspaceWebhooksOptions({ workspaceId: routeWorkspaceId }))
   const params = Route.useParams()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -377,7 +360,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="webhook-create-title" className="text-lg font-semibold">{labels.newWebhook}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`} className="mt-4 flex flex-col gap-4" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
-              <input type="hidden" name="csrf" value={csrf} />
+              <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
               <form.Field name="name">
                 {(field) => {
@@ -525,8 +508,8 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                       ) : null}
                     </div>
                     <noscript>
-                      {context.canRotate ? <details><summary>{labels.rotate}</summary><p>{labels.rotateConfirm}</p><form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`}><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="confirm" value="yes" /><button name="action" value="rotate">{labels.confirm}</button></form></details> : null}
-                      {context.canDelete ? <details><summary>{labels.delete}</summary><p>{labels.deleteConfirm}</p><form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`}><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="confirm" value="yes" /><button name="action" value="delete">{labels.confirm}</button></form></details> : null}
+                      {context.canRotate ? <details><summary>{labels.rotate}</summary><p>{labels.rotateConfirm}</p><form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`}><CsrfHidden token={csrf} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="confirm" value="yes" /><button name="action" value="rotate">{labels.confirm}</button></form></details> : null}
+                      {context.canDelete ? <details><summary>{labels.delete}</summary><p>{labels.deleteConfirm}</p><form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`}><CsrfHidden token={csrf} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="confirm" value="yes" /><button name="action" value="delete">{labels.confirm}</button></form></details> : null}
                     </noscript>
                     {confirmRotateId === item.id ? (
                       <Alert variant="warning" role="alert" className="mt-3 outline-none">

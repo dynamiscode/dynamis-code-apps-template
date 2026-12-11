@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { ManagedFeaturesContext, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateMutation, privateUIFetch, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -76,16 +76,18 @@ export const setManagedFeatureRestriction = createServerFn({ method: 'POST' }).m
       input,
   )
   .handler(async ({ data, context }): Promise<SetManagedFeatureOutcome> => {
-    const response = await privateUIFetch({
-      path: featuresPath(data.workspaceId, data.targetId),
-      method: 'POST',
-      session: context.session,
-      csrf: data.csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify({ feature: data.feature, restricted: data.restricted, revision: data.revision }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, context: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, context: (await response.json()) as ManagedFeaturesContext, problem: null }
+    const outcome = await privateMutation<ManagedFeaturesContext>(
+      () =>
+        privateUIFetch({
+          path: featuresPath(data.workspaceId, data.targetId),
+          method: 'POST',
+          session: context.session,
+          csrf: data.csrf,
+          origin: context.origin,
+          requestId: context.requestId,
+          body: JSON.stringify({ feature: data.feature, restricted: data.restricted, revision: data.revision }),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, context: outcome.result, problem: outcome.problem }
   })

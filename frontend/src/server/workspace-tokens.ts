@@ -8,7 +8,7 @@ import type {
   WorkspaceAPITokenValidationProblem,
   WorkspaceAPITokensContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -25,26 +25,22 @@ const tokensPath = (workspaceId: number) =>
 export const loadWorkspaceAPITokens = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceAPITokensLoadResult> => {
-    const response = await privateUIFetch({
-      path: tokensPath(data.workspaceId),
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load API tokens')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as WorkspaceAPITokensContext,
-      csrf: context.csrfCookie,
-    }
+    const result = await loadPrivateGet<WorkspaceAPITokensContext>(
+      () =>
+        privateUIFetch({
+          path: tokensPath(data.workspaceId),
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load API tokens',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -81,19 +77,20 @@ async function tokenPost(
   csrf: string,
   body: CreateWorkspaceAPITokenRequest | { tokenId: string; confirm?: boolean },
 ): Promise<WorkspaceAPITokenOutcome> {
-  const response = await privateUIFetch({
-    path,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok)
-    return { status: response.status, result: null, problem: ((await readProblem(response)) ?? null) as WorkspaceAPITokenProblem | null }
-  return { status: response.status, result: (await response.json()) as WorkspaceAPITokenResult, problem: null }
+  const outcome = await privateMutation<WorkspaceAPITokenResult>(
+    () =>
+      privateUIFetch({
+        path,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify(body),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  return { ...outcome, problem: outcome.problem as WorkspaceAPITokenProblem | null }
 }
 
 export const createWorkspaceAPIToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])

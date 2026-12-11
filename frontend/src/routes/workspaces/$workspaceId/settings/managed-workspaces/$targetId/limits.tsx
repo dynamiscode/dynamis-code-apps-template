@@ -2,14 +2,15 @@ import { Alert } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { useAppForm } from '../../../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../../lib/locale'
 import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { loadManagedLimits, managedLimitsOptions, saveManagedLimits, type ManagedLimitsView } from '../../../../../../server/managed-limits'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 
-type Locale = 'en' | 'es'
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
 
 const ALL_LIMITS: LimitName[] = ['descendants', 'memberships', 'clients', 'retainedBytes']
@@ -76,19 +77,7 @@ const draftFrom = (limits: ManagedLimits): Record<LimitName, string> => ({
   retainedBytes: limits.retainedBytes === null ? '' : String(limits.retainedBytes),
 })
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/roles): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute(
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits',
@@ -123,8 +112,7 @@ function ManagedLimitsPage() {
 }
 
 function ManagedLimitsStatusView({ data }: { data: ManagedLimitsView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   return (
     <main>
@@ -144,8 +132,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
   // signed-out/denied/invalid-target arrive as resolved values, not
   // throws, so the branches below render them unchanged.
   const { data } = useSuspenseQuery(managedLimitsOptions({ workspaceId, targetId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const [context, setContext] = useState<ManagedLimitsContext | null>(data.status === 'ok' ? data.context : null)
@@ -302,7 +289,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
             </ul>
             <p role="alert">{labels.warning}</p>
             <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={busy} className="flex flex-col gap-4">
-              <input type="hidden" name="csrf" value={csrf} />
+              <CsrfHidden token={csrf} />
               <input type="hidden" name="revision" value={context.revision} />
               {names.map((name) => (
                 <input key={name} type="hidden" name={name} value={draft[name]} />
@@ -315,7 +302,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
           </section>
         ) : (
           <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} noValidate className="mt-4 flex flex-col gap-4">
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="revision" value={context.revision} />
             <p>{labels.help}</p>
             {names.map((name) => (

@@ -6,6 +6,9 @@ import { z } from 'zod'
 import { Alert } from '../../components/ui/alert'
 import { useAppForm } from '../../lib/app-form'
 import { completePasswordReset, handlePasswordResetTokenForm, passwordResetTokenOptions } from '../../server/password-reset-token'
+import { RoutePending } from '../../lib/route-boundaries'
+import { StatePage } from '../../lib/state-page'
+import { headingPageClass } from '../../lib/table-classes'
 
 type FieldErrors = {
   password?: string
@@ -30,17 +33,6 @@ const passwordResetSearchSchema = z.object({
   state: z.string().catch('').prefault(''),
 })
 
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
-// stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/password-reset/$token')({
   validateSearch: passwordResetSearchSchema,
@@ -64,28 +56,18 @@ function PasswordResetTokenPage() {
   const { state } = Route.useSearch()
   if (!valid || state === 'unavailable') {
     return (
-      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="reset-heading" className="rounded-lg border border-input bg-background shadow-xl">
-          <div className="p-6 sm:p-8">
-            <h1 id="reset-heading" className="text-2xl font-bold">
-              Reset link unavailable
-            </h1>
-            <p className="mt-2">
-              This password reset link is invalid or has expired. It may already have been used.
-            </p>
-            <p className="mt-4">
-              <Link className="underline underline-offset-4" to="/password-reset">
-                Request a new password reset link
-              </Link>
-            </p>
-            <p className="mt-4">
-              <Link className="underline underline-offset-4" to="/login">
-                Back to sign in
-              </Link>
-            </p>
-          </div>
-        </section>
-      </div>
+      <StatePage headingId="reset-heading" title="Reset link unavailable" text="This password reset link is invalid or has expired. It may already have been used." sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+        <p className="mt-4">
+          <Link className="underline underline-offset-4" to="/password-reset">
+            Request a new password reset link
+          </Link>
+        </p>
+        <p className="mt-4">
+          <Link className="underline underline-offset-4" to="/login">
+            Back to sign in
+          </Link>
+        </p>
+      </StatePage>
     )
   }
   return <ResetForm />
@@ -155,26 +137,18 @@ function ResetForm() {
 
   if (unavailable) {
     return (
-      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="reset-heading" className="rounded-lg border border-input bg-background shadow-xl">
-          <div className="p-6 sm:p-8">
-            <h1 id="reset-heading" className="text-2xl font-bold">
-              Reset link unavailable
-            </h1>
-            <p className="mt-2">{unavailableMessage}</p>
-            <p className="mt-4">
-              <Link className="underline underline-offset-4" to="/password-reset">
-                Request a new password reset link
-              </Link>
-            </p>
-            <p className="mt-4">
-              <Link className="underline underline-offset-4" to="/login">
-                Back to sign in
-              </Link>
-            </p>
-          </div>
-        </section>
-      </div>
+      <StatePage headingId="reset-heading" title="Reset link unavailable" text={unavailableMessage} sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+        <p className="mt-4">
+          <Link className="underline underline-offset-4" to="/password-reset">
+            Request a new password reset link
+          </Link>
+        </p>
+        <p className="mt-4">
+          <Link className="underline underline-offset-4" to="/login">
+            Back to sign in
+          </Link>
+        </p>
+      </StatePage>
     )
   }
 
@@ -182,7 +156,7 @@ function ResetForm() {
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="reset-heading" className="rounded-lg border border-input bg-background shadow-xl">
         <div className="p-6 sm:p-8">
-          <h1 id="reset-heading" className="text-2xl font-bold">
+          <h1 id="reset-heading" className={headingPageClass}>
             Choose a new password
           </h1>
           <p className="mt-1">Enter a new password for your account.</p>

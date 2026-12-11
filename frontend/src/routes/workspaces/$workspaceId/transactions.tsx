@@ -2,7 +2,7 @@ import { NativeSelect } from '../../../components/ui/native-select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
@@ -20,6 +20,12 @@ import type {
   TransactionMethod,
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
+import { useLocale, type Locale } from '../../../lib/locale'
+import { RoutePending, RouteError } from '../../../lib/route-boundaries'
+import { sortingFromSearch, pageCount as pageCountFor } from '../../../lib/table-helpers'
+import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
+import { HiddenInputs } from '../../../lib/search-hidden-inputs'
+import { EmptyState } from '../../../lib/empty-state'
 import {
   columnFilteringFeature,
   columnPinningFeature,
@@ -35,7 +41,6 @@ import {
   type ColumnPinningState,
   type ColumnSizingState,
   type PaginationState,
-  type SortingState,
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../lib/server-table'
 import { buttonVariants } from '../../../components/ui/button'
@@ -44,7 +49,6 @@ import { handleTransactionForm } from '../../../server/transaction-form'
 import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../../lib/app-form'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -279,32 +283,8 @@ function transactionsQueryFor(workspaceId: number, search: TransactionsSearch): 
   }
 }
 
-const rootApi = getRouteApi('__root__')
 
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
-function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
-  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
-  return (
-    <div role="alert" className="mx-auto max-w-xl p-6">
-      <h1 className="text-2xl font-bold">Something went wrong</h1>
-      <p className="mt-2">{message}</p>
-      {reset ? (
-        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
-          Try again
-        </button>
-      ) : null}
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
   server: { handlers: { POST: ({ request, params }) => handleTransactionForm(request, params.workspaceId) } },
@@ -332,7 +312,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
     },
   },
   pendingComponent: RoutePending,
-  errorComponent: RouteError,
+  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
   component: WorkspaceTransactionsPage,
 })
 
@@ -584,11 +564,6 @@ const SORTABLE_TRANSACTION_KEYS = [
   'status',
 ]
 
-function sortingFromSearch(search: TransactionsSearch): SortingState {
-  if (!search.sort || !SORTABLE_TRANSACTION_KEYS.includes(search.sort)) return []
-  // Go order: "asc" = ASC, anything else (incl. absent) = DESC.
-  return [{ id: search.sort, desc: search.order !== 'asc' }]
-}
 
 function columnFiltersFromSearch(search: TransactionsSearch): ColumnFilter[] {
   const filters: ColumnFilter[] = []
@@ -632,8 +607,7 @@ function WorkspaceTransactionsPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const createRef = useRef<HTMLDivElement>(null)
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   // Create-form defaults derive from query txns when available
@@ -806,7 +780,7 @@ function WorkspaceTransactionsPage() {
     manualFiltering: true,
     manualPagination: true,
     state: {
-      sorting: sortingFromSearch(search),
+      sorting: sortingFromSearch(search, SORTABLE_TRANSACTION_KEYS, { descUnlessAsc: true }),
       columnFilters: columnFiltersFromSearch(search),
       globalFilter: search.q || undefined,
       pagination: seededPagination,
@@ -816,7 +790,7 @@ function WorkspaceTransactionsPage() {
     onColumnPinningChange: (updater) => setColumnPinning(resolveUpdater(updater, columnPinning)),
     onColumnSizingChange: (updater) => setColumnSizing(resolveUpdater(updater, columnSizing)),
     onSortingChange: (updater) => {
-      const next = resolveUpdater(updater, sortingFromSearch(search))
+      const next = resolveUpdater(updater, sortingFromSearch(search, SORTABLE_TRANSACTION_KEYS, { descUnlessAsc: true }))
       const first = next[0]
       syncSearch({
         // Separate `sort`/`order` params (not a `-key` prefix); clearing
@@ -863,7 +837,7 @@ function WorkspaceTransactionsPage() {
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="text-primary underline underline-offset-4 hover:text-primary/80" to="/">
             {labels.home}
@@ -875,7 +849,7 @@ function WorkspaceTransactionsPage() {
   if (data.status !== 'ok') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )
@@ -887,7 +861,7 @@ function WorkspaceTransactionsPage() {
   const basePath = `/workspaces/${workspaceId}/transactions`
   const page = txns.page
   const limit = txns.limit
-  const pageCount = limit > 0 ? Math.max(1, Math.ceil(txns.total / limit)) : 1
+  const pageCount = pageCountFor(txns.total, limit)
   const methods = txns.methods
   const filterMethods = txns.filterMethods.length > 0 ? txns.filterMethods : methods
   const activeCategories = txns.categories.filter((c) => !c.archived)
@@ -1086,7 +1060,7 @@ function WorkspaceTransactionsPage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
       </header>
       {!createOnly ? (
         <ListViewSwitcher
@@ -1137,7 +1111,7 @@ function WorkspaceTransactionsPage() {
       {!createOnly ? (
         <section aria-labelledby="txn-filters-title" className="rounded-lg border bg-card text-card-foreground shadow-xl">
           <div className="p-6 sm:p-8">
-            <h2 id="txn-filters-title" className="text-lg font-semibold">
+            <h2 id="txn-filters-title" className={headingSectionClass}>
               {labels.filters}
             </h2>
             <form method="get" action={basePath} className="flex flex-col gap-4">
@@ -1278,9 +1252,7 @@ function WorkspaceTransactionsPage() {
                   />
                 </div>
               </div>
-              {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-              {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
-              {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
+              <HiddenInputs fields={[['sort', search.sort], ['order', search.order], ['limit', search.limit]]} />
               <div className="flex flex-wrap items-center gap-4">
                 <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
                   {labels.applyFilters}
@@ -1315,7 +1287,7 @@ function WorkspaceTransactionsPage() {
 
       {!createOnly && summaryRows.length > 0 ? (
         <section aria-labelledby="txn-summary-title">
-          <h2 id="txn-summary-title" className="text-lg font-semibold">
+          <h2 id="txn-summary-title" className={headingSectionClass}>
             {labels.summaryTotals}
           </h2>
           <ul className="mt-2 flex flex-col gap-1 text-sm">
@@ -1332,16 +1304,14 @@ function WorkspaceTransactionsPage() {
 
       {!createOnly ? (
         <section aria-labelledby="txn-entries-title">
-          <h2 id="txn-entries-title" className="text-lg font-semibold">
+          <h2 id="txn-entries-title" className={headingSectionClass}>
             {labels.entries}
           </h2>
           <p role="status" className="mt-1 text-sm opacity-80">
             {txns.total}
           </p>
           {txns.entries.length === 0 ? (
-            <p className="mt-3 text-sm opacity-80">
-              {hasFilters ? labels.filterEmpty : labels.empty}
-            </p>
+            <EmptyState as="p" className="mt-3 text-sm opacity-80" description={hasFilters ? labels.filterEmpty : labels.empty} />
           ) : (
             <div className="mt-3 overflow-x-auto rounded-lg">
               <table className="table-fixed w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
@@ -1478,7 +1448,7 @@ function WorkspaceTransactionsPage() {
         >
           <div className="p-6 sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <h2 id="txn-detail-title" className="text-lg font-semibold">
+              <h2 id="txn-detail-title" className={headingSectionClass}>
                 {labels.detailsActions}
               </h2>
               <Link
@@ -1614,7 +1584,7 @@ function WorkspaceTransactionsPage() {
       {txns.canCreate ? (
         <div ref={createRef} className="rounded-lg border bg-card text-card-foreground shadow-xl">
           <div className="p-6 sm:p-8">
-            <h2 className="text-lg font-semibold">{labels.create}</h2>
+            <h2 className={headingSectionClass}>{labels.create}</h2>
             {formDraft.refundOfEntryId ? (
               <p role="status" className="text-sm">
                 {labels.correctionRefundOf}: {formDraft.refundOfEntryId}{' '}

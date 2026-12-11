@@ -1,8 +1,10 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { busyFormOptions, useAppForm } from '../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   checkWorkspacePaymentMethod,
@@ -13,7 +15,6 @@ import {
 import { handlePaymentMethodForm } from '../../../../../server/payment-methods-form'
 import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-types'
 
-type Locale = 'en' | 'es'
 
 // Legacy payment-method strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -59,19 +60,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
-// chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/payment-methods')({
   head: () => ({ meta: [{ title: 'Payment methods' }] }),
@@ -110,8 +99,7 @@ function WorkspacePaymentMethodsPage() {
 }
 
 function WorkspacePaymentMethodsStatusView({ data }: { data: WorkspacePaymentMethodsView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
@@ -134,8 +122,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
   // it keeps the loader-provided view, as before.
   const { data: queryData } = useSuspenseQuery(workspacePaymentMethodsOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -249,7 +236,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className="text-lg font-semibold">{labels.add}</h2>
             <form method="post" className="mt-4 flex flex-col gap-4" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
-              <input type="hidden" name="csrf" value={csrf} />
+              <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
               <div>
                 <createForm.AppField
@@ -372,7 +359,7 @@ function PaymentMethodEditForm({
       aria-busy={saving}
       onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
     >
-      <input type="hidden" name="csrf" value={csrf} />
+      <CsrfHidden token={csrf} />
       <input type="hidden" name="action" value="save" />
       <input type="hidden" name="id" value={method.id} />
       <div>

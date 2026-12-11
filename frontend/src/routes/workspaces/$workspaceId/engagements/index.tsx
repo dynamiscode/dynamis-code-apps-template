@@ -5,7 +5,7 @@ import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -20,9 +20,14 @@ import {
   type ColumnFilter,
   type PaginationState,
   type RowSelectionState,
-  type SortingState,
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../../lib/server-table'
+import { useLocale, type Locale } from '../../../../lib/locale'
+import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
+import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
+import { headingPageClass } from '../../../../lib/table-classes'
+import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
+import { EmptyState } from '../../../../lib/empty-state'
 import type { EngagementItem } from '../../../../server/private-ui-types'
 import {
   bulkMoveWorkspaceEngagements,
@@ -30,7 +35,6 @@ import {
   type WorkspaceEngagementsQuery,
 } from '../../../../server/engagements'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -149,36 +153,12 @@ function engagementsQueryFor(workspaceId: number, search: EngagementsSearch): Wo
   }
 }
 
-const rootApi = getRouteApi('__root__')
 
 // ROUTER-16 (clients/transactions pattern): rendered inside the root
 // shell/layout, so chrome survives while this leaf suspends on a
 // search-key change or its loader fails — the root boundary would drop
 // the shell.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
-function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
-  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
-  return (
-    <div role="alert" className="mx-auto max-w-xl p-6">
-      <h1 className="text-2xl font-bold">Something went wrong</h1>
-      <p className="mt-2">{message}</p>
-      {reset ? (
-        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
-          Try again
-        </button>
-      ) : null}
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/')({
   validateSearch: engagementsSearchSchema,
@@ -193,7 +173,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/')({
     )
   },
   pendingComponent: RoutePending,
-  errorComponent: RouteError,
+  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
   component: WorkspaceEngagementsPage,
 })
 
@@ -234,13 +214,6 @@ function sortSearch(search: EngagementsSearch, key: string): EngagementsSearch {
 
 const SORTABLE_ENGAGEMENT_KEYS = ['name', 'client', 'stage', 'assignee']
 
-function sortingFromSearch(search: EngagementsSearch): SortingState {
-  // No sort param = Go default order, which is no sort field — never a fake
-  // column. Unknown sort also seeds empty; the native <Link> header still
-  // reflects search.
-  if (!search.sort || !SORTABLE_ENGAGEMENT_KEYS.includes(search.sort)) return []
-  return [{ id: search.sort, desc: search.direction === 'desc' }]
-}
 
 function columnFiltersFromSearch(search: EngagementsSearch): ColumnFilter[] {
   const filters: ColumnFilter[] = []
@@ -263,7 +236,6 @@ type EngagementsTableFeatures = typeof engagementsTableFeatures
 
 function WorkspaceEngagementsPage() {
   const search: EngagementsSearch = Route.useSearch()
-  const rootData = rootApi.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). Hydration-safe by
@@ -282,7 +254,7 @@ function WorkspaceEngagementsPage() {
     workspaceEngagementsOptions(engagementsQueryFor(Number(routeWorkspaceId), search)),
   )
   const queryClient = useQueryClient()
-  const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [moveError, setMoveError] = useState<string | null>(null)
@@ -337,7 +309,7 @@ function WorkspaceEngagementsPage() {
     },
   ]
 
-  const seededSorting = sortingFromSearch(search)
+  const seededSorting = sortingFromSearch(search, SORTABLE_ENGAGEMENT_KEYS, { orderKey: 'direction' })
   const seededColumnFilters = columnFiltersFromSearch(search)
   const seededPagination: PaginationState = {
     pageIndex: okContext ? Math.max(0, okContext.page - 1) : Math.max(0, (search.page ?? 1) - 1),
@@ -438,7 +410,7 @@ function WorkspaceEngagementsPage() {
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           {labels.homeSignedOutBody}{' '}
           <Link className="underline underline-offset-2" to="/">
@@ -451,7 +423,7 @@ function WorkspaceEngagementsPage() {
   if (data.status !== 'ok') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )
@@ -464,7 +436,7 @@ function WorkspaceEngagementsPage() {
   const pagePath = `${base}/engagements`
   const page = context.page
   const limit = context.limit
-  const pageCount = limit > 0 ? Math.max(1, Math.ceil(context.total / limit)) : 1
+  const pageCount = pageCountFor(context.total, limit)
   const isEmptyList = context.totalAll === 0
   const hasFilters = Boolean(search.q || search.stage || search.assignee)
   const movable = context.engagements.filter((e) => e.canUpdate)
@@ -485,7 +457,7 @@ function WorkspaceEngagementsPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">{labels.title}</h1>
+          <h1 className={headingPageClass}>{labels.title}</h1>
           <p className="mt-1 text-sm opacity-80">{labels.context}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -503,15 +475,13 @@ function WorkspaceEngagementsPage() {
       </header>
 
       {isEmptyList ? (
-        <section className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center">
-          <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
-          <p>{labels.emptyDescription}</p>
+        <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
           {context.canCreate ? (
             <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/engagements/new" params={{ workspaceId: String(workspaceId) }}>
               {labels.create}
             </Link>
           ) : null}
-        </section>
+        </EmptyState>
       ) : (
         <>
           <form
@@ -534,10 +504,7 @@ function WorkspaceEngagementsPage() {
                 className="mt-1 min-h-11 w-full sm:w-auto"
               />
             </div>
-            {search.stage ? <input type="hidden" name="stage" value={search.stage} /> : null}
-            {search.assignee ? <input type="hidden" name="assignee" value={search.assignee} /> : null}
-            {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-            {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
+            <HiddenInputs fields={[['stage', search.stage], ['assignee', search.assignee], ['sort', search.sort], ['direction', search.direction]]} />
             <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
               {labels.searchButton}
             </Button>
@@ -570,7 +537,7 @@ function WorkspaceEngagementsPage() {
               </NativeSelect>
             </div>
             ) : search.stage ? (
-              <input type="hidden" name="stage" value={search.stage} />
+              <HiddenInputs fields={[['stage', search.stage]]} />
             ) : null}
             {hasAssigneeFacet ? (
             <div>
@@ -593,11 +560,9 @@ function WorkspaceEngagementsPage() {
               </NativeSelect>
             </div>
             ) : search.assignee ? (
-              <input type="hidden" name="assignee" value={search.assignee} />
+              <HiddenInputs fields={[['assignee', search.assignee]]} />
             ) : null}
-            {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
-            {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-            {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
+            <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['direction', search.direction]]} />
             <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
               {labels.apply}
             </Button>
@@ -641,19 +606,17 @@ function WorkspaceEngagementsPage() {
 
           {context.engagements.length === 0 ? (
             context.total > 0 ? (
-              <p role="status" className="text-sm opacity-80">
-                {labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}
+              <EmptyState as="p" role="status" className="text-sm opacity-80" description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
                 <Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { page: 1 })}>
                   {labels.firstPage}
                 </Link>
-              </p>
+              </EmptyState>
             ) : hasFilters ? (
-              <div role="status" className="text-sm opacity-80">
-                <p>{labels.noMatches}</p>
+              <EmptyState role="status" className="text-sm opacity-80" description={labels.noMatches}>
                 <Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }}>
                   {labels.clearFilters}
                 </Link>
-              </div>
+              </EmptyState>
             ) : null
           ) : (
             <>

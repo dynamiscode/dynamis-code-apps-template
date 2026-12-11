@@ -65,7 +65,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-export type ListViewSwitcherProps = {
+type ListViewSwitcherProps = {
   workspaceId: number
   listKey: string
   csrf: string | null

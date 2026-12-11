@@ -86,6 +86,32 @@ body {
   top: 0.75rem;
 }
 
+/* Marker classes used by settings and invitation pages. */
+.settings-panel {
+  background: var(--shadcn-background);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
+.eyebrow {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--shadcn-foreground) 70%, transparent);
+}
+.settings-intro {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: color-mix(in oklab, var(--shadcn-foreground) 80%, transparent);
+}
+.status-line {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: color-mix(in oklab, var(--shadcn-foreground) 80%, transparent);
+}
+
 :focus-visible {
   outline: 2px solid var(--shadcn-foreground);
   outline-offset: 2px;

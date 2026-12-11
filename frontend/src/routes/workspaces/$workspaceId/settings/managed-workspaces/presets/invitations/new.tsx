@@ -2,15 +2,16 @@ import { Alert } from '../../../../../../../components/ui/alert'
 import { Button } from '../../../../../../../components/ui/button'
 import { Input } from '../../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
-import { useAppForm } from '../../../../../../../lib/app-form'
+import { CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView, type PresetProblem } from '../../../../../../../server/preset-invitations'
 import { z } from 'zod'
 
-type Locale = 'en' | 'es'
 type ActionChoice = '' | PresetAction
 type LimitKey = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
 
@@ -72,7 +73,6 @@ interface LimitDraft { action: ActionChoice; value: string }
 interface ReviewSnapshot { email: string; controls: PresetControls; reviewToken: string }
 interface SentResult { link: string; deliveryWarning: string | null; email: string }
 
-const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new')({
   // catch+prefault: missing/invalid -> undefined (key always present)
@@ -93,17 +93,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   component: PresetInvitationPage,
 })
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 function blankLimits(): Record<LimitKey, LimitDraft> {
   return {
@@ -128,8 +117,7 @@ function PresetInvitationPage() {
 }
 
 function PresetInvitationStatusView({ data }: { data: PresetInvitationView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const deniedRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => { if (data.status === 'denied') deniedRef.current?.focus() }, [data.status])
@@ -158,8 +146,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   // as resolved values, not throws, so their branches below render
   // unchanged; headingRef mount-focus below is preserved.
   const { data } = useSuspenseQuery(presetInvitationOptions({ workspaceId: routeWorkspaceId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const context = data.status === 'ok' ? data.context : null
@@ -365,7 +352,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
         </section>
       ) : (
         <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} noValidate aria-busy={busy} className="flex flex-col gap-6">
-          <input type="hidden" name="csrf" value={csrf} />
+          <CsrfHidden token={csrf} />
           {/* Load sets attachedPresetId; its listener cascades preset controls into grants/limits/features/connection. */}
           <form.AppField
             name="attachedPresetId"

@@ -6,21 +6,13 @@ import { Alert } from '../../../components/ui/alert'
 import { buttonVariants } from '../../../components/ui/button'
 import { useAppForm } from '../../../lib/app-form'
 import { completeInvitationProof, invitationProofOptions } from '../../../server/invitation-proof'
+import { RoutePending } from '../../../lib/route-boundaries'
+import { StatePage } from '../../../lib/state-page'
+import { headingPageClass } from '../../../lib/table-classes'
 
 const unavailableMessage =
   'This invitation link is unavailable. It may have expired, been revoked, or already been used. The inviter\'s authority or the offered roles may also have changed. Ask the inviter to review the access and send a new invitation.'
 
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
-// stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/invitations/$token/verify')({
   // Keep the private API adapter out of the client bundle.
@@ -42,35 +34,11 @@ function InvitationProofPage() {
   const { data: queryData } = useSuspenseQuery(invitationProofOptions(token))
   const { valid, email } = queryData ?? loaderData
   if (!valid) {
-    return <Unavailable />
+    return <StatePage headingId="invitation-heading" title="Workspace invitation" text={unavailableMessage}><p className="mt-4"><Link className="underline" to="/login">Back to sign in</Link></p><p className="mt-4"><Link className="underline" to="/">Home</Link></p></StatePage>
   }
   return <ProofForm email={email ?? ''} />
 }
 
-function Unavailable() {
-  return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="invitation-heading" className="text-2xl font-bold">
-            Workspace invitation
-          </h1>
-          <p className="mt-2">{unavailableMessage}</p>
-          <p className="mt-4">
-            <Link className="underline" to="/login">
-              Back to sign in
-            </Link>
-          </p>
-          <p className="mt-4">
-            <Link className="underline" to="/">
-              Home
-            </Link>
-          </p>
-        </div>
-      </section>
-    </div>
-  )
-}
 
 function ProofForm({ email }: { email: string }) {
   const { token } = Route.useParams()
@@ -122,7 +90,7 @@ function ProofForm({ email }: { email: string }) {
   }, [formError])
 
   if (unavailable) {
-    return <Unavailable />
+    return <StatePage headingId="invitation-heading" title="Workspace invitation" text={unavailableMessage}><p className="mt-4"><Link className="underline" to="/login">Back to sign in</Link></p><p className="mt-4"><Link className="underline" to="/">Home</Link></p></StatePage>
   }
 
   if (notice) {
@@ -130,7 +98,7 @@ function ProofForm({ email }: { email: string }) {
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
         <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h1 id="invitation-heading" className="text-2xl font-bold">
+            <h1 id="invitation-heading" className={headingPageClass}>
               You joined the workspace
             </h1>
             <p className="mt-2">Your access is active, but a membership notification could not be delivered. Tell the workspace owner.</p>
@@ -149,7 +117,7 @@ function ProofForm({ email }: { email: string }) {
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="invitation-heading" className="text-2xl font-bold">
+          <h1 id="invitation-heading" className={headingPageClass}>
             Create account and accept
           </h1>
           {email ? <p className="mt-2">Invitation email: {email}</p> : null}

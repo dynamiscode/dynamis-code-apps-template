@@ -12,7 +12,7 @@ import type {
   UpdateClientFieldRequest,
   UpdateClientRequest,
 } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ClientDetailLoadResult =
@@ -29,24 +29,24 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
     const suffix = data.timelinePage && data.timelinePage > 1 ? `?timeline_page=${data.timelinePage}` : ''
-    const response = await privateUIFetch({
-      path: `${detailPath(data.workspaceId, data.clientId)}${suffix}`,
-      method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403 || response.status === 404) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load client detail')
-    }
+    const result = await loadPrivateGet<ClientDetailContext>(
+      () =>
+        privateUIFetch({
+          path: `${detailPath(data.workspaceId, data.clientId)}${suffix}`,
+          method: 'GET',
+          session: cookies[sessionCookieName],
+          requestId: getRequestHeader('x-request-id'),
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403, 404],
+        errorMessage: 'Unable to load client detail',
+      },
+    )
+    if (result.status !== 'ok') return result
     return {
       status: 'ok',
-      context: (await response.json()) as ClientDetailContext,
+      context: result.data,
       csrf: cookies[csrfCookieName] ?? null,
     }
   })
@@ -92,24 +92,24 @@ async function mutate<T>(
   csrf: string,
 ): Promise<ClientDetailOutcome<T>> {
   setResponseHeader('Cache-Control', 'private, no-store')
-  const response = await privateUIFetch({
-    path: `${detailPath(workspaceId, clientId)}${suffix}`,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body ?? {}),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok) {
-    return {
-      status: response.status,
-      result: null,
-      problem: ((await readProblem(response)) ?? null) as ClientDetailValidationProblem | null,
-    }
+  const outcome = await privateMutation<T>(
+    () =>
+      privateUIFetch({
+        path: `${detailPath(workspaceId, clientId)}${suffix}`,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify(body ?? {}),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  return {
+    status: outcome.status,
+    result: outcome.result,
+    problem: outcome.problem as ClientDetailValidationProblem | null,
   }
-  return { status: response.status, result: (await response.json()) as T, problem: null }
 }
 
 type Base = { workspaceId: number; clientId: string; csrf: string }

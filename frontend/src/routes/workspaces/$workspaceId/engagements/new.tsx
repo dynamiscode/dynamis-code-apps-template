@@ -4,15 +4,19 @@ import { NativeSelect } from '../../../../components/ui/native-select'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { createFileRoute, getRouteApi, redirect, useBlocker, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useAsyncDebouncer } from '@tanstack/react-pacer'
 import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { createNewEngagement, handleNewEngagementPost, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
+import { useLocale, type Locale } from '../../../../lib/locale'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { StatePage } from '../../../../lib/state-page'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { headingPageClass } from '../../../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 // Legacy new-engagement strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -62,19 +66,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
 // chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 const PAGE_LIMIT = 25
 
@@ -107,7 +101,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     const result = await context.queryClient.query(newEngagementOptions({ workspaceId, client: deps.client, q: deps.q, page: deps.page }))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     return result
   },
@@ -120,30 +114,17 @@ function NewEngagementPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided denied view here instead of querying. Valid ids
   // render via NewEngagementContent, whose options the loader already
   // prefetched through queryClient.query.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <NewEngagementStatusView data={loaderData} />
+    return loaderData.status === 'denied' ? <StatePage sectionClassName={null} textAlert title={labels.denied} text={labels.deniedBody} /> : null
   }
   return <NewEngagementContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
-}
-
-function NewEngagementStatusView({ data }: { data: NewEngagementView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
-  }
-  return null
 }
 
 function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: NewEngagementView }) {
@@ -159,8 +140,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
     newEngagementOptions({ workspaceId: workspaceIdNum, client: search.client, q: search.q, page: search.page }),
   )
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const errorRef = useRef<HTMLDivElement>(null)
   const keepRef = useRef<HTMLButtonElement>(null)
@@ -318,7 +298,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   if (data.status === 'denied') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )
@@ -392,7 +372,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
         <a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a>
       </p>
       <div>
-        <h1 className="text-2xl font-bold">{labels.create}</h1>
+        <h1 className={headingPageClass}>{labels.create}</h1>
         <p className="text-sm opacity-80">{labels.title}</p>
       </div>
 

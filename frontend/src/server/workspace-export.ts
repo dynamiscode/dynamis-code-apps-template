@@ -48,7 +48,8 @@ export type WorkspaceExportSettingsView =
 // session/CSRF/token values.
 export function workspaceExportSettingsOptions(query: { workspaceId: number }) {
   return queryOptions({
-    // staleTime 0: loader prefetches carry authorized data; never serve the router-wide cache across navigations.
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['workspace-export-settings', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceExportSettings({ data: { workspaceId: query.workspaceId } }),

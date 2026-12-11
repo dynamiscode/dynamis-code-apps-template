@@ -18,7 +18,7 @@ import {
 // the rows they are given. Module-scope features are plain descriptors (no
 // window access), so SSR import is safe. Shared by members/clients/files;
 // per-list search encodings (seeders + sync-back handlers) stay per-file.
-export const serverTableFeatures = tableFeatures({
+const serverTableFeatures = tableFeatures({
   rowSortingFeature,
   rowPaginationFeature,
   columnFilteringFeature,

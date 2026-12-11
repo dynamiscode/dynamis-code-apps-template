@@ -8,7 +8,7 @@ import type {
   ScheduleWorkspaceDeletionResult,
   WorkspaceDeletionPreview,
 } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceDeletionLoadResult =
@@ -85,19 +85,19 @@ async function deletionPost<T>(
   body: string | undefined,
 ): Promise<WorkspaceDeletionOutcome<T>> {
   setResponseHeader('Cache-Control', 'private, no-store')
-  const response = await privateUIFetch({
-    path,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body,
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-  const result = (await response.json()) as T
-  return { status: response.status, result, problem: null }
+  return privateMutation<T>(
+    () =>
+      privateUIFetch({
+        path,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body,
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
 }
 
 export const deleteWorkspace = createServerFn({ method: 'POST' })

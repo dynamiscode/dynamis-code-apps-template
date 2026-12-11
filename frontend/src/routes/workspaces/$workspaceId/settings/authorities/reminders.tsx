@@ -1,13 +1,14 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { useAppForm } from '../../../../../lib/app-form'
+import { CsrfHidden, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
 import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions, type WorkspaceReminderAuthorityView } from '../../../../../server/reminder-authority'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -46,19 +47,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/currencies): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorities/reminders')({
   loader: async ({ params, context }) => {
@@ -94,8 +83,7 @@ function ReminderAuthorityPage() {
 }
 
 function ReminderAuthorityStatusView({ data }: { data: WorkspaceReminderAuthorityView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'signed-out') {
     return (
@@ -120,8 +108,7 @@ function ReminderAuthorityStatusView({ data }: { data: WorkspaceReminderAuthorit
 
 function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const { data } = useSuspenseQuery(workspaceReminderAuthorityOptions({ workspaceId: routeWorkspaceId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const initial: ReminderAuthorityContext | null = data.status === 'ok' ? data.context : null
@@ -236,7 +223,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
       <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}>
-            <input type="hidden" name="csrf" value={csrfToken} />
+            <CsrfHidden token={csrfToken} />
             <saveForm.AppField name="tokenId">
               {(field) => (
                 <field.NativeSelectField
@@ -264,7 +251,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
           </form>
 
           <form method="post" onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing}>
-            <input type="hidden" name="csrf" value={csrfToken} />
+            <CsrfHidden token={csrfToken} />
             <clearForm.SubmitButton disabled={busy} variant="outline" className="mt-6 min-h-11 w-full sm:w-auto">{labels.clear}</clearForm.SubmitButton>
           </form>
         </div>

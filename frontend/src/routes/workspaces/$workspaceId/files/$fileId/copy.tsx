@@ -1,13 +1,17 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createFileRoute, getRouteApi, Link, notFound, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { copyFile, fileCopyOptions, type FileCopyLoadResult } from '../../../../../server/file-copy'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
+import { useLocale, type Locale } from '../../../../../lib/locale'
+import { RoutePending } from '../../../../../lib/route-boundaries'
+import { StatePage } from '../../../../../lib/state-page'
+import { throwSignedOut } from '../../../../../lib/auth-redirects'
+import { headingPageClass } from '../../../../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 // Legacy file-copy strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -55,19 +59,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
 // chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/copy')({
   pendingComponent: RoutePending,
@@ -81,28 +75,23 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/cop
       fileCopyOptions({ workspaceId: Number(params.workspaceId), fileId: params.fileId }),
     )
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     if (result.status === 'not-found') throw notFound()
     return result
   },
   component: FileCopyPage,
-  notFoundComponent: FileCopyNotFound,
+  notFoundComponent: () => {
+    const params = Route.useParams()
+    const locale = useLocale()
+    const labels = LABELS[locale]
+    return (
+      <StatePage sectionClassName={null} textAlert title={labels.notFound} text={labels.notFoundBody}>
+        <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{labels.ret}</Link></p>
+      </StatePage>
+    )
+  },
 })
-
-function FileCopyNotFound() {
-  const params = Route.useParams()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
-  return (
-    <main role="alert">
-      <h1 className="text-2xl font-bold">{labels.notFound}</h1>
-      <p className="mt-2">{labels.notFoundBody}</p>
-      <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{labels.ret}</Link></p>
-    </main>
-  )
-}
 
 type Phase = 'idle' | 'pending' | 'ready' | 'terminal'
 
@@ -110,30 +99,17 @@ function FileCopyPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case branches to the loader-provided denied view here
   // instead of querying. Valid ids render via FileCopyContent, whose
   // options the loader already prefetched through queryClient.query
   // (mandatory, awaited).
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0 || params.fileId.length === 0) {
-    return <FileCopyStatusView data={loaderData} />
+    return loaderData.status === 'denied' ? <StatePage sectionClassName={null} textAlert title={labels.denied} text={labels.deniedBody} /> : null
   }
   return <FileCopyContent workspaceIdNum={workspaceIdNum} loaderData={loaderData} />
-}
-
-function FileCopyStatusView({ data }: { data: FileCopyLoadResult }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
-  }
-  return null
 }
 
 function FileCopyContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: FileCopyLoadResult }) {
@@ -155,8 +131,7 @@ function FileCopyContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numbe
   // a client refetch that returns either keeps the loader page instead
   // of widening past it, as before.
   const data = queryData.status !== 'signed-out' && queryData.status !== 'not-found' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const errorRef = useRef<HTMLDivElement>(null)
@@ -172,7 +147,7 @@ function FileCopyContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numbe
   if (data.status === 'denied') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )

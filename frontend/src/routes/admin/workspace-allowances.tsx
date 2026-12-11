@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMutation, useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import { attestWorkspaceCreator, handleWorkspaceAllowanceNative, setWorkspaceAllowance, workspaceAllowancesOptions } from '../../server/workspace-allowances'
@@ -9,8 +9,11 @@ import { Alert } from '../../components/ui/alert'
 import { Checkbox } from '../../components/ui/checkbox'
 import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../lib/app-form'
+import { RoutePending } from '../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../lib/locale'
+import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
+import { headingPageClass } from '../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -67,20 +70,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const LOGIN_RETURN = '/login?return_to=%2Fadmin%2Fworkspace-allowances'
-const rootApi = getRouteApi('__root__')
-
-// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
-// chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/admin/workspace-allowances')({
   head: () => ({ meta: [{ title: 'Workspace allowances' }] }),
@@ -90,7 +79,7 @@ export const Route = createFileRoute('/admin/workspace-allowances')({
     // noop); a failed load propagates to the error boundary as before.
     // Loader takes no input — resource identity is the complete key.
     const result = await context.queryClient.query(workspaceAllowancesOptions())
-    if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: '/admin/workspace-allowances' })
     return result
   },
   pendingComponent: RoutePending,
@@ -108,8 +97,7 @@ function WorkspaceAllowancesPage() {
   // Local drafts stay untouched (QUERY-24 candidate, not wired here).
   const { data: queryData } = useSuspenseQuery(workspaceAllowancesOptions())
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
 
@@ -195,7 +183,7 @@ function WorkspaceAllowancesPage() {
           ? { limit, confirm: true, reviewCount: review.account.count, reviewIncomplete: review.incomplete }
           : { limit },
       })
-      if (res.status === 401) { window.location.href = LOGIN_RETURN; return }
+      if (res.status === 401) { window.location.href = loginReturnTo('/admin/workspace-allowances'); return }
       if (res.result) {
         await applyResult(res.result, res.result.account, limit)
         return
@@ -234,7 +222,7 @@ function WorkspaceAllowancesPage() {
       }
       try {
         const res = await attestMutation.mutateAsync({ workspaceId, userId, reference, attested })
-        if (res.status === 401) { window.location.href = LOGIN_RETURN; return }
+        if (res.status === 401) { window.location.href = loginReturnTo('/admin/workspace-allowances'); return }
         if (res.recorded) {
           setAttestDone(true)
           attestForm.reset()
@@ -254,7 +242,7 @@ function WorkspaceAllowancesPage() {
       <div className="flex flex-col gap-8">
         <header>
           <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
-          <h1 className="text-2xl font-bold">{labels.title}</h1>
+          <h1 className={headingPageClass}>{labels.title}</h1>
         </header>
         <Alert ref={deniedRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>
@@ -270,7 +258,7 @@ function WorkspaceAllowancesPage() {
     <div className="flex flex-col gap-8">
       <header>
         <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1">{labels.description}</p>
       </header>
 

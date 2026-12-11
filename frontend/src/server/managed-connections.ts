@@ -7,7 +7,7 @@ import type {
   ManagedConnectionMutationResult,
   Problem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { privateMutation, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -81,20 +81,20 @@ export type ManagedConnectionOutcome =
 const mutateConnection = async (
   data: { workspaceId: number; targetId: number; reviewToken: string; csrf: string },
   action: 'apply' | 'remove',
-): Promise<ManagedConnectionOutcome> => {
-  const response = await privateUIFetch({
-    path: `${connectionsPath(data.workspaceId, data.targetId)}/${action}`,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf: data.csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify({ reviewToken: data.reviewToken }),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-  return { status: response.status, result: (await response.json()) as ManagedConnectionMutationResult, problem: null }
-}
+): Promise<ManagedConnectionOutcome> =>
+  privateMutation<ManagedConnectionMutationResult>(
+    () =>
+      privateUIFetch({
+        path: `${connectionsPath(data.workspaceId, data.targetId)}/${action}`,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf: data.csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify({ reviewToken: data.reviewToken }),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
 
 export const applyManagedConnection = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number; reviewToken: string; csrf: string }) => input)

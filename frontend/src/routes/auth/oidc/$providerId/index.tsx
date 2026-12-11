@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
 import { beginOIDCInitiation } from '../../../../server/oidc'
+import { catchPrefault } from '../../../../lib/search-schemas'
 
-// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator)
 const oidcIndexSearchSchema = z.object({
-  return_to: z.string().optional().catch(undefined).prefault(undefined),
+  return_to: catchPrefault(z.string()),
 })
 
 // Protocol route, not a page: the loader always throws a redirect. Go owns

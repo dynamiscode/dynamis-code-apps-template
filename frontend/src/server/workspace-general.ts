@@ -3,7 +3,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type { Problem, UpdateWorkspaceGeneralSettingsRequest, UpdateWorkspaceNotificationPreferenceRequest, WorkspaceGeneralSettings } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -15,26 +15,22 @@ export type WorkspaceGeneralLoadResult =
 export const loadWorkspaceGeneralSettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceGeneralLoadResult> => {
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/general`,
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load workspace general settings')
-    }
-    return {
-      status: 'ok',
-      general: (await response.json()) as WorkspaceGeneralSettings,
-      csrf: context.csrfCookie,
-    }
+    const result = await loadPrivateGet<WorkspaceGeneralSettings>(
+      () =>
+        privateUIFetch({
+          path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/general`,
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load workspace general settings',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', general: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -49,7 +45,8 @@ export type WorkspaceGeneralSettingsView =
 // read. Server identity is workspaceId only; key/input hold no session/CSRF/token values.
 export function workspaceGeneralSettingsOptions(query: { workspaceId: number }) {
   return queryOptions({
-    // staleTime 0: loader prefetches carry authorized data; never serve the router-wide cache across navigations.
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['workspace-general-settings', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceGeneralSettings({ data: { workspaceId: query.workspaceId } }),
@@ -63,18 +60,20 @@ export function workspaceGeneralSettingsOptions(query: { workspaceId: number }) 
 export type UpdateWorkspaceGeneralResult = { status: number; general: WorkspaceGeneralSettings | null; problem: Problem | null }
 
 async function patchGeneral(path: string, body: UpdateWorkspaceGeneralSettingsRequest | UpdateWorkspaceNotificationPreferenceRequest, csrf: string): Promise<UpdateWorkspaceGeneralResult> {
-  const response = await privateUIFetch({
-    path,
-    method: 'PATCH',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok) return { status: response.status, general: null, problem: (await readProblem(response)) ?? null }
-  return { status: response.status, general: (await response.json()) as WorkspaceGeneralSettings, problem: null }
+  const outcome = await privateMutation<WorkspaceGeneralSettings>(
+    () =>
+      privateUIFetch({
+        path,
+        method: 'PATCH',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify(body),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  return { status: outcome.status, general: outcome.result, problem: outcome.problem }
 }
 
 export const updateWorkspaceGeneralSettings = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])

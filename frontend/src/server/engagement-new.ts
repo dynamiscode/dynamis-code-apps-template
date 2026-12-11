@@ -7,7 +7,7 @@ import type {
   NewEngagementContext,
   NewEngagementValidationProblem,
 } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type NewEngagementLoadResult =
@@ -31,24 +31,24 @@ export const loadNewEngagement = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<NewEngagementLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: newEngagementPath(data.workspaceId, data),
-      method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load new engagement')
-    }
+    const result = await loadPrivateGet<NewEngagementContext>(
+      () =>
+        privateUIFetch({
+          path: newEngagementPath(data.workspaceId, data),
+          method: 'GET',
+          session: cookies[sessionCookieName],
+          requestId: getRequestHeader('x-request-id'),
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load new engagement',
+      },
+    )
+    if (result.status !== 'ok') return result
     return {
       status: 'ok',
-      context: (await response.json()) as NewEngagementContext,
+      context: result.data,
       csrf: cookies[csrfCookieName] ?? null,
     }
   })
@@ -82,7 +82,8 @@ export type NewEngagementView =
 // the csrf returned by the fn is response data, never key/input material.
 export function newEngagementOptions(query: NewEngagementQuery) {
   return queryOptions({
-    // staleTime 0: never serve the router-wide cache across navigations.
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: [
       'new-engagement',
@@ -121,26 +122,23 @@ export const createNewEngagement = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: CreateNewEngagementRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<NewEngagementOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: newEngagementPath(data.workspaceId),
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify(data.body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok)
-      return {
-        status: response.status,
-        result: null,
-        problem: ((await readProblem(response)) ?? null) as NewEngagementValidationProblem | null,
-      }
+    const outcome = await privateMutation<CreateNewEngagementResult>(
+      () =>
+        privateUIFetch({
+          path: newEngagementPath(data.workspaceId),
+          method: 'POST',
+          session: getCookies()[sessionCookieName],
+          csrf: data.csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: JSON.stringify(data.body),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
     return {
-      status: response.status,
-      result: (await response.json()) as CreateNewEngagementResult,
-      problem: null,
+      status: outcome.status,
+      result: outcome.result,
+      problem: outcome.problem as NewEngagementValidationProblem | null,
     }
   })
 

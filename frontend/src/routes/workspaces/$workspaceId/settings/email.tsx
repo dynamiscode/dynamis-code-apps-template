@@ -3,12 +3,14 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../lib/status-screen'
+import { useLocale, type Locale } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions, type WorkspaceEmailSettingsView } from '../../../../server/workspace-email'
 
-type Locale = 'en' | 'es'
 type Provider = 'smtp' | 'resend' | 'postmark'
 
 const PROVIDERS: Provider[] = ['smtp', 'resend', 'postmark']
@@ -94,19 +96,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 // saved: '1' | 1 | true -> true, else false; catch+prefault keeps keys always present, as manual validator.
 const emailSettingsSearchSchema = z.object({
@@ -146,8 +136,7 @@ function WorkspaceEmailSettingsPage() {
 }
 
 function WorkspaceEmailSettingsStatusView({ data }: { data: WorkspaceEmailSettingsView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'signed-out') {
     return (
@@ -160,12 +149,7 @@ function WorkspaceEmailSettingsStatusView({ data }: { data: WorkspaceEmailSettin
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   return null
 }
@@ -178,8 +162,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
   // loader await.
   const { data } = useSuspenseQuery(workspaceEmailSettingsOptions({ workspaceId: routeWorkspaceId }))
   const search = Route.useSearch()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
 

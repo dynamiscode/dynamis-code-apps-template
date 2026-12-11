@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { DueActionMutationResult, DueActionsContext, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -29,26 +29,26 @@ export const loadDueActions = createServerFn({ method: 'GET' }).middleware([sess
     if (data.owner) query.set('owner', data.owner)
     if (data.page > 1) query.set('page', String(data.page))
     const suffix = query.toString() ? `?${query}` : ''
-    const response = await privateUIFetch({
-      path: `${actionsBase(data.workspaceId)}${suffix}`,
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
     // 403 (member without engagements:read) and 404 (non-member concealed by
     // Go) are the one denied state; no queue data accompanies either.
-    if (response.status === 403 || response.status === 404) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load the action queue')
-    }
+    const result = await loadPrivateGet<DueActionsContext>(
+      () =>
+        privateUIFetch({
+          path: `${actionsBase(data.workspaceId)}${suffix}`,
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403, 404],
+        errorMessage: 'Unable to load the action queue',
+      },
+    )
+    if (result.status !== 'ok') return result
     return {
       status: 'ok',
-      queue: (await response.json()) as DueActionsContext,
+      queue: result.data,
       csrf: context.csrfCookie,
     }
   })
@@ -110,32 +110,23 @@ export const mutateDueAction = createServerFn({ method: 'POST' }).middleware([se
       csrf: string
     }) => input,
   )
-  .handler(async ({ data, context }): Promise<DueActionOutcome> => {
-    const response = await privateUIFetch({
-      path: `${actionsBase(data.workspaceId)}/${data.operation}`,
-      method: 'POST',
-      session: context.session,
-      csrf: data.csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify({
-        engagementId: data.engagementId,
-        version: data.version,
-        dueDate: data.dueDate,
-        historyId: data.historyId,
-      }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) {
-      return {
-        status: response.status,
-        result: null,
-        problem: ((await readProblem(response)) ?? null) as Problem | null,
-      }
-    }
-    return {
-      status: response.status,
-      result: (await response.json()) as DueActionMutationResult,
-      problem: null,
-    }
-  })
+  .handler(async ({ data, context }): Promise<DueActionOutcome> =>
+    privateMutation<DueActionMutationResult>(
+      () =>
+        privateUIFetch({
+          path: `${actionsBase(data.workspaceId)}/${data.operation}`,
+          method: 'POST',
+          session: context.session,
+          csrf: data.csrf,
+          origin: context.origin,
+          requestId: context.requestId,
+          body: JSON.stringify({
+            engagementId: data.engagementId,
+            version: data.version,
+            dueDate: data.dueDate,
+            historyId: data.historyId,
+          }),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    ),
+  )

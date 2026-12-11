@@ -7,7 +7,7 @@ import type {
   Problem,
   UpdateIntakeEmailAuthorityRequest,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { privateMutation, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -81,19 +81,20 @@ async function authorityPost(
   csrf: string,
   body: UpdateIntakeEmailAuthorityRequest | Record<string, never>,
 ): Promise<IntakeEmailAuthorityOutcome> {
-  const response = await privateUIFetch({
-    path,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok)
-    return { status: response.status, context: null, problem: ((await readProblem(response)) ?? null) as Problem | null }
-  return { status: response.status, context: (await response.json()) as IntakeEmailAuthorityContext, problem: null }
+  const outcome = await privateMutation<IntakeEmailAuthorityContext>(
+    () =>
+      privateUIFetch({
+        path,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify(body),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  return { status: outcome.status, context: outcome.result, problem: outcome.problem }
 }
 
 export const saveIntakeEmailAuthority = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])

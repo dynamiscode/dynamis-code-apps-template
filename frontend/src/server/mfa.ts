@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { MFAContext, MFAVerifiedResult, Problem } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, mfaChallengeCookieName as CHALLENGE_COOKIE, mfaCsrfCookieName as CSRF_COOKIE, secureCookies, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateUIFetch, publicOrigin, readProblem, csrfCookieName, mfaChallengeCookieName as CHALLENGE_COOKIE, mfaCsrfCookieName as CSRF_COOKIE, secureCookies, sessionCookieName } from './private-ui'
 const cookieOptions = { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' as const }
 
 function clearMFAChallengeCookies() {
@@ -22,21 +22,21 @@ export type MFAContextLoad =
 
 export const loadMFAContext = createServerFn({ method: 'GET' }).handler(async (): Promise<MFAContextLoad> => {
   setResponseHeader('Cache-Control', 'private, no-store')
-  const response = await privateUIFetch({
-    path: '/_internal/ui/v1/auth/mfa-context',
-    method: 'GET',
-    mfaChallenge: getCookies()[CHALLENGE_COOKIE],
-    requestId: getRequestHeader('x-request-id'),
-  })
-  if (response.status === 401) {
-    clearMFAChallengeCookies()
-    return { outcome: 'challenge_ended' }
-  }
-  if (!response.ok) {
-    const problem = await readProblem(response)
-    throw new Error(problem?.detail ?? 'Unable to load verification options')
-  }
-  const raw = (await response.json()) as MFAContext
+  const result = await loadPrivateGet<MFAContext>(
+    () =>
+      privateUIFetch({
+        path: '/_internal/ui/v1/auth/mfa-context',
+        method: 'GET',
+        mfaChallenge: getCookies()[CHALLENGE_COOKIE],
+        requestId: getRequestHeader('x-request-id'),
+      }),
+    {
+      onUnauthorized: () => clearMFAChallengeCookies(),
+      errorMessage: 'Unable to load verification options',
+    },
+  )
+  if (result.status !== 'ok') return { outcome: 'challenge_ended' }
+  const raw = result.data
   const context: MFAContextView = {
     methods: raw.methods,
     expiresAt: raw.expiresAt,

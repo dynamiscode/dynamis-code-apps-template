@@ -10,7 +10,7 @@ import type {
   WorkspaceMember,
   WorkspaceMembersContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -42,26 +42,22 @@ export const loadWorkspaceMembers = createServerFn({ method: 'GET' }).middleware
     if (data.page) params.set('page', String(data.page))
     if (data.limit) params.set('limit', String(data.limit))
     const suffix = params.toString() ? `?${params.toString()}` : ''
-    const response = await privateUIFetch({
-      path: `${membersBase(data.workspaceId)}${suffix}`,
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load workspace members')
-    }
-    return {
-      status: 'ok',
-      members: (await response.json()) as WorkspaceMembersContext,
-      csrf: context.csrfCookie,
-    }
+    const result = await loadPrivateGet<WorkspaceMembersContext>(
+      () =>
+        privateUIFetch({
+          path: `${membersBase(data.workspaceId)}${suffix}`,
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load workspace members',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', members: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -129,19 +125,19 @@ async function postMemberAction(
   body: UpdateWorkspaceMemberRoleRequest | RemoveWorkspaceMemberRequest,
   csrf: string,
 ): Promise<WorkspaceMemberActionOutcome> {
-  const response = await privateUIFetch({
-    path,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok)
-    return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-  return { status: response.status, result: (await response.json()) as MemberActionResult, problem: null }
+  return privateMutation<MemberActionResult>(
+    () =>
+      privateUIFetch({
+        path,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify(body),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
 }
 
 export const changeWorkspaceMemberRole = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])

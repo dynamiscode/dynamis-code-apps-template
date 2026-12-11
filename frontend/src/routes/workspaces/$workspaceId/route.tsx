@@ -1,4 +1,5 @@
-import { Outlet, createFileRoute, redirect } from '@tanstack/react-router'
+import { Outlet, createFileRoute } from '@tanstack/react-router'
+import { throwSignedOut } from '../../../lib/auth-redirects'
 import { z } from 'zod'
 
 // Absent-key semantics (decision): manual validator returned {} — not
@@ -31,7 +32,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId')({
   validateSearch: workspaceSearchSchema,
   beforeLoad: ({ context, location }) => {
     if (!context.shell) {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(`${location.pathname}${location.searchStr}`)}` })
+      throwSignedOut({ returnTo: `${location.pathname}${location.searchStr}` })
     }
   },
   component: WorkspaceLayout,

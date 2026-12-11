@@ -33,7 +33,8 @@ export type FilesExportView = ExportResult
 // session/token values.
 export function filesExportOptions(query: { workspaceId: number; page: string }) {
   return queryOptions({
-    // staleTime 0: never serve the router-wide cache across navigations.
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['files-export', { workspaceId: query.workspaceId, page: query.page }] as const,
     queryFn: () => loadFilesExport({ data: query }),

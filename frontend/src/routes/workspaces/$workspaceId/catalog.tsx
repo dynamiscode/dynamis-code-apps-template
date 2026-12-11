@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type AppFieldExtendedReactFormApi, type FormValidateOrFn, type FormAsyncValidateOrFn } from '@tanstack/react-form'
-import { useAppForm, TextField, NativeSelectField, CheckboxField, SubmitButton } from '../../../lib/app-form'
+import { useAppForm, TextField, NativeSelectField, TextareaField, CheckboxField, SubmitButton } from '../../../lib/app-form'
 import { useServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
@@ -356,7 +356,7 @@ type PriceForm = AppFieldExtendedReactFormApi<
   FormAsyncValidateOrFn<PriceDraft> | undefined,
   FormAsyncValidateOrFn<PriceDraft> | undefined,
   unknown,
-  { TextField: typeof TextField; NativeSelectField: typeof NativeSelectField; CheckboxField: typeof CheckboxField },
+  { TextField: typeof TextField; NativeSelectField: typeof NativeSelectField; TextareaField: typeof TextareaField; CheckboxField: typeof CheckboxField },
   { SubmitButton: typeof SubmitButton }
 >
 

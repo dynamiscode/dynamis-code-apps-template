@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { Alert } from '../components/ui/alert'
 import { useAppForm } from '../lib/app-form'
 import { handlePasswordResetForm, requestPasswordReset } from '../server/password-reset'
+import { headingPageClass } from '../lib/table-classes'
 
 const INVALID_EMAIL = 'Enter a valid email address.'
 const GENERIC_ERROR = 'Unable to send the reset email. Please try again.'
@@ -94,7 +95,7 @@ function PasswordResetRequest() {
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="password-reset-heading" className="rounded-lg border border-input bg-background shadow-xl">
         <div className="p-6 sm:p-8">
-          <h1 id="password-reset-heading" className="text-2xl font-bold">
+          <h1 id="password-reset-heading" className={headingPageClass}>
             Reset password
           </h1>
           {submitted ? (

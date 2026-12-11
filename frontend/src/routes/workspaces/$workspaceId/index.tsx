@@ -1,10 +1,12 @@
 import { Badge } from '../../../components/ui/badge'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-types'
 import { workspaceHomeOptions, type WorkspaceHomeView } from '../../../server/workspace-home'
+import { useLocale, type Locale } from '../../../lib/locale'
+import { RoutePending } from '../../../lib/route-boundaries'
+import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -33,19 +35,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
 // ROUTER-16 pattern (audit/catalog/transactions): outlet-local skeleton;
 // the root AppShell chrome stays mounted while this route settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/')({
   pendingComponent: RoutePending,
@@ -94,14 +86,13 @@ function WorkspaceHomeSuspense({ workspaceId }: { workspaceId: number }) {
 }
 
 function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="underline underline-offset-2" to="/">{labels.home}</Link>
         </p>
@@ -111,7 +102,7 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
   if (data.status === 'denied') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )
@@ -129,7 +120,7 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{home.workspaceName || labels.home}</h1>
+        <h1 className={headingPageClass}>{home.workspaceName || labels.home}</h1>
         {home.actionsAvailable ? (
           <p className="mt-1 text-sm tabular-nums">
             {home.overdueCount} {labels.overdue!.toLowerCase()} · {home.todayCount} {labels.dueToday!.toLowerCase()}
@@ -138,7 +129,7 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
       </header>
 
       <section aria-labelledby="home-due-actions">
-        <h2 id="home-due-actions" className="text-lg font-semibold">{labels.dueTitle}</h2>
+        <h2 id="home-due-actions" className={headingSectionClass}>{labels.dueTitle}</h2>
         {!home.actionsAvailable ? (
           <p className="mt-2 text-sm opacity-80">{labels.actionsUnavailable}</p>
         ) : home.dueActions.length === 0 ? (
@@ -170,7 +161,7 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
       </section>
 
       <section aria-labelledby="home-stages">
-        <h2 id="home-stages" className="text-lg font-semibold">{labels.stagesTitle}</h2>
+        <h2 id="home-stages" className={headingSectionClass}>{labels.stagesTitle}</h2>
         {!home.stagesAvailable ? (
           <p className="mt-2 text-sm opacity-80">{labels.stagesUnavailable}</p>
         ) : home.stages.length === 0 ? (
@@ -192,7 +183,7 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
 
       {shortcuts.length > 0 ? (
         <nav aria-label={labels.shortcuts}>
-          <h2 className="text-lg font-semibold">{labels.shortcuts}</h2>
+          <h2 className={headingSectionClass}>{labels.shortcuts}</h2>
           <ul className="mt-2 flex w-full max-w-xs flex-col rounded-2xl bg-background p-2">
             {shortcuts.map((item) => (
               <li key={item.href}>
@@ -204,7 +195,7 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
       ) : null}
 
       <section aria-labelledby="home-activity">
-        <h2 id="home-activity" className="text-lg font-semibold">{labels.activityTitle}</h2>
+        <h2 id="home-activity" className={headingSectionClass}>{labels.activityTitle}</h2>
         {!home.activityAvailable ? (
           <p className="mt-2 text-sm opacity-80">{labels.activityUnavailable}</p>
         ) : home.activity.length === 0 ? (

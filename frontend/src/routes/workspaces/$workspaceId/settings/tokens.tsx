@@ -1,10 +1,12 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
   createWorkspaceAPIToken,
@@ -16,7 +18,6 @@ import type { WorkspaceAPITokenItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
 import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
 
-type Locale = 'en' | 'es'
 
 // Legacy token strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -104,19 +105,7 @@ const ACTIONS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/tokens')({
   server: { handlers: { POST: ({ request, params }) => handleWorkspaceTokenForm(request, Number(params.workspaceId), 'tokens') } },
@@ -144,11 +133,6 @@ function defaultExpiry(): string {
   return date.toISOString().slice(0, 10)
 }
 
-function formatTime(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',
-  }).format(new Date(iso)) + ' UTC'
-}
 
 function formatDate(locale: Locale, iso: string): string {
   return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
@@ -174,8 +158,7 @@ function WorkspaceAPITokensPage() {
 }
 
 function WorkspaceAPITokensStatusView({ data }: { data: WorkspaceAPITokensView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
@@ -195,8 +178,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
   // resolved value, not a throw, so its branch below renders unchanged;
   // only a failed load throws, to the same boundary as the loader await.
   const { data } = useSuspenseQuery(workspaceAPITokensOptions({ workspaceId: routeWorkspaceId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
@@ -355,7 +337,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
               className="mt-4 flex flex-col gap-4"
               onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
             >
-              <input type="hidden" name="csrf" value={csrf} />
+              <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
               <div>
                 <createForm.AppField name="name">
@@ -477,7 +459,7 @@ function RevokeTokenForm(props: {
       className="flex flex-wrap items-center gap-2"
       data-webmcp-tool="token-revoke-v1" data-webmcp-id={token.id}
     >
-      <input type="hidden" name="csrf" value={csrf} />
+      <CsrfHidden token={csrf} />
       <input type="hidden" name="action" value="revoke" />
       <input type="hidden" name="token_id" value={token.id} />
       <form.AppField name="confirm">

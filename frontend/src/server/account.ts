@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import type { AccountContext, AccountUser, Problem, SetAccountLocaleRequest, UpdateAccountRequest, UpdateNotificationPreferenceRequest } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -10,23 +10,23 @@ export type AccountLoadResult =
   | { status: 'signed-out' }
 
 export const loadAccount = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<AccountLoadResult> => {
-  const response = await privateUIFetch({
-    path: '/_internal/ui/v1/account',
-    method: 'GET',
-    session: context.session,
-    requestId: context.requestId,
-  })
-  if (response.status === 401) {
-    clearSessionCookies()
-    return { status: 'signed-out' }
-  }
-  if (!response.ok) {
-    const problem = await readProblem(response)
-    throw new Error(problem?.detail ?? 'Unable to load account')
-  }
+  const result = await loadPrivateGet<AccountContext>(
+    () =>
+      privateUIFetch({
+        path: '/_internal/ui/v1/account',
+        method: 'GET',
+        session: context.session,
+        requestId: context.requestId,
+      }),
+    {
+      onUnauthorized: () => clearSessionCookies(),
+      errorMessage: 'Unable to load account',
+    },
+  )
+  if (result.status !== 'ok') return { status: 'signed-out' }
   return {
     status: 'ok',
-    account: (await response.json()) as AccountContext,
+    account: result.data,
     csrf: context.csrfCookie,
   }
 })
@@ -48,7 +48,7 @@ export type AccountView =
 export function accountOptions() {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
-    // router-wide 60s cache across navigations (signed-out must bite).
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['account'] as const,
     queryFn: () => loadAccount(),
@@ -65,18 +65,20 @@ export const updateAccountProfile = createServerFn({ method: 'POST' }).middlewar
   .validator((input: UpdateAccountRequest & { csrf: string }) => input)
   .handler(async ({ data, context }): Promise<UpdateAccountResult> => {
     const { csrf, ...body } = data
-    const response = await privateUIFetch({
-      path: '/_internal/ui/v1/account',
-      method: 'PATCH',
-      session: context.session,
-      csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify(body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, user: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, user: (await response.json()) as AccountUser, problem: null }
+    const outcome = await privateMutation<AccountUser>(
+      () =>
+        privateUIFetch({
+          path: '/_internal/ui/v1/account',
+          method: 'PATCH',
+          session: context.session,
+          csrf,
+          origin: context.origin,
+          requestId: context.requestId,
+          body: JSON.stringify(body),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, user: outcome.result, problem: outcome.problem }
   })
 
 export type UpdateNotificationPreferenceResult = { status: number; problem: Problem | null }

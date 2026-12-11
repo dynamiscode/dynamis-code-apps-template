@@ -4,20 +4,12 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { completeEmailVerification, emailVerificationTokenOptions } from '../../../server/email-verification'
 import { Button } from '../../../components/ui/button'
 import { Alert } from '../../../components/ui/alert'
+import { RoutePending } from '../../../lib/route-boundaries'
+import { StatePage } from '../../../lib/state-page'
+import { headingPageClass } from '../../../lib/table-classes'
 
 const unavailableMessage = 'The email verification link is invalid or expired. It may already have been used.'
 
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
-// stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/account/verify-email/$token')({
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
@@ -37,35 +29,30 @@ function EmailVerificationPage() {
   const { data: queryData } = useSuspenseQuery(emailVerificationTokenOptions(token))
   const { valid } = queryData ?? loaderData
   if (!valid) {
-    return <Unavailable />
+    return (
+      <StatePage
+        headingId="verify-heading"
+        title="Verification link unavailable"
+        text={unavailableMessage}
+        sectionClassName="rounded-lg border bg-card text-card-foreground shadow-xl"
+        innerClassName="flex flex-col p-6 sm:p-8"
+      >
+        <p className="mt-4">
+          <Link className="underline underline-offset-2" to="/account">
+            Return to account
+          </Link>
+        </p>
+        <p className="mt-4">
+          <Link className="underline underline-offset-2" to="/login">
+            Back to sign in
+          </Link>
+        </p>
+      </StatePage>
+    )
   }
   return <ConfirmForm />
 }
 
-function Unavailable() {
-  return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="verify-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
-        <div className="flex flex-col p-6 sm:p-8">
-          <h1 id="verify-heading" className="text-2xl font-bold">
-            Verification link unavailable
-          </h1>
-          <p className="mt-2">{unavailableMessage}</p>
-          <p className="mt-4">
-            <Link className="underline underline-offset-2" to="/account">
-              Return to account
-            </Link>
-          </p>
-          <p className="mt-4">
-            <Link className="underline underline-offset-2" to="/login">
-              Back to sign in
-            </Link>
-          </p>
-        </div>
-      </section>
-    </div>
-  )
-}
 
 function ConfirmForm() {
   const { token } = Route.useParams()
@@ -112,7 +99,26 @@ function ConfirmForm() {
   }
 
   if (unavailable) {
-    return <Unavailable />
+    return (
+      <StatePage
+        headingId="verify-heading"
+        title="Verification link unavailable"
+        text={unavailableMessage}
+        sectionClassName="rounded-lg border bg-card text-card-foreground shadow-xl"
+        innerClassName="flex flex-col p-6 sm:p-8"
+      >
+        <p className="mt-4">
+          <Link className="underline underline-offset-2" to="/account">
+            Return to account
+          </Link>
+        </p>
+        <p className="mt-4">
+          <Link className="underline underline-offset-2" to="/login">
+            Back to sign in
+          </Link>
+        </p>
+      </StatePage>
+    )
   }
 
   if (verified) {
@@ -120,7 +126,7 @@ function ConfirmForm() {
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
         <section aria-labelledby="verify-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
           <div className="flex flex-col p-6 sm:p-8">
-            <h1 id="verify-heading" className="text-2xl font-bold">
+            <h1 id="verify-heading" className={headingPageClass}>
               Email verification
             </h1>
             <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="mt-4 outline-none">
@@ -146,7 +152,7 @@ function ConfirmForm() {
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="verify-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
         <div className="flex flex-col p-6 sm:p-8">
-          <h1 id="verify-heading" className="text-2xl font-bold">
+          <h1 id="verify-heading" className={headingPageClass}>
             Email verification
           </h1>
           <p className="mt-1">Confirm this email address to finish verifying your account.</p>

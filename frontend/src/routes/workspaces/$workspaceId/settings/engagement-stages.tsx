@@ -1,11 +1,13 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
   archiveEngagementStage,
@@ -18,7 +20,6 @@ import {
 } from '../../../../server/engagement-stages'
 import type { EngagementStageItem } from '../../../../server/private-ui-types'
 
-type Locale = 'en' | 'es'
 type StageKind = 'open' | 'won' | 'lost'
 
 const KINDS: StageKind[] = ['open', 'won', 'lost']
@@ -83,19 +84,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/engagement-stages')({
   head: () => ({ meta: [{ title: 'Engagement stages' }] }),
@@ -149,8 +138,7 @@ function EngagementStagesPage() {
 }
 
 function EngagementStagesStatusView({ data }: { data: EngagementStagesView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
@@ -174,8 +162,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
   const routeWorkspaceId = workspaceIdNum
   const { data: queryData } = useSuspenseQuery(engagementStagesOptions({ workspaceId: routeWorkspaceId }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -354,7 +341,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
   const kindLabel = (kind: string) => labels[kind] ?? kind
   const nativeHidden = (operation: string, extra: Record<string, string>) => (
     <>
-      <input type="hidden" name="csrf" value={csrf} />
+      <CsrfHidden token={csrf} />
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="operation" value={operation} />
       {Object.entries(extra).map(([name, value]) => (
@@ -425,7 +412,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
 
         {context?.canManageLabel ? (
           <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingLabel} onSubmit={(event) => { event.preventDefault(); void labelForm.handleSubmit() }}>
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="label" />
             <div>
@@ -453,7 +440,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
 
         {context?.canCreate ? (
           <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-6 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="create" />
             <div>
@@ -537,7 +524,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
               aria-busy={savingReorder}
               onSubmit={(event) => { event.preventDefault(); const move = pendingMove; if (move) void reorderForm.handleSubmit({ operation: 'confirm', stageId: move.stage.id, kind: move.newKind, beforeId: move.beforeId, count: move.count }) }}
             >
-              <input type="hidden" name="csrf" value={csrf} />
+              <CsrfHidden token={csrf} />
               <input type="hidden" name="locale" value={locale} />
               <input type="hidden" name="operation" value="reorder" />
               <input type="hidden" name="stageId" value={pendingMove.stage.id} />
@@ -644,7 +631,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
                             aria-busy={savingArchive}
                             onSubmit={(event) => { event.preventDefault(); void archiveForm.handleSubmit() }}
                           >
-                            <input type="hidden" name="csrf" value={csrf} />
+                            <CsrfHidden token={csrf} />
                             <input type="hidden" name="locale" value={locale} />
                             <input type="hidden" name="operation" value="archive" />
                             <input type="hidden" name="stageId" value={stage.id} />

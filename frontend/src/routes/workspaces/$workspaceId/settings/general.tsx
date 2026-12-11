@@ -3,12 +3,14 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../lib/status-screen'
+import { useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, workspaceGeneralSettingsOptions, type WorkspaceGeneralSettingsView } from '../../../../server/workspace-general'
 import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
 
-type Locale = 'en' | 'es'
 type WorkspaceLocale = '' | 'en' | 'es'
 type NotificationKind = 'security' | 'workspace' | 'system'
 
@@ -58,19 +60,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/general')({
   server: { handlers: { POST: ({ request, params }) => submitWorkspaceGeneralForm(request, params.workspaceId) } },
@@ -102,8 +92,7 @@ function WorkspaceGeneralSettingsPage() {
 }
 
 function WorkspaceGeneralSettingsStatusView({ data }: { data: WorkspaceGeneralSettingsView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'signed-out') {
     return (
@@ -116,12 +105,7 @@ function WorkspaceGeneralSettingsStatusView({ data }: { data: WorkspaceGeneralSe
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   return null
 }
@@ -133,8 +117,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
   // unchanged; only a failed load throws, to the same boundary as the
   // loader await.
   const { data } = useSuspenseQuery(workspaceGeneralSettingsOptions({ workspaceId: routeWorkspaceId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
 

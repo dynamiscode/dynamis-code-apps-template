@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { NativeSelect } from '../../../../components/ui/native-select'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { uploadFile, workspaceFilesOptions, type FilesQuery, type FilesView } from '../../../../server/files'
@@ -13,14 +13,17 @@ import {
   type ColumnDef,
   type ColumnFilter,
   type PaginationState,
-  type SortingState,
 } from '@tanstack/react-table'
 import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
 import type { FileItem, ListViewsContext } from '../../../../server/private-ui-types'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
+import { useLocale, formatDateMedium, type Locale } from '../../../../lib/locale'
+import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
+import { headingPageClass } from '../../../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 // Legacy file-list strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -173,36 +176,12 @@ function filesQueryFor(workspaceId: number, search: FilesSearch): FilesQuery {
   }
 }
 
-const rootApi = getRouteApi('__root__')
 
 // ROUTER-16 (transactions/clients pattern): rendered inside the root
 // shell/layout, so chrome survives while this leaf suspends on a
 // search-key change or its loader fails — the root boundary would drop
 // the shell.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
-function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
-  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
-  return (
-    <div role="alert" className="mx-auto max-w-xl p-6">
-      <h1 className="text-2xl font-bold">Something went wrong</h1>
-      <p className="mt-2">{message}</p>
-      {reset ? (
-        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
-          Try again
-        </button>
-      ) : null}
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
   head: () => ({ meta: [{ title: 'Files' }] }),
@@ -222,7 +201,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
     savedPromise.catch(() => {})
     const page = await context.queryClient.query(workspaceFilesOptions(filesQueryFor(workspaceId, deps)))
     if (page.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     const saved = page.status === 'ok' && page.context.canRead ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
@@ -230,7 +209,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
     return { page, saved: resolved.result }
   },
   pendingComponent: RoutePending,
-  errorComponent: RouteError,
+  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
   component: FilesPage,
 })
 
@@ -258,13 +237,6 @@ function hrefFor(path: string, search: FilesSearch, overrides: Partial<FilesSear
 // Files sortable keys are the SORTS whitelist field parts (`-` = desc).
 const SORTABLE_FILE_KEYS = ['original_name', 'size', 'created_at']
 
-function sortingFromSearch(search: FilesSearch): SortingState {
-  // Go defaults an absent sort to `-created_at` (internal/uiapi/files_list.go).
-  const raw = search.sort ?? '-created_at'
-  const desc = raw.startsWith('-')
-  const id = desc ? raw.slice(1) : raw
-  return SORTABLE_FILE_KEYS.includes(id) ? [{ id, desc }] : [{ id: 'created_at', desc: true }]
-}
 
 // Files filters are separate params, not one value per column: `mime` maps
 // to the detected_mime column; the size bounds ride together as the size
@@ -283,13 +255,12 @@ function columnFiltersFromSearch(search: FilesSearch): ColumnFilter[] {
 
 
 function FilesStatusView({ data }: { data: FilesView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const notFound = data.status === 'not-found'
   return (
     <main role="alert">
-      <h1 className="text-2xl font-bold">{notFound ? labels.notFound : labels.denied}</h1>
+      <h1 className={headingPageClass}>{notFound ? labels.notFound : labels.denied}</h1>
       <p className="mt-2">{notFound ? labels.notFoundBody : labels.deniedBody}</p>
     </main>
   )
@@ -331,8 +302,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     workspaceFilesOptions(filesQueryFor(workspaceIdNum, search)),
   )
   const queryClient = useQueryClient()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const errorRef = useRef<HTMLDivElement>(null)
@@ -347,11 +317,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
   const navigate = Route.useNavigate()
-  const dateFormat = new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en-US', { dateStyle: 'medium' })
-  const formatDate = (value: string) => {
-    const parsed = new Date(value)
-    return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed)
-  }
+  const formatDate = (value: string) => formatDateMedium(locale, value)
   const columns = [
     { key: 'original_name', label: labels.name },
     { key: 'id', label: 'ID' },
@@ -394,7 +360,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           ? formatDate(String(getValue()))
           : getValue(),
   }))
-  const seededSorting = sortingFromSearch(search)
+  const seededSorting = sortingFromSearch(search, SORTABLE_FILE_KEYS, { prefixed: true, defaultSort: '-created_at', fallbackId: 'created_at' })
   const seededColumnFilters = columnFiltersFromSearch(search)
   const seededPagination: PaginationState = {
     pageIndex:
@@ -474,7 +440,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const hasFilters = Boolean(search.q || search.mime || search.min_size !== undefined || search.max_size !== undefined)
   const page = context.page
   const limit = context.limit
-  const pageCount = limit > 0 ? Math.max(1, Math.ceil(context.total / limit)) : 1
+  const pageCount = pageCountFor(context.total, limit)
   const sortHref = (key: string) => {
     const active = (context.sort ?? '').replace(/^-/, '') === key
     const descending = active ? !(context.sort ?? '').startsWith('-') : key !== 'original_name'

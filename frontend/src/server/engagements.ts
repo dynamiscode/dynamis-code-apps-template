@@ -8,7 +8,7 @@ import type {
   EngagementItem,
   Problem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -39,28 +39,24 @@ export const loadWorkspaceEngagements = createServerFn({ method: 'GET' }).middle
     }
     if (data.page) params.set('page', String(data.page))
     const suffix = params.toString() ? `?${params.toString()}` : ''
-    const response = await privateUIFetch({
-      path: `${engagementsBase(data.workspaceId)}${suffix}`,
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
     // 403 (member without engagements:read) and 404 (non-member concealed
     // by Go) are the one denied state; no engagement data accompanies either.
-    if (response.status === 403 || response.status === 404) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load engagements')
-    }
-    return {
-      status: 'ok',
-      engagements: (await response.json()) as EngagementsContext,
-      csrf: context.csrfCookie,
-    }
+    const result = await loadPrivateGet<EngagementsContext>(
+      () =>
+        privateUIFetch({
+          path: `${engagementsBase(data.workspaceId)}${suffix}`,
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403, 404],
+        errorMessage: 'Unable to load engagements',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', engagements: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -127,21 +123,17 @@ export const bulkMoveWorkspaceEngagements = createServerFn({ method: 'POST' }).m
   .validator((input: BulkMoveEngagementsRequest & { workspaceId: number; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<BulkMoveEngagementsOutcome> => {
     const { workspaceId, csrf, ...body } = data
-    const response = await privateUIFetch({
-      path: `${engagementsBase(workspaceId)}/bulk-move`,
-      method: 'POST',
-      session: context.session,
-      csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify(body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok)
-      return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-    return {
-      status: response.status,
-      result: (await response.json()) as BulkMoveEngagementsResult,
-      problem: null,
-    }
+    return privateMutation<BulkMoveEngagementsResult>(
+      () =>
+        privateUIFetch({
+          path: `${engagementsBase(workspaceId)}/bulk-move`,
+          method: 'POST',
+          session: context.session,
+          csrf,
+          origin: context.origin,
+          requestId: context.requestId,
+          body: JSON.stringify(body),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
   })

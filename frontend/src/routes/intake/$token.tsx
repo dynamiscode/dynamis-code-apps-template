@@ -6,6 +6,9 @@ import { Alert } from '../../components/ui/alert'
 import { Textarea } from '../../components/ui/textarea'
 import { useAppForm } from '../../lib/app-form'
 import { handlePublicIntakeNative, publicIntakeOptions, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
+import { RoutePending } from '../../lib/route-boundaries'
+import { StatePage } from '../../lib/state-page'
+import { headingPageClass } from '../../lib/table-classes'
 
 type FieldName = 'name' | 'phone' | 'email' | 'notes' | 'consent'
 
@@ -13,17 +16,6 @@ const unavailableMessage = 'This form is unavailable. It may have been turned of
 const genericErrorMessage = 'Unable to send your message. Please try again.'
 const fieldOrder: FieldName[] = ['name', 'phone', 'email', 'notes', 'consent']
 
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
-// stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/intake/$token')({
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
@@ -44,25 +36,11 @@ function PublicIntakePage() {
   const { data: queryData } = useSuspenseQuery(publicIntakeOptions(token))
   const { available, consentText } = queryData ?? loaderData
   if (!available) {
-    return <Unavailable />
+    return <StatePage headingId="intake-heading" title="Form unavailable" text={unavailableMessage} />
   }
   return <IntakeForm consentText={consentText ?? ''} />
 }
 
-function Unavailable() {
-  return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="intake-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="intake-heading" className="text-2xl font-bold">
-            Form unavailable
-          </h1>
-          <p className="mt-2">{unavailableMessage}</p>
-        </div>
-      </section>
-    </div>
-  )
-}
 
 function IntakeForm({ consentText }: { consentText: string }) {
   const { token } = Route.useParams()
@@ -124,7 +102,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
   }, [submitted])
 
   if (unavailable) {
-    return <Unavailable />
+    return <StatePage headingId="intake-heading" title="Form unavailable" text={unavailableMessage} />
   }
 
   if (submitted) {
@@ -133,7 +111,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
         <section aria-labelledby="intake-heading" className="rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <div ref={thanksRef} tabIndex={-1} className="outline-none">
-              <h1 id="intake-heading" className="text-2xl font-bold">
+              <h1 id="intake-heading" className={headingPageClass}>
                 Thank you. Your message has been received.
               </h1>
             </div>
@@ -151,7 +129,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="intake-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="intake-heading" className="text-2xl font-bold">
+          <h1 id="intake-heading" className={headingPageClass}>
             Contact us
           </h1>
           <p id="intake-contact-help" className="mt-1">

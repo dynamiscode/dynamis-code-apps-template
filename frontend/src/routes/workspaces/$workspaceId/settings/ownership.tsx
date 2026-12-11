@@ -2,8 +2,10 @@ import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acceptOwnership,
@@ -17,7 +19,6 @@ import {
 import type { WorkspaceOwnershipContext } from '../../../../server/private-ui-types'
 import { z } from 'zod'
 
-type Locale = 'en' | 'es'
 
 // Legacy ownership strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -115,19 +116,7 @@ const ownershipSearchSchema = z
     ...rest,
   }))
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownership')({
   // A static import of the native handler exposes server-only dependencies to the client bundle.
@@ -150,11 +139,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownershi
   component: OwnershipPage,
 })
 
-function formatTime(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',
-  }).format(new Date(iso)) + ' UTC'
-}
 
 type Busy = 'propose' | 'accept' | 'cancel' | 'leave' | 'reauth' | null
 
@@ -178,8 +162,7 @@ function OwnershipPage() {
 }
 
 function OwnershipStatusView({ data }: { data: WorkspaceOwnershipView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
@@ -204,8 +187,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   // a resolved value and renders unchanged below.
   const { data: queryData } = useSuspenseQuery(workspaceOwnershipOptions({ workspaceId: routeWorkspaceId }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -453,7 +435,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="action" value="propose" />
             <form.AppForm>
             <div className="flex flex-col gap-1">
@@ -499,7 +481,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="action" value="cancel" />
             <form.AppForm>
             {confirmField('confirm-cancel-transfer', labels.cancelConfirm)}
@@ -523,7 +505,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="action" value="accept" />
             <form.AppForm>
             {freshAuth('accept')}
@@ -545,7 +527,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="action" value="leave" />
             <form.AppForm>
             {confirmField('confirm-leave-workspace', labels.leaveConfirm)}

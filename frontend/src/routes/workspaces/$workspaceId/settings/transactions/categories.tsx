@@ -1,9 +1,11 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { Button } from '../../../../../components/ui/button'
-import { busyFormOptions, useAppForm } from '../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { Link, createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   archiveExpenseCategory,
@@ -16,7 +18,6 @@ import {
 import { handleExpenseCategoryForm } from '../../../../../server/expense-categories-form'
 import type { ExpenseCategoryItem } from '../../../../../server/private-ui-types'
 
-type Locale = 'en' | 'es'
 
 // Legacy transaction category strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -54,19 +55,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
-// chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/categories')({
   head: () => ({ meta: [{ title: 'Manage expense categories' }] }),
@@ -105,8 +94,7 @@ function ExpenseCategoriesPage() {
 }
 
 function ExpenseCategoriesStatusView({ data }: { data: ExpenseCategoriesView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
@@ -129,8 +117,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   // it keeps the loader-provided view, as before.
   const { data: queryData } = useSuspenseQuery(expenseCategoriesOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -268,7 +255,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
 
         {context?.canCreate ? (
           <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="action" value="create" />
             <div>
               <createForm.AppField
@@ -353,7 +340,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
                           onToggleConfirm={() => setConfirmArchiveId(confirmArchiveId === item.id ? '' : item.id)}
                           onCancelConfirm={() => setConfirmArchiveId('')}
                         />
-                        {context.canArchive ? <noscript><details><summary>{labels.archive}</summary><p>{labels.archiveConfirm}</p><form method="post"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={item.id} /><button name="action" value="archive">{labels.confirm}</button></form></details></noscript> : null}
+                        {context.canArchive ? <noscript><details><summary>{labels.archive}</summary><p>{labels.archiveConfirm}</p><form method="post"><CsrfHidden token={csrf} /><input type="hidden" name="id" value={item.id} /><button name="action" value="archive">{labels.confirm}</button></form></details></noscript> : null}
                       </details>
                     ) : (
                       <span>{item.name}</span>
@@ -398,7 +385,7 @@ function CategoryEditForm({
       aria-busy={saving}
       onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
     >
-      <input type="hidden" name="csrf" value={csrf} />
+      <CsrfHidden token={csrf} />
       <input type="hidden" name="action" value="rename" />
       <input type="hidden" name="id" value={item.id} />
       <div>

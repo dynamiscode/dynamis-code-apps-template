@@ -1,29 +1,23 @@
 import { createServerFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { Session } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, secureCookies, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateUIFetch, readProblem, csrfCookieName, secureCookies, sessionCookieName } from './private-ui'
 
 export const loadCurrentSession = createServerFn({ method: 'GET' }).handler(async () => {
   setResponseHeader('Cache-Control', 'private, no-store')
   const cookies = getCookies()
-  const response = await privateUIFetch({
-    path: '/_internal/ui/v1/session',
-    method: 'GET',
-    session: cookies[sessionCookieName],
-    requestId: getRequestHeader('x-request-id'),
-  })
-  if (response.status === 401) {
-    clearSessionCookies()
-    return { session: null, csrf: null }
-  }
-  if (!response.ok) {
-    const problem = await readProblem(response)
-    throw new Error(problem?.detail ?? 'Unable to load session')
-  }
-  return {
-    session: (await response.json()) as Session,
-    csrf: cookies[csrfCookieName] ?? null,
-  }
+  const result = await loadPrivateGet<Session>(
+    () =>
+      privateUIFetch({
+        path: '/_internal/ui/v1/session',
+        method: 'GET',
+        session: cookies[sessionCookieName],
+        requestId: getRequestHeader('x-request-id'),
+      }),
+    { onUnauthorized: () => clearSessionCookies(), errorMessage: 'Unable to load session' },
+  )
+  if (result.status !== 'ok') return { session: null, csrf: null }
+  return { session: result.data, csrf: cookies[csrfCookieName] ?? null }
 })
 
 export const setUserLocale = createServerFn({ method: 'POST' })

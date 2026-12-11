@@ -4,14 +4,15 @@ import { Button } from '../../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { useAppForm } from '../../../../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../../../lib/locale'
 import type { ManagementPresetControls, PresetPreviewResult } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { applyPreset, presetApplyOptions, previewPresetApply, type PresetApplyView } from '../../../../../../../server/workspace-preset-apply'
 import { handleNativePresetApply } from '../../../../../../../server/preset-apply-native'
 
-type Locale = 'en' | 'es'
 type Action = '' | 'set' | 'reset'
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
 type GrantCategory = 'limits' | 'features' | 'connections'
@@ -169,19 +170,7 @@ const LABELS: Record<Locale, Labels> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId')({
   server: { handlers: { POST: ({ request, params }) => handleNativePresetApply(request, params.workspaceId, params.targetId) } },
@@ -222,8 +211,7 @@ function PresetApplyPage() {
 }
 
 function PresetApplyStatusView({ data, workspaceId }: { data: PresetApplyView; workspaceId: number }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'signed-out') {
     return (
@@ -256,8 +244,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
   // invalid-target arrive as resolved values, not throws, so their
   // branches below render unchanged.
   const { data } = useSuspenseQuery(presetApplyOptions({ workspaceId, targetId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const [review, setReview] = useState<PresetPreviewResult | null>(null)
@@ -391,7 +378,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
     <div className="flex flex-col gap-6">
       <noscript>
         <form method="post">
-          <input type="hidden" name="csrf" value={csrf ?? ''} />
+          <CsrfHidden token={csrf ?? ''} />
           <input type="hidden" name="locale" value={locale} />
           <Button type="submit" name="intent" value="edit">{labels.title}</Button>
         </form>
@@ -488,7 +475,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
           </div>
 
           <form method="post" onSubmit={(event) => void submitApply(event)} className="mt-6">
-            <input type="hidden" name="csrf" value={csrf ?? ''} />
+            <CsrfHidden token={csrf ?? ''} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="reviewToken" value={review.reviewToken} />
             <label className="flex min-h-11 items-center gap-2" htmlFor="preset-apply-confirm">
@@ -563,7 +550,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
           </section>
 
           <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}>
-            <input type="hidden" name="csrf" value={csrf ?? ''} />
+            <CsrfHidden token={csrf ?? ''} />
             <input type="hidden" name="locale" value={locale} />
             <form.AppField name="presetId">
               {(field) => <input type="hidden" name="presetId" value={field.state.value ?? ''} readOnly />}

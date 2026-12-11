@@ -4,15 +4,19 @@ import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { createFileRoute, getRouteApi, redirect, useBlocker, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { getCookies } from '@tanstack/react-start/server'
 import { createNewClient, newClientOptions, type NewClientOutcome, type NewClientView } from '../../../../server/client-new'
 import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
 import { loadShellContext } from '../../../../server/shell'
+import { useLocale, type Locale } from '../../../../lib/locale'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { StatePage } from '../../../../lib/state-page'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { headingPageClass } from '../../../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 // Legacy new-client strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -44,19 +48,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
 // chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
   pendingComponent: RoutePending,
@@ -108,7 +102,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     const result = await context.queryClient.query(newClientOptions({ workspaceId }))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     return result
   },
@@ -121,30 +115,17 @@ function NewClientPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided denied view here instead of querying. Valid ids
   // render via NewClientContent, whose options the loader already
   // prefetched through queryClient.query.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <NewClientStatusView data={loaderData} />
+    return loaderData.status === 'denied' ? <StatePage sectionClassName={null} textAlert title={labels.denied} text={labels.deniedBody} /> : null
   }
   return <NewClientContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
-}
-
-function NewClientStatusView({ data }: { data: NewClientView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
-  }
-  return null
 }
 
 function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: NewClientView }) {
@@ -157,8 +138,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
   // cold suspend is covered by the route pendingComponent inside the shell.
   const { data: queryData } = useSuspenseQuery(newClientOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const errorRef = useRef<HTMLDivElement>(null)
   const keepRef = useRef<HTMLButtonElement>(null)
@@ -248,7 +228,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
   if (data.status === 'denied') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )
@@ -304,7 +284,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
         <a href={backHref} className="text-primary underline underline-offset-4 hover:text-primary/80" onClick={guardDiscard}>{backLabel}</a>
       </p>
       <div>
-        <h1 className="text-2xl font-bold">{labels.newClient}</h1>
+        <h1 className={headingPageClass}>{labels.newClient}</h1>
         <p className="text-sm opacity-80">{labels.title}</p>
       </div>
 

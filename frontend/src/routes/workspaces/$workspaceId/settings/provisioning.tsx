@@ -2,10 +2,12 @@ import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createProvisioningCredential,
@@ -16,7 +18,6 @@ import {
 } from '../../../../server/provisioning'
 import { handleProvisioningForm } from '../../../../server/provisioning-form'
 
-type Locale = 'en' | 'es'
 
 // Legacy SCIM strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -82,19 +83,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisioning')({
   head: () => ({ meta: [{ title: 'SCIM provisioning' }] }),
@@ -137,8 +126,7 @@ function WorkspaceProvisioningPage() {
 }
 
 function WorkspaceProvisioningStatusView({ data }: { data: WorkspaceProvisioningView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
@@ -158,8 +146,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
   // as resolved values, not throws, so their handling below is unchanged;
   // only a failed load throws, to the same boundary as the loader await.
   const { data } = useSuspenseQuery(workspaceProvisioningOptions({ workspaceId: routeWorkspaceId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
@@ -319,7 +306,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
               onSubmit={(event) => { event.preventDefault(); void roleForm.handleSubmit() }}
               aria-busy={savingRole}
             >
-              <input type="hidden" name="csrf" value={csrf} />
+              <CsrfHidden token={csrf} />
               <input type="hidden" name="operation" value="default-role" />
               <div>
                 <label htmlFor="scim-default-role" className="mt-1 block font-medium">{labels.defaultRole}</label>
@@ -375,7 +362,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
             </>
           ) : null}
           <form method="post" action={`/workspaces/${workspaceId}/settings/provisioning`} className="mt-4" onSubmit={(event) => { event.preventDefault(); void onCreate() }}>
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="operation" value="create" />
             <Button type="submit" className="min-h-11" disabled={busy !== null}>
               {labels.create}
@@ -389,7 +376,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
           <h2 id="scim-revoke-heading" className="text-lg font-semibold">{labels.revokeTitle}</h2>
           <p className="mt-2">{labels.revokeDescription}</p>
           <form method="post" action={`/workspaces/${workspaceId}/settings/provisioning`} className="mt-4 flex flex-wrap items-center gap-4" onSubmit={(event) => { event.preventDefault(); void onRevoke() }}>
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="operation" value="revoke" />
             <label className="flex min-h-11 items-center gap-2">
               <Checkbox

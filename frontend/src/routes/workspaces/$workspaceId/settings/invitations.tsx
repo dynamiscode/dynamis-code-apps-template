@@ -2,10 +2,12 @@ import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import {
@@ -26,7 +28,6 @@ import { clearInvitationBeforeHydration, readInvitationBeforeHydration } from '.
 const invitationTableFeatures = tableFeatures({})
 type InvitationTableFeatures = typeof invitationTableFeatures
 
-type Locale = 'en' | 'es'
 
 // Legacy invitation strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -82,17 +83,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitations')({
   // Keep the server-only handler out of the client bundle.
@@ -117,11 +107,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitati
   component: WorkspaceInvitationsPage,
 })
 
-function formatTime(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',
-  }).format(new Date(iso)) + ' UTC'
-}
 
 function WorkspaceInvitationsPage() {
   const loaderData = Route.useLoaderData()
@@ -139,8 +124,7 @@ function WorkspaceInvitationsPage() {
 }
 
 function WorkspaceInvitationsStatusView({ data }: { data: WorkspaceInvitationsView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
@@ -163,7 +147,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   const routeWorkspaceId = workspaceIdNum
   const { data } = useSuspenseQuery(workspaceInvitationsOptions({ workspaceId: routeWorkspaceId }))
   const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
@@ -343,7 +327,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
             data-webmcp-id={context?.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
             {context?.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
               <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`} onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
-                <input type="hidden" name="csrf" value={csrf} />
+                <CsrfHidden token={csrf} />
                 <input type="hidden" name="action" value="resend" />
                 <input type="hidden" name="invitation_id" value={invitation.id} />
               <Button
@@ -357,7 +341,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
             ) : null}
             {context?.canDelete && invitation.status === 'pending' ? (
               <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`} onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}>
-                <input type="hidden" name="csrf" value={csrf} />
+                <CsrfHidden token={csrf} />
                 <input type="hidden" name="action" value="revoke" />
                 <input type="hidden" name="invitation_id" value={invitation.id} />
                 <label className="flex min-h-11 items-center gap-2">
@@ -524,7 +508,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
               method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`}
               onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
             >
-              <input type="hidden" name="csrf" value={csrf} />
+              <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
               <fieldset disabled={busy === 'create'} className="flex flex-col gap-4">
               <div>

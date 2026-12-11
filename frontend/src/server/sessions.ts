@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { AccountSessionsContext, Problem, RevokeSessionResult } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -11,25 +11,19 @@ export type SessionsLoadResult =
   | { status: 'signed-out' }
 
 export const loadSessions = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<SessionsLoadResult> => {
-  const response = await privateUIFetch({
-    path: '/_internal/ui/v1/account/sessions',
-    method: 'GET',
-    session: context.session,
-    requestId: context.requestId,
-  })
-  if (response.status === 401) {
-    clearSessionCookies()
-    return { status: 'signed-out' }
-  }
-  if (!response.ok) {
-    const problem = await readProblem(response)
-    throw new Error(problem?.detail ?? 'Unable to load sessions')
-  }
-  return {
-    status: 'ok',
-    sessions: (await response.json()) as AccountSessionsContext,
-    csrf: context.csrfCookie,
-  }
+  const result = await loadPrivateGet<AccountSessionsContext>(
+    () =>
+      privateUIFetch({
+        path: '/_internal/ui/v1/account/sessions',
+        method: 'GET',
+        session: context.session,
+        requestId: context.requestId,
+      }),
+    { onUnauthorized: () => clearSessionCookies(), errorMessage: 'Unable to load sessions' },
+  )
+  if (result.status === 'signed-out') return result
+  if (result.status === 'denied') throw new Error('Unable to load sessions')
+  return { status: 'ok', sessions: result.data, csrf: context.csrfCookie }
 })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -49,7 +43,7 @@ export type SessionsView =
 export function sessionsOptions() {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
-    // router-wide 60s cache across navigations (revoked sessions must bite).
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['account-sessions'] as const,
     queryFn: () => loadSessions(),
@@ -66,18 +60,19 @@ export type RevokeSessionOutcome =
 export const revokeSession = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { sessionId: string; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<RevokeSessionOutcome> => {
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/account/sessions/${encodeURIComponent(data.sessionId)}/revoke`,
-      method: 'POST',
-      session: context.session,
-      csrf: data.csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-    const result = (await response.json()) as RevokeSessionResult
+    const outcome = await privateMutation<RevokeSessionResult>(
+      () =>
+        privateUIFetch({
+          path: `/_internal/ui/v1/account/sessions/${encodeURIComponent(data.sessionId)}/revoke`,
+          method: 'POST',
+          session: context.session,
+          csrf: data.csrf,
+          origin: context.origin,
+          requestId: context.requestId,
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
     // Revoking the current session ends this local session too.
-    if (result.currentSessionRevoked) clearSessionCookies()
-    return { status: response.status, result, problem: null }
+    if (outcome.result?.currentSessionRevoked) clearSessionCookies()
+    return outcome
   })

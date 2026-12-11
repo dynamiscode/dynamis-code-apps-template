@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { IntakeSettingsContext, IntakeSettingsRequest, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateMutation, privateUIFetch, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -56,7 +56,8 @@ export type IntakeSettingsView =
 // read. Server identity is workspaceId only; key/input hold no session/CSRF/token values.
 export function intakeSettingsOptions(query: { workspaceId: number }) {
   return queryOptions({
-    // staleTime 0: loader prefetches carry authorized data; never serve the router-wide cache across navigations.
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['intake-settings', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadIntakeSettings({ data: { workspaceId: query.workspaceId } }),
@@ -73,17 +74,18 @@ export type IntakeSettingsOutcome =
 export const mutateIntakeSettings = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; action: IntakeSettingsAction; body: IntakeSettingsRequest; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<IntakeSettingsOutcome> => {
-    const response = await privateUIFetch({
-      path: `${settingsPath(data.workspaceId)}/${data.action}`,
-      method: 'POST',
-      session: context.session,
-      csrf: data.csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify(data.body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok)
-      return { status: response.status, context: null, problem: ((await readProblem(response)) ?? null) as Problem | null }
-    return { status: response.status, context: (await response.json()) as IntakeSettingsContext, problem: null }
+    const outcome = await privateMutation<IntakeSettingsContext>(
+      () =>
+        privateUIFetch({
+          path: `${settingsPath(data.workspaceId)}/${data.action}`,
+          method: 'POST',
+          session: context.session,
+          csrf: data.csrf,
+          origin: context.origin,
+          requestId: context.requestId,
+          body: JSON.stringify(data.body),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, context: outcome.result, problem: outcome.problem }
   })

@@ -1,4 +1,6 @@
-import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
@@ -13,7 +15,6 @@ type WebhookDelivery = WebhookDeliveriesContext['deliveries'][number]
 const deliveriesTableFeatures = tableFeatures({})
 type DeliveriesTableFeatures = typeof deliveriesTableFeatures
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -82,19 +83,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries')({
   loader: async ({ params, context }) => {
@@ -133,8 +122,7 @@ function WebhookDeliveriesPage() {
 }
 
 function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: WebhookDeliveriesView; workspaceIdParam: string }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'signed-out') {
     return (
@@ -173,8 +161,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
   // branches below render unchanged. TABLE core consumes `data` unchanged.
   const { data } = useSuspenseQuery(webhookDeliveriesOptions({ workspaceId, webhookId }))
   const params = { workspaceId: workspaceIdParam, webhookId }
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const deliveries = data.status === 'ok' ? data.context.deliveries : []

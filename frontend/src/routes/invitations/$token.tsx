@@ -4,6 +4,8 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { loadInvitationLanding, sendInvitationVerification } from '../../server/invitation-landing'
 import { beginInvitationContinuation } from '../../server/invitation-continuation'
+import { StatePage } from '../../lib/state-page'
+import { headingPageClass } from '../../lib/table-classes'
 
 const unavailableMessage =
   'This invitation link is unavailable. It may have expired, been revoked, or already been used. The inviter\'s authority or the offered roles may also have changed. Ask the inviter to review the access and send a new invitation.'
@@ -29,14 +31,14 @@ function InvitationLandingPage() {
 function InvitationLanding() {
   const { valid, email, workspaceName, role, authenticated } = Route.useLoaderData()
   if (!valid) {
-    return <Unavailable />
+    return <StatePage headingId="invitation-heading" title="Workspace invitation" text={unavailableMessage}><p className="mt-4"><Link className="underline" to="/login">Back to sign in</Link></p><p className="mt-4"><Link className="underline" to="/">Home</Link></p></StatePage>
   }
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <p className="eyebrow">Workspace invitation</p>
-          <h1 id="invitation-heading" className="text-2xl font-bold">
+          <h1 id="invitation-heading" className={headingPageClass}>
             Workspace invitation
           </h1>
           <p className="mt-2">
@@ -85,7 +87,7 @@ function AuthenticatedNextStep() {
   }
 
   if (unavailable) {
-    return <Unavailable />
+    return <StatePage headingId="invitation-heading" title="Workspace invitation" text={unavailableMessage}><p className="mt-4"><Link className="underline" to="/login">Back to sign in</Link></p><p className="mt-4"><Link className="underline" to="/">Home</Link></p></StatePage>
   }
 
   return (
@@ -154,7 +156,7 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
   }
 
   if (unavailable) {
-    return <Unavailable />
+    return <StatePage headingId="invitation-heading" title="Workspace invitation" text={unavailableMessage}><p className="mt-4"><Link className="underline" to="/login">Back to sign in</Link></p><p className="mt-4"><Link className="underline" to="/">Home</Link></p></StatePage>
   }
 
   if (sent) {
@@ -198,27 +200,4 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
   )
 }
 
-function Unavailable() {
-  return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="invitation-heading" className="text-2xl font-bold">
-            Workspace invitation
-          </h1>
-          <p className="mt-2">{unavailableMessage}</p>
-          <p className="mt-4">
-            <Link className="underline" to="/login">
-              Back to sign in
-            </Link>
-          </p>
-          <p className="mt-4">
-            <Link className="underline" to="/">
-              Home
-            </Link>
-          </p>
-        </div>
-      </section>
-    </div>
-  )
-}
+

@@ -1,6 +1,6 @@
 import { alertVariants } from '../../../components/ui/alert'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import { useSelector } from '@tanstack/react-form'
@@ -32,8 +32,11 @@ import type {
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
+import { useLocale, type Locale } from '../../../lib/locale'
+import { RoutePending, RouteError } from '../../../lib/route-boundaries'
+import { throwSignedOut } from '../../../lib/auth-redirects'
+import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 // Legacy scheduling strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -111,32 +114,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
-function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
-  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
-  return (
-    <div role="alert" className="mx-auto max-w-xl p-6">
-      <h1 className="text-2xl font-bold">Something went wrong</h1>
-      <p className="mt-2">{message}</p>
-      {reset ? (
-        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
-          Try again
-        </button>
-      ) : null}
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
   server: { handlers: { POST: ({ request, params }) => handleSchedulingCreate(request, params.workspaceId) } },
@@ -150,12 +129,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     // a failed load propagates to the error boundary as before.
     const result = await context.queryClient.query(workspaceSchedulingOptions({ workspaceId }))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     return result
   },
   pendingComponent: RoutePending,
-  errorComponent: RouteError,
+  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
   component: SchedulingPage,
 })
 
@@ -177,13 +156,12 @@ function SchedulingPage() {
 }
 
 function SchedulingStatusView({ data }: { data: WorkspaceSchedulingView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )
@@ -191,7 +169,7 @@ function SchedulingStatusView({ data }: { data: WorkspaceSchedulingView }) {
   if (data.status === 'unavailable') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <div role="alert" className={alertVariants({ variant: 'warning', className: 'mt-4 outline-none' })}>
           <span><strong>{labels.unavailableTitle}.</strong> {labels.unavailableBody}</span>
         </div>
@@ -217,8 +195,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   // below render them unchanged; only a failed load throws, to RouteError
   // /the loader await. Search params stay the source of truth above.
   const { data } = useSuspenseQuery(workspaceSchedulingOptions({ workspaceId: workspaceIdNum }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -415,7 +392,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
       </div>
 
       {!enabled ? (
@@ -444,7 +421,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       {canUpdateHours ? (
         <section aria-labelledby="scheduling-zone-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
           <div className="p-6">
-            <h2 id="scheduling-zone-title" className="text-lg font-semibold">{labels.zone}</h2>
+            <h2 id="scheduling-zone-title" className={headingSectionClass}>{labels.zone}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void zoneForm.handleSubmit() }}>
               <zoneForm.AppForm>
                 <input type="hidden" name="csrf" value={csrf} />
@@ -469,7 +446,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       {canCreateResource ? (
         <section aria-labelledby="scheduling-create-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
           <div className="p-6">
-            <h2 id="scheduling-create-title" className="text-lg font-semibold">{labels.create}</h2>
+            <h2 id="scheduling-create-title" className={headingSectionClass}>{labels.create}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
               <createForm.AppForm>
                 <input type="hidden" name="csrf" value={csrf} />
@@ -505,7 +482,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       {!context?.canReadResources && canUpdateResource ? (
         <section aria-labelledby="scheduling-target-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
           <div className="p-6">
-            <h2 id="scheduling-target-title" className="text-lg font-semibold">{labels.edit}</h2>
+            <h2 id="scheduling-target-title" className={headingSectionClass}>{labels.edit}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void targetForm.handleSubmit() }}>
               <targetForm.AppForm>
                 <input type="hidden" name="csrf" value={csrf} />

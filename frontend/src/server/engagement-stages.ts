@@ -9,7 +9,7 @@ import type {
   EngagementStagesContext,
   ReorderEngagementStagesResult,
 } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type EngagementStagesLoadResult =
@@ -25,24 +25,24 @@ export const loadEngagementStages = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<EngagementStagesLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: stagesPath(data.workspaceId),
-      method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403 || response.status === 404) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load engagement stages')
-    }
+    const result = await loadPrivateGet<EngagementStagesContext>(
+      () =>
+        privateUIFetch({
+          path: stagesPath(data.workspaceId),
+          method: 'GET',
+          session: cookies[sessionCookieName],
+          requestId: getRequestHeader('x-request-id'),
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403, 404],
+        errorMessage: 'Unable to load engagement stages',
+      },
+    )
+    if (result.status !== 'ok') return result
     return {
       status: 'ok',
-      context: (await response.json()) as EngagementStagesContext,
+      context: result.data,
       csrf: cookies[csrfCookieName] ?? null,
     }
   })
@@ -86,23 +86,24 @@ async function stagePost<T>(
   body: Record<string, unknown>,
 ): Promise<EngagementStageOutcome<T>> {
   setResponseHeader('Cache-Control', 'private, no-store')
-  const response = await privateUIFetch({
-    path,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok)
-    return {
-      status: response.status,
-      result: null,
-      problem: ((await readProblem(response)) ?? null) as EngagementStageProblem | null,
-    }
-  return { status: response.status, result: (await response.json()) as T, problem: null }
+  const outcome = await privateMutation<T>(
+    () =>
+      privateUIFetch({
+        path,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify(body),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  return {
+    status: outcome.status,
+    result: outcome.result,
+    problem: outcome.problem as EngagementStageProblem | null,
+  }
 }
 
 export const createEngagementStage = createServerFn({ method: 'POST' })

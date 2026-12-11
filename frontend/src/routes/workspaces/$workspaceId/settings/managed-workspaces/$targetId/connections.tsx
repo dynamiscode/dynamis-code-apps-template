@@ -1,10 +1,12 @@
 import { Alert, alertVariants } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { useAppForm } from '../../../../../../lib/app-form'
+import { CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
 import { z } from 'zod'
 import type { ManagedConnectionSummary } from '../../../../../../server/private-ui-types'
 import {
@@ -15,7 +17,6 @@ import {
   type ManagedConnectionsView,
 } from '../../../../../../server/managed-connections'
 
-type Locale = 'en' | 'es'
 type Review = '' | 'apply' | 'remove'
 type Labels = Record<string, string>
 
@@ -68,7 +69,6 @@ const LABELS: Record<Locale, Labels> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
 // saved: '1' | 1 | true -> true, else false; catch+prefault keeps keys always present, as manual validator.
 const managedConnectionsSearchSchema = z.object({
@@ -76,17 +76,6 @@ const managedConnectionsSearchSchema = z.object({
   error: z.string().optional().catch(undefined).prefault(undefined),
 })
 
-// ROUTER-16 pattern (audit/roles): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections')({
   pendingComponent: RoutePending,
@@ -139,8 +128,7 @@ function ManagedConnectionsPage() {
 }
 
 function ManagedConnectionsStatusView({ data, workspaceId }: { data: ManagedConnectionsView; workspaceId: number }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const invalid = data.status === 'invalid-target'
   return (
@@ -164,8 +152,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
   // throws, so the branches below render them unchanged.
   const { data } = useSuspenseQuery(managedConnectionsOptions({ workspaceId, targetId }))
   const search = Route.useSearch()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const [view, setView] = useState(data.status === 'ok' ? data.context : null)
@@ -322,7 +309,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
       <noscript>
         {view.source.configured ? <details><summary>{labels.reviewApply}</summary>{summary(view.afterApply)}
           <form method="post">
-            <input type="hidden" name="csrf" value={data.csrf ?? ''} />
+            <CsrfHidden token={data.csrf ?? ''} />
             <input type="hidden" name="action" value="apply" />
             <input type="hidden" name="reviewToken" value={view.reviewToken} />
             <Button type="submit" disabled={!data.csrf}>{labels.apply}</Button>
@@ -330,7 +317,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
         </details> : null}
         {view.applied ? <details><summary>{labels.reviewRemove}</summary><p>{labels.fallback}</p>{summary(view.afterRemoval)}
           <form method="post">
-            <input type="hidden" name="csrf" value={data.csrf ?? ''} />
+            <CsrfHidden token={data.csrf ?? ''} />
             <input type="hidden" name="action" value="remove" />
             <input type="hidden" name="reviewToken" value={view.reviewToken} />
             <Button type="submit" disabled={!data.csrf || !view.afterRemoval.configured}>{labels.remove}</Button>
@@ -343,7 +330,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
           <h2 id="connection-review-apply-title" className="text-lg font-semibold">{labels.reviewApply}</h2>
           {summary(view.afterApply)}
           <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={applying} className="mt-4 flex flex-wrap gap-2">
-            <input type="hidden" name="csrf" value={data.csrf ?? ''} />
+            <CsrfHidden token={data.csrf ?? ''} />
             <applyForm.AppField name="reviewToken">
               {(field) => <input type="hidden" name="reviewToken" value={field.state.value} onChange={(event) => field.handleChange(event.target.value)} />}
             </applyForm.AppField>
@@ -362,7 +349,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
             </Alert>
           ) : null}
           <form method="post" onSubmit={(event) => { event.preventDefault(); void removeForm.handleSubmit() }} aria-busy={removing} className="mt-4 flex flex-wrap gap-2">
-            <input type="hidden" name="csrf" value={data.csrf ?? ''} />
+            <CsrfHidden token={data.csrf ?? ''} />
             <removeForm.AppField name="reviewToken">
               {(field) => <input type="hidden" name="reviewToken" value={field.state.value} onChange={(event) => field.handleChange(event.target.value)} />}
             </removeForm.AppField>

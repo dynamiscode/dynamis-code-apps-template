@@ -1,12 +1,13 @@
 import { Alert } from '../../../../../../components/ui/alert'
 import { Badge } from '../../../../../../components/ui/badge'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../../lib/locale'
 import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { managementPresetsOptions, type ManagementPresetsView } from '../../../../../../server/management-presets'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -87,24 +88,12 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
 // catch+prefault: missing/invalid -> undefined (key always present, as manual validator)
 const managementPresetsSearchSchema = z.object({
   preset: z.string().min(1).optional().catch(undefined).prefault(undefined),
 })
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/')({
   validateSearch: managementPresetsSearchSchema,
@@ -163,8 +152,7 @@ function ManagementPresetsPage() {
 }
 
 function ManagementPresetsStatusView({ data }: { data: ManagementPresetsView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'signed-out') {
     return (
@@ -194,8 +182,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
   // unchanged; only a failed load throws, to the same boundary as the
   // loader await.
   const { data } = useSuspenseQuery(managementPresetsOptions({ workspaceId: routeWorkspaceId, preset }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   if (data.status === 'signed-out') {

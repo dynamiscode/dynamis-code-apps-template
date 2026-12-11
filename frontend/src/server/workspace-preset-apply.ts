@@ -8,7 +8,7 @@ import type {
   PresetPreviewResult,
   Problem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type PresetApplyLoadResult =
@@ -64,6 +64,8 @@ export type PresetApplyView =
 // read. Key carries workspaceId + targetId only; no session/CSRF/token values.
 export function presetApplyOptions(query: { workspaceId: number; targetId: number }) {
   return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['preset-apply', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
     queryFn: () => loadPresetApply({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),
@@ -79,18 +81,20 @@ export const previewPresetApply = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; targetId: number; controls: ManagementPresetControls; csrf: string }) => input)
   .handler(async ({ data }): Promise<PresetPreviewOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `${applyPath(data.workspaceId, data.targetId)}/preview`,
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ controls: data.controls }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, review: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, review: (await response.json()) as PresetPreviewResult, problem: null }
+    const outcome = await privateMutation<PresetPreviewResult>(
+      () =>
+        privateUIFetch({
+          path: `${applyPath(data.workspaceId, data.targetId)}/preview`,
+          method: 'POST',
+          session: getCookies()[sessionCookieName],
+          csrf: data.csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: JSON.stringify({ controls: data.controls }),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, review: outcome.result, problem: outcome.problem }
   })
 
 export type PresetApplyOutcome =
@@ -103,16 +107,17 @@ export const applyPreset = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<PresetApplyOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `${applyPath(data.workspaceId, data.targetId)}/apply`,
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ controls: data.controls, reviewToken: data.reviewToken }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, result: (await response.json()) as PresetApplyResult, problem: null }
+    return privateMutation<PresetApplyResult>(
+      () =>
+        privateUIFetch({
+          path: `${applyPath(data.workspaceId, data.targetId)}/apply`,
+          method: 'POST',
+          session: getCookies()[sessionCookieName],
+          csrf: data.csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: JSON.stringify({ controls: data.controls, reviewToken: data.reviewToken }),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
   })

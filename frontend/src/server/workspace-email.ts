@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { Problem, UpdateWorkspaceEmailSettingsRequest, WorkspaceEmailSettings } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceEmailLoadResult =
@@ -15,26 +15,22 @@ export const loadWorkspaceEmailSettings = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<WorkspaceEmailLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/email`,
-      method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load workspace email settings')
-    }
-    return {
-      status: 'ok',
-      email: (await response.json()) as WorkspaceEmailSettings,
-      csrf: cookies[csrfCookieName] ?? null,
-    }
+    const result = await loadPrivateGet<WorkspaceEmailSettings>(
+      () =>
+        privateUIFetch({
+          path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/email`,
+          method: 'GET',
+          session: cookies[sessionCookieName],
+          requestId: getRequestHeader('x-request-id'),
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load workspace email settings',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', email: result.data, csrf: cookies[csrfCookieName] ?? null }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -49,7 +45,8 @@ export type WorkspaceEmailSettingsView =
 // read. Server identity is workspaceId only; key/input hold no session/CSRF/token values.
 export function workspaceEmailSettingsOptions(query: { workspaceId: number }) {
   return queryOptions({
-    // staleTime 0: loader prefetches carry authorized data; never serve the router-wide cache across navigations.
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['workspace-email-settings', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceEmailSettings({ data: { workspaceId: query.workspaceId } }),
@@ -67,18 +64,20 @@ export const updateWorkspaceEmailSettings = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<UpdateWorkspaceEmailResult> => {
     const { workspaceId, csrf, ...body } = data
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email`,
-      method: 'PATCH',
-      session: getCookies()[sessionCookieName],
-      csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify(body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, email: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, email: (await response.json()) as WorkspaceEmailSettings, problem: null }
+    const outcome = await privateMutation<WorkspaceEmailSettings>(
+      () =>
+        privateUIFetch({
+          path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email`,
+          method: 'PATCH',
+          session: getCookies()[sessionCookieName],
+          csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: JSON.stringify(body),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, email: outcome.result, problem: outcome.problem }
   })
 
 export const handleWorkspaceEmailForm = createServerOnlyFn(async (request: Request, workspaceId: number): Promise<Response> => {

@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { FileVersionsContext, FileVersionUploadResult, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type FileVersionsLoadResult =
@@ -19,25 +19,25 @@ export const loadFileVersions = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<FileVersionsLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: versionsPath(data.workspaceId, data.fileId),
-      method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 404) return { status: 'not-found' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load file versions')
-    }
+    const result = await loadPrivateGet<FileVersionsContext, true>(
+      () =>
+        privateUIFetch({
+          path: versionsPath(data.workspaceId, data.fileId),
+          method: 'GET',
+          session: cookies[sessionCookieName],
+          requestId: getRequestHeader('x-request-id'),
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        mapNotFound: true,
+        errorMessage: 'Unable to load file versions',
+      },
+    )
+    if (result.status !== 'ok') return result
     return {
       status: 'ok',
-      context: (await response.json()) as FileVersionsContext,
+      context: result.data,
       csrf: cookies[csrfCookieName] ?? null,
     }
   })
@@ -49,8 +49,8 @@ export type FileVersionsQuery = { workspaceId: number; fileId: string }
 
 export function fileVersionsOptions(query: FileVersionsQuery) {
   return queryOptions({
-    // staleTime 0: loader prefetches carry authorized data; never serve
-    // the router-wide cache across navigations (revoked access must bite).
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['file-versions', { workspaceId: query.workspaceId, fileId: query.fileId }] as const,
     queryFn: () => loadFileVersions({ data: query }),
@@ -70,19 +70,20 @@ export const uploadFileVersion = createServerFn({ method: 'POST' })
     data.delete('workspaceId')
     data.delete('fileId')
     data.delete('csrf')
-    const response = await privateUIFetch({
-      path: versionsPath(Number(workspaceId), fileId),
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: data,
-      rawBody: true,
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, result: (await response.json()) as FileVersionUploadResult, problem: null }
+    return privateMutation<FileVersionUploadResult>(
+      () =>
+        privateUIFetch({
+          path: versionsPath(Number(workspaceId), fileId),
+          method: 'POST',
+          session: getCookies()[sessionCookieName],
+          csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: data,
+          rawBody: true,
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
   })
 
 // Go authorizes and streams the body; the BFF forwards the stream back

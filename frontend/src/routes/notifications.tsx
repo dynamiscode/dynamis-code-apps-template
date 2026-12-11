@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useMutation, useQueryClient, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
@@ -10,8 +10,11 @@ import type { Notification, NotificationsContext } from '../server/private-ui-ty
 import { Alert } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button, buttonVariants } from '../components/ui/button'
+import { RoutePending } from '../lib/route-boundaries'
+import { useLocale, intlLocale, type Locale } from '../lib/locale'
+import { loginReturnTo, throwSignedOut } from '../lib/auth-redirects'
+import { headingPageClass } from '../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -58,9 +61,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const LOGIN_RETURN = '/login?return_to=%2Fnotifications'
 const PAGE_SIZE = 20
-const rootApi = getRouteApi('__root__')
 
 
 // catch+prefault: missing/invalid -> default (key always present, as manual validator).
@@ -73,18 +74,6 @@ const notificationsSearchSchema = z.object({
   }).catch(1).prefault(1),
 })
 
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/notifications')({
   validateSearch: notificationsSearchSchema,
@@ -100,7 +89,7 @@ export const Route = createFileRoute('/notifications')({
     const result = await context.queryClient.infiniteQuery(
       notificationsInfiniteOptions({ filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE }),
     )
-    if (result.pages[0]?.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
+    if (result.pages[0]?.status === 'signed-out') throwSignedOut({ returnTo: '/notifications' })
     return result
   },
   head: () => ({ meta: [{ title: 'Notifications' }] }),
@@ -109,7 +98,7 @@ export const Route = createFileRoute('/notifications')({
 })
 
 function formatDate(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 }
 
 
@@ -150,8 +139,7 @@ function NotificationsPage() {
   }
   const firstContext = okPages[0]?.context
   const lastContext = okPages[okPages.length - 1]?.context ?? firstContext
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const csrf = okPages[0]?.csrf ?? ''
@@ -230,7 +218,7 @@ function NotificationsPage() {
     setMarkedRead(false)
     try {
       const result = await markReadMutation.mutateAsync(notification)
-      if (result.status === 401) { window.location.href = LOGIN_RETURN; return }
+      if (result.status === 401) { window.location.href = loginReturnTo('/notifications'); return }
       if (result.problem === null) {
         setMarkedRead(true)
         await queryClient.invalidateQueries({ queryKey: ['notifications'] })
@@ -264,7 +252,7 @@ function NotificationsPage() {
     <div className="flex flex-col gap-8">
       <header>
         <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1">{labels.description}</p>
       </header>
 

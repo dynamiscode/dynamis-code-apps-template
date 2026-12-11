@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Problem, ReminderAuthorityContext, UpdateReminderAuthorityRequest } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateMutation, privateUIFetch, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -74,16 +74,18 @@ export const updateWorkspaceReminderAuthority = createServerFn({ method: 'POST' 
   .validator((input: UpdateReminderAuthorityRequest & { workspaceId: number; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<UpdateReminderAuthorityResult> => {
     const { workspaceId, csrf, ...body } = data
-    const response = await privateUIFetch({
-      path: reminderPath(workspaceId),
-      method: 'POST',
-      session: context.session,
-      csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify(body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, context: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, context: (await response.json()) as ReminderAuthorityContext, problem: null }
+    const outcome = await privateMutation<ReminderAuthorityContext>(
+      () =>
+        privateUIFetch({
+          path: reminderPath(workspaceId),
+          method: 'POST',
+          session: context.session,
+          csrf,
+          origin: context.origin,
+          requestId: context.requestId,
+          body: JSON.stringify(body),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, context: outcome.result, problem: outcome.problem }
   })

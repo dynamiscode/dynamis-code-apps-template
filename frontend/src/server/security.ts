@@ -13,7 +13,7 @@ import type {
   TOTPCompleteRequest,
   TOTPEnrollment,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type SecurityLoadResult =
@@ -23,25 +23,19 @@ export type SecurityLoadResult =
 export const loadSecurity = createServerFn({ method: 'GET' }).handler(async (): Promise<SecurityLoadResult> => {
   setResponseHeader('Cache-Control', 'private, no-store')
   const cookies = getCookies()
-  const response = await privateUIFetch({
-    path: '/_internal/ui/v1/account/security',
-    method: 'GET',
-    session: cookies[sessionCookieName],
-    requestId: getRequestHeader('x-request-id'),
-  })
-  if (response.status === 401) {
-    clearSessionCookies()
-    return { status: 'signed-out' }
-  }
-  if (!response.ok) {
-    const problem = await readProblem(response)
-    throw new Error(problem?.detail ?? 'Unable to load security settings')
-  }
-  return {
-    status: 'ok',
-    security: (await response.json()) as SecurityContext,
-    csrf: cookies[csrfCookieName] ?? null,
-  }
+  const result = await loadPrivateGet<SecurityContext>(
+    () =>
+      privateUIFetch({
+        path: '/_internal/ui/v1/account/security',
+        method: 'GET',
+        session: cookies[sessionCookieName],
+        requestId: getRequestHeader('x-request-id'),
+      }),
+    { onUnauthorized: () => clearSessionCookies(), errorMessage: 'Unable to load security settings' },
+  )
+  if (result.status === 'signed-out') return result
+  if (result.status === 'denied') throw new Error('Unable to load security settings')
+  return { status: 'ok', security: result.data, csrf: cookies[csrfCookieName] ?? null }
 })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -61,7 +55,7 @@ export type SecurityView =
 export function securityOptions() {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
-    // router-wide 60s cache across navigations (signed-out must bite).
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['account-security'] as const,
     queryFn: () => loadSecurity(),

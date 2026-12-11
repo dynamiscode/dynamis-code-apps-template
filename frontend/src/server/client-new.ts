@@ -7,7 +7,7 @@ import type {
   NewClientContext,
   NewClientValidationProblem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type NewClientLoadResult =
@@ -23,24 +23,24 @@ export const loadNewClient = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<NewClientLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: newClientPath(data.workspaceId),
-      method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load new client')
-    }
+    const result = await loadPrivateGet<NewClientContext>(
+      () =>
+        privateUIFetch({
+          path: newClientPath(data.workspaceId),
+          method: 'GET',
+          session: cookies[sessionCookieName],
+          requestId: getRequestHeader('x-request-id'),
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load new client',
+      },
+    )
+    if (result.status !== 'ok') return result
     return {
       status: 'ok',
-      context: (await response.json()) as NewClientContext,
+      context: result.data,
       csrf: cookies[csrfCookieName] ?? null,
     }
   })
@@ -60,7 +60,8 @@ export type NewClientView =
 // response data, never key/input material.
 export function newClientOptions(query: { workspaceId: number }) {
   return queryOptions({
-    // staleTime 0: never serve the router-wide cache across navigations.
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['new-client', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadNewClient({ data: query }),
@@ -83,25 +84,22 @@ export const createNewClient = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: CreateNewClientRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<NewClientOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: newClientPath(data.workspaceId),
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify(data.body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok)
-      return {
-        status: response.status,
-        result: null,
-        problem: ((await readProblem(response)) ?? null) as NewClientValidationProblem | null,
-      }
+    const outcome = await privateMutation<CreateNewClientResult>(
+      () =>
+        privateUIFetch({
+          path: newClientPath(data.workspaceId),
+          method: 'POST',
+          session: getCookies()[sessionCookieName],
+          csrf: data.csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: JSON.stringify(data.body),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
     return {
-      status: response.status,
-      result: (await response.json()) as CreateNewClientResult,
-      problem: null,
+      status: outcome.status,
+      result: outcome.result,
+      problem: outcome.problem as NewClientValidationProblem | null,
     }
   })

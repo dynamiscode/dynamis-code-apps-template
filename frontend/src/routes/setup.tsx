@@ -7,6 +7,7 @@ import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
 import { useAppForm } from '../lib/app-form'
 import { createFirstOwner, handleSetupForm, loadSetupStatus } from '../server/setup'
+import { headingPageClass } from '../lib/table-classes'
 
 type FieldErrors = {
   setupToken?: string
@@ -74,7 +75,7 @@ function SetupPage() {
   if (!status.available) {
     return (
       <div className="mx-auto max-w-xl p-6">
-        <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
+        <h1 className={headingPageClass}>Set up Dynamis Code</h1>
         <p className="mt-4">Setup is already complete. The first owner account exists, so this page is no longer available.</p>
         <p className="mt-4">
           <Link className="underline underline-offset-4" to="/login">Sign in</Link>
@@ -235,7 +236,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
   if (unavailable) {
     return (
       <div className="mx-auto max-w-xl p-6">
-        <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
+        <h1 className={headingPageClass}>Set up Dynamis Code</h1>
         <p className="mt-4">Setup is already complete. The first owner account exists, so this page is no longer available.</p>
         <p className="mt-4">
           <Link className="underline underline-offset-4" to="/login">Sign in</Link>
@@ -246,7 +247,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
 
   return (
     <div className="mx-auto max-w-xl p-6">
-      <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
+      <h1 className={headingPageClass}>Set up Dynamis Code</h1>
       <p className="mt-2">Create the first owner account and workspace.</p>
       {formError ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4">

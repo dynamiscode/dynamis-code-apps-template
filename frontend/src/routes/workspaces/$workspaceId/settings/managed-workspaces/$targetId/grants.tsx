@@ -2,14 +2,15 @@ import { Alert } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { useAppForm } from '../../../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../../lib/locale'
 import type { ManagementGrants, ManagementRight } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { applyManagedGrants, managedGrantsOptions, previewManagedGrants, type ManagedGrantsView } from '../../../../../../server/managed-grants'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 
-type Locale = 'en' | 'es'
 type GrantCategory = 'limits' | 'features' | 'connections'
 
 const CATEGORIES: GrantCategory[] = ['limits', 'features', 'connections']
@@ -85,19 +86,7 @@ const LABELS: Record<Locale, Labels> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/roles): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants')({
   pendingComponent: RoutePending,
@@ -182,8 +171,7 @@ function ManagedGrantsPage() {
 }
 
 function ManagedGrantsStatusView({ data, workspaceId }: { data: ManagedGrantsView; workspaceId: number }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const invalid = data.status === 'invalid-target'
   return (
@@ -206,8 +194,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
   // signed-out/denied/invalid-target arrive as resolved values, not
   // throws, so the branches below render them unchanged.
   const { data } = useSuspenseQuery(managedGrantsOptions({ workspaceId, targetId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
 
@@ -444,7 +431,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
               </>
             )}
             <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={submittingApply} className="mt-4">
-              <input type="hidden" name="csrf" value={csrf ?? ''} />
+              <CsrfHidden token={csrf ?? ''} />
               <input type="hidden" name="revision" value={context.revision} />
               {CATEGORIES.flatMap((category) =>
                 (['exercise', 'delegate'] as const)
@@ -475,7 +462,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
           </section>
         ) : (
           <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}>
-            <input type="hidden" name="csrf" value={csrf ?? ''} />
+            <CsrfHidden token={csrf ?? ''} />
             <input type="hidden" name="revision" value={context.revision} />
             <fieldset className="grid gap-1">
               <legend className="py-2 text-sm font-semibold">{labels.grants}</legend>

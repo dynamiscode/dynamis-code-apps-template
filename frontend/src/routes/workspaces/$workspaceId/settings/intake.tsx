@@ -2,9 +2,11 @@ import { Alert } from '../../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
-import { useAppForm } from '../../../../lib/app-form'
+import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import {
   intakeSettingsOptions,
@@ -15,7 +17,6 @@ import {
 import { handleIntakeSettingsForm } from '../../../../server/intake-settings-form'
 import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../server/private-ui-types'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -90,19 +91,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/intake')({
   server: { handlers: { POST: ({ request, params }) => handleIntakeSettingsForm(request, params.workspaceId) } },
@@ -135,8 +124,7 @@ function IntakeSettingsPage() {
 }
 
 function IntakeSettingsStatusView({ data }: { data: IntakeSettingsView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'signed-out') {
     return (
@@ -173,8 +161,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
   // arrive as resolved values, not throws, so their branches below render
   // unchanged; only a failed load throws, to the same boundary as the loader.
   const { data } = useSuspenseQuery(intakeSettingsOptions({ workspaceId: routeWorkspaceId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const initial: IntakeSettingsContext | null = data.status === 'ok' ? data.context : null
@@ -349,7 +336,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-consent-title" className="text-lg font-semibold">{labels.consent}</h2>
           <form id="intake-settings-form" method="post" onSubmit={(event) => { event.preventDefault(); void consentForm.handleSubmit() }} aria-busy={busyAction === 'consent'} className="mt-4">
-            <input type="hidden" name="csrf" value={csrfToken} />
+            <CsrfHidden token={csrfToken} />
             <input type="hidden" name="locale" value={locale} />
             <p id="intake-consent-help">{labels.consentHelp}</p>
             <label htmlFor="intake-consent" className="mt-4 block font-medium">{labels.consent}</label>

@@ -10,7 +10,7 @@ import type {
   UpdateMemberTokenScopesRequest,
   WorkspaceMemberTokensContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -26,26 +26,22 @@ export const loadWorkspaceMemberTokens = createServerFn({ method: 'GET' }).middl
   .validator((input: { workspaceId: number; memberId?: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceMemberTokensLoadResult> => {
     const suffix = data.memberId ? `?member_id=${data.memberId}` : ''
-    const response = await privateUIFetch({
-      path: `${memberTokensBase(data.workspaceId)}${suffix}`,
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load member tokens')
-    }
-    return {
-      status: 'ok',
-      memberTokens: (await response.json()) as WorkspaceMemberTokensContext,
-      csrf: context.csrfCookie,
-    }
+    const result = await loadPrivateGet<WorkspaceMemberTokensContext>(
+      () =>
+        privateUIFetch({
+          path: `${memberTokensBase(data.workspaceId)}${suffix}`,
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load member tokens',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', memberTokens: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -85,23 +81,19 @@ async function postMemberTokenAction(
   body: CreateMemberTokenRequest | UpdateMemberTokenScopesRequest | RevokeMemberTokenRequest,
   csrf: string,
 ): Promise<WorkspaceMemberTokenActionOutcome> {
-  const response = await privateUIFetch({
-    path,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok)
-    return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-  return {
-    status: response.status,
-    result: (await response.json()) as MemberTokenActionResult,
-    problem: null,
-  }
+  return privateMutation<MemberTokenActionResult>(
+    () =>
+      privateUIFetch({
+        path,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify(body),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
 }
 
 export const createWorkspaceMemberToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])

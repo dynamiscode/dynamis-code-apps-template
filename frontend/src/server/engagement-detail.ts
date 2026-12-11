@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { components } from './private-ui-schema'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 type Context = components['schemas']['EngagementDetailContext']
@@ -25,14 +25,20 @@ export const loadEngagementDetail = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<{ status: 'ok'; context: Context; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: `${path(data.workspaceId, data.engagementId)}?activity_page=${data.activityPage}&agreement_page=${data.agreementPage}`,
-      method: 'GET', session: cookies[sessionCookieName], requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
-    if (response.status === 403 || response.status === 404) return { status: 'denied' }
-    if (!response.ok) throw new Error((await readProblem(response))?.detail ?? 'Unable to load the engagement')
-    return { status: 'ok', context: (await response.json()) as Context, csrf: cookies[csrfCookieName] ?? null }
+    const result = await loadPrivateGet<Context>(
+      () =>
+        privateUIFetch({
+          path: `${path(data.workspaceId, data.engagementId)}?activity_page=${data.activityPage}&agreement_page=${data.agreementPage}`,
+          method: 'GET', session: cookies[sessionCookieName], requestId: getRequestHeader('x-request-id'),
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403, 404],
+        errorMessage: 'Unable to load the engagement',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
   })
 
 export type EngagementDetailQuery = {

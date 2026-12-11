@@ -5,7 +5,9 @@ import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -24,9 +26,8 @@ import {
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
-import { useAppForm } from '../../../../lib/app-form'
+import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -163,19 +164,7 @@ function membersQueryFor(workspaceId: number, search: MembersSearch): WorkspaceM
   }
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/clients): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/members')({
   // Keep server-only dependencies out of the client bundle.
@@ -264,7 +253,7 @@ function MemberRoleForm({ member, labels, csrfToken, pagePath, onRoleChange }: {
     <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
       data-webmcp-tool="member-role-update-v1"
       data-webmcp-id={member.shortId}>
-      <input type="hidden" name="csrf" value={csrfToken} />
+      <CsrfHidden token={csrfToken} />
       <input type="hidden" name="action" value="role" />
       <input type="hidden" name="member_id" value={member.id} />
       <form.AppField name="role">
@@ -307,7 +296,7 @@ function MemberRemoveForm({ member, labels, csrfToken, pagePath, onRemove }: {
     <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
       data-webmcp-tool="member-remove-v1"
       data-webmcp-id={member.shortId}>
-      <input type="hidden" name="csrf" value={csrfToken} />
+      <CsrfHidden token={csrfToken} />
       <input type="hidden" name="action" value="remove" />
       <input type="hidden" name="member_id" value={member.id} />
       <p id={`remove-consequence-${member.id}`} className="text-sm opacity-80">
@@ -340,7 +329,7 @@ function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
   })
   return (
     <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
-      <input type="hidden" name="csrf" value={csrfToken} />
+      <CsrfHidden token={csrfToken} />
       <input type="hidden" name="action" value="remove" />
       <input type="hidden" name="blind" value="1" />
       <form.AppField name="memberId">
@@ -389,8 +378,7 @@ function WorkspaceMembersPage() {
     saved?.status === 'ok' ? saved.views : null,
   )
   const errorRef = useRef<HTMLDivElement>(null)
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const roleLabel = (role: string) =>

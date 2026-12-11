@@ -1,8 +1,11 @@
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { clientWriteResultOptions, type ClientWriteResultView } from '../../../../server/client-write-result'
+import { useLocale, type Locale } from '../../../../lib/locale'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { headingPageClass } from '../../../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 // Legacy client write-result strings, kept word for word in both locales
 // (clients.write_processed, navigation.home, and the workspace-denied
@@ -18,19 +21,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
 // chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/result')({
   pendingComponent: RoutePending,
@@ -42,7 +35,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/result')(
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     const result = await context.queryClient.query(clientWriteResultOptions({ workspaceId }))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     return result
   },
@@ -76,14 +69,13 @@ function ClientWriteResultContent({ workspaceId, loaderData }: { workspaceId: nu
 }
 
 function ClientWriteResultViewComponent({ data }: { data: ClientWriteResultView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   if (data.status === 'denied') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )
@@ -95,7 +87,7 @@ function ClientWriteResultViewComponent({ data }: { data: ClientWriteResultView 
   // result token to expire.
   return (
     <div>
-      <h1 className="text-2xl font-bold">{labels.processed}</h1>
+      <h1 className={headingPageClass}>{labels.processed}</h1>
       <p className="mt-4">
         <Link className="underline underline-offset-2" to="/">
           {labels.home}

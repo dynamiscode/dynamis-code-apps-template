@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { FileItem, FilesListContext, FileVersionUploadResult, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type FilesLoadResult =
@@ -40,27 +40,23 @@ export const loadFiles = createServerFn({ method: 'GET' })
     if (data.page) params.set('page', String(data.page))
     if (data.limit) params.set('limit', String(data.limit))
     const suffix = params.toString() ? `?${params.toString()}` : ''
-    const response = await privateUIFetch({
-      path: `${filesPath(data.workspaceId)}${suffix}`,
-      method: 'GET',
-      session: getCookies()[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 404) return { status: 'not-found' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load files')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as FilesListContext,
-      csrf: getCookies()[csrfCookieName] ?? null,
-    }
+    const result = await loadPrivateGet<FilesListContext, true>(
+      () =>
+        privateUIFetch({
+          path: `${filesPath(data.workspaceId)}${suffix}`,
+          method: 'GET',
+          session: getCookies()[sessionCookieName],
+          requestId: getRequestHeader('x-request-id'),
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        mapNotFound: true,
+        errorMessage: 'Unable to load files',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: getCookies()[csrfCookieName] ?? null }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -132,17 +128,18 @@ export const uploadFile = createServerFn({ method: 'POST' })
     const csrf = String(data.get('csrf') ?? '')
     data.delete('workspaceId')
     data.delete('csrf')
-    const response = await privateUIFetch({
-      path: filesPath(Number(workspaceId)),
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: data,
-      rawBody: true,
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, result: (await response.json()) as FileVersionUploadResult, problem: null }
+    return privateMutation<FileVersionUploadResult>(
+      () =>
+        privateUIFetch({
+          path: filesPath(Number(workspaceId)),
+          method: 'POST',
+          session: getCookies()[sessionCookieName],
+          csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: data,
+          rawBody: true,
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
   })

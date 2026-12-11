@@ -1,13 +1,15 @@
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link, notFound, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { engagementDetailOptions, handleEngagementDetailPost, mutateEngagementDetail } from '../../../../server/engagement-detail'
 import { EngagementNotesDisplay, EngagementNotesInput } from '../../../../components/engagement-notes'
-
-const rootApi = getRouteApi('__root__')
+import { useLocale } from '../../../../lib/locale'
+import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
+import { StatePage } from '../../../../lib/state-page'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
 
 // catch+prefault: missing/invalid -> 1 (key always present, as manual validator).
 // coerce mirrors manual Number(value) (incl. bool/array string edges).
@@ -19,30 +21,7 @@ const engagementDetailSearchSchema = z.object({
 
 // ROUTER-16 (board/transactions pattern): outlet-local skeleton; the root
 // AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
-function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
-  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
-  return (
-    <div role="alert" className="mx-auto max-w-xl p-6">
-      <h1 className="text-2xl font-bold">Something went wrong</h1>
-      <p className="mt-2">{message}</p>
-      {reset ? (
-        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
-          Try again
-        </button>
-      ) : null}
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$engagementId')({
   server: { handlers: { POST: ({ request, params }) => handleEngagementDetailPost(request, params.workspaceId, params.engagementId) } },
@@ -58,30 +37,25 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
     const result = await context.queryClient.query(
       engagementDetailOptions({ workspaceId: Number(params.workspaceId), engagementId: params.engagementId, activityPage: deps.activity_page, agreementPage: deps.agreement_page }),
     )
-    if (result.status === 'signed-out') throw redirect({ href: `/login?return_to=${encodeURIComponent(`/workspaces/${params.workspaceId}/engagements/${params.engagementId}`)}` })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${params.workspaceId}/engagements/${params.engagementId}` })
     // loadEngagementDetail collapses 403/404 to 'denied'; both surface as not-found.
     if (result.status === 'denied') throw notFound()
     return result
   },
   pendingComponent: RoutePending,
-  errorComponent: RouteError,
+  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
   component: EngagementDetailPage,
-  notFoundComponent: EngagementNotFound,
+  notFoundComponent: () => {
+    const params = Route.useParams()
+    const es = useLocale() === 'es'
+    const t = (en: string, spanish: string) => es ? spanish : en
+    return (
+      <StatePage sectionClassName={null} textAlert title={t('Engagement not found.', 'Gestión no encontrada.')} text={t('The requested engagement was not found.', 'No se encontró la gestión solicitada.')}>
+        <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{t('Back to engagements', 'Volver a gestiones')}</Link></p>
+      </StatePage>
+    )
+  },
 })
-
-function EngagementNotFound() {
-  const params = Route.useParams()
-  const rootData = rootApi.useLoaderData()
-  const es = rootData?.shell?.user.locale === 'es'
-  const t = (en: string, spanish: string) => es ? spanish : en
-  return (
-    <main role="alert">
-      <h1 className="text-2xl font-bold">{t('Engagement not found.', 'Gestión no encontrada.')}</h1>
-      <p className="mt-2">{t('The requested engagement was not found.', 'No se encontró la gestión solicitada.')}</p>
-      <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{t('Back to engagements', 'Volver a gestiones')}</Link></p>
-    </main>
-  )
-}
 
 function EngagementDetailPage() {
   const loaderData = Route.useLoaderData()

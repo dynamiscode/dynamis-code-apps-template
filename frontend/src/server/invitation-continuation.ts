@@ -129,6 +129,8 @@ export const loadInvitationContinuation = createServerFn({ method: 'GET' }).hand
 // HttpOnly cookies server-side and never enters a key or page data.
 export function invitationContinuationOptions() {
   return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['invitation-continuation-check'] as const,
     queryFn: () => loadInvitationContinuation(),

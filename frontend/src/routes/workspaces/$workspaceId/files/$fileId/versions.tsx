@@ -1,10 +1,15 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createFileRoute, getRouteApi, Link, notFound, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Input } from '../../../../../components/ui/input'
+import { useLocale, type Locale } from '../../../../../lib/locale'
+import { RoutePending } from '../../../../../lib/route-boundaries'
+import { StatePage } from '../../../../../lib/state-page'
+import { throwSignedOut } from '../../../../../lib/auth-redirects'
+import { headingPageClass } from '../../../../../lib/table-classes'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acknowledgeFileUpload,
@@ -14,7 +19,6 @@ import {
   type FileVersionsLoadResult,
 } from '../../../../../server/file-versions'
 
-type Locale = 'en' | 'es'
 
 // Legacy file-versions strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -82,19 +86,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
 // chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/versions')({
   pendingComponent: RoutePending,
@@ -108,57 +102,39 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/ver
       fileVersionsOptions({ workspaceId: Number(params.workspaceId), fileId: params.fileId }),
     )
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     if (result.status === 'not-found') throw notFound()
     return result
   },
   component: FileVersionsPage,
-  notFoundComponent: FileVersionsNotFound,
+  notFoundComponent: () => {
+    const params = Route.useParams()
+    const locale = useLocale()
+    const labels = LABELS[locale]
+    return (
+      <StatePage sectionClassName={null} textAlert title={labels.notFound} text={labels.notFoundBody}>
+        <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{locale === 'es' ? 'Volver a archivos' : 'Back to files'}</Link></p>
+      </StatePage>
+    )
+  },
 })
-
-function FileVersionsNotFound() {
-  const params = Route.useParams()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
-  return (
-    <main role="alert">
-      <h1 className="text-2xl font-bold">{labels.notFound}</h1>
-      <p className="mt-2">{labels.notFoundBody}</p>
-      <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{locale === 'es' ? 'Volver a archivos' : 'Back to files'}</Link></p>
-    </main>
-  )
-}
 
 function FileVersionsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case branches to the loader-provided denied view here
   // instead of querying. Valid ids render via FileVersionsContent,
   // whose options the loader already prefetched through
   // queryClient.query (mandatory, awaited).
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0 || params.fileId.length === 0) {
-    return <FileVersionsStatusView data={loaderData} />
+    return loaderData.status === 'denied' ? <StatePage sectionClassName={null} textAlert title={labels.denied} text={labels.deniedBody} /> : null
   }
   return <FileVersionsContent workspaceIdNum={workspaceIdNum} loaderData={loaderData} />
-}
-
-function FileVersionsStatusView({ data }: { data: FileVersionsLoadResult }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
-  }
-  return null
 }
 
 // Loader return type: signed-out/not-found throw in the loader, so the
@@ -185,8 +161,7 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   // of widening past it, as before.
   const data = queryData.status !== 'signed-out' && queryData.status !== 'not-found' ? queryData : loaderData
   const queryClient = useQueryClient()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const errorRef = useRef<HTMLDivElement>(null)
@@ -201,7 +176,7 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   if (data.status === 'denied') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )

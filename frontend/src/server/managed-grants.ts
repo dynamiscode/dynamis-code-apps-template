@@ -8,7 +8,7 @@ import type {
   ManagedGrantsPreviewResult,
   Problem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ManagedGrantsLoadResult =
@@ -62,6 +62,8 @@ export type ManagedGrantsView =
 // read. Key carries workspaceId + targetId only; no session/CSRF/token values.
 export function managedGrantsOptions(query: { workspaceId: number; targetId: number }) {
   return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['managed-grants', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
     queryFn: () => loadManagedGrants({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),
@@ -79,18 +81,20 @@ export const previewManagedGrants = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; targetId: number; revision: number; grants: ManagementGrants; csrf: string }) => input)
   .handler(async ({ data }): Promise<ManagedGrantsPreviewOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `${grantsPath(data.workspaceId, data.targetId)}/preview`,
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ revision: data.revision, grants: data.grants }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, review: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, review: (await response.json()) as ManagedGrantsPreviewResult, problem: null }
+    const outcome = await privateMutation<ManagedGrantsPreviewResult>(
+      () =>
+        privateUIFetch({
+          path: `${grantsPath(data.workspaceId, data.targetId)}/preview`,
+          method: 'POST',
+          session: getCookies()[sessionCookieName],
+          csrf: data.csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: JSON.stringify({ revision: data.revision, grants: data.grants }),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, review: outcome.result, problem: outcome.problem }
   })
 
 export type ManagedGrantsApplyOutcome =
@@ -109,16 +113,17 @@ export const applyManagedGrants = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<ManagedGrantsApplyOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `${grantsPath(data.workspaceId, data.targetId)}/apply`,
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ revision: data.revision, grants: data.grants, reviewToken: data.reviewToken }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, result: (await response.json()) as ManagedGrantsApplyResult, problem: null }
+    return privateMutation<ManagedGrantsApplyResult>(
+      () =>
+        privateUIFetch({
+          path: `${grantsPath(data.workspaceId, data.targetId)}/apply`,
+          method: 'POST',
+          session: getCookies()[sessionCookieName],
+          csrf: data.csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: JSON.stringify({ revision: data.revision, grants: data.grants, reviewToken: data.reviewToken }),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
   })

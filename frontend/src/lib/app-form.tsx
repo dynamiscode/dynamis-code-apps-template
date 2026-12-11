@@ -4,6 +4,7 @@ import { Button } from '../components/ui/button'
 import { Checkbox } from '../components/ui/checkbox'
 import { Input } from '../components/ui/input'
 import { NativeSelect } from '../components/ui/native-select'
+import { Textarea } from '../components/ui/textarea'
 
 const { fieldContext, useFieldContext, formContext, useFormContext } = createFormHookContexts()
 
@@ -22,7 +23,7 @@ function describedBy(helpId: string | undefined, errorId: string | null, extra?:
   return unique.length > 0 ? unique.join(' ') : undefined
 }
 
-interface FieldChrome {
+interface FieldChromeProps {
   label?: ReactNode
   labelClassName?: string
   help?: ReactNode
@@ -39,71 +40,138 @@ interface FieldChrome {
   name?: string
 }
 
-type TextFieldProps = FieldChrome &
+interface FieldChromeWiring {
+  id: string
+  name: string
+  'aria-invalid': boolean | 'true' | 'false' | 'grammar' | 'spelling' | undefined
+  'aria-describedby': string | undefined
+}
+
+interface FieldChromeComponentProps extends FieldChromeProps {
+  field: { name: string; state: { meta: { errors: readonly unknown[] } } }
+  /** Caller aria-invalid from rest props; overridden to true when a message shows. */
+  ariaInvalid?: FieldChromeWiring['aria-invalid']
+  /** Caller aria-describedby from rest props; merged after help/error ids. */
+  ariaDescribedBy?: string
+  /** Checkbox mode: label wraps control + label text; help/error follow. */
+  wrapLabel?: boolean
+  wrapperClassName?: string
+  children: (wiring: FieldChromeWiring) => ReactNode
+}
+
+/**
+ * Internal shared chrome for TextField/NativeSelectField/TextareaField/CheckboxField:
+ * resolves id/name, help/error ids, aria-invalid and aria-describedby, and renders
+ * label/help/error nodes around (or, for checkboxes, wrapping) the control.
+ */
+function FieldChrome({ field, label, labelClassName, help, helpId, helpBeforeLabel, helpClassName, error, errorClassName, id: idProp, name: nameProp, ariaInvalid, ariaDescribedBy, wrapLabel, wrapperClassName, children }: FieldChromeComponentProps) {
+  const id = idProp ?? field.name
+  const message = firstError(field, error)
+  const errorId = message ? `${id}-error` : null
+  const resolvedHelpId = help ? (helpId ?? `${id}-help`) : undefined
+  const helpNode = help ? <p id={resolvedHelpId} className={helpClassName}>{help}</p> : null
+  const errorNode = message ? <p id={errorId!} className={errorClassName}>{message}</p> : null
+  const wiring: FieldChromeWiring = {
+    id,
+    name: nameProp ?? field.name,
+    'aria-invalid': message ? true : ariaInvalid,
+    'aria-describedby': describedBy(resolvedHelpId, errorId, ariaDescribedBy),
+  }
+  if (wrapLabel) {
+    return (
+      <>
+        <label htmlFor={id} className={wrapperClassName}>{children(wiring)}{label}</label>
+        {helpNode}
+        {errorNode}
+      </>
+    )
+  }
+  return (
+    <>
+      {helpBeforeLabel ? helpNode : null}
+      {label ? <label htmlFor={id} className={labelClassName}>{label}</label> : null}
+      {children(wiring)}
+      {!helpBeforeLabel ? helpNode : null}
+      {errorNode}
+    </>
+  )
+}
+
+type TextFieldProps = FieldChromeProps &
   Omit<ComponentProps<'input'>, 'id' | 'name' | 'value' | 'onChange' | 'onBlur' | 'defaultValue'>
 
 function TextField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, ...props }: TextFieldProps) {
   const field = useFieldContext<string>()
-  const id = idProp ?? field.name
-  const message = firstError(field, error)
-  const errorId = message ? `${id}-error` : null
-  const resolvedHelpId = help ? (helpId ?? `${id}-help`) : undefined
-  const helpNode = help ? <p id={resolvedHelpId} className={helpClassName}>{help}</p> : null
   return (
-    <>
-      {helpBeforeLabel ? helpNode : null}
-      {label ? <label htmlFor={id} className={labelClassName}>{label}</label> : null}
-      <Input
-        {...props}
-        id={id}
-        name={nameProp ?? field.name}
-        value={field.state.value ?? ''}
-        onChange={(event) => field.handleChange(event.target.value)}
-        onBlur={field.handleBlur}
-        aria-invalid={message ? true : props['aria-invalid']}
-        aria-describedby={describedBy(resolvedHelpId, errorId, props['aria-describedby'])}
-        className={className}
-      />
-      {!helpBeforeLabel ? helpNode : null}
-      {message ? <p id={errorId!} className={errorClassName}>{message}</p> : null}
-    </>
+    <FieldChrome field={field} label={label} labelClassName={labelClassName} help={help} helpId={helpId} helpBeforeLabel={helpBeforeLabel} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']}>
+      {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) => (
+        <Input
+          {...props}
+          id={id}
+          name={name}
+          value={field.state.value ?? ''}
+          onChange={(event) => field.handleChange(event.target.value)}
+          onBlur={field.handleBlur}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          className={className}
+        />
+      )}
+    </FieldChrome>
   )
 }
 
-type NativeSelectFieldProps = FieldChrome &
+type NativeSelectFieldProps = FieldChromeProps &
   Omit<ComponentProps<'select'>, 'id' | 'name' | 'value' | 'onChange' | 'onBlur' | 'defaultValue'> & { children: ReactNode }
 
 function NativeSelectField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, children, ...props }: NativeSelectFieldProps) {
   const field = useFieldContext<string>()
-  const id = idProp ?? field.name
-  const message = firstError(field, error)
-  const errorId = message ? `${id}-error` : null
-  const resolvedHelpId = help ? (helpId ?? `${id}-help`) : undefined
-  const helpNode = help ? <p id={resolvedHelpId} className={helpClassName}>{help}</p> : null
   return (
-    <>
-      {helpBeforeLabel ? helpNode : null}
-      {label ? <label htmlFor={id} className={labelClassName}>{label}</label> : null}
-      <NativeSelect
-        {...props}
-        id={id}
-        name={nameProp ?? field.name}
-        value={field.state.value ?? ''}
-        onChange={(event) => field.handleChange(event.target.value)}
-        onBlur={field.handleBlur}
-        aria-invalid={message ? true : props['aria-invalid']}
-        aria-describedby={describedBy(resolvedHelpId, errorId, props['aria-describedby'])}
-        className={className}
-      >
-        {children}
-      </NativeSelect>
-      {!helpBeforeLabel ? helpNode : null}
-      {message ? <p id={errorId!} className={errorClassName}>{message}</p> : null}
-    </>
+    <FieldChrome field={field} label={label} labelClassName={labelClassName} help={help} helpId={helpId} helpBeforeLabel={helpBeforeLabel} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']}>
+      {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) => (
+        <NativeSelect
+          {...props}
+          id={id}
+          name={name}
+          value={field.state.value ?? ''}
+          onChange={(event) => field.handleChange(event.target.value)}
+          onBlur={field.handleBlur}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          className={className}
+        >
+          {children}
+        </NativeSelect>
+      )}
+    </FieldChrome>
   )
 }
 
-type CheckboxFieldProps = Omit<FieldChrome, 'labelClassName' | 'helpBeforeLabel'> &
+type TextareaFieldProps = FieldChromeProps &
+  Omit<ComponentProps<'textarea'>, 'id' | 'name' | 'value' | 'onChange' | 'onBlur' | 'defaultValue'>
+
+function TextareaField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, ...props }: TextareaFieldProps) {
+  const field = useFieldContext<string>()
+  return (
+    <FieldChrome field={field} label={label} labelClassName={labelClassName} help={help} helpId={helpId} helpBeforeLabel={helpBeforeLabel} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']}>
+      {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) => (
+        <Textarea
+          {...props}
+          id={id}
+          name={name}
+          value={field.state.value ?? ''}
+          onChange={(event) => field.handleChange(event.target.value)}
+          onBlur={field.handleBlur}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          className={className}
+        />
+      )}
+    </FieldChrome>
+  )
+}
+
+type CheckboxFieldProps = Omit<FieldChromeProps, 'labelClassName' | 'helpBeforeLabel'> &
   Omit<ComponentProps<'input'>, 'id' | 'name' | 'value' | 'checked' | 'onChange' | 'onBlur' | 'type'> & {
     wrapperClassName?: string
     /** HTML value. With an array field value this toggles membership of `value`. */
@@ -112,19 +180,15 @@ type CheckboxFieldProps = Omit<FieldChrome, 'labelClassName' | 'helpBeforeLabel'
 
 function CheckboxField({ label, help, helpId, helpClassName = 'mt-1 text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, wrapperClassName = 'flex min-h-11 items-center gap-2', value, ...props }: CheckboxFieldProps) {
   const field = useFieldContext<unknown>()
-  const id = idProp ?? field.name
-  const message = firstError(field, error)
-  const errorId = message ? `${id}-error` : null
   const current = field.state.value
   const checked = Array.isArray(current) ? (value != null && current.includes(value)) : Boolean(current)
-  const resolvedHelpId = help ? (helpId ?? `${id}-help`) : undefined
   return (
-    <>
-      <label htmlFor={id} className={wrapperClassName}>
+    <FieldChrome field={field} label={label} help={help} helpId={helpId} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']} wrapLabel wrapperClassName={wrapperClassName}>
+      {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) => (
         <Checkbox
           {...props}
           id={id}
-          name={nameProp ?? field.name}
+          name={name}
           value={value}
           checked={checked}
           onChange={(event) => {
@@ -135,15 +199,12 @@ function CheckboxField({ label, help, helpId, helpClassName = 'mt-1 text-sm opac
             }
           }}
           onBlur={field.handleBlur}
-          aria-invalid={message ? true : props['aria-invalid']}
-          aria-describedby={describedBy(resolvedHelpId, errorId, props['aria-describedby'])}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
           className={className}
         />
-        {label}
-      </label>
-      {help ? <p id={resolvedHelpId} className={helpClassName}>{help}</p> : null}
-      {message ? <p id={errorId!} className={errorClassName}>{message}</p> : null}
-    </>
+      )}
+    </FieldChrome>
   )
 }
 
@@ -156,6 +217,10 @@ function SubmitButton({ children, pendingChildren, ...props }: ComponentProps<ty
       {submitting && pendingChildren != null ? pendingChildren : children}
     </Button>
   )
+}
+
+export function CsrfHidden({ token }: { token: string | null | undefined }) {
+  return <input type="hidden" name="csrf" value={token ?? ''} />
 }
 
 /**
@@ -183,11 +248,11 @@ export function busyFormOptions<TFormData>(args: {
   })
 }
 
-export const { useAppForm, withForm } = createFormHook({
+export const { useAppForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, NativeSelectField, CheckboxField },
+  fieldComponents: { TextField, NativeSelectField, TextareaField, CheckboxField },
   formComponents: { SubmitButton },
 })
 
-export { SubmitButton, TextField, NativeSelectField, CheckboxField }
+export { SubmitButton, TextField, NativeSelectField, TextareaField, CheckboxField }

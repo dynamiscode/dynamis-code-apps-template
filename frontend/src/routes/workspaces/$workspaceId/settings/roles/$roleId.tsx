@@ -3,10 +3,12 @@ import { Checkbox } from '../../../../../components/ui/checkbox'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
-import { Link, createFileRoute, getRouteApi, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { useAppForm } from '../../../../../lib/app-form'
+import { CsrfHidden, useAppForm } from '../../../../../lib/app-form'
 import { applyRoleChange, previewRoleChange, roleDetailOptions, type RoleDetailView } from '../../../../../server/role-detail'
 import type {
   RoleChangeRequest,
@@ -16,7 +18,6 @@ import type {
   RoleDetailImpact,
 } from '../../../../../server/private-ui-types'
 
-type Locale = 'en' | 'es'
 type ChangeKind = RoleChangeRequest['kind']
 type ErrorKind = 'invalid' | 'stale' | 'denied' | 'confirm-required' | 'not-found' | 'failure'
 
@@ -125,19 +126,7 @@ const CONDITIONS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles/$roleId')({
   head: () => ({ meta: [{ title: 'Roles' }] }),
@@ -203,8 +192,7 @@ function RoleDetailPage() {
 }
 
 function RoleDetailStatusView({ data }: { data: RoleDetailView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'signed-out') {
     return (
@@ -241,8 +229,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
   // not-found arrive as resolved values, not throws, so their branches
   // below render unchanged.
   const { data } = useSuspenseQuery(roleDetailOptions({ workspaceId: workspaceIdNum, roleId: routeRoleId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -503,7 +490,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
           void form.handleSubmit()
         }}
       >
-        <input type="hidden" name="csrf" value={csrfToken} />
+        <CsrfHidden token={csrfToken} />
         <input type="hidden" name="kind" value={isCreate ? 'create' : 'update'} />
         <input type="hidden" name="expectedVersion" value={isCreate ? 0 : version} />
         <div className="flex flex-col rounded-2xl bg-background shadow-xl">
@@ -706,7 +693,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
       {!isCreate && context.canDelete ? (
         <form method="post" action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`} aria-labelledby="role-delete-title" className="flex flex-col rounded-2xl bg-background shadow-xl" onSubmit={(event) => { event.preventDefault(); void runPreview('delete', '', 1) }}>
           <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
-            <input type="hidden" name="csrf" value={csrfToken} />
+            <CsrfHidden token={csrfToken} />
             <input type="hidden" name="kind" value="delete" />
             <input type="hidden" name="expectedVersion" value={version} />
             <h2 id="role-delete-title" className="text-xl font-bold">{labels.deletePreview}</h2>

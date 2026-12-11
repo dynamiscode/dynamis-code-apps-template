@@ -3,13 +3,17 @@ import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { engagementBoardOptions, moveEngagementBoardItem, type EngagementBoardKind, type EngagementBoardLoadResult, type EngagementBoardView } from '../../../../server/engagement-board'
+import { engagementBoardOptions, moveEngagementBoardItem, type EngagementBoardKind, type EngagementBoardLoadResult } from '../../../../server/engagement-board'
 import type { EngagementBoardItem } from '../../../../server/private-ui-types'
+import { useLocale, type Locale } from '../../../../lib/locale'
+import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
+import { StatePage } from '../../../../lib/state-page'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { headingPageClass } from '../../../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 const KINDS: EngagementBoardKind[] = ['open', 'won', 'lost']
 
@@ -59,32 +63,8 @@ const boardSearchSchema = z.object({
 
 type BoardSearch = z.infer<typeof boardSearchSchema>
 
-const rootApi = getRouteApi('__root__')
 
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
-function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
-  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
-  return (
-    <div role="alert" className="mx-auto max-w-xl p-6">
-      <h1 className="text-2xl font-bold">Something went wrong</h1>
-      <p className="mt-2">{message}</p>
-      {reset ? (
-        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
-          Try again
-        </button>
-      ) : null}
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/board')({
   head: () => ({ meta: [{ title: 'Engagement board' }] }),
@@ -104,12 +84,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/board
       engagementBoardOptions({ workspaceId, kind: deps.kind }),
     )
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     return result
   },
   pendingComponent: RoutePending,
-  errorComponent: RouteError,
+  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
   component: EngagementBoardPage,
 })
 
@@ -150,35 +130,23 @@ function BoardMoveForm({ item, options, moveTo, move, busy, onPick }: {
   )
 }
 
-function EngagementBoardStatusView({ data }: { data: EngagementBoardView }) {
-  const params = Route.useParams()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
-  if (data.status !== 'denied') return null
-  const engagementsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`
-  return (
-    <div className="flex flex-col gap-4">
-      <a className="underline underline-offset-2 w-fit" href={engagementsHref}>{labels.back}</a>
-      <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-labelledby="engagement-board-denied-heading">
-        <h1 id="engagement-board-denied-heading" className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </section>
-    </div>
-  )
-}
-
 function EngagementBoardPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided denied view here instead of querying. Valid ids
   // render via EngagementBoardContent, whose options the loader already
   // prefetched through queryClient.query.
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
-    return <EngagementBoardStatusView data={loaderData} />
+    return loaderData.status === 'denied' ? (
+      <StatePage headingId="engagement-board-denied-heading" title={labels.denied} text={labels.deniedBody} sectionClassName="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" innerClassName="">
+        <a className="mt-4 underline underline-offset-2 w-fit" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`}>{labels.back}</a>
+      </StatePage>
+    ) : null
   }
   return <EngagementBoardContent workspaceIdNum={workspaceIdNum} />
 }
@@ -186,8 +154,7 @@ function EngagementBoardPage() {
 function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const search = Route.useSearch()
   const params = Route.useParams()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const errorRef = useRef<HTMLDivElement>(null)
   const workspaceId = workspaceIdNum
@@ -327,7 +294,7 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
       <div className="flex flex-col gap-4">
         <a className="underline underline-offset-2 w-fit" href={engagementsHref}>{labels.back}</a>
         <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-labelledby="engagement-board-denied-heading">
-          <h1 id="engagement-board-denied-heading" className="text-2xl font-bold">{labels.denied}</h1>
+          <h1 id="engagement-board-denied-heading" className={headingPageClass}>{labels.denied}</h1>
           <p className="mt-2">{labels.deniedBody}</p>
         </section>
       </div>
@@ -341,7 +308,7 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
     <div className="flex flex-col gap-4">
       <a className="underline underline-offset-2 w-fit" href={engagementsHref}>{labels.back}</a>
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1">{labels.help}</p>
       </header>
 

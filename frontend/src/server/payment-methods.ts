@@ -7,7 +7,7 @@ import type {
   SaveWorkspacePaymentMethodResult,
   WorkspacePaymentMethodsContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { loadPrivateGet, peekAvailable, privateMutation, privateUIFetch } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -22,26 +22,22 @@ const paymentMethodsPath = (workspaceId: number) =>
 export const loadWorkspacePaymentMethods = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspacePaymentMethodsLoadResult> => {
-    const response = await privateUIFetch({
-      path: paymentMethodsPath(data.workspaceId),
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load payment methods')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as WorkspacePaymentMethodsContext,
-      csrf: context.csrfCookie,
-    }
+    const result = await loadPrivateGet<WorkspacePaymentMethodsContext>(
+      () =>
+        privateUIFetch({
+          path: paymentMethodsPath(data.workspaceId),
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load payment methods',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. Cache stores raw load
@@ -79,36 +75,35 @@ export type WorkspacePaymentMethodCheckResult = { name: string; available: boole
 // authoritative.
 export const checkWorkspacePaymentMethod = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; name: string; id?: string; csrf: string }) => input)
-  .handler(async ({ data, context }): Promise<{ available: boolean }> => {
-    const response = await privateUIFetch({
-      path: `${paymentMethodsPath(data.workspaceId)}/check`,
-      method: 'POST',
-      session: context.session,
-      csrf: data.csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify({ name: data.name, ...(data.id ? { id: data.id } : {}) }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { available: true }
-    const result = (await response.json().catch(() => null)) as WorkspacePaymentMethodCheckResult | null
-    return { available: result?.available !== false }
-  })
+  .handler(async ({ data, context }): Promise<{ available: boolean }> =>
+    peekAvailable(() =>
+      privateUIFetch({
+        path: `${paymentMethodsPath(data.workspaceId)}/check`,
+        method: 'POST',
+        session: context.session,
+        csrf: data.csrf,
+        origin: context.origin,
+        requestId: context.requestId,
+        body: JSON.stringify({ name: data.name, ...(data.id ? { id: data.id } : {}) }),
+      }),
+      clearSessionCookies,
+    ),
+  )
 
 export const saveWorkspacePaymentMethod = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: SaveWorkspacePaymentMethodRequest; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<WorkspacePaymentMethodOutcome<SaveWorkspacePaymentMethodResult>> => {
-    const response = await privateUIFetch({
-      path: paymentMethodsPath(data.workspaceId),
-      method: 'POST',
-      session: context.session,
-      csrf: data.csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify(data.body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok)
-      return { status: response.status, result: null, problem: ((await readProblem(response)) ?? null) as Problem | null }
-    return { status: response.status, result: (await response.json()) as SaveWorkspacePaymentMethodResult, problem: null }
+    return privateMutation<SaveWorkspacePaymentMethodResult>(
+      () =>
+        privateUIFetch({
+          path: paymentMethodsPath(data.workspaceId),
+          method: 'POST',
+          session: context.session,
+          csrf: data.csrf,
+          origin: context.origin,
+          requestId: context.requestId,
+          body: JSON.stringify(data.body),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
   })

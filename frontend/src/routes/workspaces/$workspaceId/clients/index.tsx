@@ -3,13 +3,12 @@ import { badgeVariants } from '../../../../components/ui/badge'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   type ColumnDef,
   type ColumnFilter,
   type PaginationState,
-  type SortingState,
 } from '@tanstack/react-table'
 import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
 import {
@@ -23,9 +22,14 @@ import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 import { formatClientFilterDate } from '../../../../components/client-date'
 import { useAsyncThrottler } from '@tanstack/react-pacer'
 import { useAppForm } from '../../../../lib/app-form'
+import { useLocale, formatDateMedium, type Locale } from '../../../../lib/locale'
+import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
+import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
+import { tableClassName, headingPageClass } from '../../../../lib/table-classes'
+import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
+import { EmptyState } from '../../../../lib/empty-state'
 import { z } from 'zod'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -204,35 +208,11 @@ function clientsQueryFor(workspaceId: number, search: ClientsSearch): WorkspaceC
   }
 }
 
-const rootApi = getRouteApi('__root__')
 
 // ROUTER-16 (transactions pattern): rendered inside the root shell/layout,
 // so chrome survives while this leaf suspends on a search-key change or
 // its loader fails — the root boundary would drop the shell.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
-function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
-  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
-  return (
-    <div role="alert" className="mx-auto max-w-xl p-6">
-      <h1 className="text-2xl font-bold">Something went wrong</h1>
-      <p className="mt-2">{message}</p>
-      {reset ? (
-        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
-          Try again
-        </button>
-      ) : null}
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
   validateSearch: clientsSearchSchema,
@@ -288,7 +268,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
     return { page, saved: resolved.result, builderError }
   },
   pendingComponent: RoutePending,
-  errorComponent: RouteError,
+  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
   component: WorkspaceClientsPage,
 })
 
@@ -339,13 +319,6 @@ function sortHref(path: string, search: ClientsSearch, key: string): string {
 
 const SORTABLE_CLIENT_KEYS = ['displayName', 'email', 'phone', 'notes', 'createdAt', 'updatedAt']
 
-function sortingFromSearch(search: ClientsSearch, sortableKeys: string[]): SortingState {
-  // No sort param = Go default (id DESC, internal/clients/query.go), which
-  // is no sort field — never a fake column. Unknown sort (custom field since
-  // deleted) also seeds empty; the native <a> header still reflects search.
-  if (!search.sort || !sortableKeys.includes(search.sort)) return []
-  return [{ id: search.sort, desc: search.order === 'desc' }]
-}
 
 // Clients filters are repeatable `field:op:value` params (≤20, Go-enforced),
 // not one value per column. ColumnFilter value carries `op:value` (value may
@@ -366,7 +339,6 @@ function columnFiltersFromSearch(search: ClientsSearch): ColumnFilter[] {
 function WorkspaceClientsPage() {
   const search: ClientsSearch = Route.useSearch()
   const { saved, builderError: nativeBuilderError } = Route.useLoaderData()
-  const rootData = rootApi.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). Hydration-safe by
@@ -409,7 +381,7 @@ function WorkspaceClientsPage() {
     events.addEventListener('resync', refresh)
     return () => events.close()
   }, [data.status, throttledRefresh, routeWorkspaceId])
-  const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
   const [builderOp, setBuilderOp] = useState(search.filter_op ?? 'equals')
@@ -424,14 +396,7 @@ function WorkspaceClientsPage() {
     saved?.status === 'ok' ? saved.views : null,
   )
   const navigate = Route.useNavigate()
-  const dateFormat = new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en-US', {
-    dateStyle: 'medium',
-  })
-  const formatDate = (value: string) => {
-    if (!value) return labels.emptyValue
-    const parsed = new Date(value)
-    return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed)
-  }
+  const formatDate = (value: string) => (!value ? labels.emptyValue : formatDateMedium(locale, value))
   const blank = (value: string) => (value.trim() === '' ? labels.emptyValue : value)
   // Facets are values-only: without the matching read permission Go degrades
   // custom fields/choices to empty (never an error), so the builder falls
@@ -584,7 +549,7 @@ function WorkspaceClientsPage() {
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           {labels.homeSignedOutBody}{' '}
           <Link className="text-primary underline underline-offset-4 hover:text-primary/80" to="/">
@@ -597,7 +562,7 @@ function WorkspaceClientsPage() {
   if (data.status !== 'ok') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )
@@ -609,7 +574,7 @@ function WorkspaceClientsPage() {
   const pagePath = `${base}/clients`
   const page = context.page
   const limit = context.limit
-  const pageCount = limit > 0 ? Math.max(1, Math.ceil(context.total / limit)) : 1
+  const pageCount = pageCountFor(context.total, limit)
   const isEmptyList = context.totalAll === 0
   const filters = context.filters
   const hasFilters = filters.length > 0
@@ -710,7 +675,7 @@ function WorkspaceClientsPage() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <div className="ml-auto flex flex-wrap items-center gap-2">
             <ListViewSwitcher
               workspaceId={workspaceId}
@@ -762,15 +727,13 @@ function WorkspaceClientsPage() {
       ) : null}
 
       {isEmptyList ? (
-        <section className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center">
-          <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
-          <p>{labels.emptyDescription}</p>
+        <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
           {context.canCreate ? (
             <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
               {labels.newClient}
             </a>
           ) : null}
-        </section>
+        </EmptyState>
       ) : (
         <>
           <form
@@ -823,14 +786,7 @@ function WorkspaceClientsPage() {
                 ))}
               </div>
             </div>
-            {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-            {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
-            {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
-            {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
-            {(search.filter ?? []).map((filter) => (
-              <input key={filter} type="hidden" name="filter" value={filter} />
-            ))}
-            {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
+            <HiddenInputs fields={[['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['match', search.match], ['filter', search.filter ?? []], ['limit', search.limit]]} />
             <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
               {labels.search}
             </button>
@@ -881,14 +837,7 @@ function WorkspaceClientsPage() {
                       <option value="any">{labels.matchAny}</option>
                     </NativeSelect>
                   </div>
-                  {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
-                  {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-                  {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
-                  {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
-                  {(search.filter ?? []).map((filter) => (
-                    <input key={filter} type="hidden" name="filter" value={filter} />
-                  ))}
-                  {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
+                  <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['filter', search.filter ?? []], ['limit', search.limit]]} />
                   <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
                     {labels.search}
                   </button>
@@ -898,13 +847,7 @@ function WorkspaceClientsPage() {
           ) : null}
 
           <form method="get" action={pagePath} onSubmit={onAddFilter} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
-            {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
-            {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-            {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
-            {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
-            {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
-            {(search.filter ?? []).map((filter, index) => <input key={index} type="hidden" name="filter" value={filter} />)}
-            {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
+            <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['match', search.match], ['filter', search.filter ?? []], ['limit', search.limit]]} />
             <noscript><p>{labels.configureHelp}</p></noscript>
             <div>
               <label htmlFor="filter-field" className="block font-medium">
@@ -1013,37 +956,31 @@ function WorkspaceClientsPage() {
 
           {context.clients.length === 0 ? (
             context.total > 0 ? (
-              <p role="status" className="text-sm opacity-80">
-                {labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}
+              <EmptyState as="p" role="status" className="text-sm opacity-80" description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
                 <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={hrefFor(pagePath, search, { page: 1 })}>
                   {labels.firstPage}
                 </a>
-              </p>
+              </EmptyState>
             ) : hasFilters || search.q ? (
-              <div role="status" className="text-sm opacity-80">
-                <p>{labels.noMatches}</p>
+              <EmptyState role="status" className="text-sm opacity-80" description={labels.noMatches}>
                 <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={pagePath}>
                   {labels.clearFilters}
                 </a>
-              </div>
+              </EmptyState>
             ) : archived === 'archived' ? (
-              <p role="status" className="text-sm opacity-80">
-                {labels.noArchived}
-              </p>
+              <EmptyState as="p" role="status" className="text-sm opacity-80" description={labels.noArchived} />
             ) : (
-              <div className="flex flex-col items-center gap-4 px-4 text-center">
-                <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
-                <p>{labels.emptyDescription}</p>
+              <EmptyState title={labels.emptyTitle} description={labels.emptyDescription}>
                 {context.canCreate ? (
                   <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
                     {labels.newClient}
                   </a>
                 ) : null}
-              </div>
+              </EmptyState>
             )
           ) : (
             <div className="overflow-x-auto rounded-lg">
-              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border" aria-label={labels.title}>
+              <table className={tableClassName} aria-label={labels.title}>
                 <thead>
                   <tr>
                     {table.getHeaderGroups()[0]?.headers.map((header) => {
@@ -1128,14 +1065,7 @@ function WorkspaceClientsPage() {
                     ))}
                   </NativeSelect>
                 </div>
-                {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
-                {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-                {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
-                {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
-                {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
-                {(search.filter ?? []).map((filter) => (
-                  <input key={filter} type="hidden" name="filter" value={filter} />
-                ))}
+                <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['match', search.match], ['filter', search.filter ?? []]]} />
                 <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
                   {labels.search}
                 </button>

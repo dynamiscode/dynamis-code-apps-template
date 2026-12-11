@@ -1,13 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { InvitationLandingRegisterResult, InvitationLandingStatus } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, sessionCookieName } from './private-ui'
 
 // The invitation secret is a credential: it travels only in the JSON body
 // between this server and Go, never in a URL query, log line, or page data
 // beyond the route's own path parameter. Both functions are POST so
 // client-side navigation also keeps the secret out of the URL.
-const publicOrigin = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.PUBLIC_ORIGIN
 
 export const loadInvitationLanding = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)

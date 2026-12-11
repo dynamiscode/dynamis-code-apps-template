@@ -1,13 +1,15 @@
 import { Alert, alertVariants } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { CsrfHidden } from '../../../../../../lib/app-form'
+import { useLocale, type Locale } from '../../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import type { ManagedFeaturesContext } from '../../../../../../server/private-ui-types'
 import { loadManagedFeatures, managedFeaturesOptions, setManagedFeatureRestriction, type ManagedFeaturesView } from '../../../../../../server/managed-features'
 
-type Locale = 'en' | 'es'
 type Labels = Record<string, string>
 
 const LABELS: Record<Locale, Labels> = {
@@ -49,7 +51,6 @@ const LABELS: Record<Locale, Labels> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
 // saved: '1' | 1 | true -> true, else false; catch+prefault keeps keys always present, as manual validator.
 const managedFeaturesSearchSchema = z.object({
@@ -57,17 +58,6 @@ const managedFeaturesSearchSchema = z.object({
   error: z.string().optional().catch(undefined).prefault(undefined),
 })
 
-// ROUTER-16 pattern (audit/roles): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features')({
   pendingComponent: RoutePending,
@@ -106,8 +96,7 @@ function ManagedFeaturesPage() {
 }
 
 function ManagedFeaturesStatusView({ data }: { data: ManagedFeaturesView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   return (
     <main role="alert">
@@ -127,8 +116,7 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
   // throws, so the branches below render them unchanged.
   const { data } = useSuspenseQuery(managedFeaturesOptions({ workspaceId, targetId }))
   const search = Route.useSearch()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const [context, setContext] = useState<ManagedFeaturesContext | null>(data.status === 'ok' ? data.context : null)
@@ -243,7 +231,7 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
           )}
           {context.manager ? (
             <form method="post" className="mt-2" onSubmit={(event) => { event.preventDefault(); void toggle(feature.name, !feature.direct, feature.revision) }}>
-              <input type="hidden" name="csrf" value={csrf ?? ''} />
+              <CsrfHidden token={csrf ?? ''} />
               <input type="hidden" name="feature" value={feature.name} />
               <input type="hidden" name="restricted" value={String(!feature.direct)} />
               <input type="hidden" name="revision" value={feature.revision} />

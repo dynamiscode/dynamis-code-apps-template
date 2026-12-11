@@ -2,13 +2,12 @@ import { queryOptions } from '@tanstack/react-query'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompletePasswordResetRequest, PasswordResetTokenStatus } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
 
 // The reset token is a credential: it travels only in the JSON body between
 // this server and Go, never in a URL query, log line, or page data. The
 // route reads it from its own path params in the component. Both functions
 // are POST so client-side navigation also keeps the token out of the URL.
-const publicOrigin = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.PUBLIC_ORIGIN
 export const loadPasswordResetToken = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
   .handler(async ({ data }): Promise<PasswordResetTokenStatus> => {
@@ -40,6 +39,8 @@ export const loadPasswordResetToken = createServerFn({ method: 'POST' })
 // identity benefit.
 export function passwordResetTokenOptions(token: string) {
   return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['password-reset-token-check'] as const,
     queryFn: () => loadPasswordResetToken({ data: { token } }),

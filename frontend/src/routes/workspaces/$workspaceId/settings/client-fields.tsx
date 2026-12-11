@@ -1,15 +1,16 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
 
-type Locale = 'en' | 'es'
 
 // Legacy client-field strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -69,19 +70,7 @@ const TYPE_LABELS: Record<string, string> = {
   text: 'typeText', number: 'typeNumber', date: 'typeDate', yes_no: 'typeYesNo', single_choice: 'typeSingleChoice',
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/client-fields')({
   // Keep server-only dependencies out of the client bundle.
@@ -127,8 +116,7 @@ function ClientFieldsPage() {
 }
 
 function ClientFieldsStatusView({ data }: { data: ClientFieldsView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
@@ -151,8 +139,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   // the route pendingComponent inside the shell.
   const { data: queryData } = useSuspenseQuery(clientFieldsOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -282,7 +269,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
 
         {context?.canCreate ? (
           <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
-            <input type="hidden" name="csrf" value={csrf} />
+            <CsrfHidden token={csrf} />
             <input type="hidden" name="action" value="batch" />
             <div>
               <createForm.AppField name="label">
@@ -382,7 +369,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                                       <form method="post">
                                         <Alert variant="warning">
                                           <span>{labels.optionDeleteConfirm}</span>
-                                          <input type="hidden" name="csrf" value={csrf} />
+                                          <CsrfHidden token={csrf} />
                                           <input type="hidden" name="fieldId" value={field.id} />
                                           <input type="hidden" name="optionId" value={option.id} />
                                           <input type="hidden" name="confirm" value="yes" />
@@ -410,7 +397,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                     <div className="mt-3 flex flex-wrap gap-2">
                       {((!field.archived && context.canArchive) || (field.archived && context.canRestore)) ? (
                         <form method="post">
-                          <input type="hidden" name="csrf" value={csrf} />
+                          <CsrfHidden token={csrf} />
                           <input type="hidden" name="fieldId" value={field.id} />
                           <Button type="submit" name="action" value={field.archived ? 'restore' : 'archive'} variant="outline" className="min-h-11">
                             {field.archived ? labels.restore : labels.archive}
@@ -423,7 +410,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                           <form method="post">
                             <Alert variant="warning">
                               <span>{labels.deleteConfirm}</span>
-                              <input type="hidden" name="csrf" value={csrf} />
+                              <CsrfHidden token={csrf} />
                               <input type="hidden" name="fieldId" value={field.id} />
                               <input type="hidden" name="confirm" value="yes" />
                               <Button type="submit" name="action" value="delete" variant="destructive" className="min-h-11">{labels.confirm}</Button>
@@ -464,7 +451,7 @@ function AddOptionForm({
   const saving = useSelector(form.store, (state) => state.isSubmitting)
   return (
     <form method="post" className="mt-3 flex max-w-xl flex-wrap items-end gap-2" noValidate aria-busy={saving} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
-      <input type="hidden" name="csrf" value={csrf} />
+      <CsrfHidden token={csrf} />
       <input type="hidden" name="action" value="option" />
       <input type="hidden" name="fieldId" value={field.id} />
       <div className="min-w-0 flex-1">

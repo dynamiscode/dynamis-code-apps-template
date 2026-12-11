@@ -156,3 +156,69 @@ export async function readProblem(response: Response): Promise<Problem | undefin
   if (response.headers.get('content-type')?.split(';', 1)[0] !== 'application/problem+json') return undefined
   return (await response.json()) as Problem
 }
+
+// Advisory peek (FORM-08): any failure — thrown fetch, non-OK response, or
+// unparseable body — degrades to available so the client never blocks on a
+// peek failure; submit-time validation stays authoritative. The 401 hook is
+// a callback: importing clearSessionCookies here would cycle via session.ts.
+export async function peekAvailable(
+  fetchResponse: () => Promise<Response>,
+  onUnauthorized?: () => void,
+): Promise<{ available: boolean }> {
+  try {
+    const response = await fetchResponse()
+    if (response.status === 401) onUnauthorized?.()
+    if (!response.ok) return { available: true }
+    const result = (await response.json().catch(() => null)) as { available?: boolean } | null
+    return { available: result?.available !== false }
+  } catch {
+    return { available: true }
+  }
+}
+
+// GET loader skeleton (DC-V2): 401 clears via callback and reports
+// signed-out; per-endpoint denied statuses (and files' 404 -> not-found)
+// map to bare discriminants; any other non-OK throws problem detail.
+export type PrivateLoadResult<T, M extends boolean = false> =
+  | { status: 'ok'; data: T }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | (M extends true ? { status: 'not-found' } : never)
+
+export async function loadPrivateGet<T, M extends boolean = false>(
+  fetchResponse: () => Promise<Response>,
+  options: {
+    onUnauthorized: () => void
+    deniedStatuses?: readonly number[]
+    mapNotFound?: M
+    errorMessage: string
+  },
+): Promise<PrivateLoadResult<T, M>> {
+  const response = await fetchResponse()
+  if (response.status === 401) {
+    options.onUnauthorized()
+    return { status: 'signed-out' }
+  }
+  if (options.deniedStatuses?.includes(response.status)) return { status: 'denied' }
+  if (options.mapNotFound && response.status === 404) return { status: 'not-found' } as PrivateLoadResult<T, M>
+  if (!response.ok) {
+    const problem = await readProblem(response)
+    throw new Error(problem?.detail ?? options.errorMessage)
+  }
+  return { status: 'ok', data: (await response.json()) as T }
+}
+
+// POST mutation outcome (DC-V3): 401 clears via callback but still returns
+// the outcome; non-OK returns the problem, OK returns the JSON result.
+export type PrivateMutationOutcome<T> = { status: number; result: T | null; problem: Problem | null }
+
+export async function privateMutation<T>(
+  fetchResponse: () => Promise<Response>,
+  options: { onUnauthorized: () => void },
+): Promise<PrivateMutationOutcome<T>> {
+  const response = await fetchResponse()
+  if (response.status === 401) options.onUnauthorized()
+  if (!response.ok)
+    return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
+  return { status: response.status, result: (await response.json()) as T, problem: null }
+}

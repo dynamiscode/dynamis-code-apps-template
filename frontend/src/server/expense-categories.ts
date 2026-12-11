@@ -7,7 +7,7 @@ import type {
   ExpenseCategoriesContext,
   ExpenseCategoryValidationProblem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { loadPrivateGet, peekAvailable, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -22,24 +22,24 @@ const categoriesPath = (workspaceId: number) =>
 export const loadExpenseCategories = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<ExpenseCategoriesLoadResult> => {
-    const response = await privateUIFetch({
-      path: categoriesPath(data.workspaceId),
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403 || response.status === 404) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load expense categories')
-    }
+    const result = await loadPrivateGet<ExpenseCategoriesContext>(
+      () =>
+        privateUIFetch({
+          path: categoriesPath(data.workspaceId),
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403, 404],
+        errorMessage: 'Unable to load expense categories',
+      },
+    )
+    if (result.status !== 'ok') return result
     return {
       status: 'ok',
-      context: (await response.json()) as ExpenseCategoriesContext,
+      context: result.data,
       csrf: context.csrfCookie,
     }
   })
@@ -78,23 +78,24 @@ async function categoryPost(
   csrf: string,
   body: { name: string } | Record<string, never>,
 ): Promise<ExpenseCategoryOutcome> {
-  const response = await privateUIFetch({
-    path,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok)
-    return {
-      status: response.status,
-      result: null,
-      problem: ((await readProblem(response)) ?? null) as ExpenseCategoryProblem | null,
-    }
-  return { status: response.status, result: (await response.json()) as ChangeExpenseCategoryResult, problem: null }
+  const outcome = await privateMutation<ChangeExpenseCategoryResult>(
+    () =>
+      privateUIFetch({
+        path,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify(body),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  return {
+    status: outcome.status,
+    result: outcome.result,
+    problem: outcome.problem as ExpenseCategoryProblem | null,
+  }
 }
 
 export type ExpenseCategoryCheckResult = { name: string; available: boolean }
@@ -104,21 +105,20 @@ export type ExpenseCategoryCheckResult = { name: string; available: boolean }
 // blocks on a peek failure; submit-time validation stays authoritative.
 export const checkExpenseCategory = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; name: string; categoryId?: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<{ available: boolean }> => {
-    const response = await privateUIFetch({
-      path: `${categoriesPath(data.workspaceId)}/check`,
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ name: data.name, ...(data.categoryId ? { categoryId: data.categoryId } : {}) }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { available: true }
-    const result = (await response.json().catch(() => null)) as ExpenseCategoryCheckResult | null
-    return { available: result?.available !== false }
-  })
+  .handler(async ({ data }): Promise<{ available: boolean }> =>
+    peekAvailable(() =>
+      privateUIFetch({
+        path: `${categoriesPath(data.workspaceId)}/check`,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf: data.csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify({ name: data.name, ...(data.categoryId ? { categoryId: data.categoryId } : {}) }),
+      }),
+      clearSessionCookies,
+    ),
+  )
 
 export const createExpenseCategory = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; name: string; csrf: string }) => input)

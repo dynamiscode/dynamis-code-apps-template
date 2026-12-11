@@ -6,6 +6,9 @@ import { Button } from '../components/ui/button'
 import { useQueryClient } from '@tanstack/react-query'
 import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { loadShellContext } from '../server/shell'
+import { safeReturnTo } from '../lib/auth-redirects'
+import { catchPrefault } from '../lib/search-schemas'
+import { headingPageClass } from '../lib/table-classes'
 import {
   cancelMFAChallenge,
   loadMFAContext,
@@ -21,28 +24,10 @@ const PASSKEY_ERROR = 'The passkey verification failed.'
 const PASSKEY_CANCELED = 'Passkey verification was canceled or timed out.'
 const PASSKEY_UNAVAILABLE = 'Passkeys require JavaScript and a supported browser.'
 
-// Same local-path defense as sign-in: Go sanitizes return targets, the
-// browser rechecks before any full-page navigation.
-function safeReturnTo(value: string | undefined): string {
-  if (!value || value.length > 2048 || value.includes('\\')) return '/'
-  for (const char of value) {
-    if (char < ' ' || char === '\x7f') return '/'
-  }
-  let parsed: URL
-  try {
-    parsed = new URL(value, 'http://mfa.local')
-  } catch {
-    return '/'
-  }
-  if (parsed.origin !== 'http://mfa.local') return '/'
-  if (parsed.pathname === '/login' || parsed.pathname === '/setup' || parsed.pathname === '/mfa') return '/'
-  return `${parsed.pathname}${parsed.search}`
-}
 
-// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator, incl. enum error)
 const mfaSearchSchema = z.object({
-  return_to: z.string().optional().catch(undefined).prefault(undefined),
-  error: z.enum(['totp', 'recovery']).optional().catch(undefined).prefault(undefined),
+  return_to: catchPrefault(z.string()),
+  error: catchPrefault(z.enum(['totp', 'recovery'])),
 })
 
 export const Route = createFileRoute('/mfa')({
@@ -56,13 +41,13 @@ export const Route = createFileRoute('/mfa')({
           const entry = form.get(key)
           return typeof entry === 'string' ? entry : ''
         }
-        const returnTo = safeReturnTo(value('returnTo'))
+        const returnTo = safeReturnTo(value('returnTo'), { blockMfa: true })
         const data = { code: value('code'), csrf: value('csrf'), returnTo }
         const result = kind === 'totp' ? await verifyMFATOTP({ data }) : await verifyMFARecovery({ data })
         if (result.outcome === 'error' && result.status === 403) {
           return new Response('Request denied.', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
         }
-        const location = result.outcome === 'signed_in' ? safeReturnTo(result.returnTo)
+        const location = result.outcome === 'signed_in' ? safeReturnTo(result.returnTo, { blockMfa: true })
           : result.outcome === 'challenge_ended' ? '/login?mfa=ended'
           : `/mfa?return_to=${encodeURIComponent(returnTo)}&error=${kind}`
         return new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
@@ -72,7 +57,7 @@ export const Route = createFileRoute('/mfa')({
   validateSearch: mfaSearchSchema,
   loaderDeps: ({ search }) => ({ returnTo: search.return_to, error: search.error }),
   loader: async ({ deps }) => {
-    const returnTo = safeReturnTo(deps.returnTo)
+    const returnTo = safeReturnTo(deps.returnTo, { blockMfa: true })
     const { shell } = await loadShellContext({ data: {} })
     if (shell) throw redirect({ href: returnTo })
     const loaded = await loadMFAContext()
@@ -135,7 +120,7 @@ function MFAChallenge() {
     if (result.outcome === 'signed_in') {
       // Drop any prior-account cache before the full-page navigation.
       queryClient.clear()
-      window.location.href = safeReturnTo(result.returnTo)
+      window.location.href = safeReturnTo(result.returnTo, { blockMfa: true })
       return
     }
     if (result.outcome === 'challenge_ended') {
@@ -261,7 +246,7 @@ function MFAChallenge() {
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="mfa-heading" className="rounded-lg border border-input bg-background shadow-xl">
         <div className="p-6 sm:p-8">
-          <h1 id="mfa-heading" className="text-2xl font-bold">
+          <h1 id="mfa-heading" className={headingPageClass}>
             Multi-factor authentication
           </h1>
           <p className="mt-1">Verify your identity with a passkey, authenticator code, or recovery code.</p>

@@ -9,7 +9,7 @@ import type {
   WorkspaceInvitationValidationProblem,
   WorkspaceInvitationsContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { loadPrivateGet, peekAvailable, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -26,26 +26,22 @@ const invitationsPath = (workspaceId: number) =>
 export const loadWorkspaceInvitations = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceInvitationsLoadResult> => {
-    const response = await privateUIFetch({
-      path: invitationsPath(data.workspaceId),
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load invitations')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as WorkspaceInvitationsContext,
-      csrf: context.csrfCookie,
-    }
+    const result = await loadPrivateGet<WorkspaceInvitationsContext>(
+      () =>
+        privateUIFetch({
+          path: invitationsPath(data.workspaceId),
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load invitations',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -93,19 +89,20 @@ async function invitationPost(
   csrf: string,
   body: CreateWorkspaceInvitationRequest | { invitationId: string; confirm?: boolean },
 ): Promise<WorkspaceInvitationOutcome> {
-  const response = await privateUIFetch({
-    path,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok)
-    return { status: response.status, result: null, problem: ((await readProblem(response)) ?? null) as WorkspaceInvitationProblem | null }
-  return { status: response.status, result: (await response.json()) as WorkspaceInvitationResult, problem: null }
+  const outcome = await privateMutation<WorkspaceInvitationResult>(
+    () =>
+      privateUIFetch({
+        path,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify(body),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  return { ...outcome, problem: outcome.problem as WorkspaceInvitationProblem | null }
 }
 
 export const createWorkspaceInvitation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
@@ -121,21 +118,20 @@ export type WorkspaceInvitationCheckResult = { email: string; available: boolean
 // blocks on a peek failure; submit-time validation stays authoritative.
 export const checkWorkspaceInvitation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; email: string; replaceInvitationId?: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<{ available: boolean }> => {
-    const response = await privateUIFetch({
-      path: `${invitationsPath(data.workspaceId)}/check`,
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ email: data.email, ...(data.replaceInvitationId ? { replaceInvitationId: data.replaceInvitationId } : {}) }),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { available: true }
-    const result = (await response.json().catch(() => null)) as WorkspaceInvitationCheckResult | null
-    return { available: result?.available !== false }
-  })
+  .handler(async ({ data }): Promise<{ available: boolean }> =>
+    peekAvailable(() =>
+      privateUIFetch({
+        path: `${invitationsPath(data.workspaceId)}/check`,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf: data.csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify({ email: data.email, ...(data.replaceInvitationId ? { replaceInvitationId: data.replaceInvitationId } : {}) }),
+      }),
+      clearSessionCookies,
+    ),
+  )
 
 export const resendWorkspaceInvitation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; invitationId: string; csrf: string }) => input)

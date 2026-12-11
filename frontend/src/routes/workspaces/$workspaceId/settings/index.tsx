@@ -1,8 +1,10 @@
-import { createFileRoute, getRouteApi, Link, useRouterState } from '@tanstack/react-router'
+import { createFileRoute, Link, useRouterState } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../lib/status-screen'
+import { useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceSettingsOptions, type WorkspaceSettingsView } from '../../../../server/workspace-settings'
 
-type Locale = 'en' | 'es'
 type Feature = 'clients' | 'transactions' | 'files'
 
 type SettingsTo =
@@ -130,19 +132,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
-// chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/')({
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
@@ -171,8 +161,7 @@ function WorkspaceSettingsPage() {
 }
 
 function WorkspaceSettingsStatusView({ data }: { data: WorkspaceSettingsView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'signed-out') {
     return (
@@ -185,12 +174,7 @@ function WorkspaceSettingsStatusView({ data }: { data: WorkspaceSettingsView }) 
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   return null
 }
@@ -203,8 +187,7 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
   // signed-out arrives here as a resolved value (loader does not redirect
   // on this route) and keeps its render below, unchanged.
   const { data } = useSuspenseQuery(workspaceSettingsOptions({ workspaceId: workspaceIdNum }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const pathname = useRouterState({ select: (state) => state.location.pathname })
 

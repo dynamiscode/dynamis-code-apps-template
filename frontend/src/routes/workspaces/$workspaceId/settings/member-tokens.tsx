@@ -3,9 +3,11 @@ import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { useAppForm } from '../../../../lib/app-form'
+import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createWorkspaceMemberToken,
@@ -17,7 +19,6 @@ import {
 import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
 import { z } from 'zod'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -107,19 +108,7 @@ type MemberTokensSearch = z.infer<typeof memberTokensSearchSchema>
 
 type MemberTokenAction = 'create' | 'update' | 'revoke'
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/currencies): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/member-tokens')({
   server: { handlers: { POST: ({ request, params }) => handleWorkspaceTokenForm(request, Number(params.workspaceId), 'member-tokens') } },
@@ -161,8 +150,7 @@ function MemberTokensContent() {
     null,
   )
   const errorRef = useRef<HTMLDivElement>(null)
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const ctx = data.status === 'ok' ? data.memberTokens : null
@@ -400,7 +388,7 @@ function MemberTokensContent() {
           </h2>
           {errorAlert('create')}
           <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
-            <input type="hidden" name="csrf" value={csrfToken} />
+            <CsrfHidden token={csrfToken} />
             <input type="hidden" name="action" value="create" />
             <div className="mt-4">
               <createForm.AppField name="memberId">
@@ -445,7 +433,7 @@ function MemberTokensContent() {
           </h2>
           {errorAlert('update')}
           <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void updateForm.handleSubmit() }}>
-            <input type="hidden" name="csrf" value={csrfToken} />
+            <CsrfHidden token={csrfToken} />
             <input type="hidden" name="action" value="update" />
             <div className="mt-4">
               <updateForm.AppField name="memberId">
@@ -485,7 +473,7 @@ function MemberTokensContent() {
           </h2>
           {errorAlert('revoke')}
           <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void revokeForm.handleSubmit() }}>
-            <input type="hidden" name="csrf" value={csrfToken} />
+            <CsrfHidden token={csrfToken} />
             <input type="hidden" name="action" value="revoke" />
             <div className="mt-4">
               <revokeForm.AppField name="memberId">

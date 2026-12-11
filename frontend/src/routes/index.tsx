@@ -8,8 +8,10 @@ import { Input } from '../components/ui/input'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { loadShellContext } from '../server/shell'
 import { createWorkspace, handleWorkspaceCreateNative } from '../server/workspace-selection'
+import type { Locale } from '../lib/locale'
+import { throwSignedOut } from '../lib/auth-redirects'
+import { headingPageClass } from '../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -68,7 +70,7 @@ export const Route = createFileRoute('/')({
     const parsed = deps.workspaceId !== undefined ? Number(deps.workspaceId) : undefined
     const requested = parsed !== undefined && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
     const { shell, csrf } = await loadShellContext({ data: requested ? { workspaceId: requested } : {} })
-    if (!shell) throw redirect({ href: '/login?return_to=%2F' })
+    if (!shell) throwSignedOut({ returnTo: '/' })
     const selected = findMember(shell.workspaces, deps.workspaceId)
     if (selected) throw redirect({ href: `/workspaces/${selected.id}` })
     if (shell.workspaces.length === 1 && deps.workspaces !== '1') throw redirect({ href: `/workspaces/${shell.workspaces[0]!.id}` })
@@ -174,7 +176,7 @@ function WorkspaceSelection() {
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
         <section aria-labelledby="workspace-picker-heading" className="rounded-lg border border-input bg-background shadow-xl">
           <div className="p-6 sm:p-8">
-            <h1 id="workspace-picker-heading" className="text-2xl font-bold">
+            <h1 id="workspace-picker-heading" className={headingPageClass}>
               {labels.chooseWorkspace}
             </h1>
             <p id="workspace-picker-hint" className="mt-1 text-sm opacity-80">{labels.chooseHint}</p>
@@ -217,7 +219,7 @@ function WorkspaceSelection() {
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="workspace-empty-heading" className="rounded-lg border border-input bg-background shadow-xl">
         <div className="p-6 sm:p-8">
-          <h1 id="workspace-empty-heading" className="text-2xl font-bold">
+          <h1 id="workspace-empty-heading" className={headingPageClass}>
             {labels.noWorkspace}
           </h1>
           <p className="mt-1">{canCreate ? labels.noWorkspaceBody : labels.noWorkspaceNoCreate}</p>

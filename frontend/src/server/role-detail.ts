@@ -3,7 +3,7 @@ import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Problem, RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -19,27 +19,23 @@ const roleDetailPath = (workspaceId: number, roleId: string) =>
 export const loadRoleDetail = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; roleId: string }) => input)
   .handler(async ({ data, context }): Promise<RoleDetailLoadResult> => {
-    const response = await privateUIFetch({
-      path: roleDetailPath(data.workspaceId, data.roleId),
-      method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 404) return { status: 'not-found' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load the role')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as RoleDetailContext,
-      csrf: context.csrfCookie,
-    }
+    const result = await loadPrivateGet<RoleDetailContext, true>(
+      () =>
+        privateUIFetch({
+          path: roleDetailPath(data.workspaceId, data.roleId),
+          method: 'GET',
+          session: context.session,
+          requestId: context.requestId,
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        mapNotFound: true,
+        errorMessage: 'Unable to load the role',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -79,19 +75,20 @@ async function postRoleChange<T>(
   body: RoleChangeRequest,
   action: 'preview' | 'apply',
 ): Promise<RoleChangeResult<T>> {
-  const response = await privateUIFetch({
-    path: `${roleDetailPath(workspaceId, roleId)}/${action}`,
-    method: 'POST',
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok)
-    return { status: response.status, value: null, problem: (await readProblem(response)) ?? null }
-  return { status: response.status, value: (await response.json()) as T, problem: null }
+  const outcome = await privateMutation<T>(
+    () =>
+      privateUIFetch({
+        path: `${roleDetailPath(workspaceId, roleId)}/${action}`,
+        method: 'POST',
+        session: getCookies()[sessionCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify(body),
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  return { status: outcome.status, value: outcome.result, problem: outcome.problem }
 }
 
 export const previewRoleChange = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])

@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { OAuthAuthorizeContext, OAuthAuthorizeDecisionRequest, OAuthAuthorizeDecisionResult, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OAuthAuthorizeSearch = {
@@ -69,6 +69,8 @@ export const loadOAuthAuthorize = createServerFn({ method: 'GET' })
 // flash the previous request's consent context across a param change.
 export function oauthAuthorizeOptions(search: OAuthAuthorizeSearch) {
   return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['oauth-authorize-check', search] as const,
     queryFn: () => loadOAuthAuthorize({ data: search }),
@@ -85,17 +87,22 @@ export const decideOAuthAuthorize = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<DecideOAuthAuthorizeResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { csrf, ...body } = data
-    const response = await privateUIFetch({
-      path: '/_internal/ui/v1/oauth/authorize',
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify(body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, redirectUrl: null, problem: (await readProblem(response)) ?? null }
-    const result = (await response.json()) as OAuthAuthorizeDecisionResult
-    return { status: response.status, redirectUrl: result.redirectUrl, problem: null }
+    const outcome = await privateMutation<OAuthAuthorizeDecisionResult>(
+      () =>
+        privateUIFetch({
+          path: '/_internal/ui/v1/oauth/authorize',
+          method: 'POST',
+          session: getCookies()[sessionCookieName],
+          csrf,
+          origin: getRequestHeader('origin'),
+          requestId: getRequestHeader('x-request-id'),
+          body: JSON.stringify(body),
+        }),
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return {
+      status: outcome.status,
+      redirectUrl: outcome.result ? outcome.result.redirectUrl : null,
+      problem: outcome.problem,
+    }
   })

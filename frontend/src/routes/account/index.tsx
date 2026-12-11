@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { accountOptions, updateAccountProfile, updateNotificationPreference } from '../../server/account'
 import { getCookies } from '@tanstack/react-start/server'
@@ -8,8 +8,11 @@ import { clearSessionCookies } from '../../server/session'
 import { Input } from '../../components/ui/input'
 import { useAppForm } from '../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
+import { RoutePending } from '../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../lib/locale'
+import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
+import { headingPageClass } from '../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 type NotificationType = 'security' | 'workspace' | 'system'
 type Theme = 'system' | 'light' | 'dark'
 type AccountLocale = '' | 'en' | 'es'
@@ -47,19 +50,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
-
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/account/')({
   server: { handlers: { POST: async ({ request }) => {
@@ -75,7 +65,7 @@ export const Route = createFileRoute('/account/')({
     })
     if (response.status === 401) {
       clearSessionCookies()
-      return new Response(null, { status: 303, headers: { Location: '/login?return_to=%2Faccount', 'Cache-Control': 'private, no-store' } })
+      return new Response(null, { status: 303, headers: { Location: loginReturnTo('/account'), 'Cache-Control': 'private, no-store' } })
     }
     if (!response.ok) {
       const problem = await readProblem(response)
@@ -90,7 +80,7 @@ export const Route = createFileRoute('/account/')({
     // a failed load propagates to the error boundary as before. Same
     // shared key as /account/language (accountOptions, key ['account']).
     const result = await context.queryClient.query(accountOptions())
-    if (result.status === 'signed-out') throw redirect({ href: '/login?return_to=%2Faccount' })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: '/account' })
     return result
   },
   component: AccountPage,
@@ -107,8 +97,7 @@ function AccountPage() {
   // loader-provided ok view, as before.
   const { data: queryData } = useSuspenseQuery(accountOptions())
   const data = queryData.status === 'ok' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -150,7 +139,7 @@ function AccountPage() {
       setProfileError(null); setTimezoneError(null); setLocaleError(null); setSaved(false)
       try {
         const result = await updateAccountProfile({ data: { displayName: value.displayName, locale: value.locale, timezone: value.timezone, theme: value.theme, csrf } })
-        if (result.status === 401) { window.location.href = '/login?return_to=%2Faccount'; return }
+        if (result.status === 401) { window.location.href = loginReturnTo('/account'); return }
         if (result.user) {
           profileForm.setFieldValue('displayName', result.user.displayName)
           profileForm.setFieldValue('timezone', result.user.timezone)
@@ -183,7 +172,7 @@ function AccountPage() {
       try {
         for (const type of changed) {
           const result = await updateNotificationPreference({ data: { notificationType: type, enabled: value[type], csrf } })
-          if (result.status === 401) { window.location.href = '/login?return_to=%2Faccount'; return }
+          if (result.status === 401) { window.location.href = loginReturnTo('/account'); return }
           if (!result.problem && result.status < 400) continue
           setNotifError(result.problem?.code === 'notification-preference-invalid' ? labels.notificationInvalid : labels.unableNotifications)
           await queryClient.invalidateQueries({ queryKey: ['account'] })
@@ -205,7 +194,7 @@ function AccountPage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.account}</h1>
+        <h1 className={headingPageClass}>{labels.account}</h1>
         <p className="mt-1">{labels.pageDescription}</p>
       </header>
 

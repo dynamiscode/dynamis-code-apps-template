@@ -137,6 +137,13 @@ function NavLink({ href, active, onClick, shortcut, children }: { href: string; 
   )
 }
 
+function NavList({ links, variant, onSelect, shortcuts = false }: { links: readonly { href: string; label: string; active?: boolean }[]; variant: 'menu' | 'noscript' | 'sidebar'; onSelect?: () => void; shortcuts?: boolean }) {
+  return <>{links.map((link, index) => variant === 'menu'
+    ? <li key={link.href}><Link role="menuitem" to={link.href} aria-current={link.active ? 'page' : undefined}>{link.label}</Link></li>
+    : variant === 'noscript'
+      ? <li key={link.href}><a href={link.href}>{link.label}</a></li>
+      : <NavLink key={link.href} href={link.href} onClick={onSelect} active={Boolean(link.active)} shortcut={shortcuts && index < 5 ? index + 1 : undefined}>{link.label}</NavLink>)}</>
+}
 function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels: Record<string, string>; pathname: string }) {
   const roleMatch = useMatch({ from: '/workspaces/$workspaceId/settings/roles/$roleId', shouldThrow: false })
   const current = shell.currentWorkspace
@@ -332,20 +339,14 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
               {displayName}
               <span className="block text-xs font-normal normal-case opacity-70">{shell.user.email}</span>
             </li>
-            {accountLinks.map((link) => (
-              <li key={link.href}>
-                <Link role="menuitem" to={link.href} aria-current={link.active ? 'page' : undefined}>
-                  {link.label}
-                </Link>
-              </li>
-            ))}
+            <NavList links={accountLinks} variant="menu" />
             {csrf ? <li><form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><button role="menuitem" type="submit">{labels.signOut}</button></form></li> : null}
           </Menu>
         </div>
       </header>
       <noscript>
-        <nav aria-label={labels.workspaceNav}><ul>{workspaceLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul></nav>
-        <nav aria-label={labels.accountNav}><ul>{accountLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul>{csrf ? <form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><button type="submit">{labels.signOut}</button></form> : null}</nav>
+        <nav aria-label={labels.workspaceNav}><ul><NavList links={workspaceLinks} variant="noscript" /></ul></nav>
+        <nav aria-label={labels.accountNav}><ul><NavList links={accountLinks} variant="noscript" /></ul>{csrf ? <form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><button type="submit">{labels.signOut}</button></form> : null}</nav>
 
       </noscript>
 
@@ -357,21 +358,13 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           <nav aria-label={labels.workspaceNav} className="p-3">
             <ul className="w-full list-none p-0">
               <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.workspace}</li>
-              {workspaceLinks.map((link, index) => (
-                <NavLink key={link.href} href={link.href} onClick={() => setSidebarOpen(false)} active={link.active} shortcut={index < 5 ? index + 1 : undefined}>
-                  {link.label}
-                </NavLink>
-              ))}
+              <NavList links={workspaceLinks} variant="sidebar" shortcuts onSelect={() => setSidebarOpen(false)} />
             </ul>
           </nav>
           <nav aria-label={labels.accountNav} className="p-3 pt-0">
             <ul className="w-full list-none p-0">
               <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.account}</li>
-              {accountLinks.map((link) => (
-                <NavLink key={link.href} href={link.href} onClick={() => setSidebarOpen(false)} active={link.active}>
-                  {link.label}
-                </NavLink>
-              ))}
+              <NavList links={accountLinks} variant="sidebar" onSelect={() => setSidebarOpen(false)} />
             </ul>
           </nav>
         </aside>

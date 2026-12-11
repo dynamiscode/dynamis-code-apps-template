@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { Alert } from '../../components/ui/alert'
 import { buttonVariants } from '../../components/ui/button'
 import { useAppForm } from '../../lib/app-form'
+import { catchPrefault } from '../../lib/search-schemas'
 import { decideOAuthAuthorize, oauthAuthorizeOptions } from '../../server/oauth-authorize'
 import type { OAuthAuthorizeContext } from '../../server/private-ui-types'
-type Locale = 'en' | 'es'
+import { RoutePending } from '../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../lib/locale'
+import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
+import { StatePage } from '../../lib/state-page'
+import { headingPageClass } from '../../lib/table-classes'
+
 
 const LABELS: Record<Locale, {
   title: string; intro: string; client: string; scopes: string; workspace: string;
@@ -94,31 +100,18 @@ const LABELS: Record<Locale, {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator; '' kept)
 const oauthAuthorizeSearchSchema = z.object({
-  response_type: z.string().optional().catch(undefined).prefault(undefined),
-  client_id: z.string().optional().catch(undefined).prefault(undefined),
-  redirect_uri: z.string().optional().catch(undefined).prefault(undefined),
-  code_challenge: z.string().optional().catch(undefined).prefault(undefined),
-  code_challenge_method: z.string().optional().catch(undefined).prefault(undefined),
-  resource: z.string().optional().catch(undefined).prefault(undefined),
-  scope: z.string().optional().catch(undefined).prefault(undefined),
-  state: z.string().optional().catch(undefined).prefault(undefined),
+  response_type: catchPrefault(z.string()),
+  client_id: catchPrefault(z.string()),
+  redirect_uri: catchPrefault(z.string()),
+  code_challenge: catchPrefault(z.string()),
+  code_challenge_method: catchPrefault(z.string()),
+  resource: catchPrefault(z.string()),
+  scope: catchPrefault(z.string()),
+  state: catchPrefault(z.string()),
 })
 
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
-// stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/oauth/authorize')({
   validateSearch: oauthAuthorizeSearchSchema,
@@ -128,7 +121,7 @@ export const Route = createFileRoute('/oauth/authorize')({
   loader: async ({ deps, location, context }) => {
     const result = await context.queryClient.query(oauthAuthorizeOptions(deps.search))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(location.href)}` })
+      throwSignedOut({ returnTo: location.href })
     }
     return result
   },
@@ -137,17 +130,6 @@ export const Route = createFileRoute('/oauth/authorize')({
   component: OAuthAuthorizePage,
 })
 
-function StatePage({ title, text, home, alert }: { title: string; text: string; home: string; alert?: boolean }) {
-  return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <h1 tabIndex={-1} autoFocus className="text-2xl font-bold">{title}</h1>
-      <p role={alert ? 'alert' : undefined} className="mt-4">{text}</p>
-      <p className="mt-6">
-        <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/">{home}</Link>
-      </p>
-    </div>
-  )
-}
 
 function OAuthAuthorizePage() {
   const loaderData = Route.useLoaderData()
@@ -158,18 +140,17 @@ function OAuthAuthorizePage() {
   // keeps loader data, as before.
   const { data: queryData } = useSuspenseQuery(oauthAuthorizeOptions(search))
   const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   if (data.status === 'unavailable') {
-    return <StatePage title={labels.unavailableTitle} text={labels.unavailableText} home={labels.home} />
+    return <StatePage title={labels.unavailableTitle} text={labels.unavailableText} textClassName="mt-4" sectionClassName={null} headingTabIndex={-1} autoFocus><p className="mt-6"><Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/">{labels.home}</Link></p></StatePage>
   }
   if (data.status === 'invalid') {
-    return <StatePage title={labels.invalidTitle} text={labels.invalidText} home={labels.home} alert />
+    return <StatePage title={labels.invalidTitle} text={labels.invalidText} textClassName="mt-4" textAlert sectionClassName={null} headingTabIndex={-1} autoFocus><p className="mt-6"><Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/">{labels.home}</Link></p></StatePage>
   }
   if (data.status === 'forbidden') {
-    return <StatePage title={labels.forbiddenTitle} text={labels.forbiddenText} home={labels.home} alert />
+    return <StatePage title={labels.forbiddenTitle} text={labels.forbiddenText} textClassName="mt-4" textAlert sectionClassName={null} headingTabIndex={-1} autoFocus><p className="mt-6"><Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/">{labels.home}</Link></p></StatePage>
   }
 
   return <ConsentForm labels={labels} context={data.context} csrf={data.csrf} />
@@ -212,7 +193,7 @@ function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuth
           },
         })
         if (result.status === 401) {
-          window.location.href = `/login?return_to=${encodeURIComponent(window.location.href)}`
+          window.location.href = loginReturnTo(window.location.href)
           return
         }
         // Go built and validated this redirect target; the browser only follows it.
@@ -230,7 +211,7 @@ function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuth
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <h1 className="text-2xl font-bold">{labels.title}</h1>
+      <h1 className={headingPageClass}>{labels.title}</h1>
       <p className="mt-4">{labels.intro}</p>
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4">

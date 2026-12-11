@@ -7,7 +7,7 @@ import type {
   Problem,
   WorkspaceOwnershipContext,
 } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, oidcBrowserCookieName, oidcFlowCookieName, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, ownershipReauthCookieName, secureCookies, sessionCookieName } from './private-ui'
+import { loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, csrfCookieName, oidcBrowserCookieName, oidcFlowCookieName, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, ownershipReauthCookieName, secureCookies, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OwnershipLoadResult =
@@ -22,27 +22,23 @@ export const loadOwnershipContext = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<OwnershipLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: basePath(data.workspaceId),
-      method: 'GET',
-      session: cookies[sessionCookieName],
-      ownershipReauth: cookies[ownershipReauthCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load ownership')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as WorkspaceOwnershipContext,
-      csrf: cookies[csrfCookieName] ?? null,
-    }
+    const result = await loadPrivateGet<WorkspaceOwnershipContext>(
+      () =>
+        privateUIFetch({
+          path: basePath(data.workspaceId),
+          method: 'GET',
+          session: cookies[sessionCookieName],
+          ownershipReauth: cookies[ownershipReauthCookieName],
+          requestId: getRequestHeader('x-request-id'),
+        }),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load ownership',
+      },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -76,22 +72,24 @@ export type OwnershipOutcome =
 const ownershipPost = createServerOnlyFn(async (path: string, csrf: string, body: string | undefined): Promise<OwnershipOutcome> => {
   setResponseHeader('Cache-Control', 'private, no-store')
   const cookies = getCookies()
-  const response = await privateUIFetch({
-    path,
-    method: 'POST',
-    session: cookies[sessionCookieName],
-      ownershipReauth: cookies[ownershipReauthCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body,
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-  const result = (await response.json()) as OwnershipMutationResult
-  // The OIDC proof is single-use; drop it once Go has consumed it.
-  deleteCookie(ownershipReauthCookieName, { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' })
-  return { status: response.status, result, problem: null }
+  const outcome = await privateMutation<OwnershipMutationResult>(
+    () =>
+      privateUIFetch({
+        path,
+        method: 'POST',
+        session: cookies[sessionCookieName],
+        ownershipReauth: cookies[ownershipReauthCookieName],
+        csrf,
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+        body,
+      }),
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  if (outcome.status >= 200 && outcome.status < 300)
+    // The OIDC proof is single-use; drop it once Go has consumed it.
+    deleteCookie(ownershipReauthCookieName, { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' })
+  return outcome
 })
 
 type MutationInput = { workspaceId: number; confirm: boolean; csrf: string; password?: string }

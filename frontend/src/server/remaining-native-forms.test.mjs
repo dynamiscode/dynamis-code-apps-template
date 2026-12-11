@@ -59,6 +59,40 @@ mock.module('./private-ui', () => ({
   ownershipReauthCookieName: 'ownership_reauth',
   oidcFlowCookieNames: ['oidc_flow', 'oidc_browser', 'oidc_state', 'oidc_verifier', 'oidc_nonce', 'oidc_return'],
   readProblem: async (response) => response.clone().json().catch(() => undefined),
+  loadPrivateGet: async (fetchResponse, options) => {
+    const response = await fetchResponse()
+    if (response.status === 401) {
+      options.onUnauthorized()
+      return { status: 'signed-out' }
+    }
+    if (options.deniedStatuses?.includes(response.status)) return { status: 'denied' }
+    if (options.mapNotFound && response.status === 404) return { status: 'not-found' }
+    if (!response.ok) {
+      const problem = response.headers.get('content-type')?.split(';', 1)[0] === 'application/problem+json' ? await response.clone().json().catch(() => undefined) : undefined
+      throw new Error(problem?.detail ?? options.errorMessage)
+    }
+    return { status: 'ok', data: await response.json() }
+  },
+  privateMutation: async (fetchResponse, options) => {
+    const response = await fetchResponse()
+    if (response.status === 401) options.onUnauthorized()
+    if (!response.ok) {
+      const problem = response.headers.get('content-type')?.split(';', 1)[0] === 'application/problem+json' ? await response.clone().json().catch(() => undefined) : undefined
+      return { status: response.status, result: null, problem: problem ?? null }
+    }
+    return { status: response.status, result: await response.json(), problem: null }
+  },
+  peekAvailable: async (fetchResponse, onUnauthorized) => {
+    try {
+      const response = await fetchResponse()
+      if (response.status === 401) onUnauthorized?.()
+      if (!response.ok) return { available: true }
+      const result = await response.json().catch(() => null)
+      return { available: result?.available !== false }
+    } catch {
+      return { available: true }
+    }
+  },
   privateUIFetch: async (request) => {
     calls.push(request)
     const { path, method } = request

@@ -1,31 +1,15 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
 import { completeOIDCCallback } from '../../../../server/oidc-callback'
+import { safeReturnTo } from '../../../../lib/auth-redirects'
+import { catchPrefault } from '../../../../lib/search-schemas'
 
-// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator)
 const oidcCallbackSearchSchema = z.object({
-  code: z.string().optional().catch(undefined).prefault(undefined),
-  state: z.string().optional().catch(undefined).prefault(undefined),
-  error: z.string().optional().catch(undefined).prefault(undefined),
+  code: catchPrefault(z.string()),
+  state: catchPrefault(z.string()),
+  error: catchPrefault(z.string()),
 })
 
-// Same local-path defense as sign-in: Go sanitizes return targets, but the
-// browser rechecks that only a local path is used before navigating.
-function safeReturnTo(value: string | undefined): string {
-  if (!value || value.length > 2048 || value.includes('\\')) return '/'
-  for (const char of value) {
-    if (char < ' ' || char === '\x7f') return '/'
-  }
-  let parsed: URL
-  try {
-    parsed = new URL(value, 'http://oidc-callback.local')
-  } catch {
-    return '/'
-  }
-  if (parsed.origin !== 'http://oidc-callback.local') return '/'
-  if (parsed.pathname === '/login' || parsed.pathname === '/setup') return '/'
-  return `${parsed.pathname}${parsed.search}`
-}
 
 // Protocol route, not a rendered page: the loader always redirects. Success
 // lands signed-in at the state-bound return target (or /mfa for a challenge

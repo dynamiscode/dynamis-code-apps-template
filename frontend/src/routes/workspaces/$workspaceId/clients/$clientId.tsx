@@ -6,7 +6,7 @@ import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link, notFound, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
@@ -21,8 +21,12 @@ import {
 } from '../../../../server/client-detail'
 import type { ClientDetailOutcome } from '../../../../server/client-detail'
 import type { ClientDetailValue } from '../../../../server/private-ui-types'
+import { useLocale, type Locale } from '../../../../lib/locale'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { StatePage } from '../../../../lib/state-page'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 
 // Legacy client-detail strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -95,7 +99,6 @@ const CHANNEL_LABELS: Record<Locale, Record<string, string>> = {
   es: { '': 'Ninguno', phone: 'Teléfono', whatsapp: 'WhatsApp', email: 'Correo electrónico', in_person: 'En persona', other: 'Otro' },
 }
 
-const rootApi = getRouteApi('__root__')
 
 // Manual semantics kept: string-only, Number(value) > 0 (Infinity kept), else 1 (key always present).
 const clientDetailSearchSchema = z.object({
@@ -104,15 +107,6 @@ const clientDetailSearchSchema = z.object({
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
 // chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId')({
   pendingComponent: RoutePending,
@@ -126,7 +120,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
       clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: deps.timelinePage }),
     )
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     // loadClientDetail collapses 403/404 to 'denied'; both surface as not-found.
     if (result.status === 'denied') throw notFound()
@@ -138,22 +132,17 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
   }),
   server: { handlers: { POST: ({ request, params }) => handleClientDetailNative(request, params.workspaceId, params.clientId) } },
   component: ClientDetailPage,
-  notFoundComponent: ClientNotFound,
+  notFoundComponent: () => {
+    const params = Route.useParams()
+    const locale = useLocale()
+    const labels = LABELS[locale]
+    return (
+      <StatePage sectionClassName={null} textAlert title={labels.notFound} text={labels.notFoundBody}>
+        <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/clients" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+      </StatePage>
+    )
+  },
 })
-
-function ClientNotFound() {
-  const params = Route.useParams()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
-  return (
-    <main role="alert">
-      <h1 className="text-2xl font-bold">{labels.notFound}</h1>
-      <p className="mt-2">{labels.notFoundBody}</p>
-      <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/clients" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
-    </main>
-  )
-}
 
 type Labels = Record<string, string>
 type NativeFormProps = { actionPath: string; csrf: string; locale: Locale; version: number }
@@ -205,8 +194,7 @@ function ClientDetailPage() {
     clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: search.timeline_page }),
   )
   const data = queryData.status === 'ok' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
@@ -789,7 +777,7 @@ function TimelineForm(props: {
       <input type="hidden" name="csrf" value={props.native.csrf} />
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="operation" value="timeline" />
-      <h3 className="text-lg font-semibold">{labels.timelineAdd}</h3>
+      <h3 className={headingSectionClass}>{labels.timelineAdd}</h3>
       <div className="mt-3">
         <label htmlFor="timeline-text" className="block font-medium">{labels.timelineText}</label>
         <form.AppField name="text">

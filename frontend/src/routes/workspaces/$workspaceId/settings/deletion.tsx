@@ -1,8 +1,10 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
-import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { RoutePending } from '../../../../lib/route-boundaries'
+import { formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cancelWorkspaceDeletion,
@@ -14,7 +16,6 @@ import {
 } from '../../../../server/workspace-deletion'
 import type { WorkspaceDeletionControl, WorkspaceDeletionPreview } from '../../../../server/private-ui-types'
 
-type Locale = 'en' | 'es'
 
 // Legacy lifecycle strings, kept word for word in both locales.
 const LABELS: Record<Locale, Record<string, string>> = {
@@ -78,19 +79,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion')({
   head: () => ({ meta: [{ title: 'Delete workspace' }] }),
@@ -114,11 +103,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion
   component: WorkspaceDeletionPage,
 })
 
-function formatTime(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',
-  }).format(new Date(iso)) + ' UTC'
-}
 
 function controlResource(labels: Record<string, string>, detail: WorkspaceDeletionControl): string {
   if (detail.kind === 'authority') return labels[`control_${detail.resource}`] ?? detail.resource
@@ -151,8 +135,7 @@ function WorkspaceDeletionPage() {
 }
 
 function WorkspaceDeletionStatusView({ data }: { data: WorkspaceDeletionView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
     return (
@@ -176,8 +159,7 @@ function WorkspaceDeletionContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   // with the heading it focuses (cancelConfirm), so split does not move it.
   const { data: queryData } = useSuspenseQuery(workspaceDeletionOptions({ workspaceId: routeWorkspaceId }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -436,7 +418,7 @@ function DeletionPreview(props: DeletionPreviewProps) {
               props.onCancelScheduled()
             }}
           >
-            <input type="hidden" name="csrf" value={props.csrf} />
+            <CsrfHidden token={props.csrf} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="cancel-scheduled" />
             <Button
@@ -461,7 +443,7 @@ function DeletionPreview(props: DeletionPreviewProps) {
           void form.handleSubmit(operation)
         }}
       >
-        <input type="hidden" name="csrf" value={props.csrf} />
+        <CsrfHidden token={props.csrf} />
         <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="consequenceToken" value={preview.consequenceToken} />
         <form.AppForm>

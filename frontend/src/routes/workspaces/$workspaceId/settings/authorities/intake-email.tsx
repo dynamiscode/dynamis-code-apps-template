@@ -1,8 +1,10 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { useAppForm } from '../../../../../lib/app-form'
+import { CsrfHidden, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import {
   clearIntakeEmailAuthority,
@@ -13,7 +15,6 @@ import {
 } from '../../../../../server/intake-email-authority'
 import type { IntakeEmailAuthorityContext } from '../../../../../server/private-ui-types'
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -58,19 +59,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/currencies): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorities/intake-email')({
   loader: async ({ params, context }) => {
@@ -106,8 +95,7 @@ function IntakeEmailAuthorityPage() {
 }
 
 function IntakeEmailAuthorityStatusView({ data }: { data: IntakeEmailAuthorityView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'signed-out') {
     return (
@@ -132,8 +120,7 @@ function IntakeEmailAuthorityStatusView({ data }: { data: IntakeEmailAuthorityVi
 
 function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const { data } = useSuspenseQuery(intakeEmailAuthorityOptions({ workspaceId: routeWorkspaceId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
 
   const initial: IntakeEmailAuthorityContext | null = data.status === 'ok' ? data.context : null
@@ -288,7 +275,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
               <Alert variant="destructive" ref={retryErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{retryError}</span></Alert>
             ) : null}
             <form method="post" onSubmit={(event) => { event.preventDefault(); void retryForm.handleSubmit() }} aria-busy={retrying} className="mt-4">
-              <input type="hidden" name="csrf" value={csrfToken} />
+              <CsrfHidden token={csrfToken} />
               <retryForm.SubmitButton disabled={busy} className="min-h-11 w-full sm:w-auto" pendingChildren={labels.retrying}>{labels.retry}</retryForm.SubmitButton>
             </form>
           </div>
@@ -310,7 +297,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
             <p className="mt-4 text-sm opacity-80">{labels.empty}</p>
           ) : (
             <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}>
-              <input type="hidden" name="csrf" value={csrfToken} />
+              <CsrfHidden token={csrfToken} />
               <saveForm.AppField name="tokenId">
                 {(field) => (
                   <field.NativeSelectField
@@ -339,7 +326,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
           )}
 
           <form method="post" onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing} className="mt-6">
-            <input type="hidden" name="csrf" value={csrfToken} />
+            <CsrfHidden token={csrfToken} />
             <clearForm.SubmitButton disabled={busy || !context.currentTokenId} variant="outline" className="min-h-11 w-full sm:w-auto">{labels.clear}</clearForm.SubmitButton>
           </form>
         </div>

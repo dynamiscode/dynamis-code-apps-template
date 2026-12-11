@@ -61,6 +61,8 @@ export type ManagedLimitsView =
 // read. Key carries workspaceId + targetId only; no session/CSRF/token values.
 export function managedLimitsOptions(query: { workspaceId: number; targetId: number }) {
   return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
     staleTime: 0,
     queryKey: ['managed-limits', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
     queryFn: () => loadManagedLimits({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),

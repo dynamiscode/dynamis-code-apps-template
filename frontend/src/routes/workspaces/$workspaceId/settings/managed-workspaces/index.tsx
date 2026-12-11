@@ -1,4 +1,6 @@
-import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { RoutePending } from '../../../../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
@@ -10,7 +12,6 @@ import { managedWorkspacesOptions, type ManagedWorkspacesView } from '../../../.
 const managedInvitationsTableFeatures = tableFeatures({})
 type ManagedInvitationsTableFeatures = typeof managedInvitationsTableFeatures
 
-type Locale = 'en' | 'es'
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
@@ -53,19 +54,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
 
-// ROUTER-16 pattern (audit/roles): outlet-local skeleton; the root
-// AppShell chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/')({
   pendingComponent: RoutePending,
@@ -101,8 +90,7 @@ function ManagedWorkspacesPage() {
 }
 
 function ManagedWorkspacesStatusView({ data }: { data: ManagedWorkspacesView }) {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   return (
     <main role="alert">
@@ -121,8 +109,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
   // signed-out/denied arrive as resolved values, not throws, so the
   // branches below render them unchanged.
   const { data } = useSuspenseQuery(managedWorkspacesOptions({ workspaceId: routeWorkspaceId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const invitations = data.status === 'ok' ? data.invitations : []
 

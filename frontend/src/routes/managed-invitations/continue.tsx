@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
 import { useAppForm } from '../../lib/app-form'
@@ -10,8 +10,12 @@ import {
   managedInvitationContinuationOptions,
 } from '../../server/managed-invitation-continuation'
 import type { ManagedContinuationOffer } from '../../server/private-ui-types'
+import { RoutePending } from '../../lib/route-boundaries'
+import { useLocale, type Locale } from '../../lib/locale'
+import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
+import { StatePage } from '../../lib/state-page'
+import { headingPageClass } from '../../lib/table-classes'
 
-type Locale = 'en' | 'es'
 type PresetLimit = { action: string; value?: number }
 
 // Legacy continuation strings, kept word for word in both locales.
@@ -130,19 +134,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
-
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
-// stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/managed-invitations/continue')({
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
@@ -150,7 +141,7 @@ export const Route = createFileRoute('/managed-invitations/continue')({
   loader: async ({ context }) => {
     const result = await context.queryClient.query(managedInvitationContinuationOptions())
     if (result.status === 'signed-out') {
-      throw redirect({ href: '/login?return_to=%2Fmanaged-invitations%2Fcontinue' })
+      throwSignedOut({ returnTo: '/managed-invitations/continue' })
     }
     return result
   },
@@ -160,8 +151,7 @@ export const Route = createFileRoute('/managed-invitations/continue')({
 })
 
 function useLabels() {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   return { labels: LABELS[locale], locale }
 }
 
@@ -198,7 +188,7 @@ function ManagedInvitationContinuationPage() {
             setUnavailable(true)
             return
           case 'signed-out':
-            window.location.href = '/login?return_to=%2Fmanaged-invitations%2Fcontinue'
+            window.location.href = loginReturnTo('/managed-invitations/continue')
             return
           case 'refused':
             setError(refusalMessage(labels, result.code, result.detail))
@@ -218,7 +208,7 @@ function ManagedInvitationContinuationPage() {
   }, [error])
 
   if (data.status === 'unavailable' || unavailable) {
-    return <Unavailable labels={labels} />
+    return <StatePage headingId="managed-heading" title={labels.title} text={labels.unavailable}><p className="mt-4"><Link className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} to="/">{labels.home}</Link></p></StatePage>
   }
 
   if (data.status === 'identity-required') {
@@ -226,7 +216,7 @@ function ManagedInvitationContinuationPage() {
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
         <section aria-labelledby="managed-heading" className="rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h1 id="managed-heading" className="text-2xl font-bold">
+            <h1 id="managed-heading" className={headingPageClass}>
               {labels.title}
             </h1>
             <p className="mt-2">{labels.identityRequired}</p>
@@ -258,7 +248,7 @@ function ManagedInvitationContinuationPage() {
           setUnavailable(true)
           return
         case 'signed-out':
-          window.location.href = '/login?return_to=%2Fmanaged-invitations%2Fcontinue'
+          window.location.href = loginReturnTo('/managed-invitations/continue')
           return
         case 'refused':
           setError(labels.actionFailed)
@@ -276,7 +266,7 @@ function ManagedInvitationContinuationPage() {
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="managed-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="managed-heading" className="text-2xl font-bold">
+          <h1 id="managed-heading" className={headingPageClass}>
             {labels.title}
           </h1>
           <p className="mt-2">
@@ -463,22 +453,4 @@ function refusalMessage(labels: Record<string, string>, code: string, detail: st
   }
 }
 
-function Unavailable({ labels }: { labels: Record<string, string> }) {
-  return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="managed-heading" className="text-2xl font-bold">
-            {labels.title}
-          </h1>
-          <p className="mt-2">{labels.unavailable}</p>
-          <p className="mt-4">
-            <Link className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} to="/">
-              {labels.home}
-            </Link>
-          </p>
-        </div>
-      </section>
-    </div>
-  )
-}
+

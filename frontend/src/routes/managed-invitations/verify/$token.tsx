@@ -5,23 +5,16 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { Alert } from '../../../components/ui/alert'
 import { useAppForm } from '../../../lib/app-form'
 import { completeManagedInvitationProof, managedInvitationProofOptions } from '../../../server/managed-invitation-proof'
+import { RoutePending } from '../../../lib/route-boundaries'
+import { StatePage } from '../../../lib/state-page'
+import { loginReturnTo } from '../../../lib/auth-redirects'
+import { headingPageClass } from '../../../lib/table-classes'
 
 const unavailableMessage =
   'This invitation is unavailable. Ask the sender for a new invitation.'
 const failedMessage =
   'The account could not be created. The link may have expired or the account may already exist.'
 
-// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
-// stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/managed-invitations/verify/$token')({
   // Keep the private API adapter out of the client bundle.
@@ -43,36 +36,11 @@ function ManagedInvitationProofPage() {
   const { data: queryData } = useSuspenseQuery(managedInvitationProofOptions(token))
   const { valid, email } = queryData ?? loaderData
   if (!valid) {
-    return <Unavailable />
+    return <StatePage headingId="managed-invitation-heading" title="Workspace invitation" text={unavailableMessage} headingClassName={`${headingPageClass} outline-none`} headingTabIndex={-1} focusOnMount><p className="mt-4"><Link className="underline" to="/">Home</Link></p></StatePage>
   }
   return <ProofForm email={email ?? ''} />
 }
 
-function Unavailable() {
-  const headingRef = useRef<HTMLHeadingElement>(null)
-
-  useEffect(() => {
-    headingRef.current?.focus()
-  }, [])
-
-  return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-invitation-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="managed-invitation-heading" ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">
-            Workspace invitation
-          </h1>
-          <p className="mt-2">{unavailableMessage}</p>
-          <p className="mt-4">
-            <Link className="underline" to="/">
-              Home
-            </Link>
-          </p>
-        </div>
-      </section>
-    </div>
-  )
-}
 
 function ProofForm({ email }: { email: string }) {
   const { token } = Route.useParams()
@@ -95,7 +63,7 @@ function ProofForm({ email }: { email: string }) {
           case 'created':
             window.location.href = result.signedIn
               ? '/managed-invitations/continue'
-              : '/login?return_to=%2Fmanaged-invitations%2Fcontinue'
+              : loginReturnTo('/managed-invitations/continue')
             return
           case 'token_invalid':
             setUnavailable(true)
@@ -121,14 +89,14 @@ function ProofForm({ email }: { email: string }) {
   }, [formError])
 
   if (unavailable) {
-    return <Unavailable />
+    return <StatePage headingId="managed-invitation-heading" title="Workspace invitation" text={unavailableMessage} headingClassName={`${headingPageClass} outline-none`} headingTabIndex={-1} focusOnMount><p className="mt-4"><Link className="underline" to="/">Home</Link></p></StatePage>
   }
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="managed-invitation-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="managed-invitation-heading" className="text-2xl font-bold">
+          <h1 id="managed-invitation-heading" className={headingPageClass}>
             Create account
           </h1>
           {email ? <p className="mt-2">Invitation email: {email}</p> : null}
