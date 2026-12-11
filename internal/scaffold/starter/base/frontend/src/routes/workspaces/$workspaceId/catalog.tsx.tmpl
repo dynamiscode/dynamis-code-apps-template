@@ -12,7 +12,7 @@ import {
   updateWorkspaceCatalogEntry,
   updateWorkspaceCatalogPrice,
 } from '../../../server/catalog'
-import { handleCatalogCreate } from '../../../server/catalog-native'
+import { handleCatalogMutation } from '../../../server/catalog-native'
 import type {
   CatalogCurrency,
   CatalogEntry,
@@ -106,7 +106,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
-  server: { handlers: { POST: ({ request, params }) => handleCatalogCreate(request, params.workspaceId) } },
+  server: { handlers: { POST: ({ request, params }) => handleCatalogMutation(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Catalog' }] }),
   validateSearch: (search: Record<string, unknown>): CatalogSearch => {
     const text = (value: unknown) =>
@@ -442,6 +442,41 @@ function CatalogPage() {
       ? labels.notSet
       : `${entry.durationMinutes} min`
 
+  const nativeFields = (action: string, entry: CatalogEntry, price?: CatalogPrice) => (
+    <>
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="action" value={action} />
+      <input type="hidden" name="entry" value={entry.id} />
+      {price ? <input type="hidden" name="price" value={price.id} /> : null}
+    </>
+  )
+
+  const nativeArchive = (entry: CatalogEntry) => (
+    (entry.archived ? canRestore : canArchive) ? (
+      <noscript><form method="post" action={basePath}>
+        {nativeFields(entry.archived ? 'restore' : 'archive', entry)}
+        <Button type="submit" variant="outline">{entry.archived ? labels.restore : labels.archive}</Button>
+      </form></noscript>
+    ) : null
+  )
+
+  const nativePriceFields = (price?: CatalogPrice) => (
+    <>
+      <label>{labels.mode} <select name="mode" defaultValue={price?.mode ?? 'manual'}>
+        <option value="manual">{labels.manual}</option><option value="fixed">{labels.fixed}</option>
+      </select></label>
+      <label>{labels.amount} <Input name="amount" defaultValue={price?.amount ?? ''} inputMode="decimal" /></label>
+      <p>{labels.priceHelp}</p>
+      <label>{labels.currency} <select name="currency" required defaultValue={price?.currency || defaultCurrency(currencies)}>
+        {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
+        {price?.currency && !currencies.some((currency) => currency.code === price.currency) ? <option value={price.currency}>{price.currency} — {labels.currencyUnavailable}</option> : null}
+      </select></label>
+      <label>{labels.variant} <Input name="variant" required defaultValue={price?.variant ?? ''} /></label>
+      <label>{labels.eligibility} <Input name="eligibility" defaultValue={price?.eligibility ?? ''} /></label>
+    </>
+  )
+
   const currencySelect = (props: {
     id: string
     label: string
@@ -522,7 +557,8 @@ function CatalogPage() {
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="catalog-page flex flex-col gap-6">
+      <noscript><style>{'.catalog-page button[type="button"] { display: none; }'}</style></noscript>
       {search.entry ? (
         <p><a href={basePath} className="link">{labels.back}</a></p>
       ) : null}
@@ -689,6 +725,7 @@ function CatalogPage() {
                     <td>
                       <span className="flex flex-wrap gap-2">
                         <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
+                        {nativeArchive(entry)}
                         {!entry.archived && canArchive ? (
                           <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
                             {labels.archive}
@@ -725,6 +762,7 @@ function CatalogPage() {
                 </dl>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
+                  {nativeArchive(entry)}
                   {!entry.archived && canArchive ? (
                     <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
                       {labels.archive}
@@ -753,6 +791,32 @@ function CatalogPage() {
             {detailEntry.archived ? <span className="badge">{labels.archived}</span> : null}
             <p className="text-sm">{labels.durationLabel}: {durationText(detailEntry)}</p>
           </div>
+          {nativeArchive(detailEntry)}
+          <noscript>
+            {canUpdate ? <details className="mt-3"><summary>{labels.editEntry}</summary>
+              <form method="post" action={basePath}>
+                {nativeFields('edit-entry', detailEntry)}
+                <input type="hidden" name="revision" value={detailEntry.revision} />
+                <label>{labels.name} <Input name="name" required defaultValue={detailEntry.name} /></label>
+                <label>{labels.duration} <Input name="duration_minutes" type="number" min="1" step="1" defaultValue={detailEntry.durationMinutes ?? ''} /></label>
+                <Button type="submit">{labels.save}</Button>
+              </form>
+            </details> : null}
+            {canPriceCreate && !detailEntry.archived ? <details className="mt-3"><summary>{labels.addPrice}</summary>
+              <form method="post" action={basePath}>
+                {nativeFields('add-price', detailEntry)}
+                {nativePriceFields()}
+                <Button type="submit">{labels.addPrice}</Button>
+              </form>
+            </details> : null}
+            {context?.canDelete ? <details className="mt-3"><summary>{labels.delete}</summary>
+              <form method="post" action={basePath}>
+                {nativeFields('delete-entry', detailEntry)}
+                <p>{labels.deleteConfirm}</p>
+                <Button type="submit" name="confirm" value="true" variant="destructive">{labels.confirm}</Button>
+              </form>
+            </details> : null}
+          </noscript>
 
           {canUpdate && !editingEntry ? (
             <div className="mt-3">
@@ -827,6 +891,23 @@ function CatalogPage() {
               const draft = priceDrafts[price.id]
               return (
                 <li key={price.id} className="rounded-box border border-base-300 p-3">
+                  <noscript>
+                    {canPriceUpdate ? <details><summary>{labels.editPrice}</summary>
+                      <form method="post" action={basePath}>
+                        {nativeFields('edit-price', detailEntry, price)}
+                        <input type="hidden" name="revision" value={price.revision} />
+                        {nativePriceFields(price)}
+                        <Button type="submit">{labels.save}</Button>
+                      </form>
+                    </details> : null}
+                    {canPriceDelete ? <details><summary>{labels.deletePrice}</summary>
+                      <form method="post" action={basePath}>
+                        {nativeFields('delete-price', detailEntry, price)}
+                        <p>{labels.deletePriceConfirm}</p>
+                        <Button type="submit" name="confirm" value="true" variant="destructive">{labels.confirm}</Button>
+                      </form>
+                    </details> : null}
+                  </noscript>
                   {!draft ? <p>{priceSummary(price)}</p> : null}
                   {!draft && canPriceUpdate ? (
                     <Button

@@ -133,7 +133,7 @@ function SchedulingPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(search.saved ? labels.saved : null)
-  const [zoneDraft, setZoneDraft] = useState('')
+  const [zoneDraft, setZoneDraft] = useState(data.status === 'ok' ? data.context.timeZone : '')
   const [createName, setCreateName] = useState('')
   const [createUser, setCreateUser] = useState('')
   const [targetId, setTargetId] = useState('')
@@ -368,7 +368,9 @@ function SchedulingPage() {
         <section aria-labelledby="scheduling-zone-title" className="card bg-base-100 shadow-xl max-w-xl">
           <div className="card-body p-6">
             <h2 id="scheduling-zone-title" className="text-lg font-semibold">{labels.zone}</h2>
-            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={onZone}>
+            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onZone}>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="intent" value="zone" />
               <div>
                 <label htmlFor="scheduling-zone" className="mt-1 block font-medium">{labels.zone}</label>
                 <Input
@@ -406,7 +408,9 @@ function SchedulingPage() {
         <section aria-labelledby="scheduling-target-title" className="card bg-base-100 shadow-xl max-w-xl">
           <div className="card-body p-6">
             <h2 id="scheduling-target-title" className="text-lg font-semibold">{labels.edit}</h2>
-            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={onTarget}>
+            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onTarget}>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="intent" value="edit" />
               <div>
                 <label htmlFor="scheduling-target-id" className="mt-1 block font-medium">{`${labels.name} ID`}</label>
                 <Input
@@ -474,7 +478,11 @@ function SchedulingPage() {
                                 </p>
                               ) : null}
                               {booking.canMove && enabled ? (
-                                <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={(e) => onMove(e, resource.id, booking.id, booking.startInput)}>
+                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(e) => onMove(e, resource.id, booking.id, booking.startInput)}>
+                                  <input type="hidden" name="csrf" value={csrf} />
+                                  <input type="hidden" name="intent" value="move" />
+                                  <input type="hidden" name="resource_id" value={resource.id} />
+                                  <input type="hidden" name="booking_id" value={booking.id} />
                                   <div>
                                     <label htmlFor={`booking-start-${booking.id}`} className="block font-medium">
                                       {`${labels.start} (${zone})`}
@@ -491,7 +499,10 @@ function SchedulingPage() {
                                 </form>
                               ) : null}
                               {context.canUpdateBooking && context.canChangeEngagement && engagements.length > 0 && enabled ? (
-                                <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={(e) => onEngagement(e, booking.id, booking.engagementId ?? '')}>
+                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(e) => onEngagement(e, booking.id, booking.engagementId ?? '')}>
+                                  <input type="hidden" name="csrf" value={csrf} />
+                                  <input type="hidden" name="intent" value="engagement" />
+                                  <input type="hidden" name="booking_id" value={booking.id} />
                                   {engagementSelect({
                                     id: `booking-engagement-${booking.id}`,
                                     value: engagementChoice[booking.id] ?? booking.engagementId ?? '',
@@ -501,11 +512,19 @@ function SchedulingPage() {
                                 </form>
                               ) : null}
                               {booking.canStatus && enabled ? (
-                                <div className="flex flex-wrap gap-2">
-                                  <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => onStatus(resource.id, booking.id, 'done')}>{labels.done}</Button>
-                                  <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => onStatus(resource.id, booking.id, 'cancelled')}>{labels.cancelled}</Button>
-                                  <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => onStatus(resource.id, booking.id, 'no-show')}>{labels.noShow}</Button>
-                                </div>
+                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="flex flex-wrap gap-2" onSubmit={(event) => {
+                                  event.preventDefault()
+                                  const submitter = (event.nativeEvent as SubmitEvent).submitter
+                                  if (submitter instanceof HTMLButtonElement) onStatus(resource.id, booking.id, submitter.value)
+                                }}>
+                                  <input type="hidden" name="csrf" value={csrf} />
+                                  <input type="hidden" name="intent" value="status" />
+                                  <input type="hidden" name="resource_id" value={resource.id} />
+                                  <input type="hidden" name="booking_id" value={booking.id} />
+                                  <Button type="submit" name="status" value="done" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null}>{labels.done}</Button>
+                                  <Button type="submit" name="status" value="cancelled" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null}>{labels.cancelled}</Button>
+                                  <Button type="submit" name="status" value="no-show" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null}>{labels.noShow}</Button>
+                                </form>
                               ) : null}
                             </li>
                           ))}
@@ -517,7 +536,10 @@ function SchedulingPage() {
                   {canCreateBooking ? (
                     <details>
                       <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.book}</summary>
-                      <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onBook(e, resource)}>
+                      <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onBook(e, resource)}>
+                        <input type="hidden" name="csrf" value={csrf} />
+                        <input type="hidden" name="intent" value="book" />
+                        <input type="hidden" name="resource_id" value={resource.id} />
                         <div>
                           <label htmlFor={`booking-entry-${resource.id}`} className="mt-1 block font-medium">{labels.entry}</label>
                           <select
@@ -572,6 +594,8 @@ function SchedulingPage() {
                   {canUpdateHours ? (
                     <HoursEditor
                       resourceId={resource.id}
+                      action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
+                      csrf={csrf}
                       initial={resource.workingHours}
                       labels={labels}
                       disabled={busy !== null}
@@ -593,7 +617,10 @@ function SchedulingPage() {
                   {canUpdateResource ? (
                     <details>
                       <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.edit}</summary>
-                      <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onEdit(e, resource)}>
+                      <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onEdit(e, resource)}>
+                        <input type="hidden" name="csrf" value={csrf} />
+                        <input type="hidden" name="intent" value="edit" />
+                        <input type="hidden" name="resource_id" value={resource.id} />
                         <div>
                           <label htmlFor={`scheduling-edit-name-${resource.id}`} className="mt-1 block font-medium">{labels.name}</label>
                           <Input
@@ -624,6 +651,8 @@ function SchedulingPage() {
 
 function HoursEditor(props: {
   resourceId: string
+  action: string
+  csrf: string
   initial: SchedulingWorkingHours[]
   labels: Record<string, string>
   disabled: boolean
@@ -641,6 +670,8 @@ function HoursEditor(props: {
     <details>
       <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.editHours}</summary>
       <form
+        method="post"
+        action={props.action}
         className="mt-4 flex flex-col gap-4"
         noValidate
         onSubmit={(event) => {
@@ -648,6 +679,9 @@ function HoursEditor(props: {
           props.onSave(rows)
         }}
       >
+        <input type="hidden" name="csrf" value={props.csrf} />
+        <input type="hidden" name="intent" value="hours" />
+        <input type="hidden" name="resource_id" value={props.resourceId} />
         <p className="text-sm opacity-80">{labels.hoursHelp}</p>
         {rows.map((row, index) => (
           <fieldset key={index} className="flex flex-wrap gap-3 items-end">

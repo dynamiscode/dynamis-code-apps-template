@@ -15,7 +15,7 @@ mock.module('./private-ui', () => ({
     if (request.method === 'POST') return postStatus === 201 ? Response.json({ ok: true }, { status: 201 }) : Response.json({ code: 'invalid', detail: 'Invalid entry' }, { status: postStatus })
     if (request.path.endsWith('/catalog')) return Response.json({ catalogEnabled: true, canCreate: allowed, currencies: [{ code: 'USD', decimals: 2, default: true }] })
     if (request.path.endsWith('/scheduling')) return Response.json({ schedulingEnabled: true, canCreateResource: allowed, members: [] })
-    return Response.json({ canCreate: allowed, locale: 'en', currencies: [{ code: 'USD', usable: true }], methods: [{ id: 'cash', name: 'Cash', enabled: true }], categories: [], clientOptions: [] })
+    return Response.json({ canCreate: allowed, locale: 'en', today: '2026-12-10', currencies: [{ code: 'USD', usable: true }], methods: [{ id: 'cash', name: 'Cash', enabled: true }], categories: [], clientOptions: [], clientPage: 1, clientTotal: 0, detail: { id: 'entry-1', revision: 2, direction: 'in', amountMinor: 1250, currency: 'USD', paymentMethod: 'cash', description: 'Original', clientId: '', categoryId: '', note: '', refundOfEntryId: '', voidedAt: '', canUpdate: allowed, canVoid: allowed } })
   },
 }))
 
@@ -68,5 +68,36 @@ describe('native workspace forms', () => {
     expect(saved.status).toBe(303)
     expect(saved.headers.get('location')).toBe('/workspaces/1/transactions?saved=1')
     expect(saved.headers.get('location')).not.toContain('Private')
+  })
+  test('transaction edits preserve rejected drafts and send revision on retry', async () => {
+    const fields = { action: 'edit', entryId: 'entry-1', field: 'description', version: '2', value: 'Revised entry' }
+    postStatus = 409
+    const rejected = await handleTransactionForm(request(fields), '1')
+    expect(rejected.status).toBe(409)
+    expect(await rejected.text()).toContain('Revised entry')
+    postStatus = 201
+    const saved = await handleTransactionForm(request(fields), '1')
+    expect(saved.status).toBe(303)
+    expect(JSON.parse(calls.at(-1).body).version).toBe(2)
+  })
+  test('transaction void needs confirmation and rejects unavailable permissions', async () => {
+    const fields = { action: 'void', entryId: 'entry-1', reason: 'Duplicate', confirm_void: 'yes' }
+    allowed = false
+    expect((await handleTransactionForm(request(fields), '1')).status).toBe(403)
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+    allowed = true
+    expect((await handleTransactionForm(request({ ...fields, confirm_void: '' }), '1')).status).toBe(400)
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+    expect((await handleTransactionForm(request(fields), '1')).status).toBe(303)
+    expect(JSON.parse(calls.at(-1).body)).toEqual({ reason: 'Duplicate', confirm: true, kind: 'non_refund' })
+  })
+  test('transaction search and refund retain a draft without creating an entry', async () => {
+    const search = await handleTransactionForm(request({ action: 'search', client_q: 'Ada', description: 'Draft', note: 'Private' }), '1')
+    expect(await search.text()).toContain('Draft')
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+    const refund = await handleTransactionForm(request({ action: 'refund', entryId: 'entry-1' }), '1')
+    const html = await refund.text()
+    expect(html).toContain('name="refundOfEntryId" value="entry-1"')
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
   })
 })

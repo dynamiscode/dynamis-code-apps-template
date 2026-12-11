@@ -635,12 +635,19 @@ function WorkspaceTransactionsPage() {
         className="mt-2 flex flex-wrap items-end gap-2"
         onSubmit={(e) => void onUpdateField(e, entry, field)}
       >
+        <input type="hidden" name="csrf" value={csrfToken} />
+        <input type="hidden" name="action" value="edit" />
+        <input type="hidden" name="entryId" value={entry.id} />
+        <input type="hidden" name="field" value={field} />
+        <input type="hidden" name="version" value={entry.revision} />
+        <input type="hidden" name="kind" value={correctionKind(entry)} />
         <div>
           <label htmlFor={`edit-${key}`} className="block text-sm font-medium">
             {label}
           </label>
           <Input
             id={`edit-${key}`}
+            name="value"
             className="mt-1 min-h-11 w-full sm:w-auto"
             value={editValues[key] ?? current}
             onChange={(e) => setEditValues((v) => ({ ...v, [key]: e.target.value }))}
@@ -1047,22 +1054,20 @@ function WorkspaceTransactionsPage() {
 
             <div className="mt-4 flex flex-col gap-4">
               {txns.canCreate && detail.direction === 'in' && !detail.voidedAt ? (
-                <button
-                  type="button"
-                  className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
-                  onClick={() => prefillRefund(detail)}
-                >
-                  {labels.refundAction}
-                </button>
+                <form method="post" action={basePath} onSubmit={(event) => { event.preventDefault(); prefillRefund(detail) }}>
+                  <input type="hidden" name="csrf" value={csrfToken} />
+                  <input type="hidden" name="action" value="refund" />
+                  <input type="hidden" name="entryId" value={detail.id} />
+                  <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.refundAction}</button>
+                </form>
               ) : null}
               {txns.canCreate && detail.voidedAt ? (
-                <button
-                  type="button"
-                  className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
-                  onClick={() => prefillReplace(detail)}
-                >
-                  {labels.replaceAction}
-                </button>
+                <form method="post" action={basePath} onSubmit={(event) => { event.preventDefault(); prefillReplace(detail) }}>
+                  <input type="hidden" name="csrf" value={csrfToken} />
+                  <input type="hidden" name="action" value="replace" />
+                  <input type="hidden" name="entryId" value={detail.id} />
+                  <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.replaceAction}</button>
+                </form>
               ) : null}
 
               {detail.canUpdate && !detail.voidedAt ? (
@@ -1077,6 +1082,10 @@ function WorkspaceTransactionsPage() {
 
               {detail.canVoid && !detail.voidedAt ? (
                 <form method="post" onSubmit={(e) => void onVoid(e, detail)}>
+                  <input type="hidden" name="csrf" value={csrfToken} />
+                  <input type="hidden" name="action" value="void" />
+                  <input type="hidden" name="entryId" value={detail.id} />
+                  <input type="hidden" name="kind" value={correctionKind(detail)} />
                   <p className="text-sm opacity-80">{labels.voidConfirm}</p>
                   <label htmlFor={`void-reason-${detail.id}`} className="mt-2 block font-medium">
                     {labels.voidReason}
@@ -1294,6 +1303,7 @@ function WorkspaceTransactionsPage() {
                 <div className="mt-2 flex gap-2">
                   <Input
                     aria-label={labels.searchClients}
+                    name="client_q"
                     type="search"
                     placeholder={labels.searchClients}
                     className="min-h-11 w-full"
@@ -1301,9 +1311,10 @@ function WorkspaceTransactionsPage() {
                     id="create-client-search"
                   />
                   <button
-                    type="button"
+                    type="submit" name="action" value="search" formNoValidate
                     className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-                    onClick={() => {
+                    onClick={(event) => {
+                      event.preventDefault()
                       const el = document.getElementById(
                         'create-client-search',
                       ) as HTMLInputElement | null
