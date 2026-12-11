@@ -70,24 +70,24 @@ type clientFilterJSON struct {
 }
 
 type clientsContextJSON struct {
-	WorkspaceID   int64              `json:"workspaceId"`
-	Locale        string             `json:"locale"`
-	Clients       []clientItemJSON   `json:"clients"`
-	Total         int                `json:"total"`
-	TotalAll      int                `json:"totalAll"`
-	Page          int                `json:"page"`
-	Limit         int                `json:"limit"`
-	Archived      string             `json:"archived"`
-	ArchivedCount int                `json:"archivedCount"`
+	WorkspaceID   int64                       `json:"workspaceId"`
+	Locale        string                      `json:"locale"`
+	Clients       []clientItemJSON            `json:"clients"`
+	Total         int                         `json:"total"`
+	TotalAll      int                         `json:"totalAll"`
+	Page          int                         `json:"page"`
+	Limit         int                         `json:"limit"`
+	Archived      string                      `json:"archived"`
+	ArchivedCount int                         `json:"archivedCount"`
 	Facets        map[string][]facetCountJSON `json:"facets"`
-	CanCreate     bool               `json:"canCreate"`
-	CanUpdate     bool               `json:"canUpdate"`
-	CanArchive    bool               `json:"canArchive"`
-	CanRestore    bool               `json:"canRestore"`
-	CanDelete     bool               `json:"canDelete"`
-	Fields        []clientFieldJSON  `json:"fields"`
-	Filters       []clientFilterJSON `json:"filters"`
-	Match         string             `json:"match"`
+	CanCreate     bool                        `json:"canCreate"`
+	CanUpdate     bool                        `json:"canUpdate"`
+	CanArchive    bool                        `json:"canArchive"`
+	CanRestore    bool                        `json:"canRestore"`
+	CanDelete     bool                        `json:"canDelete"`
+	Fields        []clientFieldJSON           `json:"fields"`
+	Filters       []clientFilterJSON          `json:"filters"`
+	Match         string                      `json:"match"`
 }
 
 const clientArchiveFilterField = "archiveStatus"

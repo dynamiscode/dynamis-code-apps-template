@@ -76,19 +76,19 @@ func facetsJSON[V any](facets map[string][]V, convert func(V) facetCountJSON) ma
 }
 
 type engagementsContextJSON struct {
-	WorkspaceID   int64                  `json:"workspaceId"`
-	Locale        string                 `json:"locale"`
-	Engagements   []engagementItemJSON   `json:"engagements"`
-	Total         int                    `json:"total"`
-	TotalAll      int                    `json:"totalAll"`
-	Page          int                    `json:"page"`
-	Limit         int                    `json:"limit"`
-	Stages        []engagementStageJSON  `json:"stages"`
-	Members       []engagementMemberJSON `json:"members"`
+	WorkspaceID   int64                       `json:"workspaceId"`
+	Locale        string                      `json:"locale"`
+	Engagements   []engagementItemJSON        `json:"engagements"`
+	Total         int                         `json:"total"`
+	TotalAll      int                         `json:"totalAll"`
+	Page          int                         `json:"page"`
+	Limit         int                         `json:"limit"`
+	Stages        []engagementStageJSON       `json:"stages"`
+	Members       []engagementMemberJSON      `json:"members"`
 	Facets        map[string][]facetCountJSON `json:"facets"`
-	CanCreate     bool                   `json:"canCreate"`
-	CanReadStages bool                   `json:"canReadStages"`
-	Selectable    bool                   `json:"selectable"`
+	CanCreate     bool                        `json:"canCreate"`
+	CanReadStages bool                        `json:"canReadStages"`
+	Selectable    bool                        `json:"selectable"`
 }
 
 var engagementsQueryKeys = map[string]bool{

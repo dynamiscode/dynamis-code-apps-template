@@ -112,10 +112,17 @@ type txnCtxJSON struct {
 	WorkspaceID int64  `json:"workspaceId"`
 	Mode        string `json:"mode"`
 	Total       int    `json:"total"`
-	Page        int    `json:"page"`
-	Limit       int    `json:"limit"`
-	CanCreate   bool   `json:"canCreate"`
-	Entries     []struct {
+	Summary     []struct {
+		Currency    string `json:"currency"`
+		Direction   string `json:"direction"`
+		Count       int64  `json:"count"`
+		AmountMinor int64  `json:"amountMinor"`
+	} `json:"summary"`
+	Facets    map[string][]facetCountJSON `json:"facets"`
+	Page      int                         `json:"page"`
+	Limit     int                         `json:"limit"`
+	CanCreate bool                        `json:"canCreate"`
+	Entries   []struct {
 		ID          string `json:"id"`
 		Description string `json:"description"`
 		Direction   string `json:"direction"`

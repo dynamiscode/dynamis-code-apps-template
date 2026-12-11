@@ -16,15 +16,15 @@ import (
 )
 
 type clientFieldsFixture struct {
-	handler      http.Handler
-	owner        identity.BootstrapResult
-	secret       string
-	csrf         string
-	viewerSecret string
-	viewerCSRF   string
+	handler       http.Handler
+	owner         identity.BootstrapResult
+	secret        string
+	csrf          string
+	viewerSecret  string
+	viewerCSRF    string
 	creatorSecret string
 	creatorCSRF   string
-	withoutSvc   http.Handler
+	withoutSvc    http.Handler
 }
 
 func newClientFieldsFixture(t *testing.T) clientFieldsFixture {
@@ -335,5 +335,88 @@ func TestClientFields(t *testing.T) {
 	// Missing field is 404.
 	if rec := f.request(http.MethodPost, f.path("/nope/archive"), `{}`, f.secret, f.csrf); rec.Code != http.StatusNotFound && rec.Code != http.StatusBadRequest {
 		t.Fatalf("missing field archive = %d (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestClientFieldBatch(t *testing.T) {
+	f := newClientFieldsFixture(t)
+
+	if rec := f.requestOn(f.withoutSvc, http.MethodPost, f.path("/batch"), `{"label":"Batch","type":"single_choice","options":["Gold"]}`, f.secret, f.csrf); rec.Code != http.StatusNotFound {
+		t.Fatalf("batch without service = %d, want 404", rec.Code)
+	}
+	if rec := f.request(http.MethodPost, f.path("/batch"), `{"label":"Blocked","type":"single_choice","options":["Gold"]}`, f.viewerSecret, f.viewerCSRF); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer batch = %d, want 403 (%s)", rec.Code, rec.Body.String())
+	}
+
+	rec := f.request(http.MethodPost, f.path("/batch"), `{"label":"Tier","type":"single_choice","options":["Gold","Silver"]}`, f.secret, f.csrf)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("owner batch = %d (%s)", rec.Code, rec.Body.String())
+	}
+	field, _ := decodeClientFieldResult(t, rec)
+	if field.Label != "Tier" || len(field.Options) != 2 || field.Options[0].Label != "Gold" || field.Options[1].Label != "Silver" {
+		t.Fatalf("batch field = %+v", field)
+	}
+
+	// A blank option rejects the whole batch and persists nothing.
+	rec = f.request(http.MethodPost, f.path("/batch"), `{"label":"Bad","type":"single_choice","options":["Gold"," "]}`, f.secret, f.csrf)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("blank option batch = %d (%s), want 422", rec.Code, rec.Body.String())
+	}
+	if code, _ := decodeClientFieldProblem(t, rec); code != "option-invalid" {
+		t.Fatalf("blank option code = %q, want option-invalid", code)
+	}
+	// 101 options is the option cap, also atomic.
+	body := strings.Builder{}
+	body.WriteString(`{"label":"Many","type":"single_choice","options":[`)
+	for i := range 101 {
+		if i > 0 {
+			body.WriteString(",")
+		}
+		body.WriteString(`"Option"`)
+	}
+	body.WriteString(`]}`)
+	rec = f.request(http.MethodPost, f.path("/batch"), body.String(), f.secret, f.csrf)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("over-cap batch = %d (%s), want 409", rec.Code, rec.Body.String())
+	}
+	if code, _ := decodeClientFieldProblem(t, rec); code != "option-limit" {
+		t.Fatalf("over-cap code = %q, want option-limit", code)
+	}
+
+	rec = f.request(http.MethodGet, f.path(""), "", f.secret, "")
+	if ctx := decodeClientFieldsContext(t, rec); len(ctx.Fields) != 1 || ctx.Fields[0].Label != "Tier" {
+		t.Fatalf("fields after failed batches = %+v, want only Tier", ctx.Fields)
+	}
+
+	// A create-only editor gets blind success: no field, no options carried
+	// back, but the write lands for readers.
+	rec = f.request(http.MethodPost, f.path("/batch"), `{"label":"SecretTier","type":"single_choice","options":["ConcealedOption"]}`, f.creatorSecret, f.creatorCSRF)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("creator batch = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "SecretTier") || strings.Contains(rec.Body.String(), "ConcealedOption") {
+		t.Fatalf("creator batch leaked the write: %s", rec.Body.String())
+	}
+	var concealed struct {
+		Field  *clientFieldTestJSON       `json:"field"`
+		Option *clientFieldOptionTestJSON `json:"option"`
+		Saved  bool                       `json:"saved"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&concealed); err != nil {
+		t.Fatalf("decode creator batch: %v", err)
+	}
+	if concealed.Field != nil || concealed.Option != nil || !concealed.Saved {
+		t.Fatalf("creator batch = %+v, want blind success", concealed)
+	}
+	rec = f.request(http.MethodGet, f.path(""), "", f.secret, "")
+	ctx := decodeClientFieldsContext(t, rec)
+	found := false
+	for _, candidate := range ctx.Fields {
+		if candidate.Label == "SecretTier" && len(candidate.Options) == 1 && candidate.Options[0].Label == "ConcealedOption" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("creator field not visible to owner: %+v", ctx.Fields)
 	}
 }
