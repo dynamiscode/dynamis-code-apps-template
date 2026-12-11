@@ -8,7 +8,7 @@ const categories = ['limits', 'features', 'connections'] as const
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 
 export const handleNativePresetApply = createServerOnlyFn(async (request: Request, workspace: string, target: string): Promise<Response> => {
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' }
+  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'same-origin' }
   const workspaceId = Number(workspace), targetId = Number(target)
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !Number.isSafeInteger(targetId) || targetId < 1) return new Response('Invalid workspace', { status: 400, headers })
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })

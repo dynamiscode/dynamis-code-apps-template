@@ -13,7 +13,7 @@ export async function handleProvisioningForm(request: Request, workspaceId: stri
   const id = Number(workspaceId)
   const origin = request.headers.get('origin')
   const cookies = getCookies()
-  const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' }
+  const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'same-origin' }
   if (!Number.isInteger(id) || id < 1 || !cookies['__Host-session'] || !origin || origin !== publicOrigin) {
     return new Response('Request not permitted.', { status: 403, headers })
   }

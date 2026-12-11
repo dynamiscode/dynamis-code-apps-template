@@ -11,7 +11,7 @@ const hidden = (name: string, value: string) => `<input type="hidden" name="${es
 export const handlePresetInvitationForm = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const id = Number(workspace)
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/managed-workspaces/presets/invitations/new`
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
+  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
   let es = false
   const t = (en: string, spanish: string) => es ? spanish : en
   const render = (body: string, status = 200) => new Response(`<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t('Send a preset invitation', 'Enviar una invitación con preajuste')}</title></head><body><main><h1>${t('Send a preset invitation', 'Enviar una invitación con preajuste')}</h1>${body}<p><a href="${escape(page)}">${t('Start again', 'Empezar de nuevo')}</a></p></main></body></html>`, { status, headers })

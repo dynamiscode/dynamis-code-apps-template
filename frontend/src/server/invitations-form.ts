@@ -9,7 +9,7 @@ const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => (
 export const handleInvitationsForm = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const id = Number(workspace)
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/invitations`
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
+  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
   const redirect = (location: string) => new Response(null, { status: 303, headers: { 'Cache-Control': 'private, no-store', Location: location } })
   const fail = (status: number) => new Response('Request not permitted.', { status, headers })
   if (!Number.isSafeInteger(id) || id < 1) return fail(400)

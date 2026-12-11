@@ -6,7 +6,7 @@ import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
 export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Request, workspaceId: number, kind: 'tokens' | 'member-tokens'): Promise<Response> => {
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' }
+  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' }
   const base = `/workspaces/${workspaceId}/settings/${kind}`
   const redirect = (location: string) => new Response(null, { status: 303, headers: { ...headers, Location: location } })
   const page = (content: string, status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API tokens</title></head><body><main><h1>API tokens</h1>${content}<p><a href="${base}">Back to tokens</a></p></main></body></html>`, { status, headers })
