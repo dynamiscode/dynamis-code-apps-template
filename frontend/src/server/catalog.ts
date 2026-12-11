@@ -56,8 +56,19 @@ export const loadWorkspaceCatalog = createServerFn({ method: 'GET' })
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId only: the fn GETs the whole catalog
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// `context`/`csrf` are flattened out of the ok branch so the route reads
+// one shape for ok/denied/signed-out instead of narrowing the union.
+export type WorkspaceCatalogView = {
+  status: WorkspaceCatalogLoadResult['status']
+  context: WorkspaceCatalogContext | null
+  csrf: string
+}
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId only: the fn GETs the whole catalog
 // (active + archived entries, prices, currencies) with no entry or
 // includeArchived param — `?entry=` detail is a client find over that
 // payload and includeArchived/status is the TABLE client filter, so
@@ -73,6 +84,11 @@ export function workspaceCatalogOptions(query: WorkspaceCatalogQuery) {
     staleTime: 0,
     queryKey: ['workspace-catalog', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceCatalog({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceCatalogView => ({
+      status: result.status,
+      context: result.status === 'ok' ? result.context : null,
+      csrf: result.status === 'ok' ? (result.csrf ?? '') : '',
+    }),
   })
 }
 

@@ -47,9 +47,16 @@ export const loadNotifications = createServerFn({ method: 'GET' }).middleware([s
 // invalidation ['notifications'] behave exactly as before for page 1.
 export const NOTIFICATIONS_MAX_PAGES = 5
 
-// QUERY-07/14: shared key+fn for loader prefetch and component
-// useInfiniteQuery. Notifications are account-scoped (no workspaceId); the
-// key carries validated filter/page identity only, no session/CSRF values.
+// QUERY-07/14 + QUERY-10/11: shared key+fn for the loader's
+// queryClient.infiniteQuery prefetch and the component's
+// useSuspenseInfiniteQuery (same options object; the suspense hook accepts
+// infiniteQueryOptions output as-is in query-core/react-query 5.108.7, minus
+// the placeholderData/enabled it is not offered). No `select` here: it would
+// also shape the loader result and hide the signed-out first page the
+// loader's redirect and the route's cursor seeding read from loaderData;
+// the component filters signed-out pages at render instead. Notifications
+// are account-scoped (no workspaceId); the key carries validated
+// filter/page identity only, no session/CSRF values.
 export function notificationsInfiniteOptions(query: { filter: NotificationFilter; page: number; pageSize: number }) {
   return infiniteQueryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the

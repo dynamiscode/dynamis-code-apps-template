@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
@@ -231,17 +231,17 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
     })
   }
 
-  const roleForm = useAppForm({
+  const roleForm = useAppForm(busyFormOptions({
+    busyKey: 'role', setBusy,
     defaultValues: { roleId: context?.defaultRoleId ?? '' },
-    onSubmit: async ({ value }) => {
-      if (busy !== null || !context) return
-      setBusy('role')
+    onSubmit: async (value) => {
+      if (!context) return
       await applyOutcome(setProvisioningDefaultRole({ data: { workspaceId, body: { roleId: value.roleId }, csrf } }), 'role', async () => {
         setSaved(true)
         await queryClient.invalidateQueries({ queryKey: ['workspace-provisioning', { workspaceId: routeWorkspaceId }] })
       })
     },
-  })
+  }))
   const savingRole = useSelector(roleForm.store, (state) => state.isSubmitting)
 
   if (data.status === 'denied') {

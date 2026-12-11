@@ -5,7 +5,7 @@ import { Button, buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type AppFieldExtendedReactFormApi, type FormValidateOrFn, type FormAsyncValidateOrFn } from '@tanstack/react-form'
 import { useAppForm, TextField, NativeSelectField, CheckboxField, SubmitButton } from '../../../lib/app-form'
 import { useServerFn } from '@tanstack/react-start'
@@ -205,15 +205,20 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
     handler: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
       const workspaceId = Number(params.workspaceId)
       const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/catalog`
-      if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
-      // QUERY-17: catalog is critical page data, so await (no .catch noop);
-      // a failed load propagates to the error boundary as before.
+      if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+        return { status: 'denied' as const, context: null, csrf: '' }
+      }
+      // QUERY-17 + QUERY-10: catalog is critical page data, so the loader
+      // prefetch is mandatory and awaited (no .catch noop); a failed load
+      // propagates to the error boundary as before. The suspense read in
+      // CatalogContent then resolves synchronously from this same entry.
       const result = await context.queryClient.query(workspaceCatalogOptions({ workspaceId }))
       if (result.status === 'signed-out') {
         throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
       }
-      if (result.status === 'ok' && import.meta.env.DEV && result.context.entries.length > 500) {
-        console.warn(`[R210] /workspaces/$workspaceId/catalog loader returned ${result.context.entries.length} rows (>500)`)
+      const entryCount = result.context?.entries.length ?? 0
+      if (result.status === 'ok' && import.meta.env.DEV && entryCount > 500) {
+        console.warn(`[R210] /workspaces/$workspaceId/catalog loader returned ${entryCount} rows (>500)`)
       }
       return result
     },
@@ -634,21 +639,48 @@ function EditPriceForm({ labels, currencies, csrf, locale, basePath, entry, pric
 }
 
 function CatalogPage() {
-  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  const routeWorkspaceId = Number(params.workspaceId)
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) renders the denied
+  // view here instead of querying. Valid ids render via CatalogContent,
+  // whose options the loader already prefetched (mandatory await above):
+  // on SSR the dehydrated cache entry is present before hydration and on
+  // client navigation the loader awaits the same entry before this
+  // component commits, so the suspense read resolves synchronously in
+  // both paths — no hydration suspend, no mismatch. select (QUERY-11,
+  // in workspaceCatalogOptions) derives the identical view on server
+  // and client. signed-out never reaches here (loader redirects);
+  // denied arrives as a resolved value, not a throw; only a failed load
+  // throws, to this route's errorComponent (ROUTER-16, verified below).
+  // Any residual suspend (cache miss) falls to pendingComponent.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <CatalogDeniedView />
+  }
+  return <CatalogContent routeWorkspaceId={routeWorkspaceId} />
+}
+
+function CatalogDeniedView() {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  return (
+    <main role="alert">
+      <h1 className="text-2xl font-bold">{labels.denied}</h1>
+      <p className="mt-2">{labels.deniedBody}</p>
+    </main>
+  )
+}
+
+function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const params = Route.useParams()
   const search = Route.useSearch()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. `?entry=`/`includeArchived` stay render/filter
-  // state seeded from search below (TABLE client-mode), never query
-  // identity — the server payload is the full entry set either way.
-  // Invalid workspace ids never prefetched, so never query them either.
-  const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceCatalogOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). `?entry=`/`includeArchived`
+  // stay render/filter state seeded from search below (TABLE client-mode),
+  // never query identity — the server payload is the full entry set either
+  // way. The select-flattened view gives context/csrf directly.
+  const { data } = useSuspenseQuery(workspaceCatalogOptions({ workspaceId: routeWorkspaceId }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -701,10 +733,10 @@ function CatalogPage() {
     setError(labels.failure)
   }
 
-  const context: WorkspaceCatalogContext | null = data.status === 'ok' ? data.context : null
+  const context: WorkspaceCatalogContext | null = data.context
   const basePath = `/workspaces/${encodeURIComponent(params.workspaceId)}/catalog`
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const csrf = data.csrf
   const includeArchived = search.includeArchived === 'true'
   const allEntries = context?.entries ?? []
 

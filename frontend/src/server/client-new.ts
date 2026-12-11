@@ -45,8 +45,18 @@ export const loadNewClient = createServerFn({ method: 'GET' })
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key/input carry workspaceId only; the csrf returned by the fn is
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no NewClientContext exists
+// for them, so none is fabricated.
+export type NewClientView =
+  | { status: 'ok'; workspaceId: number; canReadClients: boolean; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key/input carry workspaceId only; the csrf returned by the fn is
 // response data, never key/input material.
 export function newClientOptions(query: { workspaceId: number }) {
   return queryOptions({
@@ -54,6 +64,15 @@ export function newClientOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['new-client', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadNewClient({ data: query }),
+    select: (result): NewClientView =>
+      result.status === 'ok'
+        ? {
+            status: 'ok',
+            workspaceId: result.context.workspaceId,
+            canReadClients: result.context.canReadClients,
+            csrf: result.csrf,
+          }
+        : result,
   })
 }
 

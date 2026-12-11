@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
 import { useQueryClient } from '@tanstack/react-query'
-import { useAppForm } from '../lib/app-form'
+import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { loadShellContext } from '../server/shell'
 import {
   cancelMFAChallenge,
@@ -170,18 +170,24 @@ function MFAChallenge() {
     })
   }
 
-  const totpForm = useAppForm({
+  // busyFormOptions set/clear goes through this so a blocked concurrent
+  // submit cannot overwrite or clear the in-flight action's busy key.
+  const setBusyKey = (key: string | null) => { if (!busyRef.current) setBusy(key as BusyMethod | null) }
+
+  const totpForm = useAppForm(busyFormOptions({
+    busyKey: 'totp', setBusy: setBusyKey,
     defaultValues: { code: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       await submitCode('totp', value.code)
     },
-  })
-  const recoveryForm = useAppForm({
+  }))
+  const recoveryForm = useAppForm(busyFormOptions({
+    busyKey: 'recovery', setBusy: setBusyKey,
     defaultValues: { code: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       await submitCode('recovery', value.code)
     },
-  })
+  }))
 
   async function onPasskey() {
     await runBusy('passkey', async () => {

@@ -5,10 +5,10 @@ import { Textarea } from '../../../../components/ui/textarea'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { createFileRoute, getRouteApi, redirect, useBlocker } from '@tanstack/react-router'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { getCookies } from '@tanstack/react-start/server'
-import { createNewClient, newClientOptions, type NewClientOutcome } from '../../../../server/client-new'
+import { createNewClient, newClientOptions, type NewClientOutcome, type NewClientView } from '../../../../server/client-new'
 import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
 import { loadShellContext } from '../../../../server/shell'
 
@@ -46,7 +46,20 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
+  pendingComponent: RoutePending,
   server: { handlers: { POST: async ({ request, params }) => {
     const headers = { 'Cache-Control': 'private, no-store' }
     const workspaceId = Number(params.workspaceId)
@@ -107,13 +120,42 @@ type FieldErrors = { displayName?: string; email?: string }
 function NewClientPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...newClientOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via NewClientContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <NewClientStatusView data={loaderData} />
+  }
+  return <NewClientContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
+}
+
+function NewClientStatusView({ data }: { data: NewClientView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: NewClientView }) {
+  const params = Route.useParams()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). 'signed-out' cannot arrive
+  // from the loader (it redirects), so a refetch returning it keeps the
+  // loader-provided view, as before. Form state below is untouched. Any
+  // cold suspend is covered by the route pendingComponent inside the shell.
+  const { data: queryData } = useSuspenseQuery(newClientOptions({ workspaceId: workspaceIdNum }))
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -127,12 +169,12 @@ function NewClientPage() {
   const [submitted, setSubmitted] = useState(false)
   const [busyKey, setBusyKey] = useState<string | null>(null)
 
-  const context = data.status === 'ok' ? data.context : null
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const workspaceId = data.status === 'ok' ? data.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const clientsPath = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients`
-  const backHref = context?.canReadClients ? clientsPath : `/workspaces/${encodeURIComponent(params.workspaceId)}`
-  const backLabel = context?.canReadClients ? labels.back : labels.backWorkspaces
+  const canReadClients = data.status === 'ok' && data.canReadClients
+  const backHref = canReadClients ? clientsPath : `/workspaces/${encodeURIComponent(params.workspaceId)}`
+  const backLabel = canReadClients ? labels.back : labels.backWorkspaces
 
   const form = useAppForm(busyFormOptions({
     busyKey: 'create', setBusy: setBusyKey,

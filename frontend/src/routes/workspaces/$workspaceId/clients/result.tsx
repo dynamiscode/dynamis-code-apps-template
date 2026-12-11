@@ -1,6 +1,6 @@
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
-import { clientWriteResultOptions } from '../../../../server/client-write-result'
+import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { clientWriteResultOptions, type ClientWriteResultView } from '../../../../server/client-write-result'
 
 type Locale = 'en' | 'es'
 
@@ -20,7 +20,20 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/result')({
+  pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'The request was processed.' }] }),
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
@@ -39,13 +52,30 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/result')(
 function ClientWriteResultPage() {
   const loaderData = Route.useLoaderData()
   const { workspaceId: workspaceIdParam } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
   const routeWorkspaceId = Number(workspaceIdParam)
-  const { data: queryData } = useQuery({
-    ...clientWriteResultOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via the suspense child below, whose options the loader
+  // already prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <ClientWriteResultViewComponent data={loaderData} />
+  }
+  return <ClientWriteResultContent workspaceId={routeWorkspaceId} loaderData={loaderData} />
+}
+
+function ClientWriteResultContent({ workspaceId, loaderData }: { workspaceId: number; loaderData: ClientWriteResultView }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). 'signed-out' cannot arrive
+  // from the loader (it redirects), so a refetch returning it keeps the
+  // loader-provided view, as before. Any cold suspend is covered by the
+  // route pendingComponent inside the shell.
+  const { data: queryData } = useSuspenseQuery(clientWriteResultOptions({ workspaceId }))
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
+  return <ClientWriteResultViewComponent data={data} />
+}
+
+function ClientWriteResultViewComponent({ data }: { data: ClientWriteResultView }) {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

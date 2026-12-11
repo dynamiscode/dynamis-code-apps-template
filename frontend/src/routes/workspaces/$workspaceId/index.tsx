@@ -1,8 +1,8 @@
 import { Badge } from '../../../components/ui/badge'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-types'
-import { workspaceHomeOptions } from '../../../server/workspace-home'
+import { workspaceHomeOptions, type WorkspaceHomeView } from '../../../server/workspace-home'
 
 type Locale = 'en' | 'es'
 
@@ -35,7 +35,20 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/catalog/transactions): outlet-local skeleton;
+// the root AppShell chrome stays mounted while this route settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/')({
+  pendingComponent: RoutePending,
   loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
@@ -56,16 +69,31 @@ function activityText(event: HomeActivity, labels: Record<string, string>): stri
 function WorkspaceHomePage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Invalid workspace ids never prefetched, so
-  // never query them either; their loader-provided denied renders as before.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceHomeOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10: useSuspenseQuery has no `enabled`, so the invalid-id case
+  // (never prefetched by the loader) branches to the loader-provided
+  // denied view here instead of querying. Valid ids render via the
+  // suspense child below, whose options the loader already prefetched
+  // awaited through queryClient.query: on SSR the dehydrated cache entry
+  // is present before hydration and on client navigation the loader
+  // awaits the same entry before this component commits, so the suspense
+  // read resolves synchronously in both paths (no hydration suspend, no
+  // mismatch; select derives the identical view on server and client).
+  // signed-out/denied arrive as resolved values, not thrown errors, so
+  // they keep their existing fallback renders in WorkspaceHomeContent;
+  // only a failed load throws, to the same error boundary as before.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <WorkspaceHomeContent data={loaderData} />
+  }
+  return <WorkspaceHomeSuspense workspaceId={routeWorkspaceId} />
+}
+
+function WorkspaceHomeSuspense({ workspaceId }: { workspaceId: number }) {
+  const { data } = useSuspenseQuery(workspaceHomeOptions({ workspaceId }))
+  return <WorkspaceHomeContent data={data} />
+}
+
+function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

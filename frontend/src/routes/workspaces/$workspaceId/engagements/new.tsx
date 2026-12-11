@@ -5,11 +5,11 @@ import { Textarea } from '../../../../components/ui/textarea'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { createFileRoute, getRouteApi, redirect, useBlocker } from '@tanstack/react-router'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useAsyncDebouncer } from '@tanstack/react-pacer'
 import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
-import { createNewEngagement, handleNewEngagementPost, loadNewEngagement, newEngagementOptions, type NewEngagementLoadResult } from '../../../../server/engagement-new'
+import { createNewEngagement, handleNewEngagementPost, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -64,6 +64,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 const PAGE_LIMIT = 25
 
 type PickerState = {
@@ -83,6 +95,7 @@ const newEngagementSearchSchema = z.object({
 })
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')({
+  pendingComponent: RoutePending,
   server: { handlers: { POST: ({ request, params }) => handleNewEngagementPost(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Create engagement' }] }),
   validateSearch: newEngagementSearchSchema,
@@ -106,14 +119,45 @@ type FieldErrors = { name?: string; client?: string; stage?: string; notes?: str
 function NewEngagementPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  const search = Route.useSearch()
-  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before. Picker reloads below keep calling loadNewEngagement directly.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...newEngagementOptions({ workspaceId: routeWorkspaceId, client: search.client, q: search.q, page: search.page }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via NewEngagementContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <NewEngagementStatusView data={loaderData} />
+  }
+  return <NewEngagementContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
+}
+
+function NewEngagementStatusView({ data }: { data: NewEngagementView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: NewEngagementView }) {
+  const params = Route.useParams()
+  const search = Route.useSearch()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). 'signed-out' cannot arrive
+  // from the loader (it redirects), so a refetch returning it keeps the
+  // loader-provided view, as before. Form/pacer state below is untouched.
+  // Any cold suspend is covered by the route pendingComponent.
+  const { data: queryData } = useSuspenseQuery(
+    newEngagementOptions({ workspaceId: workspaceIdNum, client: search.client, q: search.q, page: search.page }),
+  )
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -121,16 +165,13 @@ function NewEngagementPage() {
   const keepRef = useRef<HTMLButtonElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
 
-  const initial = data.status === 'ok' ? data.context : null
+  const initial = data.status === 'ok' ? data : null
   const [picker, setPicker] = useState<PickerState>({
     clients: initial?.clients ?? [],
     total: initial?.total ?? 0,
     page: initial?.page ?? 1,
     search: initial?.search ?? '',
   })
-  const [pickerBusy, setPickerBusy] = useState(false)
-  const pickerSeqRef = useRef(0)
-  const pickerAbortRef = useRef<AbortController | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(
     initial?.invalidClient ? { client: labels.invalidClient } : {},
@@ -213,10 +254,62 @@ function NewEngagementPage() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [showDirtyWarning])
 
+  // QUERY-11: the picker search stays useQuery, deliberately not suspense.
+  // Its identity (debounced keystrokes / page turns) is client-driven
+  // local state, never loaderDeps or URL search, and suspense has no
+  // `enabled` to express "only after first interaction": the initial
+  // picker state above already comes from the loader view, so mount must
+  // not refetch. The pacer debouncer below only commits query identity;
+  // responses are keyed by it, so a stale in-flight fetch can never
+  // overwrite a newer picker state (replacing the old seq/abort guard).
+  const [committedPicker, setCommittedPicker] = useState<{ search: string; page: number } | null>(null)
+  const committedPickerRef = useRef<{ search: string; page: number } | null>(null)
+  const pickerQuery = useQuery({
+    ...newEngagementOptions({
+      workspaceId,
+      q: committedPicker?.search || undefined,
+      page: committedPicker?.page,
+    }),
+    enabled: committedPicker !== null,
+    // Single attempt, as the manual reload did; the error surfaces below.
+    retry: false,
+  })
+  const pickerBusy = pickerQuery.isFetching
+  useEffect(() => {
+    const result = pickerQuery.data
+    if (!result) return
+    if (result.status === 'ok') {
+      // Sync list fields only; picker.search stays the text being typed.
+      setPicker((current) => ({
+        ...current,
+        clients: result.clients,
+        total: result.total,
+        page: result.page,
+      }))
+    } else if (result.status === 'signed-out') {
+      window.location.href = `/login?return_to=${encodeURIComponent(`${workspacePath}/engagements/new`)}`
+    } else {
+      setError(labels.forbidden)
+    }
+  }, [pickerQuery.data, workspacePath, labels.forbidden])
+  useEffect(() => {
+    if (pickerQuery.error) setError(labels.failure)
+  }, [pickerQuery.error, labels.failure])
+
+  function commitPicker(search: string, page: number) {
+    if (committedPickerRef.current?.search === search && committedPickerRef.current?.page === page) {
+      void pickerQuery.refetch()
+      return
+    }
+    const next = { search, page }
+    committedPickerRef.current = next
+    setCommittedPicker(next)
+  }
+
   // Trailing-only: the first keystroke must not fire a partial-query request.
   const pickerSearch = useAsyncDebouncer(
     async (search: string) => {
-      await reloadPicker(search, 1, pickerSearch.getAbortSignal() ?? undefined)
+      commitPicker(search, 1)
     },
     { wait: 300, leading: false, trailing: true },
   )
@@ -257,41 +350,10 @@ function NewEngagementPage() {
     nameRef.current?.focus()
   }
 
-  async function reloadPicker(search: string, page: number, signal?: AbortSignal) {
-    pickerAbortRef.current?.abort()
-    const controller = new AbortController()
-    pickerAbortRef.current = controller
-    const seq = ++pickerSeqRef.current
-    const isStale = () => seq !== pickerSeqRef.current || controller.signal.aborted || signal?.aborted
-    setPickerBusy(true)
-    try {
-      const result: NewEngagementLoadResult = await loadNewEngagement({
-        data: { workspaceId, q: search || undefined, page },
-      })
-      if (isStale()) return
-      if (result.status === 'ok') {
-        setPicker({
-          clients: result.context.clients,
-          total: result.context.total,
-          page: result.context.page,
-          search: result.context.search,
-        })
-      } else if (result.status === 'signed-out') {
-        window.location.href = `/login?return_to=${encodeURIComponent(`${workspacePath}/engagements/new`)}`
-      } else {
-        setError(labels.forbidden)
-      }
-    } catch {
-      if (!isStale()) setError(labels.failure)
-    } finally {
-      if (seq === pickerSeqRef.current) setPickerBusy(false)
-    }
-  }
-
   function reloadPickerNow(search: string, page: number) {
     pickerSearch.cancel()
     pickerSearch.abort()
-    void reloadPicker(search, page)
+    commitPicker(search, page)
   }
 
   function showProblem(code: string | undefined, status: number, fields: Record<string, string> | undefined) {
@@ -312,14 +374,15 @@ function NewEngagementPage() {
     }
   }
 
-  const stages = context?.stages ?? []
+  const stages = data.status === 'ok' ? data.stages : []
   const noOpenStage = stages.length === 0
   const hasPrev = picker.page > 1
   const hasNext = picker.page * PAGE_LIMIT < picker.total
   // Keep a preselected client selectable even when it is not on the current picker page.
+  const selectedClient = data.status === 'ok' ? data.selectedClient : null
   const selectedOption =
-    context?.selectedClient && context.selectedClient.id === clientId && !picker.clients.some((c) => c.id === clientId)
-      ? context.selectedClient
+    selectedClient && selectedClient.id === clientId && !picker.clients.some((c) => c.id === clientId)
+      ? selectedClient
       : null
 
   return (
@@ -462,7 +525,6 @@ function NewEngagementPage() {
                     onChange={(event) => {
                       const value = event.target.value
                       setPicker((current) => ({ ...current, search: value }))
-                      pickerAbortRef.current?.abort()
                       pickerSearch.abort()
                       void pickerSearch.maybeExecute(value)
                     }}

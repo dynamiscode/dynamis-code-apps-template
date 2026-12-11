@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import { useAsyncThrottler } from '@tanstack/react-pacer'
 import { markNotificationRead, NOTIFICATIONS_MAX_PAGES, notificationsInfiniteOptions } from '../server/notifications'
@@ -73,14 +73,30 @@ const notificationsSearchSchema = z.object({
   }).catch(1).prefault(1),
 })
 
+// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/notifications')({
   validateSearch: notificationsSearchSchema,
 
   loaderDeps: ({ search }) => ({ filter: search.filter, page: search.page }),
   loader: async ({ deps, context }) => {
-    // QUERY-17 + ADR0028: await the infinite query's first page (the SSR
-    // ?page=N page, 1 by default) so SSR/no-JS render is unchanged; later
-    // pages append client-side only. Failed load -> error boundary as before.
+    // QUERY-10/11/17 + ADR0028: mandatory awaited infiniteQuery prefetch of
+    // the first page (the SSR ?page=N page, 1 by default) so SSR/no-JS
+    // render is unchanged and the suspense read in the component resolves
+    // synchronously at commit; later pages append client-side only.
+    // Signed-out first page still redirects here (never reaches the
+    // component); a failed load propagates to the error boundary as before.
     const result = await context.queryClient.infiniteQuery(
       notificationsInfiniteOptions({ filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE }),
     )
@@ -88,6 +104,7 @@ export const Route = createFileRoute('/notifications')({
     return result
   },
   head: () => ({ meta: [{ title: 'Notifications' }] }),
+  pendingComponent: RoutePending,
   component: NotificationsPage,
 })
 
@@ -99,19 +116,26 @@ function formatDate(locale: Locale, iso: string): string {
 function NotificationsPage() {
   const loaderData = Route.useLoaderData()
   const search = Route.useSearch()
-  // QUERY-08 + ADR0028 (this route): same options the loader prefetched, so
-  // the dehydrated cache entry renders identically; loader first page is
-  // only the pre-hydration fallback. Search params stay the source of truth
-  // for the feed's first page; appended pages are cache state only.
-  const infiniteQuery = useInfiniteQuery({
-    ...notificationsInfiniteOptions({ filter: search.filter, page: search.page, pageSize: PAGE_SIZE }),
-    // QUERY-12: keep previous page visible while filter/page switch loads.
-    placeholderData: keepPreviousData,
-  })
+  // QUERY-10/11 (this route): useSuspenseInfiniteQuery over the same options
+  // the loader prefetched via queryClient.infiniteQuery (mandatory, awaited),
+  // so the dehydrated cache entry renders identically. Search params stay
+  // the source of truth for the feed's first page; appended pages are cache
+  // state only. placeholderData/keepPreviousData is not offered by the
+  // suspense hook (QUERY-12's previous-page painting): a filter/page switch
+  // suspends to the route pendingComponent inside the shell instead. The
+  // loader's signed-out redirect above means a signed-out first page never
+  // commits here; a later refetch returning it keeps the loader-provided
+  // ok view (no ok pages in the query result -> loader pages), as before.
+  const infiniteQuery = useSuspenseInfiniteQuery(
+    notificationsInfiniteOptions({ filter: search.filter, page: search.page, pageSize: PAGE_SIZE }),
+  )
   type OkPage = Extract<NotificationsLoadResult, { status: 'ok' }>
-  const okPages = (infiniteQuery.data?.pages ?? loaderData.pages).filter(
+  const okQueryPages = infiniteQuery.data.pages.filter(
     (page): page is OkPage => page.status === 'ok',
   )
+  const okPages = okQueryPages.length > 0
+    ? okQueryPages
+    : loaderData.pages.filter((page): page is OkPage => page.status === 'ok')
   // ADR0028 term 4: page-param fetching over a live feed can repeat a row
   // across a boundary; never render duplicate ids.
   const notifications: Notification[] = []
@@ -158,7 +182,7 @@ function NotificationsPage() {
   // Re-seed on ?page/filter change: Link navigation keeps this mounted, so
   // the initial cursor would go stale. Guarded to loader data matching the
   // current search; the loaderData dep re-runs this once the new loader
-  // result lands (keepPreviousData may still show the previous page).
+  // result lands (a suspended switch commits only after it does).
   const loaderFirstPage = loaderData.pages.find((page) => page.status === 'ok')
   useEffect(() => {
     if (loaderFirstPage && loaderFirstPage.context.page === search.page && loaderFirstPage.context.filter === search.filter) {

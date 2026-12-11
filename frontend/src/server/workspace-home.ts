@@ -32,9 +32,18 @@ export const loadWorkspaceHome = createServerFn({ method: 'GET' }).middleware([s
     return { status: 'ok', home: (await response.json()) as WorkspaceHome }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId only (loader input has no filters/page);
-// key holds no session/CSRF/token values.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no WorkspaceHome exists.
+export type WorkspaceHomeView =
+  | { status: 'ok'; home: WorkspaceHome }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/10/14/17: shared key+fn for loader prefetch and component
+// suspense read. Server identity is workspaceId only (loader input has no
+// filters/page); key holds no session/CSRF/token values.
 export function workspaceHomeOptions(query: { workspaceId: number }) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -42,5 +51,7 @@ export function workspaceHomeOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['workspace-home', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceHome({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceHomeView =>
+      result.status === 'ok' ? { status: 'ok', home: result.home } : result,
   })
 }

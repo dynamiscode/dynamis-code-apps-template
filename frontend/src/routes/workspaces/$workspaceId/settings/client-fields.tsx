@@ -1,7 +1,7 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
@@ -169,16 +169,17 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
-  const createForm = useAppForm({
+  const createForm = useAppForm(busyFormOptions({
+    busyKey: 'new', setBusy,
     defaultValues: { label: '', type: 'text', options: [''] },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       const options = value.type === 'single_choice' ? value.options.filter((option) => option.trim() !== '') : []
       if (await run('new', () => createClientFieldBatch({ data: { workspaceId, label: value.label, type: value.type, options, csrf } }))) {
         createForm.setFieldValue('label', '')
         createForm.setFieldValue('options', [''])
       }
     },
-  })
+  }))
   const creating = useSelector(createForm.store, (state) => state.isSubmitting)
   const newType = useSelector(createForm.store, (state) => state.values.type)
   const newOptions = useSelector(createForm.store, (state) => state.values.options)

@@ -53,7 +53,31 @@ export const loadNewEngagement = createServerFn({ method: 'GET' })
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query(), the
+// loader-data suspense read, and the picker useQuery alike), so server
+// and client render the same view. signed-out/denied stay bare
+// discriminants: no NewEngagementContext exists for them, so none is
+// fabricated.
+export type NewEngagementView =
+  | {
+      status: 'ok'
+      context: NewEngagementContext
+      csrf: string | null
+      workspaceId: number
+      clients: NewEngagementContext['clients']
+      total: number
+      page: number
+      search: string
+      stages: NewEngagementContext['stages']
+      selectedClient: NewEngagementContext['selectedClient']
+      invalidClient: boolean
+      canManageFields: boolean
+    }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component reads.
 // Key/input carry workspaceId + validated client/q/page identity only;
 // the csrf returned by the fn is response data, never key/input material.
 export function newEngagementOptions(query: NewEngagementQuery) {
@@ -70,6 +94,23 @@ export function newEngagementOptions(query: NewEngagementQuery) {
       },
     ] as const,
     queryFn: () => loadNewEngagement({ data: query }),
+    select: (result): NewEngagementView =>
+      result.status === 'ok'
+        ? {
+            status: 'ok',
+            context: result.context,
+            csrf: result.csrf,
+            workspaceId: result.context.workspaceId,
+            clients: result.context.clients,
+            total: result.context.total,
+            page: result.context.page,
+            search: result.context.search,
+            stages: result.context.stages,
+            selectedClient: result.context.selectedClient,
+            invalidClient: result.context.invalidClient,
+            canManageFields: result.context.canManageFields,
+          }
+        : result,
   })
 }
 

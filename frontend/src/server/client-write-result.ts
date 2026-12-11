@@ -37,8 +37,18 @@ export const loadClientWriteResult = createServerFn({ method: 'GET' }).middlewar
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// The Go endpoint is a pure membership gate (no result token, nothing
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no ClientWriteResultContext
+// exists for them, so none is fabricated.
+export type ClientWriteResultView =
+  | { status: 'ok'; workspaceId: number }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. The Go endpoint is a pure membership gate (no result token, nothing
 // consumed), so repeat reads are safe. Key/input: workspaceId only.
 export function clientWriteResultOptions(query: { workspaceId: number }) {
   return queryOptions({
@@ -46,5 +56,7 @@ export function clientWriteResultOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['client-write-result', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadClientWriteResult({ data: query }),
+    select: (result): ClientWriteResultView =>
+      result.status === 'ok' ? { status: 'ok', workspaceId: result.context.workspaceId } : result,
   })
 }
