@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
 import { decideOAuthAuthorize, loadOAuthAuthorize, type OAuthAuthorizeSearch } from '../../server/oauth-authorize'
 import type { OAuthAuthorizeContext } from '../../server/private-ui-types'
@@ -208,9 +209,9 @@ function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuth
       <h1 className="text-2xl font-bold">{labels.title}</h1>
       <p className="mt-4">{labels.intro}</p>
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       <dl className="mt-6 space-y-4">
         <div>

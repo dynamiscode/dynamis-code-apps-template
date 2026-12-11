@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { Alert } from '../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { completeInvitationProof, loadInvitationProof } from '../../../server/invitation-proof'
@@ -26,19 +27,19 @@ function InvitationProofPage() {
 function Unavailable() {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             Workspace invitation
           </h1>
           <p className="mt-2">{unavailableMessage}</p>
           <p className="mt-4">
-            <a className="link" href="/login">
+            <a className="underline" href="/login">
               Back to sign in
             </a>
           </p>
           <p className="mt-4">
-            <a className="link" href="/">
+            <a className="underline" href="/">
               Home
             </a>
           </p>
@@ -107,8 +108,8 @@ function ProofForm({ email }: { email: string }) {
   if (notice) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h1 id="invitation-heading" className="text-2xl font-bold">
               You joined the workspace
             </h1>
@@ -126,22 +127,22 @@ function ProofForm({ email }: { email: string }) {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             Create account and accept
           </h1>
           {email ? <p className="mt-2">Invitation email: {email}</p> : null}
 
           {formError ? (
-            <div ref={formErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <Alert ref={formErrorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
               <span>{formError}</span>
-            </div>
+            </Alert>
           ) : null}
 
           <form className="mt-4" method="post" action={`/invitations/${encodeURIComponent(token)}/verify`} onSubmit={onSubmit} aria-busy={submitting}>
-            <label className="form-control mt-4 w-full" htmlFor="password">
-              <span className="label-text pb-1 font-semibold">Password</span>
+            <label className="mt-4 flex w-full flex-col" htmlFor="password">
+              <span className="text-sm pb-1 font-semibold">Password</span>
               <Input
                 id="password"
                 name="password"
@@ -172,7 +173,7 @@ function ProofForm({ email }: { email: string }) {
 
           <p className="mt-4">Already have an account?</p>
           <p className="mt-2">
-            <a className="link" href="/login">
+            <a className="underline" href="/login">
               Sign in, then accept
             </a>
           </p>

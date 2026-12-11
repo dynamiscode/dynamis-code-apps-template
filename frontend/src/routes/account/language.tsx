@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadAccount, updateAccountLocale } from '../../server/account'
 import { Button } from '../../components/ui/button'
+import { Alert } from '../../components/ui/alert'
 
 type Locale = 'en' | 'es'
 type AccountLocale = '' | 'en' | 'es'
@@ -95,16 +96,16 @@ function LanguagePage() {
         <p className="mt-1">{labels.description}</p>
       </header>
 
-      <section aria-labelledby="language-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="language-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+        <div className="flex flex-col p-6 sm:p-8">
           <h2 id="language-heading" className="text-lg font-semibold">{labels.heading}</h2>
           <p className="mt-1">{labels.current}: {optionLabel(effective)}</p>
 
           {saved ? (
-            <div role="status" className="alert alert-success mt-4"><span>{labels.saved}</span></div>
+            <Alert role="status" variant="success" className="mt-4"><span>{labels.saved}</span></Alert>
           ) : null}
           {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{error}</span></div>
+            <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none"><span>{error}</span></Alert>
           ) : null}
 
           <form method="post" onSubmit={onSubmit} aria-busy={saving}>
@@ -119,7 +120,7 @@ function LanguagePage() {
                       value={value}
                       checked={choice === value}
                       onChange={() => setChoice(value)}
-                      className="radio radio-primary min-h-6 min-w-6"
+                      className="size-6 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     />
                     <span>
                       <span className="block font-medium">{optionLabel(value)}</span>

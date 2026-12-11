@@ -1,3 +1,5 @@
+import { Alert } from '../../../../../components/ui/alert'
+import { NativeSelect } from '../../../../../components/ui/native-select'
 import { Button } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -92,7 +94,7 @@ function IntakeEmailAuthorityPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -217,18 +219,18 @@ function IntakeEmailAuthorityPage() {
       </p>
 
       {saved ? (
-        <div role="status" className="alert alert-success"><span>{labels.saved}</span></div>
+        <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
       ) : null}
       {retried ? (
-        <div role="status" className="alert alert-success"><span>{labels.retried}</span></div>
+        <Alert variant="success" role="status" ><span>{labels.retried}</span></Alert>
       ) : null}
 
       {context.failedDeliveries ? (
-        <section aria-labelledby="intake-email-failed-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
-            <div role="alert" className="alert alert-error"><span>{labels.failed}</span></div>
+        <section aria-labelledby="intake-email-failed-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
+            <Alert variant="destructive" role="alert" ><span>{labels.failed}</span></Alert>
             {retryError ? (
-              <div ref={retryErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{retryError}</span></div>
+              <Alert variant="destructive" ref={retryErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{retryError}</span></Alert>
             ) : null}
             <form method="post" onSubmit={onRetry} aria-busy={retrying} className="mt-4">
               <Button type="submit" disabled={busy} className="min-h-11 w-full sm:w-auto">
@@ -239,15 +241,15 @@ function IntakeEmailAuthorityPage() {
         </section>
       ) : null}
       {retryError && !context.failedDeliveries ? (
-        <div ref={retryErrorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none"><span>{retryError}</span></div>
+        <Alert variant="destructive" ref={retryErrorRef} tabIndex={-1} role="alert" className="outline-none"><span>{retryError}</span></Alert>
       ) : null}
 
-      <section aria-labelledby="intake-email-authority-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-email-authority-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-email-authority-title" className="text-lg font-semibold">{labels.token}</h2>
 
           {saveError ? (
-            <div ref={saveErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{saveError}</span></div>
+            <Alert variant="destructive" ref={saveErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{saveError}</span></Alert>
           ) : null}
 
           {context.tokens.length === 0 ? (
@@ -255,7 +257,7 @@ function IntakeEmailAuthorityPage() {
           ) : (
             <form method="post" onSubmit={onSave} aria-busy={saving}>
               <label htmlFor="authority-token" className="mt-4 block font-medium">{labels.token}</label>
-              <select
+              <NativeSelect
                 id="authority-token"
                 name="token_id"
                 required
@@ -264,13 +266,13 @@ function IntakeEmailAuthorityPage() {
                 onChange={(event) => setChoice(event.target.value)}
                 aria-describedby={saveError ? 'intake-email-scopes-help intake-email-token-error' : 'intake-email-scopes-help'}
                 aria-invalid={saveError ? true : undefined}
-                className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                className="mt-1 min-h-11 w-full max-w-md"
               >
                 <option value="">{labels.choose}</option>
                 {context.tokens.map((token) => (
                   <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
                 ))}
-              </select>
+              </NativeSelect>
               {saveError ? <p id="intake-email-token-error" className="mt-1 text-sm">{saveError}</p> : null}
               <div className="mt-6">
                 <Button type="submit" disabled={busy || !choice} className="min-h-11 w-full sm:w-auto">

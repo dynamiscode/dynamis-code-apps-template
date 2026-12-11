@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { completePasswordReset, handlePasswordResetTokenForm, loadPasswordResetToken } from '../../server/password-reset-token'
@@ -26,8 +27,8 @@ function PasswordResetTokenPage() {
   if (!valid || state === 'unavailable') {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="reset-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="reset-heading" className="rounded-lg border border-input bg-background shadow-xl">
+          <div className="p-6 sm:p-8">
             <h1 id="reset-heading" className="text-2xl font-bold">
               Reset link unavailable
             </h1>
@@ -35,12 +36,12 @@ function PasswordResetTokenPage() {
               This password reset link is invalid or has expired. It may already have been used.
             </p>
             <p className="mt-4">
-              <a className="link" href="/password-reset">
+              <a className="underline underline-offset-4" href="/password-reset">
                 Request a new password reset link
               </a>
             </p>
             <p className="mt-4">
-              <a className="link" href="/login">
+              <a className="underline underline-offset-4" href="/login">
                 Back to sign in
               </a>
             </p>
@@ -122,19 +123,19 @@ function ResetForm() {
   if (unavailable) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="reset-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="reset-heading" className="rounded-lg border border-input bg-background shadow-xl">
+          <div className="p-6 sm:p-8">
             <h1 id="reset-heading" className="text-2xl font-bold">
               Reset link unavailable
             </h1>
             <p className="mt-2">{unavailableMessage}</p>
             <p className="mt-4">
-              <a className="link" href="/password-reset">
+              <a className="underline underline-offset-4" href="/password-reset">
                 Request a new password reset link
               </a>
             </p>
             <p className="mt-4">
-              <a className="link" href="/login">
+              <a className="underline underline-offset-4" href="/login">
                 Back to sign in
               </a>
             </p>
@@ -154,22 +155,22 @@ function ResetForm() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="reset-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="reset-heading" className="rounded-lg border border-input bg-background shadow-xl">
+        <div className="p-6 sm:p-8">
           <h1 id="reset-heading" className="text-2xl font-bold">
             Choose a new password
           </h1>
           <p className="mt-1">Enter a new password for your account.</p>
 
           {formError ? (
-            <div ref={formErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <Alert ref={formErrorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
               <span>{formError}</span>
-            </div>
+            </Alert>
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
-            <label className="form-control mt-4 w-full" htmlFor="password">
-              <span className="label-text pb-1 font-semibold">New password</span>
+            <label className="mt-4 flex w-full flex-col" htmlFor="password">
+              <span className="pb-1 font-semibold">New password</span>
               <Input
                 id="password"
                 name="password"
@@ -195,8 +196,8 @@ function ResetForm() {
               ) : null}
             </label>
 
-            <label className="form-control mt-4 w-full" htmlFor="password-confirmation">
-              <span className="label-text pb-1 font-semibold">Confirm new password</span>
+            <label className="mt-4 flex w-full flex-col" htmlFor="password-confirmation">
+              <span className="pb-1 font-semibold">Confirm new password</span>
               <Input
                 id="password-confirmation"
                 name="passwordConfirmation"
@@ -224,7 +225,7 @@ function ResetForm() {
           </form>
 
           <p className="mt-4">
-            <a className="link" href="/login">
+            <a className="underline underline-offset-4" href="/login">
               Back to sign in
             </a>
           </p>
