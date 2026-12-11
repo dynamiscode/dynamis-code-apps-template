@@ -1,3 +1,5 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../../../../components/ui/native-select'
+import { buttonVariants } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
@@ -163,7 +165,7 @@ function ReminderAuthorityPage() {
         <div className="card-body p-6 sm:p-8">
           <form method="post" onSubmit={(event) => submit('save', event)} aria-busy={busy}>
             <label htmlFor="authority-token" className="block font-medium">{labels.token}</label>
-            <select
+            <ShadcnNativeSelect
               id="authority-token"
               name="token_id"
               required
@@ -172,23 +174,23 @@ function ReminderAuthorityPage() {
               onChange={(event) => setTokenId(event.target.value)}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? 'authority-token-error' : undefined}
-              className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+              className="mt-1 min-h-11 w-full max-w-md"
             >
               <option value="">{labels.choose}</option>
               {authority.tokens.map((token) => (
                 <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
               ))}
-            </select>
+            </ShadcnNativeSelect>
             {error ? <p id="authority-token-error" className="mt-1 text-sm">{error}</p> : null}
             <div>
-              <button type="submit" disabled={busy || tokenId === ''} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">
+              <button type="submit" disabled={busy || tokenId === ''} className={buttonVariants({ variant: 'default', className: 'mt-6 min-h-11 w-full sm:w-auto' })}>
                 {busy ? labels.saving : labels.save}
               </button>
             </div>
           </form>
 
           <form method="post" onSubmit={(event) => submit('clear', event)} aria-busy={busy}>
-            <button type="submit" disabled={busy} className="btn btn-outline mt-6 min-h-11 w-full sm:w-auto">{labels.clear}</button>
+            <button type="submit" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'mt-6 min-h-11 w-full sm:w-auto' })}>{labels.clear}</button>
           </form>
         </div>
       </section>

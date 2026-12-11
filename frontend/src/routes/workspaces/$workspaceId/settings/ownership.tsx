@@ -1,3 +1,5 @@
+import { Button } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -262,17 +264,17 @@ function OwnershipPage() {
         return (
           <div className="flex flex-col gap-2">
             <p>{labels.oidcReauth}</p>
-            <button
+            <Button
               type="submit"
               name="reauth"
               value={operation}
               formNoValidate
-              className="btn btn-primary min-h-11 self-start"
+              className="min-h-11 self-start"
               disabled={busy !== null}
               onClick={(event) => { event.preventDefault(); void onReauthenticate(operation) }}
             >
               {busy === 'reauth' ? labels.working : labels.reauthenticate}
-            </button>
+            </Button>
           </div>
         )
       }
@@ -281,13 +283,13 @@ function OwnershipPage() {
     return (
       <div className="flex flex-col gap-1">
         <label htmlFor="ownership-password" className="font-medium">{labels.password}</label>
-        <input
+        <Input
           id="ownership-password"
           name="password"
           type="password"
           autoComplete="current-password"
           required
-          className="input input-bordered max-w-full"
+          className="max-w-full"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
@@ -361,9 +363,9 @@ function OwnershipPage() {
             </div>
             {freshAuth('propose')}
             {confirmField('confirm-ownership-propose', labels.proposeConfirm)}
-            <button type="submit" className="btn btn-primary min-h-11 self-start" disabled={busy !== null || oidcBlocked}>
+            <Button type="submit" className="min-h-11 self-start" disabled={busy !== null || oidcBlocked}>
               {busy === 'propose' ? labels.working : labels.propose}
-            </button>
+            </Button>
           </form>
         </section>
       ) : null}
@@ -387,9 +389,9 @@ function OwnershipPage() {
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="action" value="cancel" />
             {confirmField('confirm-cancel-transfer', labels.cancelConfirm)}
-            <button type="submit" className="btn btn-outline min-h-11 self-start" disabled={busy !== null}>
+            <Button type="submit" variant="outline" className="min-h-11 self-start" disabled={busy !== null}>
               {busy === 'cancel' ? labels.working : labels.cancel}
-            </button>
+            </Button>
           </form>
         </section>
       ) : null}
@@ -410,9 +412,9 @@ function OwnershipPage() {
             <input type="hidden" name="action" value="accept" />
             {freshAuth('accept')}
             {confirmField('confirm-ownership-accept', labels.acceptConfirm)}
-            <button type="submit" className="btn btn-primary min-h-11 self-start" disabled={busy !== null || oidcBlocked}>
+            <Button type="submit" className="min-h-11 self-start" disabled={busy !== null || oidcBlocked}>
               {busy === 'accept' ? labels.working : labels.accept}
-            </button>
+            </Button>
           </form>
         </section>
       ) : null}
@@ -429,9 +431,9 @@ function OwnershipPage() {
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="action" value="leave" />
             {confirmField('confirm-leave-workspace', labels.leaveConfirm)}
-            <button type="submit" className="btn btn-error min-h-11 self-start" disabled={busy !== null}>
+            <Button type="submit" variant="destructive" className="min-h-11 self-start" disabled={busy !== null}>
               {busy === 'leave' ? labels.working : labels.leave}
-            </button>
+            </Button>
           </form>
         </section>
       ) : null}

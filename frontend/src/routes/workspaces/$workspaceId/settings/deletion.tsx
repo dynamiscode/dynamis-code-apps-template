@@ -1,3 +1,5 @@
+import { Button } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -357,14 +359,14 @@ function DeletionPreview(props: DeletionPreviewProps) {
             {labels.scheduled}:{' '}
             <time dateTime={preview.scheduledAt}>{formatTime(locale, preview.scheduledAt)}</time>
           </p>
-          <button
+          <Button
             type="button"
-            className="btn btn-outline min-h-11 self-start"
+            variant="outline" className="min-h-11 self-start"
             disabled={props.busy !== null}
             onClick={props.onCancelScheduled}
           >
             {props.busy === 'cancel' ? labels.canceling : labels.cancelScheduled}
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -387,36 +389,36 @@ function DeletionPreview(props: DeletionPreviewProps) {
           <span className="min-w-0 break-words">{labels.confirm}</span>
         </label>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="btn btn-error min-h-11" disabled={props.busy !== null}>
+          <Button type="submit" variant="destructive" className="min-h-11" disabled={props.busy !== null}>
             {props.busy === 'delete' ? labels.deleting : labels.deleteNow}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="btn btn-outline min-h-11"
+            variant="outline" className="min-h-11"
             disabled={props.busy !== null}
             onClick={props.onCancel}
           >
             {labels.cancel}
-          </button>
+          </Button>
         </div>
 
         <label htmlFor="deletion-date" className="font-medium">{labels.date}</label>
-        <input
+        <Input
           id="deletion-date"
           type="datetime-local"
-          className="input input-bordered max-w-full"
+          className="max-w-full"
           value={props.date}
           onChange={(event) => props.onDateChange(event.target.value)}
         />
         <div>
-          <button
+          <Button
             type="button"
-            className="btn btn-outline min-h-11"
+            variant="outline" className="min-h-11"
             disabled={props.busy !== null || props.date === '' || !props.confirmChecked}
             onClick={props.onSchedule}
           >
             {props.busy === 'schedule' ? labels.scheduling : labels.schedule}
-          </button>
+          </Button>
         </div>
       </form>
     </section>

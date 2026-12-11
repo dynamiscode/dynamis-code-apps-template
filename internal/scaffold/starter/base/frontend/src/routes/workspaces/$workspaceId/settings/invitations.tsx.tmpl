@@ -1,3 +1,6 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -325,11 +328,11 @@ function WorkspaceInvitationsPage() {
         <div className="flex flex-col gap-2">
           <label htmlFor="invitation-link" role="status">{labels.copyLink}</label>
           <div className="flex flex-wrap gap-2">
-            <input
+            <ShadcnInput
               id="invitation-link" ref={linkRef} type="text" readOnly value={link}
-              aria-label={labels.copyLink} className="input input-bordered min-h-11 w-full max-w-xl"
+              aria-label={labels.copyLink} className="min-h-11 w-full max-w-xl"
             />
-            <button type="button" className="btn btn-outline min-h-11" onClick={() => void copyLink()}>
+            <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => void copyLink()}>
               {copied ? labels.copied : labels.copy}
             </button>
           </div>
@@ -348,27 +351,27 @@ function WorkspaceInvitationsPage() {
               <fieldset disabled={busy === 'create'} className="flex flex-col gap-4">
               <div>
                 <label htmlFor="invite-email" className="mt-1 block font-medium">{labels.email}</label>
-                <input
+                <ShadcnInput
                   id="invite-email" name="email" type="email" required maxLength={320} autoComplete="off"
                   value={email} onChange={(event) => setEmail(event.target.value)}
                   aria-invalid={fields.email ? true : undefined}
                   aria-describedby={fields.email ? 'invite-email-error' : undefined}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
                 {fields.email ? <p id="invite-email-error" className="text-error mt-1 text-sm">{fields.email}</p> : null}
               </div>
               <div>
                 <label htmlFor="invite-role" className="mt-1 block font-medium">{labels.membershipStatus}</label>
-                <select
+                <ShadcnNativeSelect
                   id="invite-role" name="role" value={role}
                   onChange={(event) => setRole(event.target.value === 'admin' ? 'admin' : 'member')}
                   aria-invalid={fields.role ? true : undefined}
                   aria-describedby={fields.role ? 'invite-role-error' : undefined}
-                  className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 >
                   <option value="member">{labels.member}</option>
                   {context.canAdmin ? <option value="admin">{labels.admin}</option> : null}
-                </select>
+                </ShadcnNativeSelect>
                 {fields.role ? <p id="invite-role-error" className="text-error mt-1 text-sm">{fields.role}</p> : null}
               </div>
               <fieldset aria-describedby="invitation-roles-help">
@@ -395,17 +398,17 @@ function WorkspaceInvitationsPage() {
               {context.canRead && context.canDelete ? (
                 <div>
                   <label htmlFor="replace-invitation" className="mt-1 block font-medium">{labels.replace}</label>
-                  <select
+                  <ShadcnNativeSelect
                     id="replace-invitation" name="replace_invitation_id" value={replaceId}
                     onChange={(event) => setReplaceId(event.target.value)}
                     aria-describedby="replace-invitation-help"
-                    className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   >
                     <option value="">{labels.noReplacement}</option>
                     {pendingInvitations.map((item) => (
                       <option key={item.id} value={item.id}>{item.email}</option>
                     ))}
-                  </select>
+                  </ShadcnNativeSelect>
                   <p id="replace-invitation-help" className="mt-1 text-sm opacity-80">{labels.replaceHelp}</p>
                 </div>
               ) : null}
@@ -413,22 +416,22 @@ function WorkspaceInvitationsPage() {
                 <label htmlFor="invite-life" className="mt-1 block font-medium">
                   {labels.lifetime} {labels.optional}
                 </label>
-                <input
+                <ShadcnInput
                   id="invite-life" name="lifetime" type="number" min={1} max={43200}
                   value={lifetime} onChange={(event) => setLifetime(event.target.value)}
                   aria-invalid={fields.lifetime ? true : undefined}
                   aria-describedby={fields.lifetime ? 'invite-life-error' : undefined}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
                 {fields.lifetime ? <p id="invite-life-error" className="text-error mt-1 text-sm">{fields.lifetime}</p> : null}
               </div>
               <div>
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null}>
                   {busy === 'create' ? labels.creating : labels.create}
                 </button>
               </div>
               {dirty ? (
-                <button type="button" className="btn btn-outline min-h-11" onClick={() => {
+                <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => {
                   setEmail(''); setRole('member'); setRoleIds([]); setReplaceId(''); setLifetime('10080')
                   setRestored(false)
                 }}>{labels.discardDraft}</button>
@@ -484,7 +487,7 @@ function WorkspaceInvitationsPage() {
                               data-webmcp-id={context.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
                               {context.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
                                 <button
-                                  type="button" className="btn btn-outline min-h-11"
+                                  type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                                   disabled={busy !== null}
                                   aria-label={`${labels.resend}: ${invitation.email}`}
                                   onClick={() => void onResend(invitation)}
@@ -507,7 +510,7 @@ function WorkspaceInvitationsPage() {
                                   <button
                                     data-webmcp-control=""
                                     data-webmcp-focus-disabled=""
-                                    type="button" className="btn btn-outline min-h-11"
+                                    type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                                     disabled={busy !== null}
                                     aria-disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
                                     aria-label={`${labels.revoke}: ${invitation.email}`}

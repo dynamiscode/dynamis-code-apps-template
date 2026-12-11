@@ -1,3 +1,5 @@
+import { Button } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -218,13 +220,13 @@ function ClientFieldsPage() {
           <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
             <div>
               <label htmlFor="client-field-new-label" className="block font-medium">{labels.newField}: {labels.label}</label>
-              <input
+              <Input
                 id="client-field-new-label" name="label" type="text" maxLength={100} required autoComplete="off"
                 autoFocus={failedNew}
                 value={newLabel}
                 onChange={(event) => setNewLabel(event.target.value)}
                 {...fieldProps('new')}
-                className="input input-bordered mt-1 min-h-11 w-full"
+                className="mt-1 min-h-11 w-full"
               />
             </div>
             <div>
@@ -241,9 +243,9 @@ function ClientFieldsPage() {
               </select>
             </div>
             <div>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+              <Button type="submit" className="min-h-11" disabled={busy !== null}>
                 {busy === 'new' ? labels.creating : labels.addField}
-              </button>
+              </Button>
             </div>
           </form>
         ) : null}
@@ -278,28 +280,28 @@ function ClientFieldsPage() {
                                   <span>{option.label}</span>
                                   {context.canDelete ? (
                                     <>
-                                      <button
-                                        type="button" className="btn btn-outline btn-error min-h-11" disabled={busy !== null}
+                                      <Button
+                                        type="button" variant="outline" className="min-h-11 border-error text-error hover:text-error" disabled={busy !== null}
                                         aria-label={`${labels.deleteOption}: ${option.label}`}
                                         aria-expanded={confirmOptionKey === optionKey}
                                         onClick={() => setConfirmOptionKey(confirmOptionKey === optionKey ? '' : optionKey)}
                                       >
                                         {labels.deleteOption}
-                                      </button>
+                                      </Button>
                                       {confirmOptionKey === optionKey ? (
                                         <span role="alert" className="alert alert-warning outline-none">
                                           <span>{labels.optionDeleteConfirm}</span>
-                                          <button
-                                            type="button" className="btn btn-error min-h-11" disabled={busy !== null}
+                                          <Button
+                                            type="button" variant="destructive" className="min-h-11" disabled={busy !== null}
                                             onClick={() => void run(optionKey, () =>
                                               deleteClientFieldOption({ data: { workspaceId, fieldId: field.id, optionId: option.id, csrf } }),
                                             )}
                                           >
                                             {labels.confirm}
-                                          </button>
-                                          <button type="button" className="btn btn-outline min-h-11" onClick={() => setConfirmOptionKey('')}>
+                                          </Button>
+                                          <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmOptionKey('')}>
                                             {labels.cancel}
-                                          </button>
+                                          </Button>
                                         </span>
                                       ) : null}
                                     </>
@@ -313,18 +315,18 @@ function ClientFieldsPage() {
                           <form method="post" className="mt-3 flex max-w-xl flex-wrap items-end gap-2" noValidate onSubmit={(event) => void onAddOption(event, field)}>
                             <div className="min-w-0 flex-1">
                               <label htmlFor={`client-field-option-${field.id}`} className="block font-medium">{labels.optionLabel}</label>
-                              <input
+                              <Input
                                 id={`client-field-option-${field.id}`} name="label" type="text" maxLength={100} required autoComplete="off"
                                 autoFocus={failed}
                                 value={optionDrafts[field.id] ?? ''}
                                 onChange={(event) => setOptionDrafts((current) => ({ ...current, [field.id]: event.target.value }))}
                                 {...fieldProps(field.id)}
-                                className="input input-bordered mt-1 min-h-11 w-full"
+                                className="mt-1 min-h-11 w-full"
                               />
                             </div>
-                            <button type="submit" className="btn btn-outline min-h-11" disabled={busy !== null}>
+                            <Button type="submit" variant="outline" className="min-h-11" disabled={busy !== null}>
                               {labels.addOption}
-                            </button>
+                            </Button>
                           </form>
                         ) : null}
                       </div>
@@ -332,46 +334,46 @@ function ClientFieldsPage() {
 
                     <div className="mt-3 flex flex-wrap gap-2">
                       {!field.archived && context.canArchive ? (
-                        <button
-                          type="button" className="btn btn-outline min-h-11" disabled={busy !== null}
+                        <Button
+                          type="button" variant="outline" className="min-h-11" disabled={busy !== null}
                           aria-label={`${labels.archive}: ${field.label}`}
                           onClick={() => void run(field.id, () => archiveClientField({ data: { workspaceId, fieldId: field.id, csrf } }))}
                         >
                           {labels.archive}
-                        </button>
+                        </Button>
                       ) : null}
                       {field.archived && context.canRestore ? (
-                        <button
-                          type="button" className="btn btn-outline min-h-11" disabled={busy !== null}
+                        <Button
+                          type="button" variant="outline" className="min-h-11" disabled={busy !== null}
                           aria-label={`${labels.restore}: ${field.label}`}
                           onClick={() => void run(field.id, () => restoreClientField({ data: { workspaceId, fieldId: field.id, csrf } }))}
                         >
                           {labels.restore}
-                        </button>
+                        </Button>
                       ) : null}
                       {context.canDelete ? (
-                        <button
-                          type="button" className="btn btn-outline btn-error min-h-11" disabled={busy !== null}
+                        <Button
+                          type="button" variant="outline" className="min-h-11 border-error text-error hover:text-error" disabled={busy !== null}
                           aria-label={`${labels.deleteField}: ${field.label}`}
                           aria-expanded={confirmDeleteId === field.id}
                           onClick={() => setConfirmDeleteId(confirmDeleteId === field.id ? '' : field.id)}
                         >
                           {labels.deleteField}
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                     {confirmDeleteId === field.id && context.canDelete ? (
                       <div role="alert" className="alert alert-warning mt-2 outline-none">
                         <span>{labels.deleteConfirm}</span>
-                        <button
-                          type="button" className="btn btn-error min-h-11" disabled={busy !== null}
+                        <Button
+                          type="button" variant="destructive" className="min-h-11" disabled={busy !== null}
                           onClick={() => void run(field.id, () => deleteClientField({ data: { workspaceId, fieldId: field.id, csrf } }))}
                         >
                           {labels.confirm}
-                        </button>
-                        <button type="button" className="btn btn-outline min-h-11" onClick={() => setConfirmDeleteId('')}>
+                        </Button>
+                        <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDeleteId('')}>
                           {labels.cancel}
-                        </button>
+                        </Button>
                       </div>
                     ) : null}
                   </li>

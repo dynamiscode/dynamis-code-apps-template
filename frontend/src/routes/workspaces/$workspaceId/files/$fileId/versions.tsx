@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { Button } from '../../../../../components/ui/button'
 import {
   acknowledgeFileUpload,
   cancelFileUpload,
@@ -276,14 +277,14 @@ function FileVersionsPage() {
         <ul className="flex flex-col gap-2">
           {data.context.versions.map((version) => (
             <li key={version.id} className="flex flex-wrap items-center gap-3">
-              <button
+              <Button
                 type="button"
-                className="link min-h-11 content-center"
+                variant="ghost" className="link min-h-11 content-center px-0 font-normal"
                 disabled={downloading !== null}
                 onClick={() => void download(version.id, version.originalName)}
               >
                 {labels.version} {version.versionNumber}
-              </button>
+              </Button>
               <span aria-label={labels.download}>{version.size} {labels.bytes}</span>
             </li>
           ))}
@@ -300,17 +301,17 @@ function FileVersionsPage() {
               <p>{recoveryText}</p>
               {recovery.state === 'pending' ? (
                 <div className="flex flex-wrap gap-3">
-                  <button type="button" className="btn min-h-11" disabled={busy} onClick={() => void router.invalidate()}>
+                  <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => void router.invalidate()}>
                     {labels.checkUpload}
-                  </button>
-                  <button type="button" className="btn min-h-11" disabled={busy} onClick={() => void act('cancel')}>
+                  </Button>
+                  <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => void act('cancel')}>
                     {labels.cancelUpload}
-                  </button>
+                  </Button>
                 </div>
               ) : (
-                <button type="button" className="btn min-h-11 self-start" disabled={busy} onClick={() => void act('acknowledge')}>
+                <Button type="button" variant="secondary" className="min-h-11 self-start" disabled={busy} onClick={() => void act('acknowledge')}>
                   {labels.done}
-                </button>
+                </Button>
               )}
             </div>
           ) : null}
@@ -318,9 +319,9 @@ function FileVersionsPage() {
           <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
             <input id="file-upload" name="file" type="file" required className="file-input file-input-bordered w-full max-w-lg" disabled={busy} />
-            <button type="submit" className="btn btn-primary min-h-11 self-start" disabled={busy} aria-busy={busy}>
+            <Button type="submit" className="min-h-11 self-start" disabled={busy} aria-busy={busy}>
               {busy ? labels.uploading : labels.upload}
-            </button>
+            </Button>
           </form>
         </section>
       ) : null}

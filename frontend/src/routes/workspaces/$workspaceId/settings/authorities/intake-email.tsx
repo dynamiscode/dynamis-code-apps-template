@@ -1,3 +1,4 @@
+import { Button } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import {
@@ -230,9 +231,9 @@ function IntakeEmailAuthorityPage() {
               <div ref={retryErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{retryError}</span></div>
             ) : null}
             <form method="post" onSubmit={onRetry} aria-busy={retrying} className="mt-4">
-              <button type="submit" disabled={busy} className="btn btn-primary min-h-11 w-full sm:w-auto">
+              <Button type="submit" disabled={busy} className="min-h-11 w-full sm:w-auto">
                 {retrying ? labels.retrying : labels.retry}
-              </button>
+              </Button>
             </form>
           </div>
         </section>
@@ -272,23 +273,23 @@ function IntakeEmailAuthorityPage() {
               </select>
               {saveError ? <p id="intake-email-token-error" className="mt-1 text-sm">{saveError}</p> : null}
               <div className="mt-6">
-                <button type="submit" disabled={busy || !choice} className="btn btn-primary min-h-11 w-full sm:w-auto">
+                <Button type="submit" disabled={busy || !choice} className="min-h-11 w-full sm:w-auto">
                   {saving ? labels.saving : labels.save}
-                </button>
+                </Button>
               </div>
             </form>
           )}
 
           <div className="mt-6">
-            <button
+            <Button
               type="button"
               onClick={onClear}
               disabled={busy || !context.currentTokenId}
               aria-busy={clearing}
-              className="btn btn-outline min-h-11 w-full sm:w-auto"
+              variant="outline" className="min-h-11 w-full sm:w-auto"
             >
               {labels.clear}
-            </button>
+            </Button>
           </div>
         </div>
       </section>

@@ -1,3 +1,5 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../../../../components/ui/native-select'
+import { buttonVariants } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import {
@@ -230,7 +232,7 @@ function IntakeEmailAuthorityPage() {
               <div ref={retryErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{retryError}</span></div>
             ) : null}
             <form method="post" onSubmit={onRetry} aria-busy={retrying} className="mt-4">
-              <button type="submit" disabled={busy} className="btn btn-primary min-h-11 w-full sm:w-auto">
+              <button type="submit" disabled={busy} className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
                 {retrying ? labels.retrying : labels.retry}
               </button>
             </form>
@@ -254,7 +256,7 @@ function IntakeEmailAuthorityPage() {
           ) : (
             <form method="post" onSubmit={onSave} aria-busy={saving}>
               <label htmlFor="authority-token" className="mt-4 block font-medium">{labels.token}</label>
-              <select
+              <ShadcnNativeSelect
                 id="authority-token"
                 name="token_id"
                 required
@@ -263,16 +265,16 @@ function IntakeEmailAuthorityPage() {
                 onChange={(event) => setChoice(event.target.value)}
                 aria-describedby={saveError ? 'intake-email-scopes-help intake-email-token-error' : 'intake-email-scopes-help'}
                 aria-invalid={saveError ? true : undefined}
-                className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                className="mt-1 min-h-11 w-full max-w-md"
               >
                 <option value="">{labels.choose}</option>
                 {context.tokens.map((token) => (
                   <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
                 ))}
-              </select>
+              </ShadcnNativeSelect>
               {saveError ? <p id="intake-email-token-error" className="mt-1 text-sm">{saveError}</p> : null}
               <div className="mt-6">
-                <button type="submit" disabled={busy || !choice} className="btn btn-primary min-h-11 w-full sm:w-auto">
+                <button type="submit" disabled={busy || !choice} className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
                   {saving ? labels.saving : labels.save}
                 </button>
               </div>
@@ -285,7 +287,7 @@ function IntakeEmailAuthorityPage() {
               onClick={onClear}
               disabled={busy || !context.currentTokenId}
               aria-busy={clearing}
-              className="btn btn-outline min-h-11 w-full sm:w-auto"
+              className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
             >
               {labels.clear}
             </button>

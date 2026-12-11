@@ -1,5 +1,6 @@
 import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
 import { AppShell } from '../components/AppShell'
+import { Button } from '../components/ui/button'
 import { loadShellContext } from '../server/shell'
 import { useWebMCP } from '../webmcp'
 import '../styles.css'
@@ -17,9 +18,9 @@ function RootError({ error, reset }: { error: Error; reset?: () => void }) {
       <h1>Something went wrong</h1>
       <p>{error.message || 'Unable to load this page. Please try again.'}</p>
       {reset ? (
-        <button type="button" className="btn btn-primary mt-4" onClick={reset}>
+        <Button type="button" className="mt-4" onClick={reset}>
           Try again
-        </button>
+        </Button>
       ) : null}
     </main>
   )

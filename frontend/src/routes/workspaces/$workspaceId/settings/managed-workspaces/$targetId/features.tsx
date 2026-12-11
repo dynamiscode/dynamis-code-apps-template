@@ -1,3 +1,4 @@
+import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ManagedFeaturesContext } from '../../../../../../server/private-ui-types'
@@ -178,15 +179,15 @@ function ManagedFeaturesPage() {
           )}
           {context.manager ? (
             <p className="mt-2">
-              <button
+              <Button
                 type="button"
-                className="btn btn-outline"
+                variant="outline"
                 disabled={pendingFeature !== null || !csrf}
                 aria-busy={pendingFeature === feature.name}
                 onClick={() => void toggle(feature.name, !feature.direct, feature.revision)}
               >
                 {feature.direct ? `${labels.remove} ${featureLabel(feature.name)}` : `${labels.restrict} ${featureLabel(feature.name)}`}
-              </button>
+              </Button>
             </p>
           ) : null}
         </section>

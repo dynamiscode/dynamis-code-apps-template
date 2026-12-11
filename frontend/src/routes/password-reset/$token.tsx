@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
 import { completePasswordReset, handlePasswordResetTokenForm, loadPasswordResetToken } from '../../server/password-reset-token'
 
 type FieldErrors = {
@@ -168,7 +170,7 @@ function ResetForm() {
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
             <label className="form-control mt-4 w-full" htmlFor="password">
               <span className="label-text pb-1 font-semibold">New password</span>
-              <input
+              <Input
                 id="password"
                 name="password"
                 type="password"
@@ -176,7 +178,7 @@ function ResetForm() {
                 minLength={12}
                 maxLength={1024}
                 autoComplete="new-password"
-                className="input input-bordered min-h-11 w-full"
+                className="min-h-11 w-full"
                 aria-invalid={passwordError.message ? true : undefined}
                 aria-describedby={passwordError.describedBy}
                 ref={(el) => {
@@ -195,14 +197,14 @@ function ResetForm() {
 
             <label className="form-control mt-4 w-full" htmlFor="password-confirmation">
               <span className="label-text pb-1 font-semibold">Confirm new password</span>
-              <input
+              <Input
                 id="password-confirmation"
                 name="passwordConfirmation"
                 type="password"
                 required
                 maxLength={1024}
                 autoComplete="new-password"
-                className="input input-bordered min-h-11 w-full"
+                className="min-h-11 w-full"
                 aria-invalid={confirmationError.message ? true : undefined}
                 aria-describedby={confirmationError.describedBy}
                 ref={(el) => {
@@ -216,9 +218,9 @@ function ResetForm() {
               ) : null}
             </label>
 
-            <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
+            <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
               {submitting ? 'Resetting password…' : 'Reset password'}
-            </button>
+            </Button>
           </form>
 
           <p className="mt-4">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Outlet, useMatches } from '@tanstack/react-router'
+import { Button } from '../../components/ui/button'
 import { loadInvitationLanding, sendInvitationVerification } from '../../server/invitation-landing'
 import { beginInvitationContinuation } from '../../server/invitation-continuation'
 
@@ -94,9 +95,9 @@ function AuthenticatedNextStep() {
         </div>
       ) : null}
       <p>
-        <button type="button" className="btn btn-primary min-h-11 w-full" disabled={busy} onClick={onAccept}>
+        <Button type="button" className="min-h-11 w-full" disabled={busy} onClick={onAccept}>
           Accept invitation
-        </button>
+        </Button>
       </p>
       <p className="mt-4">
         <a className="link" href="/account">
@@ -181,9 +182,9 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
           New account
         </h2>
         <p className="mt-2">If you already have an account for the invited email, sign in instead of creating another account.</p>
-        <button type="button" disabled={submitting} onClick={onSendVerification} className="btn btn-primary mt-4 min-h-11 w-full">
+        <Button type="button" disabled={submitting} onClick={onSendVerification} className="mt-4 min-h-11 w-full">
           {submitting ? 'Sending verification…' : 'Send email verification'}
-        </button>
+        </Button>
       </section>
 
       <p className="mt-6">Already have an account?</p>

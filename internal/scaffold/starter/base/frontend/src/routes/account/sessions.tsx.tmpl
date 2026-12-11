@@ -1,3 +1,5 @@
+import { badgeVariants } from '../../components/ui/badge'
+import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadSessions, revokeSession } from '../../server/sessions'
@@ -147,11 +149,11 @@ function SessionsPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <strong>{authLabel}</strong>
                   {session.oidcProviderId ? <span className="opacity-70">{session.oidcProviderId}</span> : null}
-                  {isCurrent ? <span className="badge badge-info">{labels.current}</span> : null}
+                  {isCurrent ? <span className={badgeVariants({ variant: 'info' })}>{labels.current}</span> : null}
                   {expired ? (
-                    <span className="badge badge-warning">{labels.expired}</span>
+                    <span className={badgeVariants({ variant: 'warning' })}>{labels.expired}</span>
                   ) : (
-                    <span className="badge badge-success">{labels.active}</span>
+                    <span className={badgeVariants({ variant: 'success' })}>{labels.active}</span>
                   )}
                 </div>
                 <dl className="my-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))]">
@@ -173,7 +175,7 @@ function SessionsPage() {
                     data-webmcp-tool="session-revoke-v1"
                     data-webmcp-id={session.id}
                     type="button"
-                    className="btn btn-outline btn-error secondary self-start"
+                    className={buttonVariants({ variant: 'outline', className: 'secondary self-start border-destructive text-destructive' })}
                     disabled={revokingID === session.id}
                     aria-label={`${labels.revoke}: ${authLabel}, ${created}`}
                     onClick={() => void onRevoke(session)}

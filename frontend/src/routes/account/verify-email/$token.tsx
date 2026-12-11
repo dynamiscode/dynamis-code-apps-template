@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { completeEmailVerification, loadEmailVerificationToken } from '../../../server/email-verification'
+import { Button } from '../../../components/ui/button'
 
 const unavailableMessage = 'The email verification link is invalid or expired. It may already have been used.'
 
@@ -134,9 +135,9 @@ function ConfirmForm() {
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
-            <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={submitting}>
+            <Button type="submit" className="w-full sm:w-auto" disabled={submitting}>
               {submitting ? 'Verifying…' : 'Verify email'}
-            </button>
+            </Button>
           </form>
         </div>
       </section>

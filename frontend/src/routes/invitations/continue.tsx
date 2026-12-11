@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { Button, buttonVariants } from '../../components/ui/button'
 import { acceptInvitationContinuation, loadInvitationContinuation } from '../../server/invitation-continuation'
 
 type Locale = 'en' | 'es'
@@ -112,7 +113,7 @@ function InvitationContinuationPage() {
             </h1>
             <p className="mt-2">{labels.notificationFailed}</p>
             <p className="mt-4">
-              <a className="btn btn-primary" href={`/workspaces/${encodeURIComponent(notice)}`}>
+              <a className={buttonVariants()} href={`/workspaces/${encodeURIComponent(notice)}`}>
                 {labels.openWorkspace}
               </a>
             </p>
@@ -181,13 +182,13 @@ function InvitationContinuationPage() {
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
-            <button type="submit" disabled={submitting || !csrf} className="btn btn-primary min-h-11 w-full">
+            <Button type="submit" disabled={submitting || !csrf} className="min-h-11 w-full">
               {submitting ? '…' : labels.accept}
-            </button>
+            </Button>
           </form>
 
           <p className="mt-4">
-            <a className="btn btn-outline" href="/account">
+            <a className={buttonVariants({ variant: 'outline' })} href="/account">
               {labels.verifyExisting}
             </a>
           </p>
@@ -220,7 +221,7 @@ function Unavailable({ labels }: { labels: Record<string, string> }) {
           </h1>
           <p className="mt-2">{labels.unavailableHelp}</p>
           <p className="mt-4">
-            <a className="btn btn-outline btn-sm" href="/">
+            <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/">
               {labels.home}
             </a>
           </p>

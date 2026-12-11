@@ -1,3 +1,6 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../components/ui/input'
+import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import {
@@ -175,7 +178,7 @@ function ManagedInvitationContinuationPage() {
             </h1>
             <p className="mt-2">{labels.identityRequired}</p>
             <p className="mt-4">
-              <a className="btn btn-outline min-h-11" href="/account">
+              <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href="/account">
                 {labels.verifyAccount}
               </a>
             </p>
@@ -274,37 +277,37 @@ function ManagedInvitationContinuationPage() {
             <label className="form-control mt-2 block" htmlFor="managed-name">
               <span className="label-text">{labels.workspaceName}</span>
             </label>
-            <input
+            <ShadcnInput
               id="managed-name"
               name="name"
               required
               maxLength={120}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="input input-bordered mt-1 w-full"
+              className="mt-1 w-full"
             />
             <label className="form-control mt-4 block" htmlFor="managed-locale">
               <span className="label-text">{labels.languageFallback}</span>
             </label>
-            <select
+            <ShadcnNativeSelect
               id="managed-locale"
               name="locale"
               value={selectedLocale}
               onChange={(event) => setSelectedLocale(event.target.value === 'es' ? 'es' : 'en')}
-              className="select select-bordered mt-1 w-full"
+              className="mt-1 w-full"
             >
               <option value="en">{labels.english}</option>
               <option value="es">{labels.spanish}</option>
-            </select>
+            </ShadcnNativeSelect>
             <div className="mt-4 flex flex-wrap gap-2">
-              <button type="submit" disabled={submitting || !csrf || !offer.modeEnabled} className="btn btn-primary min-h-11">
+              <button type="submit" disabled={submitting || !csrf || !offer.modeEnabled} className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>
                 {submitting ? '…' : labels.create}
               </button>
               <button
                 type="button"
                 disabled={submitting || !csrf}
                 onClick={onDecline}
-                className="btn btn-outline min-h-11"
+                className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
               >
                 {labels.decline}
               </button>
@@ -448,7 +451,7 @@ function Unavailable({ labels }: { labels: Record<string, string> }) {
           </h1>
           <p className="mt-2">{labels.unavailable}</p>
           <p className="mt-4">
-            <a className="btn btn-outline btn-sm min-h-11" href="/">
+            <a className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} href="/">
               {labels.home}
             </a>
           </p>

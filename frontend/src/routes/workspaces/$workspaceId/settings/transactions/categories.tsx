@@ -1,3 +1,5 @@
+import { Button } from '../../../../../components/ui/button'
+import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -219,19 +221,19 @@ function ExpenseCategoriesPage() {
           <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
             <div>
               <label htmlFor="transactions-new-category" className="block font-medium">{labels.name}</label>
-              <input
+              <Input
                 id="transactions-new-category" name="name" type="text" maxLength={64} required autoComplete="off"
                 autoFocus={failedNew}
                 value={newName}
                 onChange={(event) => setNewName(event.target.value)}
                 {...fieldProps('new')}
-                className="input input-bordered mt-1 min-h-11 w-full"
+                className="mt-1 min-h-11 w-full"
               />
             </div>
             <div>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+              <Button type="submit" className="min-h-11" disabled={busy !== null}>
                 {busy === 'create' ? labels.creating : labels.create}
-              </button>
+              </Button>
             </div>
           </form>
         ) : null}
@@ -260,44 +262,44 @@ function ExpenseCategoriesPage() {
                             <label htmlFor={`transactions-category-${item.id}`} className="block font-medium">
                               {labels.name}: {item.name}
                             </label>
-                            <input
+                            <Input
                               id={`transactions-category-${item.id}`} name="name" type="text" maxLength={64} required autoComplete="off"
                               autoFocus={failed}
                               value={drafts[item.id] ?? item.name}
                               onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
                               {...fieldProps(item.id)}
-                              className="input input-bordered mt-1 min-h-11 w-full"
+                              className="mt-1 min-h-11 w-full"
                             />
                           </div>
                           <div className="flex flex-wrap gap-3">
                             {context.canUpdate ? (
-                              <button
-                                type="submit" className="btn btn-outline min-h-11" disabled={busy !== null}
+                              <Button
+                                type="submit" variant="outline" className="min-h-11" disabled={busy !== null}
                                 aria-label={`${labels.rename}: ${item.name}`}
                               >
                                 {busy === item.id ? labels.renaming : labels.rename}
-                              </button>
+                              </Button>
                             ) : null}
                             {context.canArchive ? (
-                              <button
-                                type="button" className="btn btn-outline min-h-11" disabled={busy !== null}
+                              <Button
+                                type="button" variant="outline" className="min-h-11" disabled={busy !== null}
                                 aria-label={`${labels.archive}: ${item.name}`}
                                 aria-expanded={confirmArchiveId === item.id}
                                 onClick={() => setConfirmArchiveId(confirmArchiveId === item.id ? '' : item.id)}
                               >
                                 {labels.archive}
-                              </button>
+                              </Button>
                             ) : null}
                           </div>
                           {confirmArchiveId === item.id && context.canArchive ? (
                             <div role="alert" className="alert alert-warning outline-none">
                               <span>{labels.archiveConfirm}</span>
-                              <button type="button" className="btn btn-error min-h-11" disabled={busy !== null} onClick={() => void onArchive(item)}>
+                              <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(item)}>
                                 {labels.confirm}
-                              </button>
-                              <button type="button" className="btn btn-outline min-h-11" onClick={() => setConfirmArchiveId('')}>
+                              </Button>
+                              <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmArchiveId('')}>
                                 {labels.cancel}
-                              </button>
+                              </Button>
                             </div>
                           ) : null}
                         </form>

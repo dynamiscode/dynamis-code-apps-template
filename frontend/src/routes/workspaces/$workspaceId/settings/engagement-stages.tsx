@@ -1,3 +1,6 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
+import { Toggle } from '@ui-sdk/react/toggle'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -289,18 +292,18 @@ function EngagementStagesPage() {
           <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onSaveLabel(event)}>
             <div>
               <label htmlFor="engagement-stage-label" className="block font-medium">{labels.label}</label>
-              <input
+              <Input
                 id="engagement-stage-label" name="label" type="text" maxLength={100} autoComplete="off"
                 value={labelDraft ?? context.label}
                 onChange={(event) => setLabelDraft(event.target.value)}
                 {...fieldProps('label')}
-                className="input input-bordered mt-1 min-h-11 w-full"
+                className="mt-1 min-h-11 w-full"
               />
             </div>
             <div>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+              <Button type="submit" className="min-h-11" disabled={busy !== null}>
                 {labels.saveLabel}
-              </button>
+              </Button>
             </div>
           </form>
         ) : context?.label ? (
@@ -311,7 +314,7 @@ function EngagementStagesPage() {
           <form method="post" className="mt-6 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
             <div>
               <label htmlFor="engagement-stage-name" className="block font-medium">{labels.name}</label>
-              <input
+              <Input
                 id="engagement-stage-name" name="name" type="text" maxLength={200} required autoComplete="off"
                 autoFocus={failedNew}
                 aria-invalid={failedNew ? true : undefined}
@@ -319,7 +322,7 @@ function EngagementStagesPage() {
                 list="engagement-stage-name-examples"
                 value={newName}
                 onChange={(event) => setNewName(event.target.value)}
-                className="input input-bordered mt-1 min-h-11 w-full"
+                className="mt-1 min-h-11 w-full"
               />
               <p id="engagement-stage-name-hint" className="mt-1 text-sm opacity-80">{labels.stageExamplesHint}</p>
               <datalist id="engagement-stage-name-examples">
@@ -342,9 +345,9 @@ function EngagementStagesPage() {
               </select>
             </div>
             <div>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+              <Button type="submit" className="min-h-11" disabled={busy !== null}>
                 {busy === 'create' ? labels.adding : labels.add}
-              </button>
+              </Button>
             </div>
           </form>
         ) : null}
@@ -352,20 +355,20 @@ function EngagementStagesPage() {
         {hasArchived ? (
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <span>{labels.status}:</span>
-            <button
-              type="button" className={`btn btn-sm min-h-11 ${showArchived ? 'btn-outline' : 'btn-primary'}`}
-              aria-pressed={!showArchived}
-              onClick={() => { setShowArchived(false); setConfirmArchiveId('') }}
+            <Toggle
+              className={buttonVariants({ variant: showArchived ? 'outline' : 'default', size: 'sm', className: 'min-h-11' })}
+              pressed={!showArchived}
+              onPressedChange={() => { setShowArchived(false); setConfirmArchiveId('') }}
             >
               {labels.active}
-            </button>
-            <button
-              type="button" className={`btn btn-sm min-h-11 ${showArchived ? 'btn-primary' : 'btn-outline'}`}
-              aria-pressed={showArchived}
-              onClick={() => { setShowArchived(true); setConfirmArchiveId('') }}
+            </Toggle>
+            <Toggle
+              className={buttonVariants({ variant: showArchived ? 'default' : 'outline', size: 'sm', className: 'min-h-11' })}
+              pressed={showArchived}
+              onPressedChange={() => { setShowArchived(true); setConfirmArchiveId('') }}
             >
               {labels.archived}
-            </button>
+            </Toggle>
           </div>
         ) : null}
 
@@ -389,15 +392,15 @@ function EngagementStagesPage() {
               <span>{labels.confirmMoveCheckbox}</span>
             </label>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button" className="btn btn-primary min-h-11" disabled={busy !== null || !moveChecked}
+              <Button
+                type="button" className="min-h-11" disabled={busy !== null || !moveChecked}
                 onClick={() => void reorder(pendingMove.stage, pendingMove.newKind, pendingMove.beforeId, true, pendingMove.count)}
               >
                 {labels.confirmMove}
-              </button>
-              <button type="button" className="btn btn-outline min-h-11" disabled={busy !== null} onClick={() => setPendingMove(null)}>
+              </Button>
+              <Button type="button" variant="outline" className="min-h-11" disabled={busy !== null} onClick={() => setPendingMove(null)}>
                 {labels.cancel}
-              </button>
+              </Button>
             </div>
             </div>
           </div>
@@ -422,41 +425,41 @@ function EngagementStagesPage() {
                         <div className="mt-3 flex flex-wrap gap-2">
                           {context.canUpdate ? (
                             <>
-                              <button
-                                type="button" className="btn btn-outline min-h-11" disabled={busy !== null || index === 0}
+                              <Button
+                                type="button" variant="outline" className="min-h-11" disabled={busy !== null || index === 0}
                                 aria-label={`${labels.up}: ${stage.name}`}
                                 onClick={() => void reorder(stage, kind, group[index - 1]?.id ?? '', false, 0)}
                               >
                                 {labels.up}
-                              </button>
-                              <button
-                                type="button" className="btn btn-outline min-h-11" disabled={busy !== null || index === group.length - 1}
+                              </Button>
+                              <Button
+                                type="button" variant="outline" className="min-h-11" disabled={busy !== null || index === group.length - 1}
                                 aria-label={`${labels.down}: ${stage.name}`}
                                 onClick={() => void reorder(stage, kind, group[index + 2]?.id ?? '', false, 0)}
                               >
                                 {labels.down}
-                              </button>
+                              </Button>
                               {KINDS.filter((target) => target !== kind).map((target) => (
-                                <button
+                                <Button
                                   key={target}
-                                  type="button" className="btn btn-ghost min-h-11" disabled={busy !== null}
+                                  type="button" variant="ghost" className="min-h-11" disabled={busy !== null}
                                   aria-label={`${labels.moveTo} ${kindLabel(target)}: ${stage.name}`}
                                   onClick={() => void reorder(stage, target, '', false, 0)}
                                 >
                                   {labels.moveTo} {kindLabel(target)}
-                                </button>
+                                </Button>
                               ))}
                             </>
                           ) : null}
                           {context.canArchive ? (
-                            <button
-                              type="button" className="btn btn-ghost min-h-11" disabled={busy !== null}
+                            <Button
+                              type="button" variant="ghost" className="min-h-11" disabled={busy !== null}
                               aria-label={`${labels.archive}: ${stage.name}`}
                               aria-expanded={confirmArchiveId === stage.id}
                               onClick={() => setConfirmArchiveId(confirmArchiveId === stage.id ? '' : stage.id)}
                             >
                               {labels.archive} {stage.name}
-                            </button>
+                            </Button>
                           ) : null}
                         </div>
                       ) : null}
@@ -473,15 +476,15 @@ function EngagementStagesPage() {
                             <span>{labels.archiveConsequence} {stage.name}</span>
                           </label>
                           <div className="mt-3 flex flex-wrap gap-2">
-                            <button
-                              type="button" className="btn btn-error min-h-11" disabled={busy !== null || !archiveChecked[stage.id]}
+                            <Button
+                              type="button" variant="destructive" className="min-h-11" disabled={busy !== null || !archiveChecked[stage.id]}
                               onClick={() => void onArchive(stage)}
                             >
                               {labels.archiveConfirm}
-                            </button>
-                            <button type="button" className="btn btn-outline min-h-11" disabled={busy !== null} onClick={() => setConfirmArchiveId('')}>
+                            </Button>
+                            <Button type="button" variant="outline" className="min-h-11" disabled={busy !== null} onClick={() => setConfirmArchiveId('')}>
                               {labels.cancel}
-                            </button>
+                            </Button>
                           </div>
                           </div>
                         </div>

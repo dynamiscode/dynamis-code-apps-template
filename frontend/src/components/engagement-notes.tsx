@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { canAttemptVisual } from './notes-source'
+import { Textarea } from './ui/textarea'
 
 const RichNotesEditor = lazy(() => import('./rich-notes-editor'))
 
@@ -23,7 +24,7 @@ export function EngagementNotesInput({ initial, label, spanish }: { initial: str
       <button type="button" onClick={() => { if (canAttemptVisual(notes)) { setUnsupported(false); setSourceOnly(false) } else setUnsupported(true) }}>{spanish ? 'Edición visual' : 'Visual editing'}</button>
       {unsupported && <p role="status">{spanish ? 'Este Markdown contiene contenido que no se puede conservar visualmente. Sigue editándolo en modo de código fuente.' : 'This Markdown contains content that cannot be preserved visually. Continue editing it in source mode.'}</p>}
     </>}
-    <label>{label}<textarea className="textarea" name="notes" value={notes} maxLength={5000} onChange={(event) => setNotes(event.target.value)} hidden={hydrated && !sourceOnly} /></label>
+    <label>{label}<Textarea name="notes" value={notes} maxLength={5000} onChange={(event) => setNotes(event.target.value)} hidden={hydrated && !sourceOnly} /></label>
     {hydrated && !sourceOnly && <Suspense fallback={<p>{spanish ? 'Cargando editor…' : 'Loading editor…'}</p>}><RichNotesEditor initial={notes} label={label} spanish={spanish} onChange={setNotes} onSource={() => { setUnsupported(false); setSourceOnly(true) }} onUnsupported={() => { setUnsupported(true); setSourceOnly(true) }} /></Suspense>}
   </div>
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { buttonVariants } from '../../components/ui/button'
 import { startManagedInvitation } from '../../server/managed-invitation-start'
 
 const unavailableMessage =
@@ -51,7 +52,7 @@ function ManagedInvitationStartPage() {
             and sign in or register your account.
           </p>
           <p className="mt-6">
-            <a className="btn btn-primary" href="/managed-invitations/continue">
+            <a className={buttonVariants()} href="/managed-invitations/continue">
               Continue
             </a>
           </p>

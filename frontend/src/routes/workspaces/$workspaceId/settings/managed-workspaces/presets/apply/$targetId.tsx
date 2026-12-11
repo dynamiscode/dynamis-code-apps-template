@@ -1,3 +1,5 @@
+import { Button } from '../../../../../../../components/ui/button'
+import { Input } from '../../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -431,9 +433,9 @@ function PresetApplyPage() {
               <span>{labels.confirmApply}</span>
             </label>
             <div className="mt-3 flex flex-wrap gap-3">
-              <button
+              <Button
                 type="button"
-                className="btn btn-outline min-h-11"
+                variant="outline" className="min-h-11"
                 disabled={busy}
                 onClick={() => {
                   setReview(null)
@@ -441,10 +443,10 @@ function PresetApplyPage() {
                 }}
               >
                 {labels.edit}
-              </button>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy || !confirmApply}>
+              </Button>
+              <Button type="submit" className="min-h-11" disabled={busy || !confirmApply}>
                 {labels.apply}
-              </button>
+              </Button>
             </div>
           </form>
         </section>
@@ -478,21 +480,21 @@ function PresetApplyPage() {
                 <span>{labels.replaceConfirm}</span>
               </label>
               <div>
-                <button type="button" className="btn btn-outline min-h-11" disabled={busy} onClick={loadPreset}>
+                <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={loadPreset}>
                   {labels.load}
-                </button>
+                </Button>
               </div>
               {draft.presetId ? (
                 <div>
                   <p className="text-sm opacity-80">{labels.detachHelp}</p>
-                  <button
+                  <Button
                     type="button"
-                    className="btn btn-outline mt-2 min-h-11"
+                    variant="outline" className="mt-2 min-h-11"
                     disabled={busy}
                     onClick={() => setDraft((current) => ({ ...current, presetId: '' }))}
                   >
                     {labels.detach}
-                  </button>
+                  </Button>
                 </div>
               ) : null}
             </div>
@@ -580,13 +582,13 @@ function PresetApplyPage() {
                     <label htmlFor={`preset-limit-${name}-value`}>
                       {labels.limitValue.replace('{{limit}}', limitLabel(name))}
                     </label>
-                    <input
+                    <Input
                       id={`preset-limit-${name}-value`}
                       type="number"
                       min="0"
                       step="1"
                       inputMode="numeric"
-                      className="input input-bordered w-full max-w-xs"
+                      className="w-full max-w-xs"
                       value={draft.limits[name].value}
                       disabled={busy}
                       onChange={(event) =>
@@ -625,9 +627,9 @@ function PresetApplyPage() {
             </details>
 
             <div>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy}>
+              <Button type="submit" className="min-h-11" disabled={busy}>
                 {labels.review}
-              </button>
+              </Button>
             </div>
           </form>
         </div>

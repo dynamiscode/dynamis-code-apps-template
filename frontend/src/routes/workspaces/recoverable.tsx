@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadRecoverableWorkspaces, restoreRecoverableWorkspace } from '../../server/recoverable-workspaces'
 import type { RecoverableWorkspace } from '../../server/private-ui-types'
+import { Button, buttonVariants } from '../../components/ui/button'
 
 type Locale = 'en' | 'es'
 
@@ -119,7 +120,7 @@ function RecoverablePage() {
         <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1">{labels.note}</p>
-        <a className="btn btn-outline mt-4 min-h-11" href="/">{labels.back}</a>
+        <a className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })} href="/">{labels.back}</a>
       </header>
 
       {error ? (
@@ -163,38 +164,38 @@ function RecoverablePage() {
                   <div className="flex flex-col gap-3">
                     <p ref={confirmRef} tabIndex={-1} className="font-semibold outline-none">{labels.confirmTitle} {labels.confirmBody}</p>
                     <div className="flex flex-wrap gap-2">
-                      <button
+                      <Button
                         type="button"
-                        className="btn btn-primary min-h-11"
+                        className="min-h-11"
                         disabled={restoringID !== null}
                         aria-label={`${labels.confirm}: ${workspace.workspaceName}`}
                         onClick={() => void onRestore(workspace)}
                       >
                         {restoringID === workspace.workspaceId ? labels.restoring : labels.confirm}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
-                        className="btn btn-outline min-h-11"
+                        variant="outline" className="min-h-11"
                         disabled={restoringID !== null}
                         onClick={() => cancelConfirm(workspace.workspaceId)}
                         onKeyDown={(event) => { if (event.key === 'Escape') cancelConfirm(workspace.workspaceId) }}
                       >
                         {labels.cancel}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : (
-                  <button
+                  <Button
                     type="button"
                     id={`restore-trigger-${workspace.workspaceId}`}
-                    className="btn btn-primary secondary min-h-11 self-start"
+                    className="secondary min-h-11 self-start"
                     aria-haspopup="dialog"
                     aria-expanded="false"
                     aria-label={`${labels.restore}: ${workspace.workspaceName}`}
                     onClick={() => { setError(null); setConfirmingID(workspace.workspaceId) }}
                   >
                     {labels.restore}
-                  </button>
+                  </Button>
                 )}
               </li>
             )

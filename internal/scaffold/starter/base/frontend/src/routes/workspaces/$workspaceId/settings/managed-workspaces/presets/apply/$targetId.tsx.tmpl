@@ -1,3 +1,6 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../../../../../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../../../../../../components/ui/input'
+import { buttonVariants } from '../../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -302,9 +305,9 @@ function PresetApplyPage() {
   const actionSelect = (id: string, label: string, value: Action, onChange: (action: Action) => void, setLabel: string) => (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="font-semibold">{label}</label>
-      <select
+      <ShadcnNativeSelect
         id={id}
-        className="select select-bordered w-full max-w-xs"
+        className="w-full max-w-xs"
         value={value}
         disabled={busy}
         onChange={(event) => onChange(event.target.value as Action)}
@@ -312,7 +315,7 @@ function PresetApplyPage() {
         <option value="">{labels.unchanged}</option>
         <option value="set">{setLabel}</option>
         <option value="reset">{labels.reset}</option>
-      </select>
+      </ShadcnNativeSelect>
     </div>
   )
 
@@ -433,7 +436,7 @@ function PresetApplyPage() {
             <div className="mt-3 flex flex-wrap gap-3">
               <button
                 type="button"
-                className="btn btn-outline min-h-11"
+                className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                 disabled={busy}
                 onClick={() => {
                   setReview(null)
@@ -442,7 +445,7 @@ function PresetApplyPage() {
               >
                 {labels.edit}
               </button>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy || !confirmApply}>
+              <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy || !confirmApply}>
                 {labels.apply}
               </button>
             </div>
@@ -454,9 +457,9 @@ function PresetApplyPage() {
             <h2 id="preset-load-title" className="text-lg font-semibold">{labels.choose}</h2>
             <div className="mt-2 flex flex-col gap-3">
               <label htmlFor="preset-selected" className="font-semibold">{labels.choose}</label>
-              <select
+              <ShadcnNativeSelect
                 id="preset-selected"
-                className="select select-bordered w-full max-w-xs"
+                className="w-full max-w-xs"
                 value={selectedKey}
                 disabled={busy}
                 onChange={(event) => setSelectedKey(event.target.value)}
@@ -465,7 +468,7 @@ function PresetApplyPage() {
                 {context.presets.map((preset) => (
                   <option key={preset.key} value={preset.key}>{preset.name}</option>
                 ))}
-              </select>
+              </ShadcnNativeSelect>
               <label className="flex min-h-11 items-center gap-2" htmlFor="preset-replace-confirm">
                 <input
                   id="preset-replace-confirm"
@@ -478,7 +481,7 @@ function PresetApplyPage() {
                 <span>{labels.replaceConfirm}</span>
               </label>
               <div>
-                <button type="button" className="btn btn-outline min-h-11" disabled={busy} onClick={loadPreset}>
+                <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy} onClick={loadPreset}>
                   {labels.load}
                 </button>
               </div>
@@ -487,7 +490,7 @@ function PresetApplyPage() {
                   <p className="text-sm opacity-80">{labels.detachHelp}</p>
                   <button
                     type="button"
-                    className="btn btn-outline mt-2 min-h-11"
+                    className={buttonVariants({ variant: 'outline', className: 'mt-2 min-h-11' })}
                     disabled={busy}
                     onClick={() => setDraft((current) => ({ ...current, presetId: '' }))}
                   >
@@ -506,9 +509,9 @@ function PresetApplyPage() {
               <div className="mt-2 flex flex-col gap-3">
                 <p className="text-sm opacity-80">{labels.grantsExplanation}</p>
                 <label htmlFor="preset-grants-action" className="font-semibold">{labels.grants}</label>
-                <select
+                <ShadcnNativeSelect
                   id="preset-grants-action"
-                  className="select select-bordered w-full max-w-xs"
+                  className="w-full max-w-xs"
                   value={draft.grantsAction}
                   disabled={busy}
                   onChange={(event) =>
@@ -517,7 +520,7 @@ function PresetApplyPage() {
                 >
                   <option value="">{labels.unchanged}</option>
                   <option value="set">{labels.set}</option>
-                </select>
+                </ShadcnNativeSelect>
                 {GRANT_CATEGORIES.map((category) => (
                   <fieldset key={category} className="fieldset">
                     <legend className="fieldset-legend font-semibold">
@@ -580,13 +583,13 @@ function PresetApplyPage() {
                     <label htmlFor={`preset-limit-${name}-value`}>
                       {labels.limitValue.replace('{{"{{"}}limit{{"}}"}}', limitLabel(name))}
                     </label>
-                    <input
+                    <ShadcnInput
                       id={`preset-limit-${name}-value`}
                       type="number"
                       min="0"
                       step="1"
                       inputMode="numeric"
-                      className="input input-bordered w-full max-w-xs"
+                      className="w-full max-w-xs"
                       value={draft.limits[name].value}
                       disabled={busy}
                       onChange={(event) =>
@@ -625,7 +628,7 @@ function PresetApplyPage() {
             </details>
 
             <div>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy}>
+              <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy}>
                 {labels.review}
               </button>
             </div>

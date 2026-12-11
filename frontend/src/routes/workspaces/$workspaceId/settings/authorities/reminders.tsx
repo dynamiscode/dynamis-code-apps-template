@@ -1,3 +1,4 @@
+import { Button } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
@@ -181,14 +182,14 @@ function ReminderAuthorityPage() {
             </select>
             {error ? <p id="authority-token-error" className="mt-1 text-sm">{error}</p> : null}
             <div>
-              <button type="submit" disabled={busy || tokenId === ''} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">
+              <Button type="submit" disabled={busy || tokenId === ''} className="mt-6 min-h-11 w-full sm:w-auto">
                 {busy ? labels.saving : labels.save}
-              </button>
+              </Button>
             </div>
           </form>
 
           <form method="post" onSubmit={(event) => submit('clear', event)} aria-busy={busy}>
-            <button type="submit" disabled={busy} className="btn btn-outline mt-6 min-h-11 w-full sm:w-auto">{labels.clear}</button>
+            <Button type="submit" disabled={busy} variant="outline" className="mt-6 min-h-11 w-full sm:w-auto">{labels.clear}</Button>
           </form>
         </div>
       </section>

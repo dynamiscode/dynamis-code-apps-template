@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 import { handlePasswordResetForm, requestPasswordReset } from '../server/password-reset'
 
 const INVALID_EMAIL = 'Enter a valid email address.'
@@ -106,7 +108,7 @@ function PasswordResetRequest() {
               <form className="mt-4" action="/password-reset" method="post" onSubmit={onSubmit} aria-busy={submitting}>
                 <label className="form-control mt-4 w-full" htmlFor="email">
                   <span className="label-text pb-1 font-semibold">Email</span>
-                  <input
+                  <Input
                     ref={emailRef}
                     id="email"
                     name="email"
@@ -122,7 +124,7 @@ function PasswordResetRequest() {
                     }}
                     aria-invalid={fieldError ? true : undefined}
                     aria-describedby={fieldError ? 'email-error' : undefined}
-                    className="input input-bordered min-h-11 w-full"
+                    className="min-h-11 w-full"
                   />
                 </label>
                 {fieldError ? (
@@ -130,9 +132,9 @@ function PasswordResetRequest() {
                     {fieldError}
                   </p>
                 ) : null}
-                <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
+                <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
                   {submitting ? 'Sending…' : 'Send reset link'}
-                </button>
+                </Button>
               </form>
             </>
           )}
