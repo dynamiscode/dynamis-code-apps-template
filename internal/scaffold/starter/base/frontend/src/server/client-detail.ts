@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   AddClientTimelineRequest,
@@ -11,7 +11,7 @@ import type {
   UpdateClientFieldRequest,
   UpdateClientRequest,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ClientDetailLoadResult =
@@ -127,3 +127,98 @@ export const unarchiveClient = createServerFn({ method: 'POST' })
   .handler(({ data }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
     mutate(data.workspaceId, data.clientId, '/unarchive', {}, data.csrf),
   )
+
+const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
+
+const TIMELINE_TYPES = ['note', 'call', 'visit', 'document', 'update', 'change', 'delay']
+const TIMELINE_CHANNELS = ['', 'phone', 'whatsapp', 'email', 'in_person', 'other']
+
+// Ordinary POST (not a serverFn) so the inline client field/value editors and
+// the timeline form work with JavaScript disabled (the page renders noscript
+// editor forms). Failures re-render with the draft preserved; a version
+// conflict re-renders with the current values and a fresh version. Go
+// rechecks permissions on every mutation.
+export const handleClientDetailNative = createServerOnlyFn(async (request: Request, rawWorkspaceId: string, clientId: string): Promise<Response> => {
+  const headers = { 'Cache-Control': 'private, no-store' }
+  const workspaceId = Number(rawWorkspaceId)
+  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !clientId) return new Response('Invalid client', { status: 400, headers })
+  const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/clients/${encodeURIComponent(clientId)}`
+  const cookies = getCookies()
+  const login = () => new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+  if (!cookies['__Host-session']) return login()
+  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
+  let form: FormData
+  try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
+  const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
+  const csrf = text('csrf')
+  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+  const spanish = text('locale') === 'es'
+  const labels = spanish
+    ? { title: 'Cliente', back: 'Volver al cliente', save: 'Guardar valor', clear: 'Borrar valor', changed: 'Este cliente cambió. Revisa los valores actuales e inténtalo de nuevo.', current: 'Valor actual', forbidden: 'No tienes permiso para hacer este cambio.', failure: 'Algo salió mal. Vuelve a intentarlo.', invalid: 'Los valores del cliente no son válidos.', nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.', valueInvalid: 'El valor no es válido. Para quitar un valor, usa Borrar.', valueOption: 'Elija una de las opciones de este campo.', timelineText: 'Texto', timelineType: 'Tipo', timelineChannel: 'Canal', timelineAdd: 'Agregar entrada', timelineRequired: 'El texto es obligatorio.', timelineLong: 'El texto debe tener 2.000 caracteres o menos.', timelineInvalid: 'La entrada no es válida.', fields: { display_name: 'Nombre para mostrar', email: 'Correo electrónico', phone: 'Teléfono', notes: 'Notas' } as Record<string, string> }
+    : { title: 'Client', back: 'Back to client', save: 'Save value', clear: 'Clear value', changed: 'This client changed. Review the current values and try again.', current: 'Current value', forbidden: 'You do not have permission to make this change.', failure: 'Something went wrong. Try again.', invalid: 'The client values are invalid.', nameRequired: 'The display name is required.', emailInvalid: 'The email address is invalid.', valueInvalid: 'The value is invalid. To remove a value, use Clear.', valueOption: "Choose one of this field's options.", timelineText: 'Text', timelineType: 'Type', timelineChannel: 'Channel', timelineAdd: 'Add entry', timelineRequired: 'Text is required.', timelineLong: 'Text must be 2,000 characters or fewer.', timelineInvalid: 'The entry is invalid.', fields: { display_name: 'Display name', email: 'Email', phone: 'Phone', notes: 'Notes' } as Record<string, string> }
+  const operation = text('operation')
+  if (!['field', 'value', 'clear-value', 'timeline'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
+  const session = cookies['__Host-session']
+  const origin = request.headers.get('origin') ?? undefined
+  const requestId = request.headers.get('x-request-id') ?? undefined
+  const base = detailPath(workspaceId, clientId)
+  const version = Number(text('version'))
+  const field = text('field')
+  const fieldId = text('fieldId')
+  const value = text('value')
+  const timelineType = text('type') || 'note'
+  const timelineChannel = text('channel')
+  const timelineText = text('text')
+  const correctsId = text('correctsId')
+  const validVersion = Number.isSafeInteger(version) && version > 0
+  const valid = operation === 'timeline'
+    ? timelineText.trim() !== '' && timelineText.length <= 2000 && TIMELINE_TYPES.includes(timelineType) && TIMELINE_CHANNELS.includes(timelineChannel)
+    : validVersion && (operation !== 'field' || ['display_name', 'email', 'phone', 'notes'].includes(field)) && (operation === 'clear-value' || operation === 'field' || fieldId !== '')
+  let response: Response | undefined
+  if (valid) {
+    const suffix = operation === 'field' ? '/field' : operation === 'value' ? `/values/${encodeURIComponent(fieldId)}` : operation === 'clear-value' ? `/values/${encodeURIComponent(fieldId)}/clear` : '/timeline'
+    const body = operation === 'field' ? { field, value, version } : operation === 'value' ? { value, version } : operation === 'clear-value' ? { version } : { type: timelineType, channel: timelineChannel, text: timelineText, correctsId: correctsId || null }
+    response = await privateUIFetch({ path: `${base}${suffix}`, method: 'POST', session, csrf, origin, requestId, body: JSON.stringify(body) }).catch(() => undefined)
+    if (response?.status === 401) { clearSessionCookies(); return login() }
+    if (response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: operation === 'timeline' ? `${page}#client-timeline-heading` : page } })
+  }
+  const problem = response ? await readProblem(response).catch(() => undefined) : undefined
+  const shell = (body: string, status: number) => new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${labels.title}</title></head><body><main><h1>${labels.title}</h1>${body}<p><a href="${escapeHTML(page)}">${labels.back}</a></p></main></body></html>`, { status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
+  if (response?.status === 403 || response?.status === 404) return shell(`<p role="alert">${labels.forbidden}</p>`, response.status)
+  const conflict = response?.status === 412 || problem?.code === 'client-changed'
+  const fields = ((problem as { fields?: Record<string, string> } | undefined)?.fields ?? {}) as Record<string, string>
+  const message = conflict ? labels.changed
+    : operation === 'timeline' ? (!timelineText.trim() ? labels.timelineRequired : timelineText.length > 2000 ? labels.timelineLong : fields.text?.includes('2000') ? labels.timelineLong : labels.timelineInvalid)
+    : fields.displayName ? labels.nameRequired : fields.email ? labels.emailInvalid : fields.value?.includes('options') || fields.value?.includes('opciones') ? labels.valueOption : fields.value ? (operation === 'value' ? labels.valueInvalid : labels.invalid) : conflict ? labels.changed : labels.invalid
+  const status = response?.status ?? (valid ? 503 : 422)
+  const contextResponse = await privateUIFetch({ path: base, method: 'GET', session, requestId }).catch(() => undefined)
+  if (contextResponse?.status === 403 || contextResponse?.status === 404) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
+  const context = contextResponse?.ok ? (await contextResponse.json().catch(() => null)) as ClientDetailContext | null : null
+  if (!context?.canUpdate) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
+  const hidden = (name: string, val: string) => `<input type="hidden" name="${name}" value="${escapeHTML(val)}">`
+  const head = hidden('csrf', csrf) + hidden('locale', spanish ? 'es' : 'en') + hidden('operation', operation) + hidden('version', String(context.client.version))
+  const alert = `<p role="alert">${escapeHTML(message)}</p>`
+  if (operation === 'field') {
+    const current = field === 'notes' ? context.client.notes : field === 'email' ? context.client.email : field === 'phone' ? context.client.phone : context.client.displayName
+    const input = field === 'notes' ? `<textarea name="value" maxlength="5000">${escapeHTML(value)}</textarea>` : `<input name="value" type="${field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'}" maxlength="${field === 'display_name' ? 200 : field === 'email' ? 254 : 50}" value="${escapeHTML(value)}"${field === 'display_name' ? ' required' : ''}>`
+    return shell(`${alert}<p>${labels.current}: ${escapeHTML(current)}</p><form method="post" action="${escapeHTML(page)}">${head}${hidden('field', field)}<p><label>${escapeHTML(labels.fields[field] ?? field)} ${input}</label></p><p><button type="submit">${labels.save}</button></p></form>`, status)
+  }
+  if (operation === 'timeline') {
+    const typeOptions = TIMELINE_TYPES.map((item) => `<option value="${item}"${item === timelineType ? ' selected' : ''}>${item}</option>`).join('')
+    const channelOptions = TIMELINE_CHANNELS.map((item) => `<option value="${item}"${item === timelineChannel ? ' selected' : ''}>${item}</option>`).join('')
+    const correctionOptions = `<option value="">None</option>` + context.timeline.map((entry) => `<option value="${escapeHTML(entry.id)}"${entry.id === correctsId ? ' selected' : ''}>${escapeHTML(entry.id)} — ${escapeHTML(entry.text)}</option>`).join('')
+    return shell(`${alert}<form method="post" action="${escapeHTML(page)}">${hidden('csrf', csrf)}${hidden('locale', spanish ? 'es' : 'en')}${hidden('operation', 'timeline')}<p><label>${labels.timelineText} <textarea name="text" maxlength="2000" required>${escapeHTML(timelineText)}</textarea></label></p><p><label>${labels.timelineType} <select name="type">${typeOptions}</select></label></p><p><label>${labels.timelineChannel} <select name="channel">${channelOptions}</select></label></p><p><label><select name="correctsId">${correctionOptions}</select></label></p><p><button type="submit">${labels.timelineAdd}</button></p></form>`, status)
+  }
+  const row = context.customValues.find((item) => item.fieldId === fieldId)
+  if (!row) return shell(`<p role="alert">${labels.failure}</p>`, status)
+  if (operation === 'clear-value') {
+    return shell(`${alert}<p>${labels.current}: ${escapeHTML(row.displayValue || row.value || '')}</p><p>${escapeHTML(row.label)}</p><form method="post" action="${escapeHTML(page)}">${head}${hidden('fieldId', fieldId)}<p><button type="submit">${labels.clear}</button></p></form>`, status)
+  }
+  const choices = row.type === 'yes_no'
+    ? `<option value="" disabled>Choose</option><option value="true"${value === 'true' ? ' selected' : ''}>${spanish ? 'Sí' : 'Yes'}</option><option value="false"${value === 'false' ? ' selected' : ''}>${spanish ? 'No' : 'No'}</option>`
+    : row.choices.map((choice) => `<option value="${escapeHTML(choice.value)}"${choice.value === value ? ' selected' : ''}>${escapeHTML(choice.label)}</option>`).join('')
+  const control = row.type === 'yes_no' || row.type === 'single_choice'
+    ? `<select name="value" required>${choices}</select>`
+    : `<input name="value" type="${row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}" value="${escapeHTML(value)}">`
+  return shell(`${alert}<p>${labels.current}: ${escapeHTML(row.displayValue || row.value || '')}</p><form method="post" action="${escapeHTML(page)}">${head}${hidden('fieldId', fieldId)}<p><label>${escapeHTML(row.label)} ${control}</label></p><p><button type="submit">${labels.save}</button></p></form>`, status)
+})

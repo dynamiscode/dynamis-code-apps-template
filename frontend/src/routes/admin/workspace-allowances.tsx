@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { attestWorkspaceCreator, loadWorkspaceAllowances, setWorkspaceAllowance } from '../../server/workspace-allowances'
+import { attestWorkspaceCreator, handleWorkspaceAllowanceNative, loadWorkspaceAllowances, setWorkspaceAllowance } from '../../server/workspace-allowances'
 import type { WorkspaceAllowanceResult, WorkspaceCreatorAccount } from '../../server/private-ui-types'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -69,6 +69,7 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/admin/workspace-allowances')({
   head: () => ({ meta: [{ title: 'Workspace allowances' }] }),
+  server: { handlers: { POST: ({ request }) => handleWorkspaceAllowanceNative(request) } },
   loader: async () => {
     const result = await loadWorkspaceAllowances()
     if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
@@ -252,9 +253,16 @@ function WorkspaceAllowancesPage() {
             <h2 className="text-lg font-semibold">{labels.reviewTitle}</h2>
             <p className="mt-1">{labels.reviewBody}</p>
             <p className="mt-2">{labels.currentCount}: {review.account.count} · {labels.allowance}: {review.account.limit === null ? labels.unlimited : review.account.limit}</p>
-            <form onSubmit={(e) => void submitAllowance(e, review.account, true)}>
+            <form method="post" action="/admin/workspace-allowances" onSubmit={(e) => void submitAllowance(e, review.account, true)}>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="locale" value={locale} />
+              <input type="hidden" name="operation" value="allowance-confirm" />
+              <input type="hidden" name="userId" value={review.account.userId} />
+              <input type="hidden" name="limit" value={review.requestedLimit === null ? '' : review.requestedLimit} />
+              <input type="hidden" name="reviewCount" value={review.account.count} />
+              <input type="hidden" name="reviewIncomplete" value={review.incomplete ? 'true' : 'false'} />
               <label className="mt-3 flex min-h-11 items-center gap-2" htmlFor="allowance-review-confirm">
-                <Checkbox id="allowance-review-confirm" checked={reviewConfirm} onChange={(e) => setReviewConfirm(e.target.checked)} disabled={savingID !== null} />
+                <Checkbox id="allowance-review-confirm" name="confirm" value="yes" checked={reviewConfirm} onChange={(e) => setReviewConfirm(e.target.checked)} disabled={savingID !== null} />
                 <span>{labels.reviewConfirm}</span>
               </label>
               <Button type="submit" className="mt-3 min-h-11" disabled={savingID !== null}>
@@ -281,7 +289,11 @@ function WorkspaceAllowancesPage() {
                   <span className="opacity-70">#{account.userId}</span>
                 </div>
                 <p className="mt-2">{labels.count}: {account.count} · {labels.allowance}: {account.limit === null ? labels.unlimited : account.limit}</p>
-                <form className="mt-4" onSubmit={(e) => void submitAllowance(e, account, false)} aria-busy={savingID === account.userId}>
+                <form className="mt-4" method="post" action="/admin/workspace-allowances" onSubmit={(e) => void submitAllowance(e, account, false)} aria-busy={savingID === account.userId}>
+                  <input type="hidden" name="csrf" value={csrf} />
+                  <input type="hidden" name="locale" value={locale} />
+                  <input type="hidden" name="operation" value="allowance" />
+                  <input type="hidden" name="userId" value={account.userId} />
                   <label className="flex w-full flex-col" htmlFor={inputID}>
                     <span className="pb-1 font-semibold">{labels.allowance}</span>
                     <Input
@@ -312,7 +324,10 @@ function WorkspaceAllowancesPage() {
         <div className="flex flex-col p-5 sm:p-6">
           <h2 id="attest-heading" className="text-xl font-semibold">{labels.attestTitle}</h2>
           <p className="mt-1">{labels.attestDescription}</p>
-          <form className="mt-4 flex flex-col gap-3" onSubmit={(e) => void submitAttest(e)} aria-busy={attesting}>
+          <form className="mt-4 flex flex-col gap-3" method="post" action="/admin/workspace-allowances" onSubmit={(e) => void submitAttest(e)} aria-busy={attesting}>
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="operation" value="attest" />
             <label className="flex w-full flex-col" htmlFor="attest-workspace-id">
               <span className="pb-1 font-semibold">{labels.workspaceId}</span>
               <Input id="attest-workspace-id" name="workspaceId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />

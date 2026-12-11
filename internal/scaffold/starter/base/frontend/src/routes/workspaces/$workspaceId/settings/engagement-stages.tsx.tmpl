@@ -10,6 +10,7 @@ import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/rea
 import {
   archiveEngagementStage,
   createEngagementStage,
+  handleEngagementStagesNative,
   loadEngagementStages,
   reorderEngagementStages,
   setEngagementStageLabel,
@@ -85,6 +86,7 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/engagement-stages')({
   head: () => ({ meta: [{ title: 'Engagement stages' }] }),
+  server: { handlers: { POST: ({ request, params }) => handleEngagementStagesNative(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`
@@ -293,7 +295,10 @@ function EngagementStagesPage() {
         ) : null}
 
         {context?.canManageLabel ? (
-          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onSaveLabel(event)}>
+          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onSaveLabel(event)}>
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="operation" value="label" />
             <div>
               <label htmlFor="engagement-stage-label" className="block font-medium">{labels.label}</label>
               <ShadcnInput
@@ -315,7 +320,10 @@ function EngagementStagesPage() {
         ) : null}
 
         {context?.canCreate ? (
-          <form method="post" className="mt-6 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
+          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-6 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="operation" value="create" />
             <div>
               <label htmlFor="engagement-stage-name" className="block font-medium">{labels.name}</label>
               <ShadcnInput

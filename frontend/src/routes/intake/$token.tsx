@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/button'
 import { Checkbox } from '../../components/ui/checkbox'
 import { Input } from '../../components/ui/input'
 import { Textarea } from '../../components/ui/textarea'
-import { loadPublicIntake, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
+import { handlePublicIntakeNative, loadPublicIntake, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
 
 type FieldName = 'name' | 'phone' | 'email' | 'notes' | 'consent'
 
@@ -16,6 +16,7 @@ const fieldOrder: FieldName[] = ['name', 'phone', 'email', 'notes', 'consent']
 export const Route = createFileRoute('/intake/$token')({
   loader: ({ params }) => loadPublicIntake({ data: { token: params.token } }),
   head: () => ({ meta: [{ title: 'Contact us' }] }),
+  server: { handlers: { POST: ({ request, params }) => handlePublicIntakeNative(request, params.token) } },
   component: PublicIntakePage,
 })
 
@@ -166,7 +167,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
             </Alert>
           ) : null}
 
-          <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting} noValidate>
+          <form className="mt-4" method="post" action={`/intake/${encodeURIComponent(token)}`} onSubmit={onSubmit} aria-busy={submitting} noValidate>
             <input type="text" name="website" tabIndex={-1} aria-hidden="true" autoComplete="off" className="hidden" />
 
             <label className="mt-4 flex w-full flex-col" htmlFor="name">

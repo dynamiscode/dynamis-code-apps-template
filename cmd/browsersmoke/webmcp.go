@@ -58,7 +58,9 @@ func runWebMCPChrome(label, base, email, password, workspace string) error {
 	if err := b.click(`button[type="submit"]`); err != nil {
 		return err
 	}
-	if err := b.waitUntil(`location.pathname === "/"`); err != nil {
+	// Sign-in resolves "/" to the first workspace (approved flow); accept
+	// either the workspace-selection page or a workspace home landing.
+	if err := b.waitUntil(`location.pathname === "/" || location.pathname.startsWith("/workspaces/")`); err != nil {
 		return err
 	}
 

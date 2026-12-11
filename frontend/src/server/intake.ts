@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { IntakeValidationProblem, Problem, PublicIntakeStatus, PublicIntakeSubmitRequest } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
@@ -93,3 +93,51 @@ export const submitPublicIntake = createServerFn({ method: 'POST' })
         return { outcome: 'error', detail: problem?.detail }
     }
   })
+
+const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
+
+// Ordinary POST (not a serverFn) so the public intake form works with
+// JavaScript disabled. The token stays in the JSON body to Go, never in a
+// query string. Validation failures re-render the form with drafts and
+// per-field errors preserved.
+export const handlePublicIntakeNative = createServerOnlyFn(async (request: Request, token: string): Promise<Response> => {
+  const headers = { 'Cache-Control': 'private, no-store' }
+  const page = (body: string, status: number) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contact us</title></head><body><main>${body}</main></body></html>`, { status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
+  const unavailable = () => page(`<h1>Form unavailable</h1><p>This form is unavailable. It may have been turned off or expired.</p>`, 200)
+  const requestOrigin = request.headers.get('origin')
+  if (!publicOrigin || (requestOrigin !== null && requestOrigin !== publicOrigin)) return new Response('Forbidden', { status: 403, headers })
+  let form: FormData
+  try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
+  const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
+  const origin = requestOrigin ?? publicOrigin
+  const requestId = request.headers.get('x-request-id') ?? undefined
+  const check = await privateUIFetch({ path: '/_internal/ui/v1/intake/check', method: 'POST', unauthenticated: true, origin, requestId, body: JSON.stringify({ token }) }).catch(() => undefined)
+  if (!check?.ok) return unavailable()
+  const status = (await check.json().catch(() => null)) as PublicIntakeStatus | null
+  if (!status?.available) return unavailable()
+  const values = { name: text('name'), phone: text('phone'), email: text('email'), notes: text('notes'), website: text('website'), consent: text('consent') === 'on' }
+  const response = await privateUIFetch({
+    path: '/_internal/ui/v1/intake/submit', method: 'POST', unauthenticated: true, origin, requestId,
+    body: JSON.stringify({ token, name: values.name, phone: values.phone, email: values.email, notes: values.notes, consent: values.consent, website: values.website }),
+  }).catch(() => undefined)
+  if (response?.ok) return page(`<h1>Thank you. Your message has been received.</h1>`, 200)
+  let fields: IntakeFieldErrors = {}
+  let detail = 'Unable to send your message. Please try again.'
+  let unavailableForm = false
+  if (response?.status === 422) {
+    const problem = (await response.json().catch(() => undefined)) as IntakeValidationProblem | undefined
+    detail = problem?.detail ?? 'Check your name, contact details, notes and consent, then try again.'
+    fields = (problem?.fields ?? {}) as IntakeFieldErrors
+  } else if (response) {
+    const problem = (await response.json().catch(() => undefined)) as Problem | undefined
+    if (problem?.code === 'intake-unavailable') unavailableForm = true
+    else if (problem?.code === 'intake-capacity' || problem?.code === 'intake-invalid') detail = problem.detail
+    else if (problem?.detail) detail = problem.detail
+  }
+  if (unavailableForm) return unavailable()
+  const fieldError = (name: keyof IntakeFieldErrors) => fields[name] ? `<span>${escapeHTML(fields[name] ?? '')}</span>` : ''
+  const input = (name: string, label: string, value: string, extra = '') => `<p><label>${label} <input name="${name}" value="${escapeHTML(value)}" ${extra}></label>${fieldError(name as keyof IntakeFieldErrors)}</p>`
+  const action = `/intake/${encodeURIComponent(token)}`
+  const body = `<h1>Contact us</h1><p role="alert">${escapeHTML(detail)}</p><form method="post" action="${escapeHTML(action)}"><input type="text" name="website" tabindex="-1" aria-hidden="true" autocomplete="off" hidden>${input('name', 'Name', values.name, 'required maxlength="200"')}<p>Enter a phone number or email address.</p>${input('phone', 'Phone', values.phone, 'type="tel" maxlength="50"')}${fieldError('phone')}${input('email', 'Email', values.email, 'type="email" maxlength="254"')}${fieldError('email')}<p><label>Notes (optional) <textarea name="notes" maxlength="2000">${escapeHTML(values.notes)}</textarea></label>${fieldError('notes')}</p><p><label><input type="checkbox" name="consent"${values.consent ? ' checked' : ''} required> ${escapeHTML(status.consentText ?? '')}</label>${fieldError('consent')}</p><p><button type="submit">Send</button></p></form>`
+  return page(body, response?.status === 422 ? 422 : 200)
+})

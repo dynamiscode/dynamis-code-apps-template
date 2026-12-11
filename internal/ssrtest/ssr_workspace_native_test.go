@@ -45,9 +45,13 @@ func startSSRWorkspaceAppWithDB(t *testing.T, app, caFile string) (string, int64
 	dir := t.TempDir()
 	appDir := repoRoot
 	serverBinary := filepath.Join(dir, "server")
-	if app == "generated" {
+	if app == "generated" || app == "generated-full" {
 		appDir = filepath.Join(dir, "app")
-		if err := scaffold.Generate(context.Background(), scaffold.Input{Destination: appDir, Name: "Browser fixture", Module: "example.com/browser/fixture", RepositoryURL: "https://example.com/browser/fixture", SecurityURL: "https://example.com/security", Maintainer: "@browser", SourceURL: "https://example.com/template", Version: "0.1.0", Commit: strings.Repeat("a", 40), Capabilities: []scaffold.CapabilityID{scaffold.CapabilityCore, scaffold.CapabilityIdentity}}); err != nil {
+		capabilities := []scaffold.CapabilityID{scaffold.CapabilityCore, scaffold.CapabilityIdentity}
+		if app == "generated-full" {
+			capabilities = []scaffold.CapabilityID{scaffold.CapabilityCore, scaffold.CapabilityIdentity, scaffold.CapabilityAgent, scaffold.CapabilityClients, scaffold.CapabilityCatalog, scaffold.CapabilityTransactions, scaffold.CapabilityFiles}
+		}
+		if err := scaffold.Generate(context.Background(), scaffold.Input{Destination: appDir, Name: "Browser fixture", Module: "example.com/browser/fixture", RepositoryURL: "https://example.com/browser/fixture", SecurityURL: "https://example.com/security", Maintainer: "@browser", SourceURL: "https://example.com/template", Version: "0.1.0", Commit: strings.Repeat("a", 40), Capabilities: capabilities}); err != nil {
 			t.Fatal(err)
 		}
 		install := exec.Command("npm", "ci", "--no-audit", "--no-fund")
