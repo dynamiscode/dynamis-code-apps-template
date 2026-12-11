@@ -281,7 +281,7 @@ function FileVersionsPage() {
             <li key={version.id} className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                className="link min-h-11 content-center"
+                className="underline underline-offset-4 min-h-11 content-center"
                 disabled={downloading !== null}
                 onClick={() => void download(version.id, version.originalName)}
               >

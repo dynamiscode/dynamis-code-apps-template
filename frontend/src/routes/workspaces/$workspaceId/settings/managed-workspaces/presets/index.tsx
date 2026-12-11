@@ -194,7 +194,7 @@ function ManagementPresetsPage() {
               const summary = presetSummary(preset, labels)
               const selected = context.selectedPresetKey === preset.key
               return (
-                <li key={preset.key} className="rounded-2xl bg-base-100 p-3">
+                <li key={preset.key} className="rounded-2xl bg-background p-3">
                   <h3 className="font-semibold">
                     <a className="cursor-pointer underline" href={`${listHref}?preset=${encodeURIComponent(preset.key)}`} aria-current={selected ? 'true' : undefined}>
                       {preset.name}

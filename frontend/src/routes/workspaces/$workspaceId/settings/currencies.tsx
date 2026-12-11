@@ -224,7 +224,7 @@ function CurrencySettingsPage() {
       ) : null}
 
       {canWrite ? (
-        <div className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <label htmlFor="currency-search" className="block font-medium">{labels.search}</label>
             <Input
@@ -239,12 +239,12 @@ function CurrencySettingsPage() {
       ) : null}
 
       <form method="post" onSubmit={onSubmit} aria-busy={saving}>
-        <div className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
             <p>{labels.defaultHelp}</p>
 
             {rows.map((row) => (
-              <fieldset key={row.code} className="rounded-2xl border border-base-300 p-4">
+              <fieldset key={row.code} className="rounded-2xl border border-border p-4">
                 <legend className="font-semibold">{row.code}</legend>
                 <p className="mt-1">{labels.decimals}: {row.decimals}</p>
                 {row.legacy ? <p className="mt-1">{labels.legacy}</p> : null}
@@ -263,8 +263,6 @@ function CurrencySettingsPage() {
                 {canWrite ? (
                   <label className="flex min-h-11 items-center gap-2">
                     <Checkbox
-                      
-                      type="checkbox"
                       name={`remove_${row.code}`}
                       checked={removeCodes.includes(row.code)}
                       onChange={(event) => toggleRemove(row.code, event.target.checked)}
@@ -277,7 +275,7 @@ function CurrencySettingsPage() {
 
             {canWrite ? (
               <>
-                <fieldset className="rounded-2xl border border-base-300 p-4">
+                <fieldset className="rounded-2xl border border-border p-4">
                   <legend className="font-semibold">{labels.add}</legend>
                   <label htmlFor="currency-choice" className="mt-2 block font-medium">{labels.select}</label>
                   <NativeSelect

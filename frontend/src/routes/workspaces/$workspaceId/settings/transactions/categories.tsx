@@ -202,7 +202,7 @@ function ExpenseCategoriesPage() {
         <p className="text-sm opacity-80">{labels.setup}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
       </header>
-      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="transactions-categories-heading">
+      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="transactions-categories-heading">
         <h2 id="transactions-categories-heading" className="text-xl font-bold">{labels.title}</h2>
         <p className="mt-2">{labels.help}</p>
 
@@ -248,7 +248,7 @@ function ExpenseCategoriesPage() {
                 const failed = error !== null && errorTarget === item.id
                 const editable = !item.archived && (context.canUpdate || context.canArchive)
                 return (
-                  <li key={item.id} className="settings-record flex flex-col rounded-2xl  bg-base-200 px-4 py-3">
+                  <li key={item.id} className="settings-record flex flex-col rounded-2xl  bg-muted px-4 py-3">
                     {item.archived ? (
                       <span>{item.name} ({labels.archived})</span>
                     ) : editable ? (

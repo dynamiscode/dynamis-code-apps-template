@@ -342,7 +342,7 @@ function WorkspaceInvitationsPage() {
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="invitation-create-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <section aria-labelledby="invitation-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="invitation-create-title" className="text-lg font-semibold">{labels.create}</h2>
             {restored ? <p role="status">{labels.restored}</p> : null}
@@ -360,7 +360,7 @@ function WorkspaceInvitationsPage() {
                   aria-describedby={fields.email ? 'invite-email-error' : undefined}
                   className="mt-1 min-h-11 w-full max-w-md"
                 />
-                {fields.email ? <p id="invite-email-error" className="text-error mt-1 text-sm">{fields.email}</p> : null}
+                {fields.email ? <p id="invite-email-error" className="text-destructive mt-1 text-sm">{fields.email}</p> : null}
               </div>
               <div>
                 <label htmlFor="invite-role" className="mt-1 block font-medium">{labels.membershipStatus}</label>
@@ -374,7 +374,7 @@ function WorkspaceInvitationsPage() {
                   <option value="member">{labels.member}</option>
                   {context.canAdmin ? <option value="admin">{labels.admin}</option> : null}
                 </NativeSelect>
-                {fields.role ? <p id="invite-role-error" className="text-error mt-1 text-sm">{fields.role}</p> : null}
+                {fields.role ? <p id="invite-role-error" className="text-destructive mt-1 text-sm">{fields.role}</p> : null}
               </div>
               <fieldset aria-describedby="invitation-roles-help">
                 <legend className="font-medium">{labels.roles}</legend>
@@ -382,8 +382,7 @@ function WorkspaceInvitationsPage() {
                 <div className="mt-2 flex flex-col gap-2">
                   {context.roles.map((entry) => (
                     <label key={entry.id} className="flex min-h-11 items-center gap-2">
-                      <Checkbox
-                        type="checkbox" name="role_ids" value={entry.id} 
+                      <Checkbox name="role_ids" value={entry.id} 
                         checked={roleIds.includes(entry.id)}
                         aria-invalid={fields.roleIds ? true : undefined}
                         aria-describedby={fields.roleIds ? 'invite-roles-error' : undefined}
@@ -395,7 +394,7 @@ function WorkspaceInvitationsPage() {
                     </label>
                   ))}
                 </div>
-                {fields.roleIds ? <p id="invite-roles-error" className="text-error mt-1 text-sm">{fields.roleIds}</p> : null}
+                {fields.roleIds ? <p id="invite-roles-error" className="text-destructive mt-1 text-sm">{fields.roleIds}</p> : null}
               </fieldset>
               {context.canRead && context.canDelete ? (
                 <div>
@@ -425,7 +424,7 @@ function WorkspaceInvitationsPage() {
                   aria-describedby={fields.lifetime ? 'invite-life-error' : undefined}
                   className="mt-1 min-h-11 w-full max-w-md"
                 />
-                {fields.lifetime ? <p id="invite-life-error" className="text-error mt-1 text-sm">{fields.lifetime}</p> : null}
+                {fields.lifetime ? <p id="invite-life-error" className="text-destructive mt-1 text-sm">{fields.lifetime}</p> : null}
               </div>
               <div>
                 <Button type="submit" className="min-h-11" disabled={busy !== null}>
@@ -445,7 +444,7 @@ function WorkspaceInvitationsPage() {
       ) : null}
 
       {context?.canRead ? (
-        <section aria-labelledby="invitation-list-title" className="flex flex-col rounded-2xl min-w-0 bg-base-100 shadow-xl">
+        <section aria-labelledby="invitation-list-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="invitation-list-title" className="text-lg font-semibold">{labels.title}</h2>
             {context.invitations.length === 0 ? (
@@ -458,7 +457,7 @@ function WorkspaceInvitationsPage() {
                   tabIndex={0} role="region" aria-labelledby="invitation-list-title"
                   aria-describedby="invitation-table-scroll-help"
                 >
-                  <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-base-200">
+                  <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
                     <caption className="sr-only">{labels.title}</caption>
                     <thead>
                       <tr>
@@ -501,8 +500,7 @@ function WorkspaceInvitationsPage() {
                                 <>
                                   <label className="flex min-h-11 items-center gap-2">
                                     <Checkbox
-                                      data-webmcp-control=""
-                                      type="checkbox" 
+                                      data-webmcp-control="" 
                                       checked={revokeConfirmed[invitation.id] === true}
                                       aria-label={`${labels.revokeConfirm} ${invitation.email}`}
                                       onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}

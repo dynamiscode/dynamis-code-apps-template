@@ -106,14 +106,14 @@ function WorkspaceHomePage() {
             {home.dueActions.map((action, index) => (
               <li
                 key={`${action.engagementId}-${action.dueDate}-${index}`}
-                className={`rounded-2xl border border-base-content/15 bg-base-100 p-3 ${index === 0 ? 'border-l-4 border-l-[#F2B544]' : ''}`}
+                className={`rounded-2xl border border-base-content/15 bg-background p-3 ${index === 0 ? 'border-l-4 border-l-[#F2B544]' : ''}`}
               >
                 {index === 0 ? <span className="sr-only">{labels.highestPriority}</span> : null}
                 <p className="font-medium">
                   <a className="no-underline hover:underline" href={`${base}/engagements/${action.engagementId}`}>{action.text}</a>
                 </p>
                 <p className="mt-1 text-sm">
-                  <span className={action.overdue ? 'font-semibold text-error' : 'font-medium'}>
+                  <span className={action.overdue ? 'font-semibold text-destructive' : 'font-medium'}>
                     {action.overdue ? `${labels.overdue} · ${action.dueDate}` : `${labels.dueToday} · ${action.dueDate}`}
                   </span>
                   <span className="opacity-80"> — {action.engagementName} · {action.clientName}</span>
@@ -148,10 +148,10 @@ function WorkspaceHomePage() {
       {shortcuts.length > 0 ? (
         <nav aria-label={labels.shortcuts}>
           <h2 className="text-lg font-semibold">{labels.shortcuts}</h2>
-          <ul className="mt-2 flex w-full max-w-xs flex-col rounded-2xl bg-base-100 p-2">
+          <ul className="mt-2 flex w-full max-w-xs flex-col rounded-2xl bg-background p-2">
             {shortcuts.map((item) => (
               <li key={item.href}>
-                <a className="block rounded-lg px-4 py-2 hover:bg-base-200 focus-visible:bg-base-200" href={item.href}>{item.label}</a>
+                <a className="block rounded-lg px-4 py-2 hover:bg-muted focus-visible:bg-muted" href={item.href}>{item.label}</a>
               </li>
             ))}
           </ul>

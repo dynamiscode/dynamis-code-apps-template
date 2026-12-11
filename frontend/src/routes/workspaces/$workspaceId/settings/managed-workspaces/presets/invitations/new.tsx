@@ -289,7 +289,7 @@ function PresetInvitationPage() {
             <Input id="preset-email" type="text" inputMode="email" autoComplete="email" className="w-full max-w-xl"
               value={email} aria-invalid={fields.email ? true : undefined} aria-describedby={fields.email ? 'preset-email-error' : undefined}
               onChange={(event) => setEmail(event.target.value)} />
-            {fields.email ? <p id="preset-email-error" className="text-error text-sm">{fields.email}</p> : null}
+            {fields.email ? <p id="preset-email-error" className="text-destructive text-sm">{fields.email}</p> : null}
           </div>
 
           <div className="flex flex-col gap-2">
@@ -306,8 +306,8 @@ function PresetInvitationPage() {
                 applyPreset(preset)
               }}>{labels.load}</Button>
             </div>
-            <label className="label cursor-pointer justify-start gap-2">
-              <Checkbox type="checkbox"  checked={confirmReplace} onChange={(event) => setConfirmReplace(event.target.checked)} />
+            <label className="flex min-h-11 cursor-pointer items-center justify-start gap-2">
+              <Checkbox  checked={confirmReplace} onChange={(event) => setConfirmReplace(event.target.checked)} />
               <span>{labels.replaceConfirm}</span>
             </label>
             {attachedPresetId ? (
@@ -323,11 +323,11 @@ function PresetInvitationPage() {
             <div className="mt-3 flex flex-col gap-3">
               <ActionSelect id="preset-grants-action" label={labels.grants} value={grantsAction} labels={labels} onChange={setGrantsAction} options={['', 'set']} />
               {GRANT_CATEGORIES.map((category) => (
-                <fieldset key={category} className="grid gap-1 rounded-2xl border border-base-300 p-3">
+                <fieldset key={category} className="grid gap-1 rounded-2xl border border-border p-3">
                   <legend className="px-1">{labels[category]}</legend>
                   {grantKeys.filter(([key]) => key.startsWith(category)).map(([key, label]) => (
-                    <label key={key} className="label cursor-pointer justify-start gap-2">
-                      <Checkbox type="checkbox"  checked={grants[key]}
+                    <label key={key} className="flex min-h-11 cursor-pointer items-center justify-start gap-2">
+                      <Checkbox  checked={grants[key]}
                         onChange={(event) => setGrants((current) => ({ ...current, [key]: event.target.checked }))} />
                       <span>{label}</span>
                     </label>
@@ -386,7 +386,7 @@ function ActionSelect(props: { id: string; label: string; value: ActionChoice; l
         onChange={(event) => props.onChange(event.target.value as ActionChoice)}>
         {options.map((option) => <option key={option || 'empty'} value={option}>{optionLabel(option)}</option>)}
       </NativeSelect>
-      {props.error ? <p id={`${props.id}-error`} className="text-error text-sm">{props.error}</p> : null}
+      {props.error ? <p id={`${props.id}-error`} className="text-destructive text-sm">{props.error}</p> : null}
     </div>
   )
 }
@@ -400,7 +400,7 @@ function LimitControl(props: { id: string; label: string; draft: LimitDraft; lab
       <Input id={valueId} type="text" inputMode="numeric" className="w-full max-w-xl" value={props.draft.value}
         aria-invalid={props.fieldError ? true : undefined} aria-describedby={props.fieldError ? `${valueId}-error` : undefined}
         onChange={(event) => props.onValue(event.target.value)} />
-      {props.fieldError ? <p id={`${valueId}-error`} className="text-error text-sm">{props.fieldError}</p> : null}
+      {props.fieldError ? <p id={`${valueId}-error`} className="text-destructive text-sm">{props.fieldError}</p> : null}
     </div>
   )
 }

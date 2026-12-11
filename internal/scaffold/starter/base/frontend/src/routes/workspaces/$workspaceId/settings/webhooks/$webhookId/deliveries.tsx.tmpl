@@ -93,7 +93,7 @@ function WebhookDeliveriesPage() {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
-        <p className="mt-2"><a className="link" href="/">{labels.home}</a></p>
+        <p className="mt-2"><a className="underline underline-offset-4" href="/">{labels.home}</a></p>
       </main>
     )
   }
@@ -102,7 +102,7 @@ function WebhookDeliveriesPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
-        <p className="mt-2"><a className="link" href="/">{labels.home}</a></p>
+        <p className="mt-2"><a className="underline underline-offset-4" href="/">{labels.home}</a></p>
       </main>
     )
   }
@@ -112,7 +112,7 @@ function WebhookDeliveriesPage() {
       <main>
         <h1 className="text-2xl font-bold">{notFound ? labels.notFound : labels.invalid}</h1>
         <p className="mt-2">{notFound ? labels.notFoundBody : labels.invalidBody}</p>
-        <p className="mt-2"><a className="link" href={backHref}>{labels.back}</a></p>
+        <p className="mt-2"><a className="underline underline-offset-4" href={backHref}>{labels.back}</a></p>
       </main>
     )
   }
@@ -122,7 +122,7 @@ function WebhookDeliveriesPage() {
   return (
     <main>
       <p className="eyebrow">{labels.eyebrow}</p>
-      <p><a className="link" href={backHref}>{labels.back}</a></p>
+      <p><a className="underline underline-offset-4" href={backHref}>{labels.back}</a></p>
       <h1 className="text-2xl font-bold wrap-anywhere">{context.webhookName}</h1>
       <h2 className="mt-4 text-xl font-bold">{labels.history}</h2>
       {context.deliveries.length > 0 ? (

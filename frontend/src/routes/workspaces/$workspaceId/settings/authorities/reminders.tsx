@@ -162,7 +162,7 @@ function ReminderAuthorityPage() {
 
       <p>{labels.scopes}</p>
 
-      <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <form method="post" onSubmit={(event) => submit('save', event)} aria-busy={busy}>
             <label htmlFor="authority-token" className="block font-medium">{labels.token}</label>

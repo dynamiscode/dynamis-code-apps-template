@@ -173,7 +173,7 @@ function DueActionsPage() {
   if (data.status === 'denied') {
     return (
       <div className="flex flex-col gap-4">
-        <a className="link w-fit" href={engagementsHref}>
+        <a className="underline underline-offset-4 w-fit" href={engagementsHref}>
           {labels.back}
         </a>
         <section
@@ -192,7 +192,7 @@ function DueActionsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="link w-fit" href={engagementsHref}>
+      <a className="underline underline-offset-4 w-fit" href={engagementsHref}>
         {labels.back}
       </a>
       <header>
@@ -254,7 +254,7 @@ function DueActionsPage() {
             ) : (
               <>
                 <p>{labels.empty}</p>
-                <a className="link w-fit" href={basePath}>
+                <a className="underline underline-offset-4 w-fit" href={basePath}>
                   {labels.clearFilters}
                 </a>
               </>
@@ -274,7 +274,7 @@ function DueActionsPage() {
               const detailHref = `${engagementsHref}/${encodeURIComponent(entry.engagementId)}`
               const isCompleted = entry.historyId !== 0
               return (
-                <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-base-300 py-4">
+                <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-border py-4">
                   <a className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 whitespace-normal' })} href={detailHref}>
                     {entry.actionText}
                   </a>

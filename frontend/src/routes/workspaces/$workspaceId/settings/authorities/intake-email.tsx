@@ -226,7 +226,7 @@ function IntakeEmailAuthorityPage() {
       ) : null}
 
       {context.failedDeliveries ? (
-        <section aria-labelledby="intake-email-failed-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <section aria-labelledby="intake-email-failed-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <Alert variant="destructive" role="alert" ><span>{labels.failed}</span></Alert>
             {retryError ? (
@@ -244,7 +244,7 @@ function IntakeEmailAuthorityPage() {
         <Alert variant="destructive" ref={retryErrorRef} tabIndex={-1} role="alert" className="outline-none"><span>{retryError}</span></Alert>
       ) : null}
 
-      <section aria-labelledby="intake-email-authority-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="intake-email-authority-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-email-authority-title" className="text-lg font-semibold">{labels.token}</h2>
 

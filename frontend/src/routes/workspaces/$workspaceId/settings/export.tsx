@@ -120,7 +120,7 @@ function WorkspaceExportSettingsPage() {
 
       <p>{labels.description}</p>
 
-      <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <p>{labels.slowGuidance}</p>
           {downloadError ? (

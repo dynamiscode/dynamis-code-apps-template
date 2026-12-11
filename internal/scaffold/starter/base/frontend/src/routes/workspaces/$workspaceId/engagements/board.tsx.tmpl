@@ -156,7 +156,7 @@ function EngagementBoardPage() {
   if (data.status === 'denied') {
     return (
       <div className="flex flex-col gap-4">
-        <a className="link w-fit" href={engagementsHref}>{labels.back}</a>
+        <a className="underline underline-offset-4 w-fit" href={engagementsHref}>{labels.back}</a>
         <section className={`${cardClass} min-w-0 p-5`} aria-labelledby="engagement-board-denied-heading">
           <h1 id="engagement-board-denied-heading" className="text-2xl font-bold">{labels.denied}</h1>
           <p className="mt-2">{labels.deniedBody}</p>
@@ -170,7 +170,7 @@ function EngagementBoardPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="link w-fit" href={engagementsHref}>{labels.back}</a>
+      <a className="underline underline-offset-4 w-fit" href={engagementsHref}>{labels.back}</a>
       <header>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1">{labels.help}</p>
@@ -245,7 +245,7 @@ function EngagementBoardPage() {
               ) : (
                 <ul className="mt-3 flex flex-col gap-3">
                   {column.engagements.map((item) => (
-                    <li key={item.id} className="rounded-box bg-base-200 p-3">
+                    <li key={item.id} className="rounded-sm bg-muted p-3">
                       <p className="font-medium">{item.name}</p>
                       <p className="text-sm opacity-80">{item.clientName}</p>
                       {item.canUpdate && csrf ? (

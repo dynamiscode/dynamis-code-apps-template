@@ -254,7 +254,7 @@ function MFAChallenge() {
                 The verification attempt ended. It may have expired or had too many failed attempts.
               </p>
               <p className="mt-2">
-                <a className="link" href="/login?mfa=ended">
+                <a className="underline underline-offset-4" href="/login?mfa=ended">
                   Sign in again to retry
                 </a>
               </p>
@@ -287,8 +287,8 @@ function MFAChallenge() {
                 <input type="hidden" name="kind" value="totp" />
                 <input type="hidden" name="csrf" value={csrf} />
                 <input type="hidden" name="returnTo" value={returnTo} />
-                <label className="form-control mt-2 w-full" htmlFor="totp-code">
-                  <span className="label-text pb-1 font-semibold">Authenticator code</span>
+                <label className="flex flex-col mt-2 w-full" htmlFor="totp-code">
+                  <span className="text-sm pb-1 font-semibold">Authenticator code</span>
                   <ShadcnInput
                     id="totp-code"
                     name="code"
@@ -320,8 +320,8 @@ function MFAChallenge() {
                 <input type="hidden" name="kind" value="recovery" />
                 <input type="hidden" name="csrf" value={csrf} />
                 <input type="hidden" name="returnTo" value={returnTo} />
-                <label className="form-control mt-2 w-full" htmlFor="recovery-code">
-                  <span className="label-text pb-1 font-semibold">Recovery code</span>
+                <label className="flex flex-col mt-2 w-full" htmlFor="recovery-code">
+                  <span className="text-sm pb-1 font-semibold">Recovery code</span>
                   <ShadcnInput
                     id="recovery-code"
                     name="code"

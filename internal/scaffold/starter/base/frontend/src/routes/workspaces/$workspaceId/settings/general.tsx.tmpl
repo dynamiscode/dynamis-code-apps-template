@@ -96,7 +96,7 @@ function WorkspaceGeneralSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-4" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -259,7 +259,7 @@ function WorkspaceGeneralSettingsPage() {
             {general.notificationPreferences.length > 0 ? (
               <ul className="mt-4 grid list-none gap-4 p-0">
                 {general.notificationPreferences.map((preference) => (
-                  <li key={`${preference.scope}-${preference.notificationType}`} className="flex flex-wrap items-center justify-between gap-2 rounded-box bg-base-200 px-4 py-3">
+                  <li key={`${preference.scope}-${preference.notificationType}`} className="flex flex-wrap items-center justify-between gap-2 rounded-sm bg-muted px-4 py-3">
                     <span>{notificationLabel(preference.notificationType)}</span>
                     <span>{preference.enabled ? labels.enabled : labels.disabled}</span>
                   </li>

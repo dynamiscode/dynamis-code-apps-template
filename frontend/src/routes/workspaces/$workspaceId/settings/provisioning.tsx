@@ -225,7 +225,7 @@ function WorkspaceProvisioningPage() {
         </Alert>
       ) : null}
 
-      <section aria-labelledby="scim-endpoint-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-xl">
+      <section aria-labelledby="scim-endpoint-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-endpoint-heading" className="text-lg font-semibold">{labels.endpoint}</h2>
           <p className="mt-2">{labels.endpointDescription}</p>
@@ -233,7 +233,7 @@ function WorkspaceProvisioningPage() {
         </div>
       </section>
 
-      <section aria-labelledby="scim-default-role-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-xl">
+      <section aria-labelledby="scim-default-role-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-default-role-heading" className="text-lg font-semibold">{labels.defaultRole}</h2>
           <p className="mt-2">{labels.defaultRoleDescription}</p>
@@ -289,7 +289,7 @@ function WorkspaceProvisioningPage() {
         </div>
       </section>
 
-      <section aria-labelledby="scim-credential-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-xl">
+      <section aria-labelledby="scim-credential-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-credential-heading" className="text-lg font-semibold">{labels.credential}</h2>
           <p className="mt-2">{labels.credentialDescription}</p>
@@ -318,14 +318,13 @@ function WorkspaceProvisioningPage() {
         </div>
       </section>
 
-      <section aria-labelledby="scim-revoke-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 border border-error bg-base-100 p-5 shadow-xl">
+      <section aria-labelledby="scim-revoke-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 border border-destructive bg-background p-5 shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-revoke-heading" className="text-lg font-semibold">{labels.revokeTitle}</h2>
           <p className="mt-2">{labels.revokeDescription}</p>
           <div className="mt-4 flex flex-wrap items-center gap-4">
             <label className="flex min-h-11 items-center gap-2">
-              <Checkbox
-                type="checkbox" 
+              <Checkbox 
                 checked={revokeConfirmed}
                 aria-label={labels.revokeConfirm}
                 onChange={(event) => setRevokeConfirmed(event.target.checked)}
@@ -333,7 +332,7 @@ function WorkspaceProvisioningPage() {
               <span>{labels.revokeConfirm}</span>
             </label>
             <Button
-              type="button" variant="outline" className="min-h-11 border-error text-error hover:text-error"
+              type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive"
               disabled={busy !== null || revokeConfirmed !== true}
               onClick={() => void onRevoke()}
             >

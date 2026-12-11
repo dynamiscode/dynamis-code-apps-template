@@ -337,7 +337,7 @@ function SecurityPage() {
 
   const confirmField = (id: string, text: string) => (
     <label className="mt-3 flex min-h-11 items-center gap-2" htmlFor={id}>
-      <Checkbox id={id} name="confirm" type="checkbox" value="yes" disabled={busy !== null} />
+      <Checkbox id={id} name="confirm" value="yes" disabled={busy !== null} />
       <span>{text}</span>
     </label>
   )
@@ -461,7 +461,7 @@ function SecurityPage() {
                   key={passkey.id}
                   method="post"
                   action="/account/security"
-                  className="mt-6 border-t border-base-200 pt-4"
+                  className="mt-6 border-t border-border pt-4"
                   onSubmit={onRemove('passkey', passkey.id)}
                   aria-busy={busy === 'passkey-remove'}
                 >
@@ -495,7 +495,7 @@ function SecurityPage() {
                   <ul className="mt-3 grid gap-2">
                     {recoveryCodes.map((code) => (
                       <li key={code}>
-                        <code className="block rounded bg-base-200 px-3 py-2 break-all">{code}</code>
+                        <code className="block rounded bg-muted px-3 py-2 break-all">{code}</code>
                       </li>
                     ))}
                   </ul>

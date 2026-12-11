@@ -172,7 +172,7 @@ function ManagedInvitationContinuationPage() {
   if (data.status === 'identity-required') {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="managed-heading" className="rounded-2xl bg-base-100 shadow-xl">
+        <section aria-labelledby="managed-heading" className="rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h1 id="managed-heading" className="text-2xl font-bold">
               {labels.title}
@@ -254,7 +254,7 @@ function ManagedInvitationContinuationPage() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-heading" className="rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="managed-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="managed-heading" className="text-2xl font-bold">
             {labels.title}
@@ -446,7 +446,7 @@ function refusalMessage(labels: Record<string, string>, code: string, detail: st
 function Unavailable({ labels }: { labels: Record<string, string> }) {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-heading" className="rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="managed-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="managed-heading" className="text-2xl font-bold">
             {labels.title}

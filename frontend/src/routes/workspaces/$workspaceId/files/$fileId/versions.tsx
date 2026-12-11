@@ -320,7 +320,7 @@ function FileVersionsPage() {
 
           <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
-            <Input id="file-upload" name="file" type="file" required className="h-auto min-h-11 w-full max-w-lg file:mr-3 file:rounded-md file:border-0 file:bg-base-200 file:px-3 file:py-1 file:font-medium" disabled={busy} />
+            <Input id="file-upload" name="file" type="file" required className="h-auto min-h-11 w-full max-w-lg file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:font-medium" disabled={busy} />
             <Button type="submit" className="min-h-11 self-start" disabled={busy} aria-busy={busy}>
               {busy ? labels.uploading : labels.upload}
             </Button>

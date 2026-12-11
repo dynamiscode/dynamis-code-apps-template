@@ -102,7 +102,7 @@ function AuthenticatedNextStep() {
         </button>
       </p>
       <p className="mt-4">
-        <a className="link" href="/account">
+        <a className="underline underline-offset-4" href="/account">
           Verify your account email
         </a>
       </p>
@@ -191,7 +191,7 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
 
       <p className="mt-6">Already have an account?</p>
       <p className="mt-2">
-        <a className="link" href="/login?return_to=%2Finvitations%2Fcontinue">
+        <a className="underline underline-offset-4" href="/login?return_to=%2Finvitations%2Fcontinue">
           Sign in, then accept
         </a>
       </p>
@@ -209,12 +209,12 @@ function Unavailable() {
           </h1>
           <p className="mt-2">{unavailableMessage}</p>
           <p className="mt-4">
-            <a className="link" href="/login">
+            <a className="underline underline-offset-4" href="/login">
               Back to sign in
             </a>
           </p>
           <p className="mt-4">
-            <a className="link" href="/">
+            <a className="underline underline-offset-4" href="/">
               Home
             </a>
           </p>

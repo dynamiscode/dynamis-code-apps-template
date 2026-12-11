@@ -269,7 +269,7 @@ function ManagedLimitsPage() {
                   aria-describedby={fields[name] ? `limits-${name}-error` : name === 'retainedBytes' ? 'limits-retained-help' : undefined}
                   onChange={(event) => setDraft((current) => ({ ...current, [name]: event.target.value }))}
                 />
-                {fields[name] ? <p id={`limits-${name}-error`} className="text-error text-sm">{fields[name]}</p> : null}
+                {fields[name] ? <p id={`limits-${name}-error`} className="text-destructive text-sm">{fields[name]}</p> : null}
                 {name === 'retainedBytes' ? <p id="limits-retained-help" className="text-sm opacity-80">{labels.retainedHelp}</p> : null}
               </div>
             ))}

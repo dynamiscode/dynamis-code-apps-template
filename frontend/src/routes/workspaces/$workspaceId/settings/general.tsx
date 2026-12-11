@@ -202,7 +202,7 @@ function WorkspaceGeneralSettingsPage() {
       </div>
 
       {general.catalogEnabled ? (
-        <section aria-labelledby="currency-settings-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <section aria-labelledby="currency-settings-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="currency-settings-title" className="text-lg font-semibold">{labels.currencies}</h2>
             <p className="mt-1">{labels.currenciesIntro}</p>
@@ -213,7 +213,7 @@ function WorkspaceGeneralSettingsPage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="workspace-locale-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="workspace-locale-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="workspace-locale-title" className="text-lg font-semibold">{labels.languageFallback}</h2>
           <p id="workspace-locale-help" className="mt-1">{labels.languageFallbackDescription}</p>
@@ -247,7 +247,7 @@ function WorkspaceGeneralSettingsPage() {
       </section>
 
       {general.canRead ? (
-        <section aria-labelledby="workspace-notifications-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <section aria-labelledby="workspace-notifications-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="workspace-notifications-title" className="text-lg font-semibold">{labels.notifications}</h2>
 
@@ -258,7 +258,7 @@ function WorkspaceGeneralSettingsPage() {
             {general.notificationPreferences.length > 0 ? (
               <ul className="mt-4 grid list-none gap-4 p-0">
                 {general.notificationPreferences.map((preference) => (
-                  <li key={`${preference.scope}-${preference.notificationType}`} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-base-200 px-4 py-3">
+                  <li key={`${preference.scope}-${preference.notificationType}`} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-muted px-4 py-3">
                     <span>{notificationLabel(preference.notificationType)}</span>
                     <span>{preference.enabled ? labels.enabled : labels.disabled}</span>
                   </li>

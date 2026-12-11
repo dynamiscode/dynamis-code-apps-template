@@ -147,7 +147,7 @@ function RecoverablePage() {
               : null
             const isConfirming = confirmingID === workspace.workspaceId
             return (
-              <li key={workspace.workspaceId} className="flex min-w-0 flex-col rounded-2xl bg-base-100 p-5 shadow-sm" aria-label={workspace.workspaceName}>
+              <li key={workspace.workspaceId} className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-sm" aria-label={workspace.workspaceName}>
                 <h2 className="text-lg font-semibold">{workspace.workspaceName}</h2>
                 <dl className="my-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))]">
                   <div>

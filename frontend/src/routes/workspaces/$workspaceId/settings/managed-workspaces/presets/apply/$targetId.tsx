@@ -427,7 +427,6 @@ function PresetApplyPage() {
             <label className="flex min-h-11 items-center gap-2" htmlFor="preset-apply-confirm">
               <Checkbox
                 id="preset-apply-confirm"
-                type="checkbox"
                 
                 checked={confirmApply}
                 disabled={busy}
@@ -474,7 +473,6 @@ function PresetApplyPage() {
               <label className="flex min-h-11 items-center gap-2" htmlFor="preset-replace-confirm">
                 <Checkbox
                   id="preset-replace-confirm"
-                  type="checkbox"
                   
                   checked={confirmReplace}
                   disabled={busy}
@@ -531,7 +529,6 @@ function PresetApplyPage() {
                     <label className="flex min-h-11 items-center gap-2" htmlFor={`preset-grants-${category}-exercise`}>
                       <Checkbox
                         id={`preset-grants-${category}-exercise`}
-                        type="checkbox"
                         
                         checked={draft.grants[category].exercise}
                         disabled={busy}
@@ -550,7 +547,6 @@ function PresetApplyPage() {
                     <label className="flex min-h-11 items-center gap-2" htmlFor={`preset-grants-${category}-delegate`}>
                       <Checkbox
                         id={`preset-grants-${category}-delegate`}
-                        type="checkbox"
                         
                         checked={draft.grants[category].delegate}
                         disabled={busy}

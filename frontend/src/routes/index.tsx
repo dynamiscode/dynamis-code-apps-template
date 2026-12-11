@@ -166,7 +166,7 @@ function WorkspaceSelection() {
               role="listbox"
               aria-labelledby="workspace-picker-heading"
               aria-describedby="workspace-picker-hint"
-              className="mt-4 w-full rounded-lg bg-base-200 p-2"
+              className="mt-4 w-full rounded-lg bg-muted p-2"
               onKeyDown={onListKeyDown}
             >
               {shell.workspaces.map((workspace, index) => (
@@ -177,7 +177,7 @@ function WorkspaceSelection() {
                     }}
                     href={`/workspaces/${workspace.id}`}
                     autoFocus={index === 0}
-                    className="flex min-h-11 items-center rounded-md px-3 py-2 hover:bg-base-300"
+                    className="flex min-h-11 items-center rounded-md px-3 py-2 hover:bg-muted"
                   >
                     <span className="min-w-0">
                       <strong className="block truncate">{workspace.name}</strong>

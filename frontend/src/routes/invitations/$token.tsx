@@ -33,7 +33,7 @@ function InvitationLanding() {
   }
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <p className="eyebrow">Workspace invitation</p>
           <h1 id="invitation-heading" className="text-2xl font-bold">
@@ -201,7 +201,7 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
 function Unavailable() {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             Workspace invitation

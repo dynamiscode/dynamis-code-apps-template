@@ -126,7 +126,7 @@ function ManagedConnectionsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-4" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -138,7 +138,7 @@ function ManagedConnectionsPage() {
         <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
         <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="underline underline-offset-4" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
       </main>
     )
@@ -200,7 +200,7 @@ function ManagedConnectionsPage() {
       <header>
         <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="underline underline-offset-4" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
         <p className="mt-2">{labels.target.replace('{{"{{"}}workspace{{"}}"}}', view.targetName)}</p>
       </header>

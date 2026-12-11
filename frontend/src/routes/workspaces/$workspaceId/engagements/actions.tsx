@@ -176,7 +176,7 @@ function DueActionsPage() {
           {labels.back}
         </a>
         <section
-          className="flex min-w-0 flex-col rounded-2xl bg-base-100 p-5 shadow-xl"
+          className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl"
           aria-labelledby="due-actions-denied-heading"
         >
           <h1 id="due-actions-denied-heading" className="text-2xl font-bold">
@@ -245,7 +245,7 @@ function DueActionsPage() {
       ) : null}
 
 
-      <section className="flex min-w-0 flex-col rounded-2xl bg-base-100 p-5 shadow-xl" aria-label={labels.title}>
+      <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-label={labels.title}>
         {!queue || queue.entries.length === 0 ? (
           <div className="flex flex-col gap-3">
             {search.filter === '' && search.owner === '' ? (
@@ -273,7 +273,7 @@ function DueActionsPage() {
               const detailHref = `${engagementsHref}/${encodeURIComponent(entry.engagementId)}`
               const isCompleted = entry.historyId !== 0
               return (
-                <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-base-300 py-4">
+                <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-border py-4">
                   <a className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 whitespace-normal' })} href={detailHref}>
                     {entry.actionText}
                   </a>

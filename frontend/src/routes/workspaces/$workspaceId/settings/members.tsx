@@ -350,7 +350,7 @@ function WorkspaceMembersPage() {
             <span>{actionError}</span>
           </Alert>
         ) : null}
-        <section aria-labelledby="blind-remove-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <section aria-labelledby="blind-remove-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="blind-remove-title" className="text-lg font-semibold">
               {labels.remove}
@@ -375,7 +375,7 @@ function WorkspaceMembersPage() {
               />
               <p className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
               <label className="mt-4 flex min-h-11 items-center gap-2">
-                <Checkbox type="checkbox" name="confirm_remove" value="yes" required  />
+                <Checkbox name="confirm_remove" value="yes" required  />
                 <span>{labels.removeConfirm}</span>
               </label>
               <Button type="submit" variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">
@@ -488,7 +488,7 @@ function WorkspaceMembersPage() {
         </p>
       ) : (
         <div className="overflow-x-auto rounded-2xl">
-          <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-base-200">
+          <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
             <thead>
               <tr>
                 {columns.map((column) => (
@@ -560,7 +560,7 @@ function WorkspaceMembersPage() {
                             <fieldset className="mt-3">
                               <legend className="text-sm">{labels.adminChangeConsequence}</legend>
                               <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
-                                <Checkbox type="checkbox" name="confirm_role" value="yes" required  />
+                                <Checkbox name="confirm_role" value="yes" required  />
                                 <span>{labels.adminChangeConfirm}</span>
                               </label>
                               <Button type="submit" data-webmcp-control="" className="mt-2 min-h-11 w-full sm:w-auto">
@@ -582,7 +582,6 @@ function WorkspaceMembersPage() {
                             >
                               <Checkbox
                                 id={`confirm-remove-${member.id}`}
-                                type="checkbox"
                                 name="confirm_remove"
                                 value="yes"
                                 required

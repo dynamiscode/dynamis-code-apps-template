@@ -43,7 +43,7 @@ function Unavailable() {
           </h1>
           <p className="mt-2">{unavailableMessage}</p>
           <p className="mt-4">
-            <a className="link" href="/">
+            <a className="underline underline-offset-4" href="/">
               Home
             </a>
           </p>
@@ -122,8 +122,8 @@ function ProofForm({ email }: { email: string }) {
           ) : null}
 
           <form className="mt-4" method="post" action={`/managed-invitations/verify/${encodeURIComponent(token)}`} onSubmit={onSubmit} aria-busy={submitting}>
-            <label className="form-control mt-4 w-full" htmlFor="password">
-              <span className="label-text pb-1 font-semibold">Password</span>
+            <label className="flex flex-col mt-4 w-full" htmlFor="password">
+              <span className="text-sm pb-1 font-semibold">Password</span>
               <ShadcnInput
                 id="password"
                 name="password"

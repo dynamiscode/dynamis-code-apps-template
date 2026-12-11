@@ -290,7 +290,7 @@ function WorkspaceWebhooksPage() {
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="webhook-create-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <section aria-labelledby="webhook-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="webhook-create-title" className="text-lg font-semibold">{labels.newWebhook}</h2>
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
@@ -303,7 +303,7 @@ function WorkspaceWebhooksPage() {
                   aria-describedby={fields.name ? 'webhook-name-error' : undefined}
                   className="mt-1 min-h-11 w-full max-w-md"
                 />
-                {fields.name ? <p id="webhook-name-error" className="text-error mt-1 text-sm">{fields.name}</p> : null}
+                {fields.name ? <p id="webhook-name-error" className="text-destructive mt-1 text-sm">{fields.name}</p> : null}
               </div>
               <div>
                 <label htmlFor="webhook-url" className="mt-1 block font-medium">{labels.endpoint}</label>
@@ -316,7 +316,7 @@ function WorkspaceWebhooksPage() {
                   className="mt-1 min-h-11 w-full max-w-md"
                 />
                 <p id="webhook-url-help" className="mt-1 text-sm opacity-80">{labels.endpointHelp}</p>
-                {fields.url ? <p id="webhook-url-error" className="text-error mt-1 text-sm">{fields.url}</p> : null}
+                {fields.url ? <p id="webhook-url-error" className="text-destructive mt-1 text-sm">{fields.url}</p> : null}
               </div>
               <div>
                 <label htmlFor="webhook-token" className="mt-1 block font-medium">{labels.token}</label>
@@ -333,7 +333,7 @@ function WorkspaceWebhooksPage() {
                   ))}
                 </NativeSelect>
                 <p id="webhook-token-help" className="mt-1 text-sm opacity-80">{labels.tokenHelp}</p>
-                {fields.tokenId ? <p id="webhook-token-error" className="text-error mt-1 text-sm">{fields.tokenId}</p> : null}
+                {fields.tokenId ? <p id="webhook-token-error" className="text-destructive mt-1 text-sm">{fields.tokenId}</p> : null}
               </div>
               <fieldset aria-describedby="webhook-events-help">
                 <legend className="font-medium">{labels.events}</legend>
@@ -341,8 +341,7 @@ function WorkspaceWebhooksPage() {
                 <div className="mt-2 flex flex-col gap-2">
                   {context.supportedEvents.map((eventName) => (
                     <label key={eventName} className="flex min-h-11 items-center gap-2">
-                      <Checkbox
-                        type="checkbox" name="events" value={eventName} 
+                      <Checkbox name="events" value={eventName} 
                         checked={events.includes(eventName)}
                         aria-invalid={fields.events ? true : undefined}
                         aria-describedby={fields.events ? 'webhook-events-error' : undefined}
@@ -354,7 +353,7 @@ function WorkspaceWebhooksPage() {
                     </label>
                   ))}
                 </div>
-                {fields.events ? <p id="webhook-events-error" className="text-error mt-1 text-sm">{fields.events}</p> : null}
+                {fields.events ? <p id="webhook-events-error" className="text-destructive mt-1 text-sm">{fields.events}</p> : null}
               </fieldset>
               <div>
                 <Button type="submit" className="min-h-11" disabled={busy !== null}>
@@ -374,7 +373,7 @@ function WorkspaceWebhooksPage() {
           ) : (
             <div className="mt-4 flex flex-col gap-4">
               {context.webhooks.map((item) => (
-                <article key={item.id} className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+                <article key={item.id} className="flex flex-col rounded-2xl bg-background shadow-xl">
                   <div className="flex flex-col gap-2 p-6">
                     <h3 className="font-semibold">{item.name}</h3>
                     <p className="text-sm opacity-80">{authorityLabel(item)}</p>

@@ -384,7 +384,7 @@ function MemberTokensPage() {
         </>
       ) : null}
 
-      <section aria-labelledby="member-token-create-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="member-token-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-create-title" className="text-lg font-semibold">
             {labels.createTitle}
@@ -402,7 +402,7 @@ function MemberTokensPage() {
         </div>
       </section>
 
-      <section aria-labelledby="member-token-update-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="member-token-update-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-update-title" className="text-lg font-semibold">
             {labels.updateTitle}
@@ -422,7 +422,7 @@ function MemberTokensPage() {
         </div>
       </section>
 
-      <section aria-labelledby="member-token-revoke-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="member-token-revoke-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-revoke-title" className="text-lg font-semibold">
             {labels.revokeTitle}

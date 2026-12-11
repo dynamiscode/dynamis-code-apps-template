@@ -85,7 +85,7 @@ function ManagedFeaturesPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-4" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -141,7 +141,7 @@ function ManagedFeaturesPage() {
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="underline underline-offset-4" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
         {context.targetName ? (
           <p className="mt-2">{labels.workspace.replace('{{"{{"}}workspace{{"}}"}}', context.targetName)}</p>

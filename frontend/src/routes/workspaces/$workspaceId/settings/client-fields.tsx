@@ -201,7 +201,7 @@ function ClientFieldsPage() {
         <p className="text-sm opacity-80">{labels.setup}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
       </header>
-      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="client-fields-heading">
+      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="client-fields-heading">
         <h2 id="client-fields-heading" className="text-xl font-bold">{labels.title}</h2>
         <p className="mt-2">{labels.help}</p>
 
@@ -262,7 +262,7 @@ function ClientFieldsPage() {
                 const failed = error !== null && errorTarget === field.id
                 const isChoice = field.type === 'single_choice'
                 return (
-                  <li key={field.id} className="settings-record flex flex-col rounded-2xl  bg-base-200 px-4 py-3">
+                  <li key={field.id} className="settings-record flex flex-col rounded-2xl  bg-muted px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{field.label}</span>
                       <span className="text-sm opacity-80">{typeLabel(field.type)}</span>
@@ -284,7 +284,7 @@ function ClientFieldsPage() {
                                   {context.canDelete ? (
                                     <>
                                       <Button
-                                        type="button" variant="outline" className="min-h-11 border-error text-error hover:text-error" disabled={busy !== null}
+                                        type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null}
                                         aria-label={`${labels.deleteOption}: ${option.label}`}
                                         aria-expanded={confirmOptionKey === optionKey}
                                         onClick={() => setConfirmOptionKey(confirmOptionKey === optionKey ? '' : optionKey)}
@@ -356,7 +356,7 @@ function ClientFieldsPage() {
                       ) : null}
                       {context.canDelete ? (
                         <Button
-                          type="button" variant="outline" className="min-h-11 border-error text-error hover:text-error" disabled={busy !== null}
+                          type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null}
                           aria-label={`${labels.deleteField}: ${field.label}`}
                           aria-expanded={confirmDeleteId === field.id}
                           onClick={() => setConfirmDeleteId(confirmDeleteId === field.id ? '' : field.id)}

@@ -203,7 +203,7 @@ function WorkspacePaymentMethodsPage() {
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="payment-method-create-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <section aria-labelledby="payment-method-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className="text-lg font-semibold">{labels.add}</h2>
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
@@ -238,7 +238,7 @@ function WorkspacePaymentMethodsPage() {
               const nameId = `payment-method-name-${index}`
               const enabledId = `payment-method-enabled-${index}`
               return (
-                <li key={method.id} className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+                <li key={method.id} className="flex flex-col rounded-2xl bg-background shadow-xl">
                   <div className="flex flex-col gap-2 p-6">
                     <h3 className="font-semibold">
                       {label} · {method.enabled ? labels.statusEnabled : labels.statusDisabled}
@@ -267,7 +267,7 @@ function WorkspacePaymentMethodsPage() {
                         </div>
                         <label htmlFor={enabledId} className="flex min-h-11 items-center gap-2">
                           <Checkbox
-                            id={enabledId} type="checkbox"
+                            id={enabledId}
                             checked={draft.enabled}
                             aria-label={`${labels.enabled} — ${label}`}
                             onChange={(event) =>

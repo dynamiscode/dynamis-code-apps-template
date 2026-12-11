@@ -133,7 +133,7 @@ function RecoverablePage() {
       {restored && !error ? (
         <div ref={successRef} tabIndex={-1} role="status" className={alertVariants({ variant: 'success', className: 'outline-none' })}>
           <span>{labels.restored} </span>
-          <a className="link font-semibold" href={`/workspaces/${restored.id}`}>{labels.openWorkspace}: {restored.name}</a>
+          <a className="underline underline-offset-4 font-semibold" href={`/workspaces/${restored.id}`}>{labels.openWorkspace}: {restored.name}</a>
         </div>
       ) : null}
 

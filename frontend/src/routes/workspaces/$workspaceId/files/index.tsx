@@ -433,7 +433,7 @@ function FilesPage() {
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="operationId" value={context.operationId ?? ''} />
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
-            <Input id="file-upload" name="file" type="file" required className="h-auto min-h-11 w-full max-w-lg file:mr-3 file:rounded-md file:border-0 file:bg-base-200 file:px-3 file:py-1 file:font-medium" disabled={busy} />
+            <Input id="file-upload" name="file" type="file" required className="h-auto min-h-11 w-full max-w-lg file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:font-medium" disabled={busy} />
             {busy ? (
               <>
                 <progress className="h-2 overflow-hidden rounded-full accent-primary w-full max-w-lg" aria-label={labels.progress} />
@@ -513,7 +513,7 @@ function FilesPage() {
             )
           ) : (
             <div className="overflow-x-auto rounded-2xl">
-              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-base-300" aria-label={labels.recent}>
+              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border" aria-label={labels.recent}>
                 <thead>
                   <tr>
                     {visibleColumns.map((column) => (

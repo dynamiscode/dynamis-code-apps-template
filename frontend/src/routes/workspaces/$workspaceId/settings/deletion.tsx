@@ -280,7 +280,7 @@ interface DeletionPreviewProps {
 function DeletionPreview(props: DeletionPreviewProps) {
   const { locale, preview, labels } = props
   return (
-    <section className="flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-sm" aria-labelledby="deletion-preview">
+    <section className="flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-sm" aria-labelledby="deletion-preview">
       <h2 id="deletion-preview" className="text-lg font-semibold">
         {labels.preview}: {preview.workspaceName}
       </h2>
@@ -313,7 +313,7 @@ function DeletionPreview(props: DeletionPreviewProps) {
           {preview.controlDetails.map((detail, index) => {
             const value = controlValue(labels, detail)
             return (
-              <li key={`${detail.workspaceName}-${detail.kind}-${detail.resource}-${index}`} className="flex flex-col rounded-2xl min-w-0 bg-base-200 px-4 py-3">
+              <li key={`${detail.workspaceName}-${detail.kind}-${detail.resource}-${index}`} className="flex flex-col rounded-2xl min-w-0 bg-muted px-4 py-3">
                 <h4 className="font-semibold">{labels[`control_${detail.kind}`] ?? detail.kind}</h4>
                 <dl className="mt-2 grid gap-2">
                   <div>
@@ -382,7 +382,6 @@ function DeletionPreview(props: DeletionPreviewProps) {
         <label className="flex min-w-0 items-start gap-2">
           <Checkbox
             ref={props.confirmRef}
-            type="checkbox"
             className="mt-0.5 shrink-0"
             required
             checked={props.confirmChecked}

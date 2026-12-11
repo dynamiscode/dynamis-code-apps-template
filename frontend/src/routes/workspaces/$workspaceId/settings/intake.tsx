@@ -214,7 +214,7 @@ function IntakeSettingsPage() {
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none"><span>{actionError}</span></Alert>
       ) : null}
 
-      <section aria-labelledby="intake-readiness-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="intake-readiness-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-readiness-title" className="text-lg font-semibold">{labels.readiness}</h2>
           {saved ? (
@@ -236,7 +236,7 @@ function IntakeSettingsPage() {
         </div>
       </section>
 
-      <section aria-labelledby="intake-share-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="intake-share-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-share-title" className="text-lg font-semibold">{labels.share}</h2>
           {context.publicLink ? (
@@ -272,7 +272,7 @@ function IntakeSettingsPage() {
         </div>
       </section>
 
-      <section aria-labelledby="intake-consent-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="intake-consent-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-consent-title" className="text-lg font-semibold">{labels.consent}</h2>
           <form method="post" onSubmit={onSaveConsent} aria-busy={busyAction === 'consent'} className="mt-4">
@@ -309,7 +309,7 @@ function IntakeSettingsPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirmAction('rotate')}
-                  variant="outline" className="min-h-11 border-error text-error hover:text-error"
+                  variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive"
                 >
                   {labels.rotate}
                 </Button>
@@ -358,7 +358,7 @@ function IntakeSettingsPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirmAction('disable')}
-                variant="outline" className="min-h-11 border-error text-error hover:text-error"
+                variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive"
               >
                 {labels.disable}
               </Button>
@@ -367,7 +367,7 @@ function IntakeSettingsPage() {
         </div>
       </section>
 
-      <section aria-labelledby="intake-delivery-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="intake-delivery-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-delivery-title" className="text-lg font-semibold">{labels.delivery}</h2>
           <p className="mt-4">{labels.deliveryHelp}</p>

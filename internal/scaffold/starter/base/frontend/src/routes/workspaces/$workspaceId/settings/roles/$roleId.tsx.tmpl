@@ -215,7 +215,7 @@ function RoleDetailPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-4" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -394,7 +394,7 @@ function RoleDetailPage() {
         </div>
       ) : null}
       {errorKind === 'stale' && context.role ? (
-        <section className="rounded-box border border-base-300 p-4" aria-labelledby="current-role-heading">
+        <section className="rounded-sm border border-border p-4" aria-labelledby="current-role-heading">
           <h2 id="current-role-heading" className="font-semibold">
             {locale === 'es' ? 'Rol guardado actualmente' : 'Currently saved role'}
           </h2>
@@ -463,10 +463,10 @@ function RoleDetailPage() {
                   return (
                     <details
                       key={group.name}
-                      className="collapse collapse-arrow mt-3 border border-base-300 bg-base-100"
+                      className="mt-3 rounded-sm border border-border bg-background"
                     >
-                      <summary className="collapse-title min-h-11 font-medium">{groupLabel(group.name)}</summary>
-                      <div className="collapse-content">
+                      <summary className="flex min-h-11 cursor-pointer items-center px-4 font-medium">{groupLabel(group.name)}</summary>
+                      <div className="px-4 pb-4">
                         {group.entries.map((entry) => (
                           <fieldset key={entry.permission} className="mt-2">
                             <legend className="font-medium">{actionLabel(entry.action)}</legend>

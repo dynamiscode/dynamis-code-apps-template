@@ -146,7 +146,7 @@ function ManagedWorkspacesPage() {
           <>
             <p id="managed-invitations-scroll" className="mt-2 text-sm opacity-80">{labels.invitationsScroll}</p>
             <div className="mt-2 max-w-full overflow-x-auto" role="region" aria-label={labels.invitationsTable} aria-describedby="managed-invitations-scroll" tabIndex={0}>
-              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-base-200">
+              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
                 <thead>
                   <tr>
                     <th scope="col">{labels.email}</th>

@@ -138,8 +138,8 @@ function WorkspaceSelection() {
         </div>
       ) : null}
       <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
-        <label className="form-control w-full" htmlFor="workspace-name">
-          <span className="label-text pb-1 font-semibold">{labels.workspaceName}</span>
+        <label className="flex flex-col w-full" htmlFor="workspace-name">
+          <span className="text-sm pb-1 font-semibold">{labels.workspaceName}</span>
           <ShadcnInput
             id="workspace-name" name="name" type="text" required maxLength={120}
             autoFocus={shell.workspaces.length === 0} value={name}
@@ -206,7 +206,7 @@ function WorkspaceSelection() {
           </h1>
           <p className="mt-1">{canCreate ? labels.noWorkspaceBody : labels.noWorkspaceNoCreate}</p>
           <p className="mt-1">
-            <a className="link" href="/workspaces/recoverable">{labels.recoverDeleted}</a>
+            <a className="underline underline-offset-4" href="/workspaces/recoverable">{labels.recoverDeleted}</a>
           </p>
 
           {createForm}

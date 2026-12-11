@@ -37,12 +37,12 @@ function PasswordResetTokenPage() {
               This password reset link is invalid or has expired. It may already have been used.
             </p>
             <p className="mt-4">
-              <a className="link" href="/password-reset">
+              <a className="underline underline-offset-4" href="/password-reset">
                 Request a new password reset link
               </a>
             </p>
             <p className="mt-4">
-              <a className="link" href="/login">
+              <a className="underline underline-offset-4" href="/login">
                 Back to sign in
               </a>
             </p>
@@ -131,12 +131,12 @@ function ResetForm() {
             </h1>
             <p className="mt-2">{unavailableMessage}</p>
             <p className="mt-4">
-              <a className="link" href="/password-reset">
+              <a className="underline underline-offset-4" href="/password-reset">
                 Request a new password reset link
               </a>
             </p>
             <p className="mt-4">
-              <a className="link" href="/login">
+              <a className="underline underline-offset-4" href="/login">
                 Back to sign in
               </a>
             </p>
@@ -170,8 +170,8 @@ function ResetForm() {
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
-            <label className="form-control mt-4 w-full" htmlFor="password">
-              <span className="label-text pb-1 font-semibold">New password</span>
+            <label className="flex flex-col mt-4 w-full" htmlFor="password">
+              <span className="text-sm pb-1 font-semibold">New password</span>
               <ShadcnInput
                 id="password"
                 name="password"
@@ -197,8 +197,8 @@ function ResetForm() {
               ) : null}
             </label>
 
-            <label className="form-control mt-4 w-full" htmlFor="password-confirmation">
-              <span className="label-text pb-1 font-semibold">Confirm new password</span>
+            <label className="flex flex-col mt-4 w-full" htmlFor="password-confirmation">
+              <span className="text-sm pb-1 font-semibold">Confirm new password</span>
               <ShadcnInput
                 id="password-confirmation"
                 name="passwordConfirmation"
@@ -226,7 +226,7 @@ function ResetForm() {
           </form>
 
           <p className="mt-4">
-            <a className="link" href="/login">
+            <a className="underline underline-offset-4" href="/login">
               Back to sign in
             </a>
           </p>

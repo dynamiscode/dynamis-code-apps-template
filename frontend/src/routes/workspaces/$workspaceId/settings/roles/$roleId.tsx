@@ -393,7 +393,7 @@ function RoleDetailPage() {
         </Alert>
       ) : null}
       {errorKind === 'stale' && context.role ? (
-        <section className="rounded-2xl border border-base-300 p-4" aria-labelledby="current-role-heading">
+        <section className="rounded-2xl border border-border p-4" aria-labelledby="current-role-heading">
           <h2 id="current-role-heading" className="font-semibold">
             {locale === 'es' ? 'Rol guardado actualmente' : 'Currently saved role'}
           </h2>
@@ -422,7 +422,7 @@ function RoleDetailPage() {
         <input type="hidden" name="csrf" value={csrfToken} />
         <input type="hidden" name="kind" value={isCreate ? 'create' : 'update'} />
         <input type="hidden" name="expectedVersion" value={isCreate ? 0 : version} />
-        <div className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
             <fieldset disabled={!canEdit || impact !== null} className="flex flex-col gap-4">
               <div>
@@ -439,13 +439,12 @@ function RoleDetailPage() {
                 />
               </div>
 
-              <fieldset className="rounded-2xl border border-base-300 p-4">
+              <fieldset className="rounded-2xl border border-border p-4">
                 <legend className="font-semibold">{labels.parents}</legend>
                 <p className="mt-1">{labels.parentsHelp}</p>
                 {parentChoices.map((role) => (
                   <label key={role.id} className="mt-2 flex min-h-11 items-center gap-2">
                     <Checkbox
-                      type="checkbox"
                       name="parent"
                       
                       value={role.id}
@@ -457,17 +456,17 @@ function RoleDetailPage() {
                 ))}
               </fieldset>
 
-              <fieldset className="rounded-2xl border border-base-300 p-4">
+              <fieldset className="rounded-2xl border border-border p-4">
                 <legend className="font-semibold">{labels.grants}</legend>
                 <p className="mt-1">{labels.grantsHelp}</p>
                 {groups.map((group) => {
                   return (
                     <details
                       key={group.name}
-                      className="collapse collapse-arrow mt-3 border border-base-300 bg-base-100"
+                      className="mt-3 rounded-lg border bg-background"
                     >
-                      <summary className="collapse-title min-h-11 font-medium">{groupLabel(group.name)}</summary>
-                      <div className="collapse-content">
+                      <summary className="flex min-h-11 cursor-pointer items-center px-4 font-medium">{groupLabel(group.name)}</summary>
+                      <div className="px-4 pb-4">
                         {group.entries.map((entry) => (
                           <fieldset key={entry.permission} className="mt-2">
                             <legend className="font-medium">{actionLabel(entry.action)}</legend>
@@ -476,7 +475,6 @@ function RoleDetailPage() {
                               return (
                                 <label key={value} className="mt-1 flex min-h-11 items-center gap-2">
                                   <Checkbox
-                                    type="checkbox"
                                     name="grant"
                                     
                                     value={value}
@@ -514,7 +512,7 @@ function RoleDetailPage() {
         </div>
 
         {impact ? (
-          <section aria-labelledby="role-impact-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl mt-8">
+          <section aria-labelledby="role-impact-title" className="flex flex-col rounded-2xl bg-background shadow-xl mt-8">
             <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
               <h2 id="role-impact-title" ref={impactRef} tabIndex={-1} className="text-xl font-bold outline-none">
                 {labels.impact}
@@ -599,7 +597,6 @@ function RoleDetailPage() {
 
               <label className="flex min-h-11 items-center gap-2">
                 <Checkbox
-                  type="checkbox"
                   
                   required
                   checked={confirm}
@@ -621,7 +618,7 @@ function RoleDetailPage() {
       </form>
 
       {!isCreate && context.canDelete ? (
-        <form method="post" action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`} aria-labelledby="role-delete-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl" onSubmit={(event) => { event.preventDefault(); void runPreview('delete', '', 1) }}>
+        <form method="post" action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`} aria-labelledby="role-delete-title" className="flex flex-col rounded-2xl bg-background shadow-xl" onSubmit={(event) => { event.preventDefault(); void runPreview('delete', '', 1) }}>
           <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
             <input type="hidden" name="csrf" value={csrfToken} />
             <input type="hidden" name="kind" value="delete" />

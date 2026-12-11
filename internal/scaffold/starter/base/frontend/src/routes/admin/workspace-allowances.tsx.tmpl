@@ -215,7 +215,7 @@ function WorkspaceAllowancesPage() {
         <div ref={deniedRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>
             {data.reason === 'mfa-required' ? labels.mfaRequired : labels.forbidden}{' '}
-            {data.reason === 'mfa-required' ? <Link className="link" to="/account/security">{labels.mfaLink}</Link> : null}
+            {data.reason === 'mfa-required' ? <Link className="underline underline-offset-4" to="/account/security">{labels.mfaLink}</Link> : null}
           </span>
         </div>
       </div>
@@ -283,8 +283,8 @@ function WorkspaceAllowancesPage() {
                 </div>
                 <p className="mt-2">{labels.count}: {account.count} · {labels.allowance}: {account.limit === null ? labels.unlimited : account.limit}</p>
                 <form className="mt-4" onSubmit={(e) => void submitAllowance(e, account, false)} aria-busy={savingID === account.userId}>
-                  <label className="form-control w-full" htmlFor={inputID}>
-                    <span className="label-text pb-1 font-semibold">{labels.allowance}</span>
+                  <label className="flex flex-col w-full" htmlFor={inputID}>
+                    <span className="text-sm pb-1 font-semibold">{labels.allowance}</span>
                     <ShadcnInput
                       id={inputID}
                       name="limit"
@@ -314,16 +314,16 @@ function WorkspaceAllowancesPage() {
           <h2 id="attest-heading" className="text-xl font-semibold">{labels.attestTitle}</h2>
           <p className="mt-1">{labels.attestDescription}</p>
           <form className="mt-4 flex flex-col gap-3" onSubmit={(e) => void submitAttest(e)} aria-busy={attesting}>
-            <label className="form-control w-full" htmlFor="attest-workspace-id">
-              <span className="label-text pb-1 font-semibold">{labels.workspaceId}</span>
+            <label className="flex flex-col w-full" htmlFor="attest-workspace-id">
+              <span className="text-sm pb-1 font-semibold">{labels.workspaceId}</span>
               <ShadcnInput id="attest-workspace-id" name="workspaceId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
             </label>
-            <label className="form-control w-full" htmlFor="attest-user-id">
-              <span className="label-text pb-1 font-semibold">{labels.userId}</span>
+            <label className="flex flex-col w-full" htmlFor="attest-user-id">
+              <span className="text-sm pb-1 font-semibold">{labels.userId}</span>
               <ShadcnInput id="attest-user-id" name="userId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
             </label>
-            <label className="form-control w-full" htmlFor="attest-reference">
-              <span className="label-text pb-1 font-semibold">{labels.reference}</span>
+            <label className="flex flex-col w-full" htmlFor="attest-reference">
+              <span className="text-sm pb-1 font-semibold">{labels.reference}</span>
               <ShadcnInput id="attest-reference" name="reference" type="text" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
             </label>
             <label className="flex min-h-11 items-center gap-2" htmlFor="attest-confirmed">

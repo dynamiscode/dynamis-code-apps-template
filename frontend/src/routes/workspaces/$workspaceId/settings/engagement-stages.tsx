@@ -276,7 +276,7 @@ function EngagementStagesPage() {
         <p className="text-sm opacity-80">{labels.setup}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
       </header>
-      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="engagement-stages-heading">
+      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="engagement-stages-heading">
         <h2 id="engagement-stages-heading" className="text-xl font-bold">{labels.shortTitle}</h2>
         <p className="mt-2">{labels.help}</p>
 
@@ -388,8 +388,7 @@ function EngagementStagesPage() {
             </dl>
             <p className="mt-2">{labels.moveConsequence}</p>
             <label className="mt-3 flex items-center gap-2">
-              <Checkbox
-                type="checkbox" 
+              <Checkbox 
                 checked={moveChecked}
                 onChange={(event) => setMoveChecked(event.target.checked)}
               />
@@ -420,7 +419,7 @@ function EngagementStagesPage() {
                 <h3 id={`stage-group-${kind}`} className="text-lg font-bold">{kindLabel(kind)}</h3>
                 <ul className="mt-2 grid list-none gap-3 p-0">
                   {group.map((stage, index) => (
-                    <li key={stage.id} className="settings-record flex flex-col rounded-2xl  bg-base-200 px-4 py-3">
+                    <li key={stage.id} className="settings-record flex flex-col rounded-2xl  bg-muted px-4 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <span className="min-w-0 font-medium">{stage.name}</span>
                         {stage.archived ? <Badge >{labels.archived}</Badge> : null}
@@ -472,8 +471,7 @@ function EngagementStagesPage() {
                           <div className="flex w-full flex-col items-start gap-2">
                           <p>{labels.archiveNoRestore}</p>
                           <label className="mt-2 flex items-center gap-2">
-                            <Checkbox
-                              type="checkbox" required 
+                            <Checkbox required 
                               checked={archiveChecked[stage.id] ?? false}
                               onChange={(event) => setArchiveChecked((current) => ({ ...current, [stage.id]: event.target.checked }))}
                             />

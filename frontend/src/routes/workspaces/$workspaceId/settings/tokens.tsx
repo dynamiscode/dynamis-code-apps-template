@@ -272,7 +272,7 @@ function WorkspaceAPITokensPage() {
       ) : null}
 
       {secret ? (
-        <section aria-labelledby="token-secret-title" className="flex flex-col rounded-2xl min-w-0 bg-base-100 shadow-xl">
+        <section aria-labelledby="token-secret-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
           <div className="flex flex-col gap-2 flex flex-col gap-2 p-6 sm:p-8" role="status">
             <h2 id="token-secret-title" className="text-lg font-semibold">{labels.secretWarning}</h2>
             <label htmlFor="token-secret" className="sr-only">{labels.copySecret}</label>
@@ -290,7 +290,7 @@ function WorkspaceAPITokensPage() {
       ) : null}
 
       {context ? (
-        <section aria-labelledby="token-create-title" className="flex flex-col rounded-2xl min-w-0 bg-base-100 shadow-xl">
+        <section aria-labelledby="token-create-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="token-create-title" className="text-lg font-semibold">{labels.create}</h2>
             <form
@@ -306,7 +306,7 @@ function WorkspaceAPITokensPage() {
                   aria-describedby={fields.name ? 'token-name-error' : undefined}
                   className="min-h-11 w-full max-w-md"
                 />
-                {fields.name ? <p id="token-name-error" className="text-error mt-1 text-sm">{fields.name}</p> : null}
+                {fields.name ? <p id="token-name-error" className="text-destructive mt-1 text-sm">{fields.name}</p> : null}
               </div>
               <fieldset aria-describedby={fields.scopes ? 'token-scopes-error' : undefined}>
                 <legend className="font-medium">{labels.scopes}</legend>
@@ -316,8 +316,7 @@ function WorkspaceAPITokensPage() {
                   <div className="mt-2 flex flex-col gap-2">
                     {context.scopes.map((entry) => (
                       <label key={entry.permission} className="flex min-h-11 items-center gap-2">
-                        <Checkbox
-                          type="checkbox" name="scope" value={entry.permission} 
+                        <Checkbox name="scope" value={entry.permission} 
                           checked={scopes.includes(entry.permission)}
                           aria-invalid={fields.scopes ? true : undefined}
                           onChange={(event) => setScopes((current) =>
@@ -329,7 +328,7 @@ function WorkspaceAPITokensPage() {
                     ))}
                   </div>
                 )}
-                {fields.scopes ? <p id="token-scopes-error" className="text-error mt-1 text-sm">{fields.scopes}</p> : null}
+                {fields.scopes ? <p id="token-scopes-error" className="text-destructive mt-1 text-sm">{fields.scopes}</p> : null}
               </fieldset>
               <div>
                 <label htmlFor="token-expiry" className="mt-1 block font-medium">
@@ -342,7 +341,7 @@ function WorkspaceAPITokensPage() {
                   aria-describedby={fields.expiresAt ? 'token-expiry-error' : undefined}
                   className="min-h-11 w-full max-w-md"
                 />
-                {fields.expiresAt ? <p id="token-expiry-error" className="text-error mt-1 text-sm">{fields.expiresAt}</p> : null}
+                {fields.expiresAt ? <p id="token-expiry-error" className="text-destructive mt-1 text-sm">{fields.expiresAt}</p> : null}
               </div>
               <div>
                 <Button type="submit" className="min-h-11" disabled={busy !== null}>
@@ -355,7 +354,7 @@ function WorkspaceAPITokensPage() {
       ) : null}
 
       {context ? (
-        <section aria-labelledby="token-list-title" className="flex flex-col rounded-2xl min-w-0 bg-base-100 shadow-xl">
+        <section aria-labelledby="token-list-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="token-list-title" className="text-lg font-semibold">{labels.title}</h2>
             {context.tokens.length === 0 ? (
@@ -363,7 +362,7 @@ function WorkspaceAPITokensPage() {
             ) : (
               <ul className="mt-4 grid list-none gap-4 p-0">
                 {context.tokens.map((token) => (
-                  <li key={token.id} className="flex flex-col rounded-2xl  min-w-0 bg-base-200 px-4 py-3">
+                  <li key={token.id} className="flex flex-col rounded-2xl  min-w-0 bg-muted px-4 py-3">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="min-w-0">
                         <strong className="break-words">{token.name}</strong>
@@ -381,8 +380,7 @@ function WorkspaceAPITokensPage() {
                         <div className="flex flex-wrap items-center gap-2" data-webmcp-tool="token-revoke-v1" data-webmcp-id={token.id}>
                           <label className="flex min-h-11 items-center gap-2">
                             <Checkbox
-                              data-webmcp-control=""
-                              type="checkbox" 
+                              data-webmcp-control="" 
                               checked={revokeConfirmed[token.id] === true}
                               aria-label={`${labels.revokeConfirm} ${token.name}`}
                               onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [token.id]: event.target.checked }))}

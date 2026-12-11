@@ -62,7 +62,7 @@ function WorkspaceHomePage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-4" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -107,11 +107,11 @@ function WorkspaceHomePage() {
             {home.dueActions.map((action, index) => (
               <li
                 key={`${action.engagementId}-${action.dueDate}-${index}`}
-                className={`rounded-box border border-base-content/15 bg-base-100 p-3 ${index === 0 ? 'border-l-4 border-l-[#F2B544]' : ''}`}
+                className={`rounded-sm border border-border bg-background p-3 ${index === 0 ? 'border-l-4 border-l-[#F2B544]' : ''}`}
               >
                 {index === 0 ? <span className="sr-only">{labels.highestPriority}</span> : null}
                 <p className="font-medium">
-                  <a className="link link-hover" href={`${base}/engagements/${action.engagementId}`}>{action.text}</a>
+                  <a className="underline underline-offset-4 hover:no-underline" href={`${base}/engagements/${action.engagementId}`}>{action.text}</a>
                 </p>
                 <p className="mt-1 text-sm">
                   <span className={action.overdue ? 'font-semibold text-error' : 'font-medium'}>
@@ -176,7 +176,7 @@ function WorkspaceHomePage() {
                   : base
               return (
                 <li key={`${event.kind}-${event.createdAt}-${index}`} className="text-sm">
-                  <a className="link link-hover" href={href}>{text}</a>
+                  <a className="underline underline-offset-4 hover:no-underline" href={href}>{text}</a>
                   <span className="opacity-80"> — {event.clientName}</span>{' '}
                   <time className="opacity-70 tabular-nums" dateTime={event.createdAt}>{event.createdAt.slice(0, 10)}</time>
                 </li>

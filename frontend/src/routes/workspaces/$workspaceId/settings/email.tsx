@@ -242,7 +242,7 @@ function WorkspaceEmailSettingsPage() {
   function renderFieldError(key: string, id: string) {
     const message = fieldError(key)
     if (!message) return null
-    return <p id={id} className="mt-1 text-sm text-error">{message}</p>
+    return <p id={id} className="mt-1 text-sm text-destructive">{message}</p>
   }
 
   return (
@@ -307,7 +307,7 @@ function WorkspaceEmailSettingsPage() {
         <p>{labels.domainStatus}: <code>{email.senderDomainStatus || labels.domainStatusNone}</code></p>
       ) : null}
 
-      <section className="flex flex-col rounded-2xl bg-base-100 shadow-xl" aria-label={labels.title}>
+      <section className="flex flex-col rounded-2xl bg-background shadow-xl" aria-label={labels.title}>
         <div className="flex flex-col gap-2 p-5">
           <form method="post" action={`${base}/settings/email`} onSubmit={onSubmit} aria-busy={saving}>
             <input type="hidden" name="csrf" value={csrfToken} />

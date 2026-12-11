@@ -68,7 +68,7 @@ function ManagedWorkspacesPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-4" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -87,15 +87,15 @@ function ManagedWorkspacesPage() {
   const targets = (workspace: ManagedWorkspaceSummary, direct: boolean) => (
     <>
       {' · '}
-      <a className="link" href={`${base}/${workspace.id}/connections`}>{labels.connections}</a>
+      <a className="underline underline-offset-4" href={`${base}/${workspace.id}/connections`}>{labels.connections}</a>
       {' · '}
-      <a className="link" href={`${base}/${workspace.id}/limits`}>{labels.limits}</a>
+      <a className="underline underline-offset-4" href={`${base}/${workspace.id}/limits`}>{labels.limits}</a>
       {' · '}
-      <a className="link" href={`${base}/${workspace.id}/features`}>{labels.features}</a>
+      <a className="underline underline-offset-4" href={`${base}/${workspace.id}/features`}>{labels.features}</a>
       {direct ? (
         <>
           {' · '}
-          <a className="link" href={`${base}/presets/apply/${workspace.id}`}>{labels.presetApply}</a>
+          <a className="underline underline-offset-4" href={`${base}/presets/apply/${workspace.id}`}>{labels.presetApply}</a>
         </>
       ) : null}
     </>
@@ -118,7 +118,7 @@ function ManagedWorkspacesPage() {
           <ul className="mt-2 flex flex-col gap-1">
             {overview.workspaces.map((workspace) => (
               <li key={workspace.id}>
-                <a className="link" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
+                <a className="underline underline-offset-4" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
                 {targets(workspace, true)}
               </li>
             ))}
@@ -130,7 +130,7 @@ function ManagedWorkspacesPage() {
             <ul className="mt-2 flex flex-col gap-1">
               {overview.descendants.map((workspace) => (
                 <li key={workspace.id}>
-                  <a className="link" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
+                  <a className="underline underline-offset-4" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
                   {targets(workspace, false)}
                 </li>
               ))}
@@ -185,13 +185,13 @@ function ManagedWorkspacesPage() {
         <p className="mt-2 text-sm opacity-80">{labels.offerExplanation}</p>
         {overview.modeEnabled ? (
           <p className="mt-2">
-            <a className="link" href={`${base}/presets/invitations/new`}>{labels.presetInvite}</a>
+            <a className="underline underline-offset-4" href={`${base}/presets/invitations/new`}>{labels.presetInvite}</a>
           </p>
         ) : null}
       </section>
 
       <p>
-        <a className="link" href={`${base}/presets`}>{labels.presets}</a>
+        <a className="underline underline-offset-4" href={`${base}/presets`}>{labels.presets}</a>
       </p>
     </div>
   )

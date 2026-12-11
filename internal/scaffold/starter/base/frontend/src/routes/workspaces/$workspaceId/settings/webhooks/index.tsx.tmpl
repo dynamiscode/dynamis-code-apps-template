@@ -304,7 +304,7 @@ function WorkspaceWebhooksPage() {
                   aria-describedby={fields.name ? 'webhook-name-error' : undefined}
                   className="mt-1 min-h-11 w-full max-w-md"
                 />
-                {fields.name ? <p id="webhook-name-error" className="text-error mt-1 text-sm">{fields.name}</p> : null}
+                {fields.name ? <p id="webhook-name-error" className="text-destructive mt-1 text-sm">{fields.name}</p> : null}
               </div>
               <div>
                 <label htmlFor="webhook-url" className="mt-1 block font-medium">{labels.endpoint}</label>
@@ -317,7 +317,7 @@ function WorkspaceWebhooksPage() {
                   className="mt-1 min-h-11 w-full max-w-md"
                 />
                 <p id="webhook-url-help" className="mt-1 text-sm opacity-80">{labels.endpointHelp}</p>
-                {fields.url ? <p id="webhook-url-error" className="text-error mt-1 text-sm">{fields.url}</p> : null}
+                {fields.url ? <p id="webhook-url-error" className="text-destructive mt-1 text-sm">{fields.url}</p> : null}
               </div>
               <div>
                 <label htmlFor="webhook-token" className="mt-1 block font-medium">{labels.token}</label>
@@ -334,7 +334,7 @@ function WorkspaceWebhooksPage() {
                   ))}
                 </ShadcnNativeSelect>
                 <p id="webhook-token-help" className="mt-1 text-sm opacity-80">{labels.tokenHelp}</p>
-                {fields.tokenId ? <p id="webhook-token-error" className="text-error mt-1 text-sm">{fields.tokenId}</p> : null}
+                {fields.tokenId ? <p id="webhook-token-error" className="text-destructive mt-1 text-sm">{fields.tokenId}</p> : null}
               </div>
               <fieldset aria-describedby="webhook-events-help">
                 <legend className="font-medium">{labels.events}</legend>
@@ -354,7 +354,7 @@ function WorkspaceWebhooksPage() {
                     </label>
                   ))}
                 </div>
-                {fields.events ? <p id="webhook-events-error" className="text-error mt-1 text-sm">{fields.events}</p> : null}
+                {fields.events ? <p id="webhook-events-error" className="text-destructive mt-1 text-sm">{fields.events}</p> : null}
               </fieldset>
               <div>
                 <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null}>

@@ -212,7 +212,7 @@ function PresetInvitationPage() {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
-        <p className="mt-2"><a className="link" href="/">{labels.home}</a></p>
+        <p className="mt-2"><a className="underline underline-offset-4" href="/">{labels.home}</a></p>
       </main>
     )
   }
@@ -289,7 +289,7 @@ function PresetInvitationPage() {
             <ShadcnInput id="preset-email" type="text" inputMode="email" autoComplete="email" className="w-full max-w-xl"
               value={email} aria-invalid={fields.email ? true : undefined} aria-describedby={fields.email ? 'preset-email-error' : undefined}
               onChange={(event) => setEmail(event.target.value)} />
-            {fields.email ? <p id="preset-email-error" className="text-error text-sm">{fields.email}</p> : null}
+            {fields.email ? <p id="preset-email-error" className="text-destructive text-sm">{fields.email}</p> : null}
           </div>
 
           <div className="flex flex-col gap-2">
@@ -386,7 +386,7 @@ function ActionSelect(props: { id: string; label: string; value: ActionChoice; l
         onChange={(event) => props.onChange(event.target.value as ActionChoice)}>
         {options.map((option) => <option key={option || 'empty'} value={option}>{optionLabel(option)}</option>)}
       </ShadcnNativeSelect>
-      {props.error ? <p id={`${props.id}-error`} className="text-error text-sm">{props.error}</p> : null}
+      {props.error ? <p id={`${props.id}-error`} className="text-destructive text-sm">{props.error}</p> : null}
     </div>
   )
 }
@@ -400,7 +400,7 @@ function LimitControl(props: { id: string; label: string; draft: LimitDraft; lab
       <ShadcnInput id={valueId} type="text" inputMode="numeric" className="w-full max-w-xl" value={props.draft.value}
         aria-invalid={props.fieldError ? true : undefined} aria-describedby={props.fieldError ? `${valueId}-error` : undefined}
         onChange={(event) => props.onValue(event.target.value)} />
-      {props.fieldError ? <p id={`${valueId}-error`} className="text-error text-sm">{props.fieldError}</p> : null}
+      {props.fieldError ? <p id={`${valueId}-error`} className="text-destructive text-sm">{props.fieldError}</p> : null}
     </div>
   )
 }

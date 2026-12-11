@@ -170,8 +170,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting} noValidate>
             <input type="text" name="website" tabIndex={-1} aria-hidden="true" autoComplete="off" className="hidden" />
 
-            <label className="form-control mt-4 w-full" htmlFor="name">
-              <span className="label-text pb-1 font-semibold">Name</span>
+            <label className="flex flex-col mt-4 w-full" htmlFor="name">
+              <span className="text-sm pb-1 font-semibold">Name</span>
               <ShadcnInput
                 ref={(el) => {
                   fieldRefs.current.name = el
@@ -193,8 +193,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
               ) : null}
             </label>
 
-            <label className="form-control mt-4 w-full" htmlFor="phone">
-              <span className="label-text pb-1 font-semibold">Phone</span>
+            <label className="flex flex-col mt-4 w-full" htmlFor="phone">
+              <span className="text-sm pb-1 font-semibold">Phone</span>
               <ShadcnInput
                 ref={(el) => {
                   fieldRefs.current.phone = el
@@ -215,8 +215,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
               ) : null}
             </label>
 
-            <label className="form-control mt-4 w-full" htmlFor="email">
-              <span className="label-text pb-1 font-semibold">Email</span>
+            <label className="flex flex-col mt-4 w-full" htmlFor="email">
+              <span className="text-sm pb-1 font-semibold">Email</span>
               <ShadcnInput
                 ref={(el) => {
                   fieldRefs.current.email = el
@@ -237,8 +237,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
               ) : null}
             </label>
 
-            <label className="form-control mt-4 w-full" htmlFor="notes">
-              <span className="label-text pb-1 font-semibold">Notes (optional)</span>
+            <label className="flex flex-col mt-4 w-full" htmlFor="notes">
+              <span className="text-sm pb-1 font-semibold">Notes (optional)</span>
               <Textarea
                 ref={(el) => {
                   fieldRefs.current.notes = el

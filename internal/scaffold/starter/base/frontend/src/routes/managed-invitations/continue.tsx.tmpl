@@ -276,8 +276,8 @@ function ManagedInvitationContinuationPage() {
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onAccept} aria-busy={submitting}>
-            <label className="form-control mt-2 block" htmlFor="managed-name">
-              <span className="label-text">{labels.workspaceName}</span>
+            <label className="mt-2 block" htmlFor="managed-name">
+              <span className="text-sm">{labels.workspaceName}</span>
             </label>
             <ShadcnInput
               id="managed-name"
@@ -288,8 +288,8 @@ function ManagedInvitationContinuationPage() {
               onChange={(event) => setName(event.target.value)}
               className="mt-1 w-full"
             />
-            <label className="form-control mt-4 block" htmlFor="managed-locale">
-              <span className="label-text">{labels.languageFallback}</span>
+            <label className="mt-4 block" htmlFor="managed-locale">
+              <span className="text-sm">{labels.languageFallback}</span>
             </label>
             <ShadcnNativeSelect
               id="managed-locale"

@@ -207,7 +207,7 @@ function WorkspaceMembersPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">
+          <a className="underline underline-offset-4" href="/">
             {labels.home}
           </a>
         </p>
@@ -478,7 +478,7 @@ function WorkspaceMembersPage() {
           {labels.search}
         </button>
         {search.q || search.role || search.email ? (
-          <a className="link min-h-11 content-center" href={`${pagePath}${search.sort ? `?sort=${search.sort}` : ''}`}>
+          <a className="underline underline-offset-4 min-h-11 content-center" href={`${pagePath}${search.sort ? `?sort=${search.sort}` : ''}`}>
             {labels.clearFilters}
           </a>
         ) : null}
@@ -489,7 +489,7 @@ function WorkspaceMembersPage() {
           {labels.none}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-box">
+        <div className="overflow-x-auto rounded-sm">
           <Table>
             <thead>
               <tr>

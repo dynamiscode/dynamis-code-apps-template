@@ -107,7 +107,7 @@ function InvitationContinuationPage() {
   if (notice) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="invitation-heading" className="rounded-2xl bg-base-100 shadow-xl">
+        <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h1 id="invitation-heading" className="text-2xl font-bold">
               {labels.joined}
@@ -163,7 +163,7 @@ function InvitationContinuationPage() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             {labels.title}
@@ -215,7 +215,7 @@ function refusalMessage(labels: Record<string, string>, code: string): string {
 function Unavailable({ labels }: { labels: Record<string, string> }) {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-base-100 shadow-xl">
+      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             {labels.unavailable}

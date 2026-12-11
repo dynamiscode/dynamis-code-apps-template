@@ -307,7 +307,7 @@ function WorkspaceAPITokensPage() {
                   aria-describedby={fields.name ? 'token-name-error' : undefined}
                   className="min-h-11 w-full max-w-md"
                 />
-                {fields.name ? <p id="token-name-error" className="text-error mt-1 text-sm">{fields.name}</p> : null}
+                {fields.name ? <p id="token-name-error" className="text-destructive mt-1 text-sm">{fields.name}</p> : null}
               </div>
               <fieldset aria-describedby={fields.scopes ? 'token-scopes-error' : undefined}>
                 <legend className="font-medium">{labels.scopes}</legend>
@@ -329,7 +329,7 @@ function WorkspaceAPITokensPage() {
                     ))}
                   </div>
                 )}
-                {fields.scopes ? <p id="token-scopes-error" className="text-error mt-1 text-sm">{fields.scopes}</p> : null}
+                {fields.scopes ? <p id="token-scopes-error" className="text-destructive mt-1 text-sm">{fields.scopes}</p> : null}
               </fieldset>
               <div>
                 <label htmlFor="token-expiry" className="mt-1 block font-medium">
@@ -342,7 +342,7 @@ function WorkspaceAPITokensPage() {
                   aria-describedby={fields.expiresAt ? 'token-expiry-error' : undefined}
                   className="min-h-11 w-full max-w-md"
                 />
-                {fields.expiresAt ? <p id="token-expiry-error" className="text-error mt-1 text-sm">{fields.expiresAt}</p> : null}
+                {fields.expiresAt ? <p id="token-expiry-error" className="text-destructive mt-1 text-sm">{fields.expiresAt}</p> : null}
               </div>
               <div>
                 <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null}>

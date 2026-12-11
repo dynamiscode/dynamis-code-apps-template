@@ -254,7 +254,7 @@ function WorkspaceAllowancesPage() {
             <p className="mt-2">{labels.currentCount}: {review.account.count} · {labels.allowance}: {review.account.limit === null ? labels.unlimited : review.account.limit}</p>
             <form onSubmit={(e) => void submitAllowance(e, review.account, true)}>
               <label className="mt-3 flex min-h-11 items-center gap-2" htmlFor="allowance-review-confirm">
-                <Checkbox id="allowance-review-confirm" type="checkbox" checked={reviewConfirm} onChange={(e) => setReviewConfirm(e.target.checked)} disabled={savingID !== null} />
+                <Checkbox id="allowance-review-confirm" checked={reviewConfirm} onChange={(e) => setReviewConfirm(e.target.checked)} disabled={savingID !== null} />
                 <span>{labels.reviewConfirm}</span>
               </label>
               <Button type="submit" className="mt-3 min-h-11" disabled={savingID !== null}>
@@ -326,7 +326,7 @@ function WorkspaceAllowancesPage() {
               <Input id="attest-reference" name="reference" type="text" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
             </label>
             <label className="flex min-h-11 items-center gap-2" htmlFor="attest-confirmed">
-              <Checkbox id="attest-confirmed" name="attested" type="checkbox" value="yes" disabled={attesting} />
+              <Checkbox id="attest-confirmed" name="attested" value="yes" disabled={attesting} />
               <span>{labels.attested}</span>
             </label>
             <Button type="submit" className="min-h-11 self-start" disabled={attesting}>

@@ -156,7 +156,7 @@ function EngagementBoardPage() {
     return (
       <div className="flex flex-col gap-4">
         <a className="underline underline-offset-2 w-fit" href={engagementsHref}>{labels.back}</a>
-        <section className="flex min-w-0 flex-col rounded-2xl bg-base-100 p-5 shadow-xl" aria-labelledby="engagement-board-denied-heading">
+        <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-labelledby="engagement-board-denied-heading">
           <h1 id="engagement-board-denied-heading" className="text-2xl font-bold">{labels.denied}</h1>
           <p className="mt-2">{labels.deniedBody}</p>
         </section>
@@ -201,7 +201,7 @@ function EngagementBoardPage() {
       ) : null}
 
       {pending && csrf ? (
-        <section className="flex min-w-0 flex-col rounded-2xl bg-base-100 p-5 shadow-xl" aria-labelledby="engagement-board-confirm-heading">
+        <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-labelledby="engagement-board-confirm-heading">
           <h2 id="engagement-board-confirm-heading" className="text-xl font-bold">{labels.confirmMove}</h2>
           <p className="mt-2">
             {labels.confirmText} <strong>{pending.item.name}</strong> → <strong>{moveTargetName(pending.stageId)}</strong>
@@ -224,7 +224,7 @@ function EngagementBoardPage() {
           {board.columns.map((column) => (
             <section
               key={column.stage.id}
-              className="flex min-w-72 flex-1 flex-col rounded-2xl bg-base-100 p-4 shadow-xl"
+              className="flex min-w-72 flex-1 flex-col rounded-2xl bg-background p-4 shadow-xl"
               aria-labelledby={`engagement-board-stage-${column.stage.id}`}
             >
               <h2 id={`engagement-board-stage-${column.stage.id}`} className="text-lg font-bold">
@@ -244,7 +244,7 @@ function EngagementBoardPage() {
               ) : (
                 <ul className="mt-3 flex flex-col gap-3">
                   {column.engagements.map((item) => (
-                    <li key={item.id} className="rounded-2xl bg-base-200 p-3">
+                    <li key={item.id} className="rounded-2xl bg-muted p-3">
                       <p className="font-medium">{item.name}</p>
                       <p className="text-sm opacity-80">{item.clientName}</p>
                       {item.canUpdate && csrf ? (

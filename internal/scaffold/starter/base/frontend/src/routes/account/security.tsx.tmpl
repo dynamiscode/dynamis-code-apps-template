@@ -323,8 +323,8 @@ function SecurityPage() {
   }
 
   const passwordField = (id: string) => (
-    <label className="form-control mt-2 w-full" htmlFor={id}>
-      <span className="label-text pb-1 font-semibold">{labels.passwordOptional}</span>
+    <label className="flex flex-col mt-2 w-full" htmlFor={id}>
+      <span className="text-sm pb-1 font-semibold">{labels.passwordOptional}</span>
       <ShadcnInput
         id={id}
         name="password"
@@ -412,8 +412,8 @@ function SecurityPage() {
                     <input type="hidden" name="action" value="totp-complete" />
                     <input type="hidden" name="csrf" value={csrf} />
                     <input type="hidden" name="challenge" value={enrollment.challenge} />
-                    <label className="form-control w-full" htmlFor="totp-enrollment-code">
-                      <span className="label-text pb-1 font-semibold">{labels.authenticatorCode}</span>
+                    <label className="flex flex-col w-full" htmlFor="totp-enrollment-code">
+                      <span className="text-sm pb-1 font-semibold">{labels.authenticatorCode}</span>
                       <ShadcnInput
                         id="totp-enrollment-code"
                         name="code"
@@ -461,7 +461,7 @@ function SecurityPage() {
                   key={passkey.id}
                   method="post"
                   action="/account/security"
-                  className="mt-6 border-t border-base-200 pt-4"
+                  className="mt-6 border-t border-border pt-4"
                   onSubmit={onRemove('passkey', passkey.id)}
                   aria-busy={busy === 'passkey-remove'}
                 >
@@ -494,7 +494,7 @@ function SecurityPage() {
                   <ul className="mt-3 grid gap-2">
                     {recoveryCodes.map((code) => (
                       <li key={code}>
-                        <code className="block rounded bg-base-200 px-3 py-2 break-all">{code}</code>
+                        <code className="block rounded bg-muted px-3 py-2 break-all">{code}</code>
                       </li>
                     ))}
                   </ul>

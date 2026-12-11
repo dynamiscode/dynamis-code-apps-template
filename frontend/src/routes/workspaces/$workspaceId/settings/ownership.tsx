@@ -309,7 +309,6 @@ function OwnershipPage() {
           id={id}
           name="confirm"
           value="yes"
-          type="checkbox"
           className="mt-0.5 shrink-0"
           required
           checked={confirmChecked}
@@ -340,7 +339,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'propose' && selectedMember ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.propose}>
+        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.propose}>
           <p>{labels.proposeExplanation.replace('{{.email}}', selectedMember.email)}</p>
           <form
             method="post"
@@ -374,7 +373,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'pending' && pending ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.cancel}>
+        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.cancel}>
           {pending.targetEmail === '' ? (
             <p>{labels.unavailable}</p>
           ) : (
@@ -400,7 +399,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'accept' && pending ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.accept}>
+        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.accept}>
           <p>{labels.acceptExplanation}</p>
           <p className="mt-2">
             {labels.expires.replace('{{.time}}', formatTime(locale, pending.expiresAt))}
@@ -423,7 +422,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'leave' ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.leave}>
+        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.leave}>
           <p>{labels.leaveExplanation}</p>
           <form
             method="post"

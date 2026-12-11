@@ -413,7 +413,6 @@ function ManagedGrantsPage() {
                   <label className="flex min-h-11 items-center gap-2" htmlFor={`grants-${category}-exercise`}>
                     <Checkbox
                       id={`grants-${category}-exercise`}
-                      type="checkbox"
                       
                       checked={currentDraft[category].exercise}
                       disabled={busy}
@@ -429,7 +428,6 @@ function ManagedGrantsPage() {
                   <label className="flex min-h-11 items-center gap-2" htmlFor={`grants-${category}-delegate`}>
                     <Checkbox
                       id={`grants-${category}-delegate`}
-                      type="checkbox"
                       
                       checked={currentDraft[category].delegate}
                       disabled={busy}

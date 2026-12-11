@@ -187,12 +187,12 @@ export function ListViewSwitcher({
     <>
     <noscript>
       <style>{'.saved-views-enhanced{display:none}'}</style>
-      <details className="rounded-box border border-base-200 p-3">
+      <details className="rounded-sm border border-border p-3">
         <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.title}</summary>
         <p>{labels.intro}</p>
-        <p><a className="link" href={`${pagePath}?all=1`}>{labels.all}</a></p>
+        <p><a className="underline underline-offset-4" href={`${pagePath}?all=1`}>{labels.all}</a></p>
         {context?.views.map((view) => (
-          <section key={view.id} className="my-3 border-t border-base-200 pt-3">
+          <section key={view.id} className="my-3 border-t border-border pt-3">
             <h3 className="font-semibold">{view.name}{view.default ? ` · ${labels.default}` : ''}</h3>
             <form method="post" action={actionPath}>
               {common}<input type="hidden" name="action" value="apply" /><input type="hidden" name="viewId" value={view.id} />
@@ -222,7 +222,7 @@ export function ListViewSwitcher({
             </form> : null}
           </section>
         ))}
-        <form method="post" action={actionPath} className="my-3 border-t border-base-200 pt-3">
+        <form method="post" action={actionPath} className="my-3 border-t border-border pt-3">
           {common}<input type="hidden" name="action" value="columns" />
           <fieldset><legend>{labels.columns}</legend>
             {nativeOrder.map((key, index) => (
@@ -238,7 +238,7 @@ export function ListViewSwitcher({
           </fieldset>
           <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{labels.columns}</button>
         </form>
-        {canSave ? <form method="post" action={actionPath} className="my-3 border-t border-base-200 pt-3">
+        {canSave ? <form method="post" action={actionPath} className="my-3 border-t border-border pt-3">
           {common}<input type="hidden" name="action" value="create" />
           <label>{labels.name}<ShadcnInput  name="name" required maxLength={60} /></label>
           {context?.canShare ? <label><Checkbox name="shared" value="1" />{labels.sharedLabel}</label> : null}
@@ -246,7 +246,7 @@ export function ListViewSwitcher({
         </form> : null}
       </details>
     </noscript>
-    <details className="dropdown saved-views-enhanced">
+    <details className="relative inline-block saved-views-enhanced">
       <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} aria-label={labels.title}>
         {labels.title}
         {context?.views.some((view) => sameQuery(view.query, currentQuery)) ? (
@@ -255,17 +255,17 @@ export function ListViewSwitcher({
           </span>
         ) : null}
       </summary>
-      <div className={`dropdown-content ${listKey === 'clients' ? 'right-0' : 'left-0'} z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-box border border-base-200 bg-base-100 p-3 shadow-lg sm:left-auto sm:right-0`}>
+      <div className={`absolute ${listKey === 'clients' ? 'right-0' : 'left-0'} z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-sm border border-border bg-background p-3 shadow-lg sm:left-auto sm:right-0`}>
         <p className="text-sm">{labels.intro}</p>
         {error ? (
-          <p role="alert" className="mt-2 text-sm text-error">
+          <p role="alert" className="mt-2 text-sm text-destructive">
             {error}
           </p>
         ) : null}
         {context ? (
           <>
             {context.visible ? (
-              <details className="mt-3 border-b border-base-200 pb-3">
+              <details className="mt-3 border-b border-border pb-3">
                 <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>{labels.columns}</summary>
                 {(() => {
                   const visible = context.visible ?? {}
@@ -340,7 +340,7 @@ export function ListViewSwitcher({
                           <summary className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} aria-label={`${labels.manage}: ${view.name}`}>
                             {labels.manage}
                           </summary>
-                          <div className="mt-2 flex w-full flex-col gap-3 rounded-box border border-base-200 bg-base-100 p-3">
+                          <div className="mt-2 flex w-full flex-col gap-3 rounded-sm border border-border bg-background p-3">
                             <button
                               type="button"
                               className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
@@ -405,7 +405,7 @@ export function ListViewSwitcher({
               })}
             </ul>
             {canSave ? (
-              <form onSubmit={onCreate} className="mt-4 flex flex-col gap-2 border-t border-base-200 pt-3">
+              <form onSubmit={onCreate} className="mt-4 flex flex-col gap-2 border-t border-border pt-3">
                 <label htmlFor="list-view-new-name" className="text-sm font-medium">
                   {labels.name}
                 </label>

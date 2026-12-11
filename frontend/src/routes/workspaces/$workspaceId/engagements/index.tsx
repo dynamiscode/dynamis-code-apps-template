@@ -431,7 +431,7 @@ function WorkspaceEngagementsPage() {
                     </NativeSelect>
                   </div>
                   <label className="flex min-h-11 items-center gap-2">
-                    <Checkbox type="checkbox" name="confirm" value="yes" required />
+                    <Checkbox name="confirm" value="yes" required />
                     {labels.bulkConfirm}
                   </label>
                   <Button
@@ -442,7 +442,7 @@ function WorkspaceEngagementsPage() {
                     {labels.bulkMoveSelected}
                   </Button>
                   {moveError ? (
-                    <p role="alert" className="w-full text-error">
+                    <p role="alert" className="w-full text-destructive">
                       {moveError}
                     </p>
                   ) : null}
@@ -450,13 +450,12 @@ function WorkspaceEngagementsPage() {
               ) : null}
 
               <div className="overflow-x-auto rounded-2xl">
-                <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-base-300" aria-label={labels.title}>
+                <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border" aria-label={labels.title}>
                   <thead>
                     <tr>
                       {context.selectable ? (
                         <th>
                           <Checkbox
-                            type="checkbox"
                             aria-label={labels.bulkMoveSelected}
                             checked={movable.length > 0 && movable.every((e) => selected.includes(e.id))}
                             onChange={(event) =>
@@ -494,7 +493,6 @@ function WorkspaceEngagementsPage() {
                           <td>
                             {engagement.canUpdate ? (
                               <Checkbox
-                                type="checkbox"
                                 checked={selected.includes(engagement.id)}
                                 onChange={(event) =>
                                   setSelected((prev) =>
@@ -540,7 +538,7 @@ function WorkspaceEngagementsPage() {
                   {labels.previous}
                 </a>
               ) : (
-                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 btn-disabled' })} aria-disabled="true">
+                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 pointer-events-none opacity-50' })} aria-disabled="true">
                   {labels.previous}
                 </span>
               )}
@@ -552,7 +550,7 @@ function WorkspaceEngagementsPage() {
                   {labels.next}
                 </a>
               ) : (
-                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 btn-disabled' })} aria-disabled="true">
+                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 pointer-events-none opacity-50' })} aria-disabled="true">
                   {labels.next}
                 </span>
               )}

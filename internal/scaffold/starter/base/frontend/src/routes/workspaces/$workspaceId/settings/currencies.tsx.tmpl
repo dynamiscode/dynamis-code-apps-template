@@ -96,7 +96,7 @@ function CurrencySettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-4" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -220,7 +220,7 @@ function CurrencySettingsPage() {
           ) : null}
           <p>
             {labels.reloadNote}{' '}
-            <a className="link" href={`${base}/settings/currencies`}>{labels.reload}</a>
+            <a className="underline underline-offset-4" href={`${base}/settings/currencies`}>{labels.reload}</a>
           </p>
         </div>
       ) : null}
