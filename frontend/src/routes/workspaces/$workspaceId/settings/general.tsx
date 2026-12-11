@@ -2,6 +2,7 @@ import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceGeneralSettings, updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings } from '../../../../server/workspace-general'
+import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
 
 type Locale = 'en' | 'es'
 type WorkspaceLocale = '' | 'en' | 'es'
@@ -56,6 +57,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/general')({
+  server: { handlers: { POST: ({ request, params }) => submitWorkspaceGeneralForm(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
@@ -74,7 +76,6 @@ function WorkspaceGeneralSettingsPage() {
   const general = data.status === 'ok' ? data.general : null
   const initialChoice: WorkspaceLocale = general?.locale === 'es' || general?.locale === 'en' ? general.locale : ''
   const [choice, setChoice] = useState<WorkspaceLocale>(initialChoice)
-  const [savedChoice, setSavedChoice] = useState<WorkspaceLocale>(initialChoice)
   const [localeError, setLocaleError] = useState<string | null>(null)
   const [notificationError, setNotificationError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -137,9 +138,6 @@ function WorkspaceGeneralSettingsPage() {
       setSaved(true)
       if (result.general?.canRead && (result.general.locale === 'en' || result.general.locale === 'es')) {
         setChoice(result.general.locale)
-        setSavedChoice(result.general.locale)
-      } else {
-        setSavedChoice(choice)
       }
       await router.invalidate()
     } catch {
@@ -221,6 +219,8 @@ function WorkspaceGeneralSettingsPage() {
           ) : null}
 
           <form method="post" onSubmit={onLocaleSubmit} aria-busy={savingLocale}>
+            <input type="hidden" name="csrf" value={csrfToken} />
+            <input type="hidden" name="operation" value="locale" />
             <label htmlFor="workspace-locale" className="mt-4 block font-medium">{labels.language}</label>
             <select
               id="workspace-locale"
@@ -238,7 +238,7 @@ function WorkspaceGeneralSettingsPage() {
             </select>
             {localeError ? <p id="workspace-locale-error" className="mt-1 text-sm">{localeError}</p> : null}
             {general.canManage ? (
-              <Button type="submit" disabled={savingLocale || choice === savedChoice} className="mt-6 min-h-11 w-full sm:w-auto">{savingLocale ? labels.saving : labels.save}</Button>
+              <Button type="submit" disabled={savingLocale} className="mt-6 min-h-11 w-full sm:w-auto">{savingLocale ? labels.saving : labels.save}</Button>
             ) : null}
           </form>
         </div>
@@ -267,6 +267,8 @@ function WorkspaceGeneralSettingsPage() {
             )}
 
             <form method="post" onSubmit={onNotificationSubmit} aria-busy={savingNotification}>
+              <input type="hidden" name="csrf" value={csrfToken} />
+              <input type="hidden" name="operation" value="notification" />
               <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
                 <div>
                   <label htmlFor="workspace-notification-type" className="block font-medium">{labels.notificationType}</label>

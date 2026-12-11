@@ -3,6 +3,7 @@ import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceCurrencies, saveWorkspaceCurrencies } from '../../../../server/workspace-currencies'
+import { submitWorkspaceCurrenciesForm } from '../../../../server/workspace-currencies-form'
 import type { CurrencySettingRow } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -54,6 +55,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/currencies')({
+  server: { handlers: { POST: ({ request, params }) => submitWorkspaceCurrenciesForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Currencies' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -236,6 +238,9 @@ function CurrencySettingsPage() {
       ) : null}
 
       <form method="post" onSubmit={onSubmit} aria-busy={saving}>
+        <input type="hidden" name="csrf" value={csrfToken} />
+        <input type="hidden" name="revision" value={baselineRevision} />
+        <input type="hidden" name="current" value={JSON.stringify(contextCanRead ? rows.map(({ code, decimals, default: isDefault }) => ({ code, decimals, default: isDefault })) : [])} />
         <div className="card bg-base-100 shadow-xl">
           <div className="card-body flex flex-col gap-4 p-6 sm:p-8">
             <p>{labels.defaultHelp}</p>
@@ -251,7 +256,7 @@ function CurrencySettingsPage() {
                     type="radio"
                     name="default"
                     value={row.code}
-                    checked={defaultCode === row.code}
+                    checked={!makeNewDefault && defaultCode === row.code}
                     disabled={!canWrite || (row.legacy && !row.legacyDefault)}
                     onChange={() => { setDefaultCode(row.code); setMakeNewDefault(false) }}
                   />
@@ -262,7 +267,8 @@ function CurrencySettingsPage() {
                     <input
                       className="checkbox"
                       type="checkbox"
-                      name={`remove_${row.code}`}
+                      name="remove"
+                      value={row.code}
                       checked={removeCodes.includes(row.code)}
                       onChange={(event) => toggleRemove(row.code, event.target.checked)}
                     />
