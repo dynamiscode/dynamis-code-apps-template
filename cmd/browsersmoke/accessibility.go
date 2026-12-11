@@ -103,7 +103,7 @@ func (s *a11yRun) flow() error {
 	if err := s.press("\t"); err != nil {
 		return err
 	}
-	if err := s.waitUntil(`document.activeElement?.matches('form button[type="submit"]')`); err != nil {
+	if err := s.waitUntil(`document.activeElement?.matches('form:has(#email) button[type="submit"]')`); err != nil {
 		return fmt.Errorf("login submit keyboard order: %w", err)
 	}
 	if err := s.goTo(s.base + "/password-reset"); err != nil {
@@ -155,7 +155,7 @@ func (s *a11yRun) flow() error {
 	if err := s.click(`input[name="locale"][value="` + s.locale + `"]`); err != nil {
 		return err
 	}
-	if err := s.click(`form button[type="submit"]`); err != nil {
+	if err := s.click(`form:has(input[name="locale"]) button[type="submit"]`); err != nil {
 		return err
 	}
 	if err := s.waitUntil(`Boolean(document.querySelector('[role="status"], [role="alert"]'))`); err != nil {
