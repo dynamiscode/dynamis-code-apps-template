@@ -1,5 +1,6 @@
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
+import { NativeSelect } from '../../../../components/ui/native-select'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
@@ -264,7 +265,7 @@ function NewEngagementPage() {
       </div>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-4 text-destructive outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-4 text-foreground outline-none">
           <span>{error}</span>
         </div>
       ) : null}
@@ -296,7 +297,7 @@ function NewEngagementPage() {
       ) : null}
 
       {noOpenStage ? (
-        <section aria-labelledby="no-open-stage-title" className="rounded-md border border-border bg-background">
+        <section aria-labelledby="no-open-stage-title" className="rounded-md border border-border bg-surface text-foreground">
           <div className="p-6 sm:p-8">
             <h2 id="no-open-stage-title" className="sr-only">{labels.noOpenStage}</h2>
             <p role="status">{labels.noOpenStage}</p>
@@ -313,7 +314,7 @@ function NewEngagementPage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="new-engagement-title" className="rounded-md border border-border bg-background">
+      <section aria-labelledby="new-engagement-title" className="rounded-md border border-border bg-surface text-foreground">
         <div className="p-6 sm:p-8">
           <h2 id="new-engagement-title" className="sr-only">{labels.create}</h2>
           <form method="post" action={`${workspacePath}/engagements/new`} className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
@@ -332,19 +333,19 @@ function NewEngagementPage() {
                 className="mt-1 min-h-11 w-full max-w-md"
               />
               {fieldErrors.name ? (
-                <p id="engagement-name-error" className="mt-1 text-sm text-destructive">{fieldErrors.name}</p>
+                <p id="engagement-name-error" className="mt-1 text-sm text-foreground">{fieldErrors.name}</p>
               ) : null}
             </div>
 
             <div>
               <label htmlFor="engagement-client" className="mt-1 block font-medium">{labels.client}</label>
-              <select
+              <NativeSelect
                 id="engagement-client" name="client" required
                 value={clientId} disabled={busy || pickerBusy}
                 aria-invalid={fieldErrors.client ? true : undefined}
                 aria-describedby="engagement-create-requirements engagement-client-error"
                 onChange={(event) => setClientId(event.target.value)}
-                className="mt-1 min-h-11 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-foreground"
+                className="mt-1 min-h-11 w-full max-w-md"
               >
                 <option value="">{labels.chooseClient}</option>
                 {selectedOption ? (
@@ -353,8 +354,8 @@ function NewEngagementPage() {
                 {picker.clients.map((client) => (
                   <option key={client.id} value={client.id}>{client.displayName}</option>
                 ))}
-              </select>
-              <p id="engagement-client-error" className="mt-1 text-sm text-destructive">
+              </NativeSelect>
+              <p id="engagement-client-error" className="mt-1 text-sm text-foreground">
                 {fieldErrors.client ?? ''}
               </p>
               {picker.clients.length === 0 && !selectedOption ? (
@@ -423,21 +424,21 @@ function NewEngagementPage() {
 
             <div>
               <label htmlFor="engagement-stage" className="mt-1 block font-medium">{labels.stage}</label>
-              <select
+              <NativeSelect
                 id="engagement-stage" name="stage" required
                 value={stageId} disabled={busy}
                 aria-invalid={fieldErrors.stage ? true : undefined}
                 aria-describedby={fieldErrors.stage ? 'engagement-stage-error' : undefined}
                 onChange={(event) => setStageId(event.target.value)}
-                className="mt-1 min-h-11 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-foreground"
+                className="mt-1 min-h-11 w-full max-w-md"
               >
                 <option value="">{labels.selectStage}</option>
                 {stages.map((stage) => (
                   <option key={stage.id} value={stage.id}>{stage.name}</option>
                 ))}
-              </select>
+              </NativeSelect>
               {fieldErrors.stage ? (
-                <p id="engagement-stage-error" className="mt-1 text-sm text-destructive">{fieldErrors.stage}</p>
+                <p id="engagement-stage-error" className="mt-1 text-sm text-foreground">{fieldErrors.stage}</p>
               ) : null}
             </div>
 
@@ -454,7 +455,7 @@ function NewEngagementPage() {
                 className="mt-1 min-h-11 w-full max-w-md"
               />
               {fieldErrors.notes ? (
-                <p id="engagement-notes-error" className="mt-1 text-sm text-destructive">{fieldErrors.notes}</p>
+                <p id="engagement-notes-error" className="mt-1 text-sm text-foreground">{fieldErrors.notes}</p>
               ) : null}
             </div>
 
