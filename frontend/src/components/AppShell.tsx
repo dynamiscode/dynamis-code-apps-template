@@ -163,7 +163,7 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
   )
 }
 
-export function AppShell({ shell, children }: { shell: ShellContext; children: ReactNode }) {
+export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf: string | null; children: ReactNode }) {
   const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const pathname = useLocation({ select: (location) => location.pathname })
@@ -172,16 +172,23 @@ export function AppShell({ shell, children }: { shell: ShellContext; children: R
   const current: ShellWorkspace | null = shell.currentWorkspace
   const permissions = new Set(current?.permissions ?? [])
   const can = (permission: string) => permissions.has(permission)
+  const features = new Set(current?.features ?? [])
   const displayName = shell.user.displayName.trim() || shell.user.email
 
-  const workspaceLinks: { href: string; label: string; permission: string }[] = current
+  const workspaceLinks = current
     ? [
-        { href: workspacePath(current.id), label: labels.home!, permission: 'workspace:read' },
-        { href: workspacePath(current.id, '/settings/members'), label: labels.members!, permission: 'members:read' },
-        { href: workspacePath(current.id, '/settings'), label: labels.settings!, permission: 'workspace:update' },
-        { href: workspacePath(current.id, '/settings/audit'), label: labels.audit!, permission: 'audit:read' },
-        { href: workspacePath(current.id, '/settings/export'), label: labels.export!, permission: 'workspace:export' },
-      ].filter((link) => can(link.permission))
+        { href: workspacePath(current.id), label: labels.home!, visible: can('workspace:read') },
+        { href: workspacePath(current.id, '/clients'), label: labels.clients!, visible: features.has('clients') && can('clients:read') },
+        { href: workspacePath(current.id, '/engagements'), label: labels.engagements!, visible: features.has('clients') && can('engagements:read') },
+        { href: workspacePath(current.id, '/files'), label: labels.files!, visible: features.has('files') && (can('files:read') || can('files:create')) },
+        { href: workspacePath(current.id, '/catalog'), label: labels.catalog!, visible: features.has('catalog') && (can('catalog_entries:read') || (can('catalog_entries:create') && can('prices:create') && can('currencies:read'))) },
+        { href: workspacePath(current.id, '/transactions'), label: labels.transactions!, visible: features.has('transactions') && (can('transactions:read') || can('transactions:create')) },
+        { href: workspacePath(current.id, '/scheduling'), label: labels.scheduling!, visible: features.has('catalog') && (can('scheduling_resources:read') || can('scheduling_resources:create') || can('working_hours:update') || (can('scheduling_resources:update') && can('members:read'))) },
+        { href: workspacePath(current.id, '/settings/members'), label: labels.members!, visible: can('members:read') },
+        { href: workspacePath(current.id, '/settings'), label: labels.settings!, visible: can('workspace:read') },
+        { href: workspacePath(current.id, '/settings/audit'), label: labels.audit!, visible: can('audit:read') },
+        { href: workspacePath(current.id, '/settings/export'), label: labels.export!, visible: can('workspace:export') },
+      ].filter((link) => link.visible)
     : []
 
   const accountLinks = [
@@ -266,9 +273,14 @@ export function AppShell({ shell, children }: { shell: ShellContext; children: R
                 </a>
               </li>
             ))}
+            {csrf ? <li><form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="sessionId" value={shell.sessionId} /><button role="menuitem" type="submit">{labels.signOut}</button></form></li> : null}
           </Menu>
         </div>
       </header>
+      <noscript>
+        <nav aria-label={labels.workspaceNav}><ul>{workspaceLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul></nav>
+        <nav aria-label={labels.accountNav}><ul>{accountLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul>{csrf ? <form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="sessionId" value={shell.sessionId} /><button type="submit">{labels.signOut}</button></form> : null}</nav>
+      </noscript>
 
       <div className="flex items-start">
         <aside

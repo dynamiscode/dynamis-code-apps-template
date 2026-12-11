@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadSessions, revokeSession } from '../../server/sessions'
 import type { AccountSession } from '../../server/private-ui-types'
+import { getCookies } from '@tanstack/react-start/server'
+import { privateUIFetch, publicOrigin } from '../../server/private-ui'
+import { clearSessionCookies } from '../../server/session'
 
 type Locale = 'en' | 'es'
 
@@ -32,6 +35,27 @@ const LOGIN_RETURN = '/login?return_to=%2Faccount%2Fsessions'
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/account/sessions')({
+  server: { handlers: { POST: async ({ request }) => {
+    const cookies = getCookies()
+    if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403 })
+    const form = await request.formData()
+    const csrf = String(form.get('csrf') ?? '')
+    if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403 })
+    const session = await privateUIFetch({ path: '/_internal/ui/v1/session', method: 'GET', session: cookies['__Host-session'] })
+    if (session.status === 401) {
+      clearSessionCookies()
+      return new Response(null, { status: 303, headers: { Location: '/login', 'Cache-Control': 'private, no-store' } })
+    }
+    if (!session.ok) return new Response('Unable to sign out. Please try again.', { status: 503, headers: { 'Cache-Control': 'private, no-store' } })
+    const current = await session.json()
+    const response = await privateUIFetch({
+      path: `/_internal/ui/v1/account/sessions/${encodeURIComponent(current.sessionId)}/revoke`,
+      method: 'POST', session: cookies['__Host-session'], csrf, origin: request.headers.get('origin') ?? undefined,
+    })
+    if (!response.ok && response.status !== 401) return new Response('Unable to sign out. Please try again.', { status: 503, headers: { 'Cache-Control': 'private, no-store' } })
+    clearSessionCookies()
+    return new Response(null, { status: 303, headers: { Location: '/login', 'Cache-Control': 'private, no-store' } })
+  } } },
   head: () => ({ meta: [{ title: 'Sessions' }] }),
   loader: async () => {
     const result = await loadSessions()

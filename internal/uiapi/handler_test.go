@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -200,6 +201,23 @@ func TestShellContextReturnsProfileWorkspacesPermissionsAndCurrent(t *testing.T)
 	for _, want := range []string{`"email":"owner@example.com"`, `"name":"Alpha"`, `"role":"owner"`, `"workspace:read"`, `"workspace:delete"`, `"currentWorkspaceId":`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %s: %s", want, body)
+		}
+	}
+	var decoded struct {
+		CurrentWorkspace struct {
+			Features []string `json:"features"`
+		} `json:"currentWorkspace"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	installed, err := service.InstalledManagedFeatures(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, feature := range installed {
+		if !slices.Contains(decoded.CurrentWorkspace.Features, feature) {
+			t.Fatalf("installed feature %q missing from shell: %v", feature, decoded.CurrentWorkspace.Features)
 		}
 	}
 	if got := response.Header().Get("Cache-Control"); got != "private, no-store" {

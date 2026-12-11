@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadAccount, updateAccountProfile, updateNotificationPreference } from '../../server/account'
+import { getCookies } from '@tanstack/react-start/server'
+import { privateUIFetch, publicOrigin, readProblem } from '../../server/private-ui'
+import { clearSessionCookies } from '../../server/session'
 
 type Locale = 'en' | 'es'
 type NotificationType = 'security' | 'workspace' | 'system'
@@ -43,6 +46,27 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/account/')({
+  server: { handlers: { POST: async ({ request }) => {
+    const cookies = getCookies()
+    if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403 })
+    const form = await request.formData()
+    const csrf = String(form.get('csrf') ?? '')
+    if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403 })
+    const response = await privateUIFetch({
+      path: '/_internal/ui/v1/account', method: 'PATCH', session: cookies['__Host-session'], csrf,
+      origin: request.headers.get('origin') ?? undefined,
+      body: JSON.stringify({ displayName: String(form.get('displayName') ?? ''), timezone: String(form.get('timezone') ?? ''), locale: String(form.get('locale') ?? ''), theme: String(form.get('theme') ?? '') }),
+    })
+    if (response.status === 401) {
+      clearSessionCookies()
+      return new Response(null, { status: 303, headers: { Location: '/login?return_to=%2Faccount', 'Cache-Control': 'private, no-store' } })
+    }
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      return new Response(problem?.detail ?? 'Unable to save account settings.', { status: response.status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' } })
+    }
+    return new Response(null, { status: 303, headers: { Location: '/account', 'Cache-Control': 'private, no-store' } })
+  } } },
   head: () => ({ meta: [{ title: 'Account' }] }),
   loader: async () => {
     const result = await loadAccount()
@@ -171,9 +195,10 @@ function AccountPage() {
           ) : null}
 
           <form method="post" onSubmit={onProfileSubmit} aria-busy={savingProfile}>
+            <input type="hidden" name="csrf" value={csrf} />
             <div className="mt-4">
               <label htmlFor="display-name" className="mb-1 block font-medium">{labels.displayName} <span className="font-normal">{labels.optional}</span></label>
-              <input id="account-email" type="email" readOnly value={user.email} className="input input-bordered min-h-11 w-full" />
+              <input id="display-name" name="displayName" type="text" autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="input input-bordered min-h-11 w-full" />
             </div>
             <div className="mt-4">
               <label htmlFor="account-email" className="mb-1 block font-medium">{labels.email}</label>

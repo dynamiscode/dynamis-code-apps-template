@@ -51,7 +51,7 @@ export const Route = createRootRoute({
 
 function Root() {
   useWebMCP()
-  const { shell } = Route.useLoaderData()
+  const { shell, csrf } = Route.useLoaderData()
   const locale = shell?.user.locale === 'es' ? 'es' : 'en'
   const theme = shell?.user.theme
   const dataTheme = theme === 'light' || theme === 'dark' ? theme : undefined
@@ -62,7 +62,7 @@ function Root() {
       </head>
       <body>
         {shell ? (
-          <AppShell shell={shell}>
+          <AppShell shell={shell} csrf={csrf}>
             <Outlet />
           </AppShell>
         ) : (
