@@ -1,3 +1,5 @@
+import { buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceClients } from '../../../../server/clients'
@@ -451,7 +453,7 @@ function WorkspaceClientsPage() {
               {{"}}"}}
             />
           {!isEmptyList && context.canCreate ? (
-            <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
+            <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
               {labels.newClient}
             </a>
           ) : null}
@@ -467,7 +469,7 @@ function WorkspaceClientsPage() {
           <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
           <p>{labels.emptyDescription}</p>
           {context.canCreate ? (
-            <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
+            <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
               {labels.newClient}
             </a>
           ) : null}
@@ -483,13 +485,13 @@ function WorkspaceClientsPage() {
               <label htmlFor="client-search" className="block font-medium">
                 {labels.search}
               </label>
-              <input
+              <Input
                 id="client-search"
                 name="q"
                 type="search"
                 defaultValue={search.q ?? ''}
                 placeholder={labels.searchPlaceholder}
-                className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+                className="mt-1 min-h-11 w-full sm:w-auto"
               />
             </div>
             <div>
@@ -506,7 +508,7 @@ function WorkspaceClientsPage() {
                 ).map(([value, label]) => (
                   <a
                     key={value}
-                    className={`btn join-item min-h-11 ${archived === value ? 'btn-primary' : 'btn-outline'}`}
+                    className={buttonVariants({ variant: archived === value ? 'default' : 'outline', className: 'min-h-11' })}
                     href={hrefFor(pagePath, search, { archived: value, page: 1, filter: search.filter?.filter((f) => !f.startsWith('archiveStatus:')) })}
                     aria-pressed={archived === value}
                   >
@@ -524,7 +526,7 @@ function WorkspaceClientsPage() {
               <input key={filter} type="hidden" name="filter" value={filter} />
             ))}
             {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
-            <button type="submit" className="btn btn-outline min-h-11 w-full sm:w-auto">
+            <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
               {labels.search}
             </button>
             {search.q || hasFilters || archived !== 'active' ? (
@@ -581,7 +583,7 @@ function WorkspaceClientsPage() {
                     <input key={filter} type="hidden" name="filter" value={filter} />
                   ))}
                   {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
-                  <button type="submit" className="btn btn-outline min-h-11">
+                  <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
                     {labels.search}
                   </button>
                 </form>
@@ -657,13 +659,13 @@ function WorkspaceClientsPage() {
                     ))}
                   </select>
                 ) : (
-                  <input
+                  <Input
                     id="filter-value"
                     name="filter_value"
                     defaultValue={search.filter_value}
                     type={selectedField.kind === 'date' ? 'date' : selectedField.kind === 'number' ? 'number' : 'text'}
                     step={selectedField.kind === 'number' ? 'any' : undefined}
-                    className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+                    className="mt-1 min-h-11 w-full sm:w-auto"
                   />
                 )}
               </div>
@@ -673,18 +675,18 @@ function WorkspaceClientsPage() {
                 <label htmlFor="filter-value-to" className="block font-medium">
                   {labels.valueTo}
                 </label>
-                <input
+                <Input
                   id="filter-value-to"
                   name="filter_value_to"
                   defaultValue={search.filter_value_to}
                   type={selectedField.kind === 'date' ? 'date' : selectedField.kind === 'number' ? 'number' : 'text'}
                   step={selectedField.kind === 'number' ? 'any' : undefined}
-                  className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+                  className="mt-1 min-h-11 w-full sm:w-auto"
                 />
               </div>
             ) : null}
-            <noscript><button type="submit" name="filter_action" value="configure" className="btn btn-outline min-h-11 w-full sm:w-auto">{labels.configureFilter}</button></noscript>
-            <button type="submit" name="filter_action" value="add" className="btn btn-outline min-h-11 w-full sm:w-auto">
+            <noscript><button type="submit" name="filter_action" value="configure" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.configureFilter}</button></noscript>
+            <button type="submit" name="filter_action" value="add" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
               {labels.addFilter}
             </button>
             {builderError || nativeBuilderError ? (
@@ -718,7 +720,7 @@ function WorkspaceClientsPage() {
                 <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
                 <p>{labels.emptyDescription}</p>
                 {context.canCreate ? (
-                  <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
+                  <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
                     {labels.newClient}
                   </a>
                 ) : null}
@@ -772,11 +774,11 @@ function WorkspaceClientsPage() {
           {context.total > 0 ? (
             <nav className="flex flex-wrap items-center gap-3" aria-label={labels.title}>
               {page > 1 ? (
-                <a className="btn btn-outline min-h-11" href={hrefFor(pagePath, search, { page: page - 1 })}>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor(pagePath, search, { page: page - 1 })}>
                   {labels.previous}
                 </a>
               ) : (
-                <span className="btn btn-outline min-h-11 btn-disabled" aria-disabled="true">
+                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 pointer-events-none opacity-50' })} aria-disabled="true">
                   {labels.previous}
                 </span>
               )}
@@ -784,11 +786,11 @@ function WorkspaceClientsPage() {
                 {labels.pageOf.replace('{page}', String(page)).replace('{pages}', String(pageCount))}
               </span>
               {page < pageCount ? (
-                <a className="btn btn-outline min-h-11" href={hrefFor(pagePath, search, { page: page + 1 })}>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor(pagePath, search, { page: page + 1 })}>
                   {labels.next}
                 </a>
               ) : (
-                <span className="btn btn-outline min-h-11 btn-disabled" aria-disabled="true">
+                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 pointer-events-none opacity-50' })} aria-disabled="true">
                   {labels.next}
                 </span>
               )}
@@ -813,7 +815,7 @@ function WorkspaceClientsPage() {
                 {(search.filter ?? []).map((filter) => (
                   <input key={filter} type="hidden" name="filter" value={filter} />
                 ))}
-                <button type="submit" className="btn btn-outline min-h-11">
+                <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
                   {labels.search}
                 </button>
               </form>

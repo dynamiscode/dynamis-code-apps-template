@@ -1,3 +1,6 @@
+import { buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
+import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { getCookies } from '@tanstack/react-start/server'
@@ -230,7 +233,7 @@ function NewClientPage() {
           <div className="flex flex-wrap gap-2">
             <a
               href={backHref}
-              className="btn btn-error min-h-11"
+              className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })}
               onClick={() => setConfirmDiscard(false)}
             >
               {labels.discard}
@@ -238,7 +241,7 @@ function NewClientPage() {
             <button
               ref={keepRef}
               type="button"
-              className="btn min-h-11"
+              className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}
               onClick={() => { setConfirmDiscard(false); nameRef.current?.focus() }}
             >
               {labels.keepEditing}
@@ -254,14 +257,14 @@ function NewClientPage() {
             <input type="hidden" name="csrf" value={csrf} />
             <div>
               <label htmlFor="client-display-name" className="mt-1 block font-medium">{labels.displayName}</label>
-              <input
+              <Input
                 ref={nameRef}
                 id="client-display-name" name="display_name" type="text" required maxLength={200} autoComplete="off"
                 value={displayName} disabled={busy}
                 aria-invalid={fieldErrors.displayName ? true : undefined}
                 aria-describedby={fieldErrors.displayName ? 'client-display-name-error' : undefined}
                 onChange={(event) => setDisplayName(event.target.value)}
-                className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                className="mt-1 min-h-11 w-full max-w-md"
               />
               {fieldErrors.displayName ? (
                 <p id="client-display-name-error" className="mt-1 text-sm text-error">{fieldErrors.displayName}</p>
@@ -274,13 +277,13 @@ function NewClientPage() {
                   <label htmlFor="client-email" className="mt-1 block font-medium">
                     {labels.email} {labels.optional}
                   </label>
-                  <input
+                  <Input
                     id="client-email" name="email" type="email" maxLength={254} autoComplete="off"
                     value={email} disabled={busy}
                     aria-invalid={fieldErrors.email ? true : undefined}
                     aria-describedby={fieldErrors.email ? 'client-email-error' : undefined}
                     onChange={(event) => setEmail(event.target.value)}
-                    className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   />
                   {fieldErrors.email ? (
                     <p id="client-email-error" className="mt-1 text-sm text-error">{fieldErrors.email}</p>
@@ -290,31 +293,31 @@ function NewClientPage() {
                   <label htmlFor="client-phone" className="mt-1 block font-medium">
                     {labels.phone} {labels.optional}
                   </label>
-                  <input
+                  <Input
                     id="client-phone" name="phone" type="tel" maxLength={50} autoComplete="off"
                     value={phone} disabled={busy}
                     onChange={(event) => setPhone(event.target.value)}
-                    className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   />
                 </div>
                 <div>
                   <label htmlFor="client-notes" className="mt-1 block font-medium">
                     {labels.notes} {labels.optional}
                   </label>
-                  <textarea
+                  <Textarea
                     id="client-notes" name="notes" maxLength={5000}
                     value={notes} disabled={busy}
                     onChange={(event) => setNotes(event.target.value)}
-                    className="textarea textarea-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   />
                 </div>
               </div>
             </details>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy} aria-busy={busy || undefined}>
+              <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy} aria-busy={busy || undefined}>
                 {labels.create}
               </button>
-              <button type="button" className="btn min-h-11" disabled={busy} onClick={onCancel}>
+              <button type="button" className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })} disabled={busy} onClick={onCancel}>
                 {labels.cancel}
               </button>
               {busy ? <span role="status" aria-live="polite" className="text-sm">{labels.saving}</span> : null}
