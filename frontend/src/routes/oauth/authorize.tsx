@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { Button, buttonVariants } from '../../components/ui/button'
 import { decideOAuthAuthorize, loadOAuthAuthorize, type OAuthAuthorizeSearch } from '../../server/oauth-authorize'
 import type { OAuthAuthorizeContext } from '../../server/private-ui-types'
 type Locale = 'en' | 'es'
@@ -119,7 +120,7 @@ function StatePage({ title, text, home, alert }: { title: string; text: string; 
       <h1 tabIndex={-1} autoFocus className="text-2xl font-bold">{title}</h1>
       <p role={alert ? 'alert' : undefined} className="mt-4">{text}</p>
       <p className="mt-6">
-        <a className="btn btn-outline min-h-11" href="/">{home}</a>
+        <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href="/">{home}</a>
       </p>
     </div>
   )
@@ -250,12 +251,12 @@ function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuth
         </fieldset>
         <p className="mt-4 text-sm">{labels.help}</p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <button type="submit" name="decision" value="approve" onClick={() => setDecisionChoice('approve')} disabled={submitting} className="btn btn-primary min-h-11">
+          <Button type="submit" name="decision" value="approve" onClick={() => setDecisionChoice('approve')} disabled={submitting} className="min-h-11">
             {labels.approve}
-          </button>
-          <button type="submit" name="decision" value="deny" formNoValidate onClick={() => setDecisionChoice('deny')} disabled={submitting} className="btn btn-outline min-h-11">
+          </Button>
+          <Button type="submit" name="decision" value="deny" formNoValidate onClick={() => setDecisionChoice('deny')} disabled={submitting} variant="outline" className="min-h-11">
             {labels.deny}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

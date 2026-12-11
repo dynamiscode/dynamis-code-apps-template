@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { startManagedInvitation } from '../../server/managed-invitation-start'
@@ -51,7 +52,7 @@ function ManagedInvitationStartPage() {
             and sign in or register your account.
           </p>
           <p className="mt-6">
-            <a className="btn btn-primary" href="/managed-invitations/continue">
+            <a className={buttonVariants({ variant: 'default' })} href="/managed-invitations/continue">
               Continue
             </a>
           </p>

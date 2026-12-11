@@ -1,3 +1,7 @@
+import { badgeVariants } from '../../../../components/ui/badge'
+import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -289,16 +293,16 @@ function EngagementStagesPage() {
           <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onSaveLabel(event)}>
             <div>
               <label htmlFor="engagement-stage-label" className="block font-medium">{labels.label}</label>
-              <input
+              <ShadcnInput
                 id="engagement-stage-label" name="label" type="text" maxLength={100} autoComplete="off"
                 value={labelDraft ?? context.label}
                 onChange={(event) => setLabelDraft(event.target.value)}
                 {...fieldProps('label')}
-                className="input input-bordered mt-1 min-h-11 w-full"
+                className="mt-1 min-h-11 w-full"
               />
             </div>
             <div>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+              <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null}>
                 {labels.saveLabel}
               </button>
             </div>
@@ -311,7 +315,7 @@ function EngagementStagesPage() {
           <form method="post" className="mt-6 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
             <div>
               <label htmlFor="engagement-stage-name" className="block font-medium">{labels.name}</label>
-              <input
+              <ShadcnInput
                 id="engagement-stage-name" name="name" type="text" maxLength={200} required autoComplete="off"
                 autoFocus={failedNew}
                 aria-invalid={failedNew ? true : undefined}
@@ -319,7 +323,7 @@ function EngagementStagesPage() {
                 list="engagement-stage-name-examples"
                 value={newName}
                 onChange={(event) => setNewName(event.target.value)}
-                className="input input-bordered mt-1 min-h-11 w-full"
+                className="mt-1 min-h-11 w-full"
               />
               <p id="engagement-stage-name-hint" className="mt-1 text-sm opacity-80">{labels.stageExamplesHint}</p>
               <datalist id="engagement-stage-name-examples">
@@ -330,19 +334,19 @@ function EngagementStagesPage() {
             </div>
             <div>
               <label htmlFor="engagement-stage-kind" className="block font-medium">{labels.kind}</label>
-              <select
+              <ShadcnNativeSelect
                 id="engagement-stage-kind" name="kind" required
                 value={newKind}
                 onChange={(event) => setNewKind(event.target.value as StageKind)}
-                className="select select-bordered mt-1 min-h-11 w-full"
+                className="mt-1 min-h-11 w-full"
               >
                 {KINDS.map((kind) => (
                   <option key={kind} value={kind}>{kindLabel(kind)}</option>
                 ))}
-              </select>
+              </ShadcnNativeSelect>
             </div>
             <div>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+              <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null}>
                 {busy === 'create' ? labels.adding : labels.add}
               </button>
             </div>
@@ -353,14 +357,14 @@ function EngagementStagesPage() {
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <span>{labels.status}:</span>
             <button
-              type="button" className={`btn btn-sm min-h-11 ${showArchived ? 'btn-outline' : 'btn-primary'}`}
+              type="button" className={buttonVariants({ variant: showArchived ? 'outline' : 'default', size: 'sm', className: 'min-h-11' })}
               aria-pressed={!showArchived}
               onClick={() => { setShowArchived(false); setConfirmArchiveId('') }}
             >
               {labels.active}
             </button>
             <button
-              type="button" className={`btn btn-sm min-h-11 ${showArchived ? 'btn-primary' : 'btn-outline'}`}
+              type="button" className={buttonVariants({ variant: showArchived ? 'default' : 'outline', size: 'sm', className: 'min-h-11' })}
               aria-pressed={showArchived}
               onClick={() => { setShowArchived(true); setConfirmArchiveId('') }}
             >
@@ -390,12 +394,12 @@ function EngagementStagesPage() {
             </label>
             <div className="mt-3 flex flex-wrap gap-2">
               <button
-                type="button" className="btn btn-primary min-h-11" disabled={busy !== null || !moveChecked}
+                type="button" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null || !moveChecked}
                 onClick={() => void reorder(pendingMove.stage, pendingMove.newKind, pendingMove.beforeId, true, pendingMove.count)}
               >
                 {labels.confirmMove}
               </button>
-              <button type="button" className="btn btn-outline min-h-11" disabled={busy !== null} onClick={() => setPendingMove(null)}>
+              <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy !== null} onClick={() => setPendingMove(null)}>
                 {labels.cancel}
               </button>
             </div>
@@ -416,21 +420,21 @@ function EngagementStagesPage() {
                     <li key={stage.id} className="settings-record card card-compact bg-base-200 px-4 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <span className="min-w-0 font-medium">{stage.name}</span>
-                        {stage.archived ? <span className="badge">{labels.archived}</span> : null}
+                        {stage.archived ? <span className={badgeVariants({ variant: 'secondary' })}>{labels.archived}</span> : null}
                       </div>
                       {!stage.archived && (context?.canUpdate || context?.canArchive) ? (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {context.canUpdate ? (
                             <>
                               <button
-                                type="button" className="btn btn-outline min-h-11" disabled={busy !== null || index === 0}
+                                type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy !== null || index === 0}
                                 aria-label={`${labels.up}: ${stage.name}`}
                                 onClick={() => void reorder(stage, kind, group[index - 1]?.id ?? '', false, 0)}
                               >
                                 {labels.up}
                               </button>
                               <button
-                                type="button" className="btn btn-outline min-h-11" disabled={busy !== null || index === group.length - 1}
+                                type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy !== null || index === group.length - 1}
                                 aria-label={`${labels.down}: ${stage.name}`}
                                 onClick={() => void reorder(stage, kind, group[index + 2]?.id ?? '', false, 0)}
                               >
@@ -439,7 +443,7 @@ function EngagementStagesPage() {
                               {KINDS.filter((target) => target !== kind).map((target) => (
                                 <button
                                   key={target}
-                                  type="button" className="btn btn-ghost min-h-11" disabled={busy !== null}
+                                  type="button" className={buttonVariants({ variant: 'ghost', className: 'min-h-11' })} disabled={busy !== null}
                                   aria-label={`${labels.moveTo} ${kindLabel(target)}: ${stage.name}`}
                                   onClick={() => void reorder(stage, target, '', false, 0)}
                                 >
@@ -450,7 +454,7 @@ function EngagementStagesPage() {
                           ) : null}
                           {context.canArchive ? (
                             <button
-                              type="button" className="btn btn-ghost min-h-11" disabled={busy !== null}
+                              type="button" className={buttonVariants({ variant: 'ghost', className: 'min-h-11' })} disabled={busy !== null}
                               aria-label={`${labels.archive}: ${stage.name}`}
                               aria-expanded={confirmArchiveId === stage.id}
                               onClick={() => setConfirmArchiveId(confirmArchiveId === stage.id ? '' : stage.id)}
@@ -474,12 +478,12 @@ function EngagementStagesPage() {
                           </label>
                           <div className="mt-3 flex flex-wrap gap-2">
                             <button
-                              type="button" className="btn btn-error min-h-11" disabled={busy !== null || !archiveChecked[stage.id]}
+                              type="button" className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })} disabled={busy !== null || !archiveChecked[stage.id]}
                               onClick={() => void onArchive(stage)}
                             >
                               {labels.archiveConfirm}
                             </button>
-                            <button type="button" className="btn btn-outline min-h-11" disabled={busy !== null} onClick={() => setConfirmArchiveId('')}>
+                            <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy !== null} onClick={() => setConfirmArchiveId('')}>
                               {labels.cancel}
                             </button>
                           </div>

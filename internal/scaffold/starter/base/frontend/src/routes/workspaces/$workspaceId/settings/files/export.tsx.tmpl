@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../../components/ui/button'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { loadFilesExport } from '../../../../../server/files-export'
 
@@ -32,8 +33,8 @@ function FilesExportPage() {
     <header><h1 className="text-2xl font-bold">{t.title}</h1><p className="mt-2">{t.help}</p></header>
     {files.length === 0 ? <p>{t.empty}</p> : <ul className="flex flex-col gap-3">{files.map(file => <li key={file.id}><a className="link break-all" href={`${path}/${encodeURIComponent(file.id)}/download`}>{file.originalName} — {t.version} {file.versionNumber}</a></li>)}</ul>}
     {(page > 1 || page * 50 < total) && <nav aria-label={t.paging} className="flex flex-wrap gap-3">
-      {page > 1 && <a className="btn btn-outline" href={`${path}?page=${page - 1}`}>{t.previous}</a>}
-      {page * 50 < total && <a className="btn btn-outline" href={`${path}?page=${page + 1}`}>{t.next}</a>}
+      {page > 1 && <a className={buttonVariants({ variant: 'outline' })} href={`${path}?page=${page - 1}`}>{t.previous}</a>}
+      {page * 50 < total && <a className={buttonVariants({ variant: 'outline' })} href={`${path}?page=${page + 1}`}>{t.next}</a>}
     </nav>}
   </div>
 }

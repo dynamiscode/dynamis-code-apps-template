@@ -1,3 +1,5 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import {
@@ -243,12 +245,12 @@ function WorkspaceEngagementsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {context.canReadStages ? (
-            <a className="btn btn-outline min-h-11" href={`${base}/settings/engagement-stages`}>
+            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/engagement-stages`}>
               {labels.manageStages}
             </a>
           ) : null}
           {!isEmptyList && context.canCreate ? (
-            <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
+            <a className={buttonVariants({ className: 'min-h-11' })} href={`${pagePath}/new`}>
               {labels.create}
             </a>
           ) : null}
@@ -260,7 +262,7 @@ function WorkspaceEngagementsPage() {
           <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
           <p>{labels.emptyDescription}</p>
           {context.canCreate ? (
-            <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
+            <a className={buttonVariants({ className: 'min-h-11' })} href={`${pagePath}/new`}>
               {labels.create}
             </a>
           ) : null}
@@ -277,23 +279,23 @@ function WorkspaceEngagementsPage() {
               <label htmlFor="engagement-search" className="block font-medium">
                 {labels.search} {labels.optional}
               </label>
-              <input
+              <Input
                 id="engagement-search"
                 name="q"
                 type="search"
                 maxLength={200}
                 defaultValue={search.q ?? ''}
                 placeholder={labels.search}
-                className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+                className="mt-1 min-h-11 w-full sm:w-auto"
               />
             </div>
             {search.stage ? <input type="hidden" name="stage" value={search.stage} /> : null}
             {search.assignee ? <input type="hidden" name="assignee" value={search.assignee} /> : null}
             {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
             {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
-            <button type="submit" className="btn btn-outline min-h-11 w-full sm:w-auto">
+            <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
               {labels.searchButton}
-            </button>
+            </Button>
             {hasFilters ? (
               <a className="link min-h-11 content-center" href={pagePath}>
                 {labels.clearFilters}
@@ -342,9 +344,9 @@ function WorkspaceEngagementsPage() {
             {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
             {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
             {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
-            <button type="submit" className="btn btn-outline min-h-11 w-full sm:w-auto">
+            <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
               {labels.apply}
-            </button>
+            </Button>
           </form>
 
           {search.stage || search.assignee ? (
@@ -429,13 +431,13 @@ function WorkspaceEngagementsPage() {
                     <input type="checkbox" name="confirm" value="yes" required className="checkbox" />
                     {labels.bulkConfirm}
                   </label>
-                  <button
+                  <Button
                     type="submit"
                     disabled={moveBusy || selected.length === 0}
-                    className="btn btn-outline min-h-11 w-full sm:w-auto"
+                    variant="outline" className="min-h-11 w-full sm:w-auto"
                   >
                     {labels.bulkMoveSelected}
-                  </button>
+                  </Button>
                   {moveError ? (
                     <p role="alert" className="w-full text-error">
                       {moveError}
@@ -533,11 +535,11 @@ function WorkspaceEngagementsPage() {
           {context.total > 0 ? (
             <nav className="flex flex-wrap items-center gap-3" aria-label={labels.pages}>
               {page > 1 ? (
-                <a className="btn btn-outline min-h-11" href={hrefFor(pagePath, search, { page: page - 1 })}>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor(pagePath, search, { page: page - 1 })}>
                   {labels.previous}
                 </a>
               ) : (
-                <span className="btn btn-outline min-h-11 btn-disabled" aria-disabled="true">
+                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 btn-disabled' })} aria-disabled="true">
                   {labels.previous}
                 </span>
               )}
@@ -545,11 +547,11 @@ function WorkspaceEngagementsPage() {
                 {labels.pageOf.replace('{page}', String(page)).replace('{pages}', String(pageCount))}
               </span>
               {page < pageCount ? (
-                <a className="btn btn-outline min-h-11" href={hrefFor(pagePath, search, { page: page + 1 })}>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor(pagePath, search, { page: page + 1 })}>
                   {labels.next}
                 </a>
               ) : (
-                <span className="btn btn-outline min-h-11 btn-disabled" aria-disabled="true">
+                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 btn-disabled' })} aria-disabled="true">
                   {labels.next}
                 </span>
               )}

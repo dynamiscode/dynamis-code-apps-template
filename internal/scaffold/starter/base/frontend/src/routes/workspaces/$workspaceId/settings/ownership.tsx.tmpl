@@ -1,3 +1,6 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -267,7 +270,7 @@ function OwnershipPage() {
               name="reauth"
               value={operation}
               formNoValidate
-              className="btn btn-primary min-h-11 self-start"
+              className={buttonVariants({ variant: 'default', className: 'min-h-11 self-start' })}
               disabled={busy !== null}
               onClick={(event) => { event.preventDefault(); void onReauthenticate(operation) }}
             >
@@ -281,13 +284,13 @@ function OwnershipPage() {
     return (
       <div className="flex flex-col gap-1">
         <label htmlFor="ownership-password" className="font-medium">{labels.password}</label>
-        <input
+        <ShadcnInput
           id="ownership-password"
           name="password"
           type="password"
           autoComplete="current-password"
           required
-          className="input input-bordered max-w-full"
+          className="max-w-full"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
@@ -347,21 +350,21 @@ function OwnershipPage() {
             <input type="hidden" name="action" value="propose" />
             <div className="flex flex-col gap-1">
               <label htmlFor="ownership-member" className="font-medium">{labels.member}</label>
-              <select
+              <ShadcnNativeSelect
                 id="ownership-member"
                 name="memberId"
-                className="select select-bordered max-w-full"
+                className="max-w-full"
                 value={selectedMember.memberId}
                 onChange={(event) => setMemberId(Number(event.target.value))}
               >
                 {context.members.map((member) => (
                   <option key={member.memberId} value={member.memberId}>{member.email}</option>
                 ))}
-              </select>
+              </ShadcnNativeSelect>
             </div>
             {freshAuth('propose')}
             {confirmField('confirm-ownership-propose', labels.proposeConfirm)}
-            <button type="submit" className="btn btn-primary min-h-11 self-start" disabled={busy !== null || oidcBlocked}>
+            <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 self-start' })} disabled={busy !== null || oidcBlocked}>
               {busy === 'propose' ? labels.working : labels.propose}
             </button>
           </form>
@@ -387,7 +390,7 @@ function OwnershipPage() {
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="action" value="cancel" />
             {confirmField('confirm-cancel-transfer', labels.cancelConfirm)}
-            <button type="submit" className="btn btn-outline min-h-11 self-start" disabled={busy !== null}>
+            <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 self-start' })} disabled={busy !== null}>
               {busy === 'cancel' ? labels.working : labels.cancel}
             </button>
           </form>
@@ -410,7 +413,7 @@ function OwnershipPage() {
             <input type="hidden" name="action" value="accept" />
             {freshAuth('accept')}
             {confirmField('confirm-ownership-accept', labels.acceptConfirm)}
-            <button type="submit" className="btn btn-primary min-h-11 self-start" disabled={busy !== null || oidcBlocked}>
+            <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 self-start' })} disabled={busy !== null || oidcBlocked}>
               {busy === 'accept' ? labels.working : labels.accept}
             </button>
           </form>
@@ -429,7 +432,7 @@ function OwnershipPage() {
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="action" value="leave" />
             {confirmField('confirm-leave-workspace', labels.leaveConfirm)}
-            <button type="submit" className="btn btn-error min-h-11 self-start" disabled={busy !== null}>
+            <button type="submit" className={buttonVariants({ variant: 'destructive', className: 'min-h-11 self-start' })} disabled={busy !== null}>
               {busy === 'leave' ? labels.working : labels.leave}
             </button>
           </form>

@@ -1,3 +1,7 @@
+import { badgeVariants } from '../../../../components/ui/badge'
+import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { buttonVariants } from '../../../../components/ui/button'
 import { useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -359,20 +363,20 @@ function WorkspaceMembersPage() {
               <label htmlFor="blind-member-id" className="block font-medium">
                 {labels.memberId}
               </label>
-              <input
+              <ShadcnInput
                 id="blind-member-id"
                 name="member_id"
                 type="number"
                 min={1}
                 required
-                className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                className="mt-1 min-h-11 w-full max-w-md"
               />
               <p className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
               <label className="mt-4 flex min-h-11 items-center gap-2">
                 <input type="checkbox" name="confirm_remove" value="yes" required className="checkbox" />
                 <span>{labels.removeConfirm}</span>
               </label>
-              <button type="submit" className="btn btn-error mt-4 min-h-11 w-full sm:w-auto">
+              <button type="submit" className={buttonVariants({ variant: 'destructive', className: 'mt-4 min-h-11 w-full sm:w-auto' })}>
                 {labels.remove}
               </button>
             </form>
@@ -439,34 +443,34 @@ function WorkspaceMembersPage() {
           <label htmlFor="member-search" className="block font-medium">
             {labels.search}
           </label>
-          <input
+          <ShadcnInput
             id="member-search"
             name="q"
             type="search"
             defaultValue={search.q ?? ''}
             placeholder={labels.searchPlaceholder}
-            className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+            className="mt-1 min-h-11 w-full sm:w-auto"
           />
         </div>
         <div>
           <label htmlFor="member-role-filter" className="block font-medium">
             {labels.roleFilter}
           </label>
-          <select
+          <ShadcnNativeSelect
             id="member-role-filter"
             name="role"
             defaultValue={search.role ?? ''}
-            className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+            className="mt-1 min-h-11 w-full sm:w-auto"
           >
             <option value="">{labels.allRoles}</option>
             <option value="owner">{labels.owner}</option>
             <option value="admin">{labels.admin}</option>
             <option value="member">{labels.member}</option>
-          </select>
+          </ShadcnNativeSelect>
         </div>
         {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
         {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
-        <button type="submit" className="btn btn-outline min-h-11 w-full sm:w-auto">
+        <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
           {labels.search}
         </button>
         {search.q || search.role || search.email ? (
@@ -527,7 +531,7 @@ function WorkspaceMembersPage() {
                             ) : (
                               <span className="flex flex-wrap gap-1">
                                 {member.workspaceRoles.map((name) => (
-                                  <span key={name} className="badge">
+                                  <span key={name} className={badgeVariants({ variant: 'secondary' })}>
                                     {name}
                                   </span>
                                 ))}
@@ -542,22 +546,22 @@ function WorkspaceMembersPage() {
                             <label htmlFor={`role-${member.id}`} className="block text-sm font-medium">
                               {labels.adminStatus}
                             </label>
-                            <select
+                            <ShadcnNativeSelect
                               id={`role-${member.id}`}
                               name="role"
                               defaultValue={member.role === 'admin' ? 'admin' : 'member'}
-                              className="select select-bordered mt-1 min-h-11 w-full"
+                              className="mt-1 min-h-11 w-full"
                             >
                               <option value="admin">{labels.admin}</option>
                               <option value="member">{labels.member}</option>
-                            </select>
+                            </ShadcnNativeSelect>
                             <fieldset className="mt-3">
                               <legend className="text-sm">{labels.adminChangeConsequence}</legend>
                               <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
                                 <input type="checkbox" name="confirm_role" value="yes" required className="checkbox" />
                                 <span>{labels.adminChangeConfirm}</span>
                               </label>
-                              <button type="submit" data-webmcp-control="" className="btn btn-primary mt-2 min-h-11 w-full sm:w-auto">
+                              <button type="submit" data-webmcp-control="" className={buttonVariants({ variant: 'default', className: 'mt-2 min-h-11 w-full sm:w-auto' })}>
                                 {labels.changeRole}
                               </button>
                             </fieldset>
@@ -585,7 +589,7 @@ function WorkspaceMembersPage() {
                               />
                               <span>{labels.removeConfirm}</span>
                             </label>
-                            <button type="submit" data-webmcp-control="" className="btn btn-error mt-2 min-h-11 w-full sm:w-auto">
+                            <button type="submit" data-webmcp-control="" className={buttonVariants({ variant: 'destructive', className: 'mt-2 min-h-11 w-full sm:w-auto' })}>
                               {labels.remove}
                             </button>
                           </form>
@@ -593,7 +597,7 @@ function WorkspaceMembersPage() {
                         {members.canTransfer && member.role !== 'owner' && !isSelf ? (
                           <a
                             href={`${base}/settings/ownership?memberId=${member.id}`}
-                            className="btn btn-outline min-h-11 w-full sm:w-auto"
+                            className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
                             data-webmcp-tool="ownership-transfer-v1"
                             data-webmcp-id={member.shortId}
                           >
@@ -613,7 +617,7 @@ function WorkspaceMembersPage() {
       {pageCount > 1 ? (
         <nav aria-label={labels.title} className="flex flex-wrap items-center gap-4">
           {page > 1 ? (
-            <a className="btn btn-outline min-h-11" href={pageHref(pagePath, search, page - 1)}>
+            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={pageHref(pagePath, search, page - 1)}>
               {labels.previous}
             </a>
           ) : null}
@@ -621,7 +625,7 @@ function WorkspaceMembersPage() {
             {page} / {pageCount}
           </span>
           {page < pageCount ? (
-            <a className="btn btn-outline min-h-11" href={pageHref(pagePath, search, page + 1)}>
+            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={pageHref(pagePath, search, page + 1)}>
               {labels.next}
             </a>
           ) : null}

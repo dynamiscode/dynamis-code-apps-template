@@ -1,3 +1,6 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../../../../../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../../../../../../components/ui/input'
+import { buttonVariants } from '../../../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
@@ -246,8 +249,8 @@ function PresetInvitationPage() {
           <h2 ref={sentRef} tabIndex={-1} className="text-lg font-semibold">{labels.linkReady}</h2>
           {sent.deliveryWarning ? <div role="alert" className="alert alert-warning"><span>{sent.deliveryWarning}</span></div> : null}
           <label htmlFor="preset-invitation-link">{labels.copyLink}</label>
-          <input id="preset-invitation-link" className="input w-full max-w-xl" value={sent.link} readOnly />
-          <button type="button" className="btn btn-outline w-fit" onClick={resetDraft}>{labels.another}</button>
+          <ShadcnInput id="preset-invitation-link" className="w-full max-w-xl" value={sent.link} readOnly />
+          <button type="button" className={buttonVariants({ variant: 'outline', className: 'w-fit' })} onClick={resetDraft}>{labels.another}</button>
         </div>
       ) : null}
 
@@ -273,15 +276,15 @@ function PresetInvitationPage() {
             <li>{labels.connection}: {review.controls.connection ? (review.controls.connection === 'set' ? labels.youSet : labels.youReset) : labels.noChange}</li>
           </ul>
           <div className="flex flex-wrap gap-3">
-            <button type="button" className="btn btn-outline" onClick={() => setReview(null)}>{labels.edit}</button>
-            <button type="button" className="btn" disabled={!context.modeEnabled || busy} onClick={() => void submitSend()}>{busy ? labels.sending : labels.send}</button>
+            <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={() => setReview(null)}>{labels.edit}</button>
+            <button type="button" className={buttonVariants({ variant: 'outline' })} disabled={!context.modeEnabled || busy} onClick={() => void submitSend()}>{busy ? labels.sending : labels.send}</button>
           </div>
         </section>
       ) : (
         <form onSubmit={(event) => void submitReview(event)} noValidate className="flex flex-col gap-6">
           <div className="flex flex-col gap-1">
             <label htmlFor="preset-email">{labels.email}</label>
-            <input id="preset-email" type="text" inputMode="email" autoComplete="email" className="input w-full max-w-xl"
+            <ShadcnInput id="preset-email" type="text" inputMode="email" autoComplete="email" className="w-full max-w-xl"
               value={email} aria-invalid={fields.email ? true : undefined} aria-describedby={fields.email ? 'preset-email-error' : undefined}
               onChange={(event) => setEmail(event.target.value)} />
             {fields.email ? <p id="preset-email-error" className="text-error text-sm">{fields.email}</p> : null}
@@ -290,11 +293,11 @@ function PresetInvitationPage() {
           <div className="flex flex-col gap-2">
             <label htmlFor="preset-choose">{labels.choosePreset}</label>
             <div className="flex flex-wrap items-end gap-3">
-              <select id="preset-choose" className="select" value={selectedPresetId} onChange={(event) => setSelectedPresetId(event.target.value)}>
+              <ShadcnNativeSelect id="preset-choose"  value={selectedPresetId} onChange={(event) => setSelectedPresetId(event.target.value)}>
                 <option value="">{labels.choosePrompt}</option>
                 {context.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-              </select>
-              <button type="button" className="btn btn-outline" onClick={() => {
+              </ShadcnNativeSelect>
+              <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={() => {
                 const preset = context.presets.find((candidate) => candidate.id === selectedPresetId)
                 if (!preset) { setError(labels.choosePresetFirst); return }
                 if (!confirmReplace) { setError(labels.confirmReplaceFirst); return }
@@ -308,7 +311,7 @@ function PresetInvitationPage() {
             {attachedPresetId ? (
               <div className="flex flex-col gap-1">
                 <p className="text-sm opacity-80">{labels.detachHelp}</p>
-                <button type="button" className="btn btn-outline w-fit" onClick={() => { setAttachedPresetId(''); setSelectedPresetId(''); setReview(null) }}>{labels.detach}</button>
+                <button type="button" className={buttonVariants({ variant: 'outline', className: 'w-fit' })} onClick={() => { setAttachedPresetId(''); setSelectedPresetId(''); setReview(null) }}>{labels.detach}</button>
               </div>
             ) : null}
           </div>
@@ -363,7 +366,7 @@ function PresetInvitationPage() {
             </div>
           </details>
 
-          <button type="submit" className="btn w-fit" disabled={!context.modeEnabled || busy}>{busy ? labels.sending : labels.review}</button>
+          <button type="submit" className={buttonVariants({ variant: 'outline', className: 'w-fit' })} disabled={!context.modeEnabled || busy}>{busy ? labels.sending : labels.review}</button>
         </form>
       )}
     </div>
@@ -376,11 +379,11 @@ function ActionSelect(props: { id: string; label: string; value: ActionChoice; l
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={props.id}>{props.label}</label>
-      <select id={props.id} className="select w-full max-w-xl" value={props.value} aria-invalid={props.error ? true : undefined}
+      <ShadcnNativeSelect id={props.id} className="w-full max-w-xl" value={props.value} aria-invalid={props.error ? true : undefined}
         aria-describedby={props.error ? `${props.id}-error` : undefined}
         onChange={(event) => props.onChange(event.target.value as ActionChoice)}>
         {options.map((option) => <option key={option || 'empty'} value={option}>{optionLabel(option)}</option>)}
-      </select>
+      </ShadcnNativeSelect>
       {props.error ? <p id={`${props.id}-error`} className="text-error text-sm">{props.error}</p> : null}
     </div>
   )
@@ -392,7 +395,7 @@ function LimitControl(props: { id: string; label: string; draft: LimitDraft; lab
     <div className="flex flex-col gap-2">
       <ActionSelect id={props.id} label={props.label} value={props.draft.action} labels={props.labels} onChange={props.onAction} />
       <label htmlFor={valueId}>{props.labels.value}</label>
-      <input id={valueId} type="text" inputMode="numeric" className="input w-full max-w-xl" value={props.draft.value}
+      <ShadcnInput id={valueId} type="text" inputMode="numeric" className="w-full max-w-xl" value={props.draft.value}
         aria-invalid={props.fieldError ? true : undefined} aria-describedby={props.fieldError ? `${valueId}-error` : undefined}
         onChange={(event) => props.onValue(event.target.value)} />
       {props.fieldError ? <p id={`${valueId}-error`} className="text-error text-sm">{props.fieldError}</p> : null}

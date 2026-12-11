@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { Button, buttonVariants } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
 import {
   acceptManagedInvitationContinuation,
   declineManagedInvitationContinuation,
@@ -175,7 +177,7 @@ function ManagedInvitationContinuationPage() {
             </h1>
             <p className="mt-2">{labels.identityRequired}</p>
             <p className="mt-4">
-              <a className="btn btn-outline min-h-11" href="/account">
+              <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href="/account">
                 {labels.verifyAccount}
               </a>
             </p>
@@ -274,14 +276,14 @@ function ManagedInvitationContinuationPage() {
             <label className="form-control mt-2 block" htmlFor="managed-name">
               <span className="label-text">{labels.workspaceName}</span>
             </label>
-            <input
+            <Input
               id="managed-name"
               name="name"
               required
               maxLength={120}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="input input-bordered mt-1 w-full"
+              className="mt-1 w-full"
             />
             <label className="form-control mt-4 block" htmlFor="managed-locale">
               <span className="label-text">{labels.languageFallback}</span>
@@ -297,17 +299,18 @@ function ManagedInvitationContinuationPage() {
               <option value="es">{labels.spanish}</option>
             </select>
             <div className="mt-4 flex flex-wrap gap-2">
-              <button type="submit" disabled={submitting || !csrf || !offer.modeEnabled} className="btn btn-primary min-h-11">
+              <Button type="submit" disabled={submitting || !csrf || !offer.modeEnabled} className="min-h-11">
                 {submitting ? '…' : labels.create}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={submitting || !csrf}
                 onClick={onDecline}
-                className="btn btn-outline min-h-11"
+                variant="outline"
+                className="min-h-11"
               >
                 {labels.decline}
-              </button>
+              </Button>
             </div>
           </form>
         </div>
@@ -448,7 +451,7 @@ function Unavailable({ labels }: { labels: Record<string, string> }) {
           </h1>
           <p className="mt-2">{labels.unavailable}</p>
           <p className="mt-4">
-            <a className="btn btn-outline btn-sm min-h-11" href="/">
+            <a className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} href="/">
               {labels.home}
             </a>
           </p>

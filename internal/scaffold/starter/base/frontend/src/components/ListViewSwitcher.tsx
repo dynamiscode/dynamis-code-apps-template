@@ -1,3 +1,6 @@
+import { badgeVariants } from './ui/badge'
+import { Input as ShadcnInput } from './ui/input'
+import { buttonVariants } from './ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { mutateWorkspaceListView } from '../server/list-views'
 import type { ListViewsContext } from '../server/private-ui-types'
@@ -184,7 +187,7 @@ export function ListViewSwitcher({
     <noscript>
       <style>{'.saved-views-enhanced{display:none}'}</style>
       <details className="rounded-box border border-base-200 p-3">
-        <summary className="btn btn-outline min-h-11">{labels.title}</summary>
+        <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.title}</summary>
         <p>{labels.intro}</p>
         <p><a className="link" href={`${pagePath}?all=1`}>{labels.all}</a></p>
         {context?.views.map((view) => (
@@ -192,29 +195,29 @@ export function ListViewSwitcher({
             <h3 className="font-semibold">{view.name}{view.default ? ` · ${labels.default}` : ''}</h3>
             <form method="post" action={actionPath}>
               {common}<input type="hidden" name="action" value="apply" /><input type="hidden" name="viewId" value={view.id} />
-              <button className="btn btn-outline min-h-11" type="submit">{labels.apply}</button>
+              <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{labels.apply}</button>
             </form>
             <form method="post" action={actionPath}>
               {common}<input type="hidden" name="action" value={view.default ? 'clear-default' : 'default'} /><input type="hidden" name="viewId" value={view.id} />
-              <button className="btn btn-outline min-h-11" type="submit">{view.default ? labels.clearDefault : labels.makeDefault}</button>
+              <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{view.default ? labels.clearDefault : labels.makeDefault}</button>
             </form>
             {view.editable ? (
               <>
                 <form method="post" action={actionPath}>
                   {common}<input type="hidden" name="action" value="rename" /><input type="hidden" name="viewId" value={view.id} />
-                  <label>{labels.name}<input className="input input-bordered" name="name" defaultValue={view.name} required maxLength={60} /></label>
-                  <button className="btn btn-outline min-h-11" type="submit">{labels.rename}</button>
+                  <label>{labels.name}<ShadcnInput  name="name" defaultValue={view.name} required maxLength={60} /></label>
+                  <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{labels.rename}</button>
                 </form>
                 {canSave ? <form method="post" action={actionPath}>
                   {common}<input type="hidden" name="action" value="update" /><input type="hidden" name="viewId" value={view.id} />
-                  <button className="btn btn-outline min-h-11" type="submit">{labels.updateView}</button>
+                  <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{labels.updateView}</button>
                 </form> : null}
               </>
             ) : null}
             {view.deletable ? <form method="post" action={actionPath}>
               {common}<input type="hidden" name="action" value="confirm-delete" /><input type="hidden" name="viewId" value={view.id} />
               <input type="hidden" name="viewName" value={view.name} />
-              <button className="btn btn-error btn-outline min-h-11" type="submit">{labels.deleteView}</button>
+              <button className={buttonVariants({ variant: 'outline', className: 'min-h-11 border-destructive text-destructive' })} type="submit">{labels.deleteView}</button>
             </form> : null}
           </section>
         ))}
@@ -227,26 +230,26 @@ export function ListViewSwitcher({
                 <label className="flex min-h-11 items-center gap-2">
                   <input className="checkbox" type="checkbox" name="visible" value={key} defaultChecked={nativeVisible[key]} />{columnLabels[key] ?? key}
                 </label>
-                <button className="btn btn-outline min-h-11" type="submit" name="move" value={`up:${key}`} disabled={index === 0} aria-label={`${labels.moveUp}: ${columnLabels[key] ?? key}`}>↑</button>
-                <button className="btn btn-outline min-h-11" type="submit" name="move" value={`down:${key}`} disabled={index === nativeOrder.length - 1} aria-label={`${labels.moveDown}: ${columnLabels[key] ?? key}`}>↓</button>
+                <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit" name="move" value={`up:${key}`} disabled={index === 0} aria-label={`${labels.moveUp}: ${columnLabels[key] ?? key}`}>↑</button>
+                <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit" name="move" value={`down:${key}`} disabled={index === nativeOrder.length - 1} aria-label={`${labels.moveDown}: ${columnLabels[key] ?? key}`}>↓</button>
               </div>
             ))}
           </fieldset>
-          <button className="btn btn-outline min-h-11" type="submit">{labels.columns}</button>
+          <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{labels.columns}</button>
         </form>
         {canSave ? <form method="post" action={actionPath} className="my-3 border-t border-base-200 pt-3">
           {common}<input type="hidden" name="action" value="create" />
-          <label>{labels.name}<input className="input input-bordered" name="name" required maxLength={60} /></label>
+          <label>{labels.name}<ShadcnInput  name="name" required maxLength={60} /></label>
           {context?.canShare ? <label><input className="checkbox" type="checkbox" name="shared" value="1" />{labels.sharedLabel}</label> : null}
-          <button className="btn btn-primary min-h-11" type="submit">{labels.saveView}</button>
+          <button className={buttonVariants({ variant: 'default', className: 'min-h-11' })} type="submit">{labels.saveView}</button>
         </form> : null}
       </details>
     </noscript>
     <details className="dropdown saved-views-enhanced">
-      <summary className="btn btn-outline min-h-11" aria-label={labels.title}>
+      <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} aria-label={labels.title}>
         {labels.title}
         {context?.views.some((view) => sameQuery(view.query, currentQuery)) ? (
-          <span className="badge badge-primary badge-sm">
+          <span className={badgeVariants({ variant: 'default' })}>
             {context.views.find((view) => sameQuery(view.query, currentQuery))?.name}
           </span>
         ) : null}
@@ -262,7 +265,7 @@ export function ListViewSwitcher({
           <>
             {context.visible ? (
               <details className="mt-3 border-b border-base-200 pb-3">
-                <summary className="btn btn-outline min-h-11 w-full">{labels.columns}</summary>
+                <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>{labels.columns}</summary>
                 {(() => {
                   const visible = context.visible ?? {}
                   const order = [...(context.order ?? []).filter((key) => key in visible)]
@@ -288,7 +291,7 @@ export function ListViewSwitcher({
                             <button
                               key={step}
                               type="button"
-                              className="btn btn-outline btn-sm min-h-11"
+                              className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })}
                               disabled={busy || index + step < 0 || index + step >= order.length}
                               aria-label={`${step < 0 ? labels.moveUp : labels.moveDown}: ${columnLabels[key] ?? key}`}
                               onClick={() => {
@@ -311,11 +314,11 @@ export function ListViewSwitcher({
               <li>
                 <button
                   type="button"
-                  className={`btn btn-ghost min-h-11 w-full justify-start ${noneApplied ? 'bg-base-200 font-bold' : ''}`}
+                  className={buttonVariants({ variant: 'ghost', className: `min-h-11 w-full justify-start ${noneApplied ? 'bg-muted font-bold' : ''}` })}
                   onClick={() => onApplied('')}
                 >
                   {labels.all}
-                  {noneApplied ? <span className="badge badge-ghost badge-sm">{labels.applied}</span> : null}
+                  {noneApplied ? <span className={badgeVariants({ variant: 'secondary' })}>{labels.applied}</span> : null}
                 </button>
               </li>
               {context.views.map((view) => {
@@ -325,23 +328,23 @@ export function ListViewSwitcher({
                     <div className="flex flex-wrap items-center gap-1">
                       <button
                         type="button"
-                        className={`btn btn-ghost min-h-11 flex-1 justify-start ${applied ? 'bg-base-200 font-bold' : ''}`}
+                        className={buttonVariants({ variant: 'ghost', className: `min-h-11 flex-1 justify-start ${applied ? 'bg-muted font-bold' : ''}` })}
                         disabled={busy}
                         onClick={() => void mutate('apply', view.id)}
                       >
                         {view.name}
-                        {applied ? <span className="badge badge-primary badge-sm">{labels.applied}</span> : null}
-                        {view.default ? <span className="badge badge-outline badge-sm">{labels.default}</span> : null}
-                        {view.shared ? <span className="badge badge-outline badge-sm">{labels.shared}</span> : null}
+                        {applied ? <span className={badgeVariants({ variant: 'default' })}>{labels.applied}</span> : null}
+                        {view.default ? <span className={badgeVariants({ variant: 'outline' })}>{labels.default}</span> : null}
+                        {view.shared ? <span className={badgeVariants({ variant: 'outline' })}>{labels.shared}</span> : null}
                       </button>
                         <details className="w-full">
-                          <summary className="btn btn-outline btn-xs min-h-11" aria-label={`${labels.manage}: ${view.name}`}>
+                          <summary className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} aria-label={`${labels.manage}: ${view.name}`}>
                             {labels.manage}
                           </summary>
                           <div className="mt-2 flex w-full flex-col gap-3 rounded-box border border-base-200 bg-base-100 p-3">
                             <button
                               type="button"
-                              className="btn btn-outline min-h-11"
+                              className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                               disabled={busy}
                               onClick={() => void mutate(view.default ? 'clear-default' : 'default', view.id)}
                             >
@@ -359,16 +362,16 @@ export function ListViewSwitcher({
                                 <label htmlFor={`list-view-rename-${view.id}`} className="text-sm font-medium">
                                   {labels.name}
                                 </label>
-                                <input
+                                <ShadcnInput
                                   id={`list-view-rename-${view.id}`}
                                   name="view_rename"
                                   type="text"
                                   required
                                   maxLength={60}
                                   defaultValue={view.name}
-                                  className="input input-bordered min-h-11 w-full"
+                                  className="min-h-11 w-full"
                                 />
-                                <button type="submit" className="btn btn-outline min-h-11" disabled={busy}>
+                                <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy}>
                                   {labels.rename}
                                 </button>
                               </form>
@@ -376,7 +379,7 @@ export function ListViewSwitcher({
                             {view.editable && canSave ? (
                               <button
                                 type="button"
-                                className="btn btn-outline min-h-11"
+                                className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                                 disabled={busy}
                                 onClick={() => void mutate('update', view.id)}
                               >
@@ -386,7 +389,7 @@ export function ListViewSwitcher({
                             {view.deletable ? (
                               <button
                                 type="button"
-                                className="btn btn-error btn-outline min-h-11"
+                                className={buttonVariants({ variant: 'outline', className: 'min-h-11 border-destructive text-destructive' })}
                                 disabled={busy}
                                 onClick={() => {
                                   if (window.confirm(labels.deleteConfirm)) void mutate('delete', view.id)
@@ -407,19 +410,19 @@ export function ListViewSwitcher({
                 <label htmlFor="list-view-new-name" className="text-sm font-medium">
                   {labels.name}
                 </label>
-                <input
+                <ShadcnInput
                   id="list-view-new-name"
                   name="view_name"
                   type="text"
                   required
                   maxLength={60}
-                  className="input input-bordered min-h-11 w-full"
+                  className="min-h-11 w-full"
                 />
                 <label className="flex min-h-11 items-center gap-2 text-sm">
                   <input type="checkbox" name="view_shared" value="1" className="checkbox" disabled={!context.canShare} />
                   {labels.sharedLabel}
                 </label>
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy}>
+                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy}>
                   {labels.saveView}
                 </button>
               </form>

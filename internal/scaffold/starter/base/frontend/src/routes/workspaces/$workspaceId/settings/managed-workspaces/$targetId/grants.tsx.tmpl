@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
@@ -383,7 +384,7 @@ function ManagedGrantsPage() {
               <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
-                  className="btn btn-outline min-h-11"
+                  className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                   disabled={busy}
                   onClick={() => {
                     setReviewToken(null)
@@ -393,7 +394,7 @@ function ManagedGrantsPage() {
                 >
                   {labels.edit}
                 </button>
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy}>
+                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy}>
                   {labels.confirm}
                 </button>
               </div>
@@ -443,7 +444,7 @@ function ManagedGrantsPage() {
               ))}
             </fieldset>
             <div>
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy}>
+              <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy}>
                 {labels.review}
               </button>
             </div>

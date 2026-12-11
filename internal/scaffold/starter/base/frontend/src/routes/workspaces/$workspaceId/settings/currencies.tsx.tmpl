@@ -1,3 +1,6 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceCurrencies, saveWorkspaceCurrencies } from '../../../../server/workspace-currencies'
@@ -176,7 +179,7 @@ function CurrencySettingsPage() {
     <div className="flex flex-col gap-8">
       {context.canReadWorkspace ? (
         <p>
-          <a className="btn btn-outline min-h-11" href={`${base}/settings/general`}>{labels.back}</a>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/general`}>{labels.back}</a>
         </p>
       ) : null}
 
@@ -222,12 +225,12 @@ function CurrencySettingsPage() {
         <div className="card bg-base-100 shadow-xl">
           <div className="card-body p-6 sm:p-8">
             <label htmlFor="currency-search" className="block font-medium">{labels.search}</label>
-            <input
+            <ShadcnInput
               id="currency-search"
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+              className="mt-1 min-h-11 w-full max-w-md"
             />
           </div>
         </div>
@@ -275,18 +278,18 @@ function CurrencySettingsPage() {
                 <fieldset className="rounded-box border border-base-300 p-4">
                   <legend className="font-semibold">{labels.add}</legend>
                   <label htmlFor="currency-choice" className="mt-2 block font-medium">{labels.select}</label>
-                  <select
+                  <ShadcnNativeSelect
                     id="currency-choice"
                     name="new_code"
                     value={newCode}
                     onChange={(event) => setNewCode(event.target.value)}
-                    className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   >
                     <option value="">{labels.none}</option>
                     {choices.map((choice) => (
                       <option key={choice.code} value={choice.code}>{choice.code}</option>
                     ))}
-                  </select>
+                  </ShadcnNativeSelect>
                   <label className="mt-3 flex min-h-11 items-center gap-2">
                     <input
                       className="radio"
@@ -299,7 +302,7 @@ function CurrencySettingsPage() {
                     {labels.makeNewDefault}
                   </label>
                 </fieldset>
-                <button type="submit" disabled={saving} className="btn btn-primary min-h-11 w-full sm:w-auto">
+                <button type="submit" disabled={saving} className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
                   {saving ? labels.saving : labels.save}
                 </button>
               </>

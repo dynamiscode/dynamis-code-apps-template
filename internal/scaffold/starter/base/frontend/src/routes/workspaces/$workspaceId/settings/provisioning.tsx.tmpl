@@ -1,3 +1,6 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -261,8 +264,8 @@ function WorkspaceProvisioningPage() {
                   aria-describedby="scim-default-role-scroll"
                   tabIndex={0}
                 >
-                  <select
-                    className="select select-bordered w-auto"
+                  <ShadcnNativeSelect
+                    className="w-auto"
                     id="scim-default-role" name="role_id" required
                     value={defaultRole}
                     onChange={(event) => setDefaultRole(event.target.value)}
@@ -271,11 +274,11 @@ function WorkspaceProvisioningPage() {
                     {context.roles.map((role) => (
                       <option key={role.id} value={role.id}>{role.name}</option>
                     ))}
-                  </select>
+                  </ShadcnNativeSelect>
                 </div>
               </div>
               <div>
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null}>
                   {labels.defaultRoleSave}
                 </button>
               </div>
@@ -295,18 +298,18 @@ function WorkspaceProvisioningPage() {
               </div>
               <label htmlFor="scim-secret" className="sr-only">{labels.copySecret}</label>
               <div className="mt-4 flex flex-wrap gap-2">
-                <input
+                <ShadcnInput
                   id="scim-secret" ref={secretRef} type="text" readOnly value={secret}
-                  aria-label={labels.copySecret} className="input input-bordered min-h-11 w-full max-w-xl break-all"
+                  aria-label={labels.copySecret} className="min-h-11 w-full max-w-xl break-all"
                 />
-                <button type="button" className="btn btn-outline min-h-11" onClick={() => void copySecret()}>
+                <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => void copySecret()}>
                   {copied ? labels.copied : labels.copy}
                 </button>
               </div>
             </>
           ) : null}
           <div className="mt-4">
-            <button type="button" className="btn btn-primary min-h-11" disabled={busy !== null} onClick={() => void onCreate()}>
+            <button type="button" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null} onClick={() => void onCreate()}>
               {labels.create}
             </button>
           </div>
@@ -328,7 +331,7 @@ function WorkspaceProvisioningPage() {
               <span>{labels.revokeConfirm}</span>
             </label>
             <button
-              type="button" className="btn btn-outline btn-error min-h-11"
+              type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 border-destructive text-destructive' })}
               disabled={busy !== null || revokeConfirmed !== true}
               onClick={() => void onRevoke()}
             >

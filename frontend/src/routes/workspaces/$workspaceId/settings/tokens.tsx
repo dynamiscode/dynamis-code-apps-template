@@ -1,3 +1,5 @@
+import { Button } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -273,13 +275,13 @@ function WorkspaceAPITokensPage() {
             <h2 id="token-secret-title" className="text-lg font-semibold">{labels.secretWarning}</h2>
             <label htmlFor="token-secret" className="sr-only">{labels.copySecret}</label>
             <div className="flex flex-wrap gap-2">
-              <input
+              <Input
                 id="token-secret" ref={secretRef} type="text" readOnly value={secret}
-                aria-label={labels.copySecret} className="input input-bordered min-h-11 w-full max-w-xl break-all"
+                aria-label={labels.copySecret} className="min-h-11 w-full max-w-xl break-all"
               />
-              <button type="button" className="btn btn-outline min-h-11" onClick={() => void copySecret()}>
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => void copySecret()}>
                 {copied ? labels.copied : labels.copy}
-              </button>
+              </Button>
             </div>
           </div>
         </section>
@@ -295,12 +297,12 @@ function WorkspaceAPITokensPage() {
             >
               <div>
                 <label htmlFor="token-name" className="mt-1 block font-medium">{labels.name}</label>
-                <input
+                <Input
                   id="token-name" name="name" type="text" required maxLength={100} autoComplete="off" data-trim="true"
                   value={name} onChange={(event) => setName(event.target.value)}
                   aria-invalid={fields.name ? true : undefined}
                   aria-describedby={fields.name ? 'token-name-error' : undefined}
-                  className="input input-bordered min-h-11 w-full max-w-md"
+                  className="min-h-11 w-full max-w-md"
                 />
                 {fields.name ? <p id="token-name-error" className="text-error mt-1 text-sm">{fields.name}</p> : null}
               </div>
@@ -331,19 +333,19 @@ function WorkspaceAPITokensPage() {
                 <label htmlFor="token-expiry" className="mt-1 block font-medium">
                   {labels.expiration} {labels.optional}
                 </label>
-                <input
+                <Input
                   id="token-expiry" name="expires_at" type="date"
                   value={expiry} onChange={(event) => setExpiry(event.target.value)}
                   aria-invalid={fields.expiresAt ? true : undefined}
                   aria-describedby={fields.expiresAt ? 'token-expiry-error' : undefined}
-                  className="input input-bordered min-h-11 w-full max-w-md"
+                  className="min-h-11 w-full max-w-md"
                 />
                 {fields.expiresAt ? <p id="token-expiry-error" className="text-error mt-1 text-sm">{fields.expiresAt}</p> : null}
               </div>
               <div>
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>
                   {busy === 'create' ? labels.creating : labels.create}
-                </button>
+                </Button>
               </div>
             </form>
           </div>
@@ -385,17 +387,17 @@ function WorkspaceAPITokensPage() {
                             />
                             <span>{labels.revokeConfirm}</span>
                           </label>
-                          <button
+                          <Button
                             data-webmcp-control=""
                             data-webmcp-focus-disabled=""
-                            type="button" className="btn btn-outline min-h-11"
+                            type="button" variant="outline" className="min-h-11"
                             disabled={busy !== null}
                             aria-disabled={busy !== null || revokeConfirmed[token.id] !== true}
                             aria-label={`${labels.revoke}: ${token.name}`}
                             onClick={() => void onRevoke(token)}
                           >
                             {labels.revoke}
-                          </button>
+                          </Button>
                         </div>
                       ) : null}
                     </div>

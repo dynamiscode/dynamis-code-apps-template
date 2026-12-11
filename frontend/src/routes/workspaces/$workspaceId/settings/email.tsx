@@ -1,3 +1,5 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceEmailSettings, updateWorkspaceEmailSettings } from '../../../../server/workspace-email'
@@ -231,7 +233,7 @@ function WorkspaceEmailSettingsPage() {
     }
   }
 
-  const inputClass = 'input input-bordered mt-1 min-h-11 w-full max-w-md'
+  const inputClass = 'mt-1 min-h-11 w-full max-w-md'
   const selectClass = 'select select-bordered mt-1 min-h-11 w-full max-w-md'
   const labelClass = 'mt-4 block font-medium'
 
@@ -252,7 +254,7 @@ function WorkspaceEmailSettingsPage() {
 
       {email.canUpdate ? (
         <div>
-          <a className="btn btn-outline min-h-11" href={`${base}/settings/authorities/intake-email`}>{labels.intakeAuthority}</a>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/authorities/intake-email`}>{labels.intakeAuthority}</a>
         </div>
       ) : null}
 
@@ -325,7 +327,7 @@ function WorkspaceEmailSettingsPage() {
               {renderFieldError('provider', 'email-provider-error')}
 
               <label htmlFor="email-sender-name" className={labelClass}>{labels.senderName} ({labels.optional})</label>
-              <input
+              <Input
                 id="email-sender-name"
                 name="sender_name"
                 type="text"
@@ -339,7 +341,7 @@ function WorkspaceEmailSettingsPage() {
               {renderFieldError('senderName', 'email-sender-name-error')}
 
               <label htmlFor="email-sender-address" className={labelClass}>{labels.senderAddress}</label>
-              <input
+              <Input
                 id="email-sender-address"
                 name="sender_address"
                 type="email"
@@ -359,7 +361,7 @@ function WorkspaceEmailSettingsPage() {
                   <p id="email-smtp-required" className="mt-1 text-sm opacity-80">{labels.smtpRequired}</p>
 
                   <label htmlFor="email-host" className={labelClass}>{labels.host}</label>
-                  <input
+                  <Input
                     id="email-host"
                     name="host"
                     type="text"
@@ -373,7 +375,7 @@ function WorkspaceEmailSettingsPage() {
                   {renderFieldError('host', 'email-host-error')}
 
                   <label htmlFor="email-port" className={labelClass}>{labels.port}</label>
-                  <input
+                  <Input
                     id="email-port"
                     name="port"
                     type={hydrated ? 'number' : 'text'}
@@ -389,7 +391,7 @@ function WorkspaceEmailSettingsPage() {
                   {renderFieldError('port', 'email-port-error')}
 
                   <label htmlFor="email-username" className={labelClass}>{labels.username} ({labels.optional})</label>
-                  <input
+                  <Input
                     id="email-username"
                     name="username"
                     type="text"
@@ -405,7 +407,7 @@ function WorkspaceEmailSettingsPage() {
 
                   <p id="email-password-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.passwordHelp}</p>
                   <label htmlFor="email-password" className={labelClass}>{labels.password}</label>
-                  <input
+                  <Input
                     id="email-password"
                     name="password"
                     type="password"
@@ -432,7 +434,7 @@ function WorkspaceEmailSettingsPage() {
                   </ol>
                   <p id="email-api-key-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.apiKeyHelp}</p>
                   <label htmlFor="email-api-key" className={labelClass}>{labels.apiKey}</label>
-                  <input
+                  <Input
                     id="email-api-key"
                     name="api_key"
                     type="password"
@@ -459,7 +461,7 @@ function WorkspaceEmailSettingsPage() {
                   </ol>
                   <p id="email-server-token-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.serverTokenHelp}</p>
                   <label htmlFor="email-server-token" className={labelClass}>{labels.serverToken}</label>
-                  <input
+                  <Input
                     id="email-server-token"
                     name="server_token"
                     type="password"
@@ -476,7 +478,7 @@ function WorkspaceEmailSettingsPage() {
                   <p id="email-account-token-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.accountTokenHelp}</p>
                   {email.accountTokenSet ? <p className="mt-1 max-w-xl text-sm">{labels.accountTokenSet}</p> : null}
                   <label htmlFor="email-account-token" className={labelClass}>{labels.accountToken}</label>
-                  <input
+                  <Input
                     id="email-account-token"
                     name="account_token"
                     type="password"
@@ -494,9 +496,9 @@ function WorkspaceEmailSettingsPage() {
             </fieldset>
 
             {email.canUpdate && !locked ? (
-              <button type="submit" disabled={saving} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">
+              <Button type="submit" disabled={saving} className="mt-6 min-h-11 w-full sm:w-auto">
                 {saving ? labels.saving : labels.save}
-              </button>
+              </Button>
             ) : null}
           </form>
         </div>

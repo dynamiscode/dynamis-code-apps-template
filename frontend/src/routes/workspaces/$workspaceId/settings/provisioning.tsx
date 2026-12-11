@@ -1,3 +1,5 @@
+import { Button } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -275,9 +277,9 @@ function WorkspaceProvisioningPage() {
                 </div>
               </div>
               <div>
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>
                   {labels.defaultRoleSave}
-                </button>
+                </Button>
               </div>
             </form>
           )}
@@ -295,20 +297,20 @@ function WorkspaceProvisioningPage() {
               </div>
               <label htmlFor="scim-secret" className="sr-only">{labels.copySecret}</label>
               <div className="mt-4 flex flex-wrap gap-2">
-                <input
+                <Input
                   id="scim-secret" ref={secretRef} type="text" readOnly value={secret}
-                  aria-label={labels.copySecret} className="input input-bordered min-h-11 w-full max-w-xl break-all"
+                  aria-label={labels.copySecret} className="min-h-11 w-full max-w-xl break-all"
                 />
-                <button type="button" className="btn btn-outline min-h-11" onClick={() => void copySecret()}>
+                <Button type="button" variant="outline" className="min-h-11" onClick={() => void copySecret()}>
                   {copied ? labels.copied : labels.copy}
-                </button>
+                </Button>
               </div>
             </>
           ) : null}
           <div className="mt-4">
-            <button type="button" className="btn btn-primary min-h-11" disabled={busy !== null} onClick={() => void onCreate()}>
+            <Button type="button" className="min-h-11" disabled={busy !== null} onClick={() => void onCreate()}>
               {labels.create}
-            </button>
+            </Button>
           </div>
         </div>
       </section>
@@ -327,13 +329,13 @@ function WorkspaceProvisioningPage() {
               />
               <span>{labels.revokeConfirm}</span>
             </label>
-            <button
-              type="button" className="btn btn-outline btn-error min-h-11"
+            <Button
+              type="button" variant="outline" className="min-h-11 border-error text-error hover:text-error"
               disabled={busy !== null || revokeConfirmed !== true}
               onClick={() => void onRevoke()}
             >
               {labels.revoke}
-            </button>
+            </Button>
           </div>
         </div>
       </section>
