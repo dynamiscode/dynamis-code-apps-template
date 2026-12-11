@@ -1,3 +1,4 @@
+import { alertVariants } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
@@ -219,13 +220,13 @@ function NewClientPage() {
       </div>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
 
       {confirmDiscard ? (
-        <div role="alertdialog" aria-labelledby="discard-title" aria-describedby="discard-body" className="alert alert-warning flex flex-col items-start gap-3">
+        <div role="alertdialog" aria-labelledby="discard-title" aria-describedby="discard-body" className={alertVariants({ variant: 'warning', className: 'flex flex-col items-start gap-3' })}>
           <div>
             <h2 id="discard-title" className="font-semibold">{labels.unsaved}</h2>
             <p id="discard-body" className="mt-1 text-sm">{labels.unsaved}</p>
@@ -250,8 +251,8 @@ function NewClientPage() {
         </div>
       ) : null}
 
-      <section aria-labelledby="new-client-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="new-client-title" className="rounded-lg border border-border bg-surface text-foreground">
+        <div className="p-6 sm:p-8">
           <h2 id="new-client-title" className="sr-only">{labels.newClient}</h2>
           <form method="post" className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
             <input type="hidden" name="csrf" value={csrf} />
