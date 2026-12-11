@@ -69,6 +69,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitations')({
+  // Keep the server-only handler out of the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/invitations-form')).handleInvitationsForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Invitations' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -345,8 +347,11 @@ function WorkspaceInvitationsPage() {
             {restored ? <p role="status">{labels.restored}</p> : null}
             <form
               className="mt-4 flex flex-col gap-4"
+              method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`}
               onSubmit={(event) => { event.preventDefault(); void onCreate() }}
             >
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="action" value="create" />
               <fieldset disabled={busy === 'create'} className="flex flex-col gap-4">
               <div>
                 <label htmlFor="invite-email" className="mt-1 block font-medium">{labels.email}</label>
@@ -485,21 +490,28 @@ function WorkspaceInvitationsPage() {
                               data-webmcp-tool={context.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
                               data-webmcp-id={context.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
                               {context.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
+                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`} onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
+                                  <input type="hidden" name="csrf" value={csrf} />
+                                  <input type="hidden" name="action" value="resend" />
+                                  <input type="hidden" name="invitation_id" value={invitation.id} />
                                 <Button
-                                  type="button" variant="outline" className="min-h-11"
+                                  type="submit" variant="outline" className="min-h-11"
                                   disabled={busy !== null}
                                   aria-label={`${labels.resend}: ${invitation.email}`}
-                                  onClick={() => void onResend(invitation)}
                                 >
                                   {labels.resend}
                                 </Button>
+                                </form>
                               ) : null}
                               {context.canDelete && invitation.status === 'pending' ? (
-                                <>
+                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`} onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}>
+                                  <input type="hidden" name="csrf" value={csrf} />
+                                  <input type="hidden" name="action" value="revoke" />
+                                  <input type="hidden" name="invitation_id" value={invitation.id} />
                                   <label className="flex min-h-11 items-center gap-2">
                                     <input
                                       data-webmcp-control=""
-                                      type="checkbox" className="checkbox"
+                                      type="checkbox" name="confirm" value="yes" required className="checkbox"
                                       checked={revokeConfirmed[invitation.id] === true}
                                       aria-label={`${labels.revokeConfirm} ${invitation.email}`}
                                       onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
@@ -509,15 +521,14 @@ function WorkspaceInvitationsPage() {
                                   <Button
                                     data-webmcp-control=""
                                     data-webmcp-focus-disabled=""
-                                    type="button" variant="outline" className="min-h-11"
+                                    type="submit" variant="outline" className="min-h-11"
                                     disabled={busy !== null}
                                     aria-disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
                                     aria-label={`${labels.revoke}: ${invitation.email}`}
-                                    onClick={() => void onRevoke(invitation)}
                                   >
                                     {labels.revoke}
                                   </Button>
-                                </>
+                                </form>
                               ) : null}
                             </div>
                           </td>
