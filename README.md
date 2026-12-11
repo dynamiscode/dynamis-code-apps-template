@@ -49,6 +49,9 @@ go run ./cmd/server
 The separate `frontend/` service is a minimal TanStack Start sample. Run it in
 another terminal with `make frontend-dev`. It is not yet connected to the Go
 service.
+The frontend defaults to `http://127.0.0.1:5173` in development. If you change
+the host or port, set `PUBLIC_ORIGIN` to the matching origin. Production
+requires `PUBLIC_ORIGIN` to be the exact public origin.
 
 Create the first owner through environment bootstrap:
 

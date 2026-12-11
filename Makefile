@@ -90,7 +90,7 @@ generate-check:
 
 
 frontend-build:
-	cd frontend && npm ci && npm run build
+	cd frontend && npm ci && node --test src/server/host-guard.test.mjs && npm run build
 
 frontend-dev:
 	cd frontend && npm run dev

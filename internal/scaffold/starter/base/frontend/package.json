@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://127.0.0.1:5173} vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
     "start": "node .output/server/index.mjs"
   },

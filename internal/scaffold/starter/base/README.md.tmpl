@@ -58,7 +58,13 @@ npm ci
 npm run dev
 ```
 
-Build with `npm run build`. Start the production server with `npm start`.
+The default development origin is `http://127.0.0.1:5173`. If you change the
+host or port, set `PUBLIC_ORIGIN` to the matching origin.
+
+For production, set `PUBLIC_ORIGIN` to the exact public origin, then build with
+`npm run build` and start the server with `npm start`.
+The frontend accepts only the host and port from `PUBLIC_ORIGIN`. The ingress
+must preserve the public Host header when forwarding requests.
 
 ## UI components
 

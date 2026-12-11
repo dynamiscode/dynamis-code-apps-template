@@ -71,7 +71,9 @@ npm run build
 npm run dev
 ```
 
-For production, run `npm start` after the frontend build.
+The development origin defaults to `http://127.0.0.1:5173`. If you change the
+host or port, set `PUBLIC_ORIGIN` to the matching origin. For production, set
+`PUBLIC_ORIGIN` to the exact public origin and run `npm start` after the build.
 
 ## Reconcile application and template migrations
 

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://127.0.0.1:5173} vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
     "start": "node .output/server/index.mjs",
     "generate:private-ui-types": "openapi-typescript ../api/private-ui-openapi.json -o src/server/private-ui-schema.d.ts"
@@ -26,6 +26,7 @@
     "@vitejs/plugin-react": "6.3.1",
     "daisyui": "^5.8.1",
     "openapi-typescript": "7.13.0",
+    "nitro": "3.0.261103-rc",
     "tailwindcss": "^4.3.5",
     "vite": "8.4.2"
   }
