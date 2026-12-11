@@ -37,6 +37,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     clearFilters: 'Clear filters',
     clearSearch: 'Clear search',
     addFilter: 'Add filter',
+    configureFilter: 'Update field or operator',
+    configureHelp: 'After changing the field or operator, update the controls before entering a value.',
+    invalidFilter: 'Check the field, operator and value, then try again.',
     removeFilter: 'Remove',
     field: 'Field',
     operator: 'Operator',
@@ -91,6 +94,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     clearFilters: 'Borrar filtros',
     clearSearch: 'Borrar búsqueda',
     addFilter: 'Agregar filtro',
+    configureFilter: 'Actualizar campo u operador',
+    configureHelp: 'Después de cambiar el campo u operador, actualiza los controles antes de introducir un valor.',
+    invalidFilter: 'Comprueba el campo, el operador y el valor e inténtalo de nuevo.',
     removeFilter: 'Quitar',
     field: 'Campo',
     operator: 'Operador',
@@ -127,6 +133,11 @@ type ClientsSearch = {
   filter?: string[]
   page?: number
   limit?: number
+  filter_field?: string
+  filter_op?: string
+  filter_value?: string
+  filter_value_to?: string
+  filter_action?: string
 }
 
 const rootApi = getRouteApi('__root__')
@@ -152,16 +163,46 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
       filter: filters.length > 0 ? filters : undefined,
       page: Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : undefined,
       limit: Number.isInteger(limitRaw) && limitRaw > 0 && limitRaw <= 100 ? limitRaw : undefined,
+      filter_field: text(search.filter_field),
+      filter_op: text(search.filter_op),
+      filter_value: typeof search.filter_value === 'string' || typeof search.filter_value === 'number' || typeof search.filter_value === 'boolean' ? String(search.filter_value) : undefined,
+      filter_value_to: typeof search.filter_value_to === 'string' || typeof search.filter_value_to === 'number' ? String(search.filter_value_to) : undefined,
+      filter_action: text(search.filter_action),
     }
   },
   loaderDeps: ({ search }: { search: ClientsSearch }) => search,
   loader: async ({ params, deps, location }: { params: { workspaceId: string }; deps: ClientsSearch; location: { searchStr: string } }) => {
     const workspaceId = Number(params.workspaceId)
     const page = await loadWorkspaceClients({ data: { workspaceId, ...deps, filters: deps.filter } })
+    let builderError = false
+    if (page.status === 'ok' && deps.filter_action === 'add') {
+      const value = (deps.filter_value ?? '').trim()
+      const valueTo = (deps.filter_value_to ?? '').trim()
+      const field = deps.filter_field ?? ''
+      const op = deps.filter_op ?? ''
+      const timestamp = field === 'createdAt' || field === 'updatedAt'
+      const from = timestamp && value ? `${value}T00:00:00Z` : value
+      const to = timestamp && valueTo ? `${valueTo}T00:00:00Z` : valueTo
+      const filterValue = op === 'is_empty' ? '' : op === 'between' ? `${from},${to}` : from
+      if (!field || !op || (op !== 'is_empty' && !value) || (op === 'between' && !valueTo) || (deps.filter?.length ?? 0) >= 20) {
+        builderError = true
+      } else {
+        const filters = [...(deps.filter ?? []), `${field}:${op}:${filterValue}`]
+        const checked = await loadWorkspaceClients({ data: { workspaceId, ...deps, archived: undefined, page: 1, filters } }).catch((error: unknown) => {
+          if (error instanceof Error && error.message === 'The client list selection is invalid.') return null
+          throw error
+        })
+        if (checked?.status === 'ok') {
+          throw redirect({ href: hrefFor(`/workspaces/${workspaceId}/clients`, deps, { filter: filters, archived: undefined, page: 1 }) })
+        }
+        if (checked) return { page: checked, saved: null, builderError: false }
+        builderError = true
+      }
+    }
     const saved = page.status === 'ok' ? await loadWorkspaceListViews({ data: { workspaceId, list: 'clients' } }) : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
     if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/clients?${resolved.redirectQuery}` })
-    return { page, saved: resolved.result }
+    return { page, saved: resolved.result, builderError }
   },
   component: WorkspaceClientsPage,
 })
@@ -212,7 +253,7 @@ function sortHref(path: string, search: ClientsSearch, key: string): string {
 
 function WorkspaceClientsPage() {
   const search: ClientsSearch = Route.useSearch()
-  const { page: data, saved } = Route.useLoaderData()
+  const { page: data, saved, builderError: nativeBuilderError } = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
   const router = useRouter()
@@ -226,8 +267,8 @@ function WorkspaceClientsPage() {
   }, [data.status, router, routeWorkspaceId])
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const [builderField, setBuilderField] = useState('displayName')
-  const [builderOp, setBuilderOp] = useState('equals')
+  const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
+  const [builderOp, setBuilderOp] = useState(search.filter_op ?? 'equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
   const [columns, setColumns] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
     saved?.status === 'ok' ? saved.views : null,
@@ -369,6 +410,9 @@ function WorkspaceClientsPage() {
       return
     }
     if (effectiveOp === 'is_empty') filterValue = ''
+    if (filterValue && (selectedField.key === 'createdAt' || selectedField.key === 'updatedAt')) {
+      filterValue = filterValue.split(',').map((date) => `${date}T00:00:00Z`).join(',')
+    }
     const next = [...(search.filter ?? []), `${selectedField.key}:${effectiveOp}:${filterValue}`]
     if (next.length > 20) {
       setBuilderError(labels.value)
@@ -544,13 +588,22 @@ function WorkspaceClientsPage() {
             </div>
           ) : null}
 
-          <form onSubmit={onAddFilter} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+          <form method="get" action={pagePath} onSubmit={onAddFilter} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+            {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
+            {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
+            {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
+            {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
+            {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
+            {(search.filter ?? []).map((filter, index) => <input key={index} type="hidden" name="filter" value={filter} />)}
+            {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
+            <noscript><p>{labels.configureHelp}</p></noscript>
             <div>
               <label htmlFor="filter-field" className="block font-medium">
                 {labels.field}
               </label>
               <select
                 id="filter-field"
+                name="filter_field"
                 className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
                 value={selectedField.key}
                 onChange={(event) => {
@@ -572,6 +625,7 @@ function WorkspaceClientsPage() {
               </label>
               <select
                 id="filter-op"
+                name="filter_op"
                 className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
                 value={effectiveOp}
                 onChange={(event) => setBuilderOp(event.target.value)}
@@ -589,12 +643,12 @@ function WorkspaceClientsPage() {
                   {labels.value}
                 </label>
                 {selectedField.kind === 'yes_no' && effectiveOp === 'equals' ? (
-                  <select id="filter-value" name="filter_value" className="select select-bordered mt-1 min-h-11 w-full sm:w-auto" defaultValue="true">
+                  <select id="filter-value" name="filter_value" className="select select-bordered mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? 'true'}>
                     <option value="true">{labels.yes}</option>
                     <option value="false">{labels.no}</option>
                   </select>
                 ) : selectedField.kind === 'single_choice' && effectiveOp === 'equals' ? (
-                  <select id="filter-value" name="filter_value" className="select select-bordered mt-1 min-h-11 w-full sm:w-auto" defaultValue={selectedField.choices[0]?.value ?? ''}>
+                  <select id="filter-value" name="filter_value" className="select select-bordered mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? selectedField.choices[0]?.value ?? ''}>
                     {selectedField.choices.map((choice) => (
                       <option key={choice.value} value={choice.value}>
                         {choice.label}
@@ -605,6 +659,7 @@ function WorkspaceClientsPage() {
                   <input
                     id="filter-value"
                     name="filter_value"
+                    defaultValue={search.filter_value}
                     type={selectedField.kind === 'date' ? 'date' : selectedField.kind === 'number' ? 'number' : 'text'}
                     step={selectedField.kind === 'number' ? 'any' : undefined}
                     className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
@@ -620,18 +675,20 @@ function WorkspaceClientsPage() {
                 <input
                   id="filter-value-to"
                   name="filter_value_to"
+                  defaultValue={search.filter_value_to}
                   type={selectedField.kind === 'date' ? 'date' : selectedField.kind === 'number' ? 'number' : 'text'}
                   step={selectedField.kind === 'number' ? 'any' : undefined}
                   className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
                 />
               </div>
             ) : null}
-            <button type="submit" className="btn btn-outline min-h-11 w-full sm:w-auto">
+            <noscript><button type="submit" name="filter_action" value="configure" className="btn btn-outline min-h-11 w-full sm:w-auto">{labels.configureFilter}</button></noscript>
+            <button type="submit" name="filter_action" value="add" className="btn btn-outline min-h-11 w-full sm:w-auto">
               {labels.addFilter}
             </button>
-            {builderError ? (
+            {builderError || nativeBuilderError ? (
               <p role="alert" className="text-error">
-                {labels.value}
+                {nativeBuilderError ? labels.invalidFilter : labels.value}
               </p>
             ) : null}
           </form>
