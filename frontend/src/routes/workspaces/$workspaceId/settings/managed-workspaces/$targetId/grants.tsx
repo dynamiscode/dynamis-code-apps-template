@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import type { ManagementGrants, ManagementRight } from '../../../../../../server/private-ui-types'
 import { applyManagedGrants, loadManagedGrants, previewManagedGrants } from '../../../../../../server/managed-grants'
+import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 
 type Locale = 'en' | 'es'
 type GrantCategory = 'limits' | 'features' | 'connections'
@@ -84,6 +85,7 @@ const LABELS: Record<Locale, Labels> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants')({
+  server: { handlers: { POST: ({ request, params }) => handleManagedControlsForm(request, params.workspaceId, params.targetId, 'grants') } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)
@@ -401,7 +403,9 @@ function ManagedGrantsPage() {
             </form>
           </section>
         ) : (
-          <form onSubmit={(event) => void submitReview(event)} className="flex flex-col gap-4" aria-busy={busy}>
+          <form method="post" onSubmit={(event) => void submitReview(event)} className="flex flex-col gap-4" aria-busy={busy}>
+            <input type="hidden" name="csrf" value={csrf ?? ''} />
+            <input type="hidden" name="revision" value={context.revision} />
             <fieldset className="fieldset">
               <legend className="fieldset-legend font-semibold">{labels.grants}</legend>
               <p className="text-sm opacity-80">{labels.explanation}</p>
@@ -411,6 +415,7 @@ function ManagedGrantsPage() {
                   <label className="flex min-h-11 items-center gap-2" htmlFor={`grants-${category}-exercise`}>
                     <input
                       id={`grants-${category}-exercise`}
+                      name={`${category}.exercise`}
                       type="checkbox"
                       className="checkbox"
                       checked={currentDraft[category].exercise}
@@ -427,6 +432,7 @@ function ManagedGrantsPage() {
                   <label className="flex min-h-11 items-center gap-2" htmlFor={`grants-${category}-delegate`}>
                     <input
                       id={`grants-${category}-delegate`}
+                      name={`${category}.delegate`}
                       type="checkbox"
                       className="checkbox"
                       checked={currentDraft[category].delegate}
