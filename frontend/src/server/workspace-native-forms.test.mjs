@@ -4,6 +4,9 @@ const cookies = { '__Host-session': 'session', '__Host-csrf': 'token' }
 const calls = []
 let postStatus = 201
 let allowed = true
+let transactionRevision = 2
+let transactionNote = ''
+let concurrentUpdate = false
 mock.module('@tanstack/react-start', () => ({ createServerOnlyFn: (handler) => handler }))
 mock.module('@tanstack/react-start/server', () => ({ getCookies: () => cookies }))
 mock.module('./session', () => ({ clearSessionCookies: () => undefined }))
@@ -12,10 +15,13 @@ mock.module('./private-ui', () => ({
   readProblem: async (response) => response.json(),
   privateUIFetch: async (request) => {
     calls.push(request)
-    if (request.method === 'POST') return postStatus === 201 ? Response.json({ ok: true }, { status: 201 }) : Response.json({ code: 'invalid', detail: 'Invalid entry' }, { status: postStatus })
+    if (request.method === 'POST') {
+      if (postStatus === 409 && concurrentUpdate) { transactionRevision += 1; transactionNote = `Concurrent update ${transactionRevision}` }
+      return postStatus === 201 ? Response.json({ ok: true }, { status: 201 }) : Response.json({ code: postStatus === 409 ? 'edit-conflict' : 'invalid', detail: 'Invalid entry' }, { status: postStatus })
+    }
     if (request.path.endsWith('/catalog')) return Response.json({ catalogEnabled: true, canCreate: allowed, currencies: [{ code: 'USD', decimals: 2, default: true }] })
     if (request.path.endsWith('/scheduling')) return Response.json({ schedulingEnabled: true, canCreateResource: allowed, members: [] })
-    return Response.json({ canCreate: allowed, locale: 'en', today: '2026-12-10', currencies: [{ code: 'USD', usable: true }], methods: [{ id: 'cash', name: 'Cash', enabled: true }], categories: [], clientOptions: [], clientPage: 1, clientTotal: 0, detail: { id: 'entry-1', revision: 2, direction: 'in', amountMinor: 1250, currency: 'USD', paymentMethod: 'cash', description: 'Original', clientId: '', categoryId: '', note: '', refundOfEntryId: '', voidedAt: '', canUpdate: allowed, canVoid: allowed } })
+    return Response.json({ canCreate: allowed, locale: 'en', today: '2026-12-10', currencies: [{ code: 'USD', usable: true }], methods: [{ id: 'cash', name: 'Cash', enabled: true }], categories: [], clientOptions: [], clientPage: 1, clientTotal: 0, detail: { id: 'entry-1', revision: transactionRevision, direction: 'in', amountMinor: 1250, amountFormatted: '$12.50', currency: 'USD', paymentMethod: 'cash', description: 'Original', clientId: '', categoryId: '', note: transactionNote, occurredOn: '2026-12-10', refundOfEntryId: '', voidedAt: '', canUpdate: allowed, canVoid: allowed } })
   },
 }))
 
@@ -25,7 +31,7 @@ const { handleSchedulingCreate } = await import('./scheduling-form')
 const { handleTransactionForm } = await import('./transaction-form')
 const request = (fields, origin = 'https://example.test') => new Request('https://example.test/workspaces/1', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: 'token', ...fields }) })
 
-beforeEach(() => { calls.length = 0; postStatus = 201; allowed = true; cookies['__Host-session'] = 'session'; cookies['__Host-csrf'] = 'token' })
+beforeEach(() => { calls.length = 0; postStatus = 201; allowed = true; transactionRevision = 2; transactionNote = ''; concurrentUpdate = false; cookies['__Host-session'] = 'session'; cookies['__Host-csrf'] = 'token' })
 
 describe('native workspace forms', () => {
   test('all forms reject invalid CSRF and missing sessions', async () => {
@@ -79,6 +85,27 @@ describe('native workspace forms', () => {
     const saved = await handleTransactionForm(request(fields), '1')
     expect(saved.status).toBe(303)
     expect(JSON.parse(calls.at(-1).body).version).toBe(2)
+  })
+  test('transaction conflicts show the latest value and retry with its revision', async () => {
+    concurrentUpdate = true
+    const fields = { action: 'edit', entryId: 'entry-1', field: 'note', version: '2', value: 'Retained draft' }
+    postStatus = 409
+    const conflict = await handleTransactionForm(request(fields), '1')
+    expect(conflict.status).toBe(409)
+    const html = await conflict.text()
+    expect(html).toContain('Concurrent update 3')
+    expect(html).toContain('Retained draft')
+    expect(html).toContain('name="version" value="3"')
+    const secondConflict = await handleTransactionForm(request({ ...fields, version: '3' }), '1')
+    expect(secondConflict.status).toBe(409)
+    const secondHtml = await secondConflict.text()
+    expect(secondHtml).toContain('Concurrent update 4')
+    expect(secondHtml).toContain('Retained draft')
+    expect(secondHtml).toContain('name="version" value="4"')
+    postStatus = 201
+    const retry = await handleTransactionForm(request({ ...fields, version: '4' }), '1')
+    expect(retry.status).toBe(303)
+    expect(JSON.parse(calls.at(-1).body)).toMatchObject({ value: 'Retained draft', version: 4 })
   })
   test('transaction void needs confirmation and rejects unavailable permissions', async () => {
     const fields = { action: 'void', entryId: 'entry-1', reason: 'Duplicate', confirm_void: 'yes' }
