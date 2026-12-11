@@ -1,6 +1,13 @@
+import { alertVariants } from '../../../../components/ui/alert'
+import { buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
+import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
-import { createNewClient, loadNewClient } from '../../../../server/client-new'
+import { getCookies } from '@tanstack/react-start/server'
+import { createNewClient, loadNewClient, type NewClientOutcome } from '../../../../server/client-new'
+import { publicOrigin } from '../../../../server/private-ui'
+import { loadShellContext } from '../../../../server/shell'
 
 type Locale = 'en' | 'es'
 
@@ -37,6 +44,46 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
+  server: { handlers: { POST: async ({ request, params }) => {
+    const headers = { 'Cache-Control': 'private, no-store' }
+    const workspaceId = Number(params.workspaceId)
+    const clientsPath = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients`
+    const page = `${clientsPath}/new`
+    if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
+    const cookies = getCookies()
+    if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+    if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403, headers })
+    let form: FormData
+    try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
+    const value = (key: string) => {
+      const entry = form.get(key)
+      return typeof entry === 'string' ? entry : ''
+    }
+    const csrf = value('csrf')
+    if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+    const body = { displayName: value('display_name'), email: value('email'), phone: value('phone'), notes: value('notes') }
+    let outcome: NewClientOutcome | undefined
+    try { outcome = await createNewClient({ data: { workspaceId, csrf, body } }) } catch { /* Keep the draft when the outcome is unknown. */ }
+    if ((outcome?.status === 201 || outcome?.status === 200) && outcome.result) {
+      const id = outcome.result.client.id
+      return new Response(null, { status: 303, headers: { ...headers, Location: id ? `${clientsPath}/${encodeURIComponent(id)}` : `${clientsPath}/result` } })
+    }
+    const shell = await loadShellContext({ data: { workspaceId } }).catch(() => null)
+    const locale: Locale = shell?.shell?.user.locale === 'es' ? 'es' : 'en'
+    const labels = LABELS[locale]
+    const code = outcome?.problem?.code
+    const fields = outcome?.problem?.fields
+    const message = code === 'client-capacity' ? labels.capacity
+      : code === 'client-capacity-uncertain' ? labels.capacityUncertain
+      : code === 'new-client-denied' || outcome?.status === 403 ? labels.forbidden
+      : code === 'client-invalid' ? (fields?.displayName ? labels.nameRequired : fields?.email ? labels.emailInvalid : labels.invalid)
+      : locale === 'es' ? 'No se pudo confirmar el resultado. Revisa tus clientes antes de volver a intentarlo.' : 'The result could not be confirmed. Check your clients before trying again.'
+    const escape = (text: string) => text.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
+    return new Response(`<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(labels.newClient)}</title></head><body><main><h1>${escape(labels.newClient)}</h1><p role="alert">${escape(message)}</p><form method="post" action="${escape(page)}"><input type="hidden" name="csrf" value="${escape(csrf)}"><p><label for="client-display-name">${escape(labels.displayName)}</label><input id="client-display-name" name="display_name" required maxlength="200" value="${escape(body.displayName)}"></p><p><label for="client-email">${escape(labels.email)}</label><input id="client-email" name="email" type="email" maxlength="254" value="${escape(body.email)}"></p><p><label for="client-phone">${escape(labels.phone)}</label><input id="client-phone" name="phone" type="tel" maxlength="50" value="${escape(body.phone)}"></p><p><label for="client-notes">${escape(labels.notes)}</label><textarea id="client-notes" name="notes" maxlength="5000">${escape(body.notes)}</textarea></p><button type="submit">${escape(labels.create)}</button> <a href="${escape(clientsPath)}">${escape(labels.back)}</a></form></main></body></html>`, {
+      status: outcome?.status && outcome.status >= 400 && outcome.status < 600 ? outcome.status : 503,
+      headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
+    })
+  } } },
   head: () => ({ meta: [{ title: 'New client' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -173,13 +220,13 @@ function NewClientPage() {
       </div>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
 
       {confirmDiscard ? (
-        <div role="alertdialog" aria-labelledby="discard-title" aria-describedby="discard-body" className="alert alert-warning flex flex-col items-start gap-3">
+        <div role="alertdialog" aria-labelledby="discard-title" aria-describedby="discard-body" className={alertVariants({ variant: 'warning', className: 'flex flex-col items-start gap-3' })}>
           <div>
             <h2 id="discard-title" className="font-semibold">{labels.unsaved}</h2>
             <p id="discard-body" className="mt-1 text-sm">{labels.unsaved}</p>
@@ -187,7 +234,7 @@ function NewClientPage() {
           <div className="flex flex-wrap gap-2">
             <a
               href={backHref}
-              className="btn btn-error min-h-11"
+              className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })}
               onClick={() => setConfirmDiscard(false)}
             >
               {labels.discard}
@@ -195,7 +242,7 @@ function NewClientPage() {
             <button
               ref={keepRef}
               type="button"
-              className="btn min-h-11"
+              className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}
               onClick={() => { setConfirmDiscard(false); nameRef.current?.focus() }}
             >
               {labels.keepEditing}
@@ -204,20 +251,21 @@ function NewClientPage() {
         </div>
       ) : null}
 
-      <section aria-labelledby="new-client-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="new-client-title" className="rounded-lg border border-border bg-card text-card-foreground">
+        <div className="p-6 sm:p-8">
           <h2 id="new-client-title" className="sr-only">{labels.newClient}</h2>
-          <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+          <form method="post" className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+            <input type="hidden" name="csrf" value={csrf} />
             <div>
               <label htmlFor="client-display-name" className="mt-1 block font-medium">{labels.displayName}</label>
-              <input
+              <Input
                 ref={nameRef}
                 id="client-display-name" name="display_name" type="text" required maxLength={200} autoComplete="off"
                 value={displayName} disabled={busy}
                 aria-invalid={fieldErrors.displayName ? true : undefined}
                 aria-describedby={fieldErrors.displayName ? 'client-display-name-error' : undefined}
                 onChange={(event) => setDisplayName(event.target.value)}
-                className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                className="mt-1 min-h-11 w-full max-w-md"
               />
               {fieldErrors.displayName ? (
                 <p id="client-display-name-error" className="mt-1 text-sm text-error">{fieldErrors.displayName}</p>
@@ -230,13 +278,13 @@ function NewClientPage() {
                   <label htmlFor="client-email" className="mt-1 block font-medium">
                     {labels.email} {labels.optional}
                   </label>
-                  <input
+                  <Input
                     id="client-email" name="email" type="email" maxLength={254} autoComplete="off"
                     value={email} disabled={busy}
                     aria-invalid={fieldErrors.email ? true : undefined}
                     aria-describedby={fieldErrors.email ? 'client-email-error' : undefined}
                     onChange={(event) => setEmail(event.target.value)}
-                    className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   />
                   {fieldErrors.email ? (
                     <p id="client-email-error" className="mt-1 text-sm text-error">{fieldErrors.email}</p>
@@ -246,31 +294,31 @@ function NewClientPage() {
                   <label htmlFor="client-phone" className="mt-1 block font-medium">
                     {labels.phone} {labels.optional}
                   </label>
-                  <input
+                  <Input
                     id="client-phone" name="phone" type="tel" maxLength={50} autoComplete="off"
                     value={phone} disabled={busy}
                     onChange={(event) => setPhone(event.target.value)}
-                    className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   />
                 </div>
                 <div>
                   <label htmlFor="client-notes" className="mt-1 block font-medium">
                     {labels.notes} {labels.optional}
                   </label>
-                  <textarea
+                  <Textarea
                     id="client-notes" name="notes" maxLength={5000}
                     value={notes} disabled={busy}
                     onChange={(event) => setNotes(event.target.value)}
-                    className="textarea textarea-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   />
                 </div>
               </div>
             </details>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy} aria-busy={busy || undefined}>
+              <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy} aria-busy={busy || undefined}>
                 {labels.create}
               </button>
-              <button type="button" className="btn min-h-11" disabled={busy} onClick={onCancel}>
+              <button type="button" className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })} disabled={busy} onClick={onCancel}>
                 {labels.cancel}
               </button>
               {busy ? <span role="status" aria-live="polite" className="text-sm">{labels.saving}</span> : null}
