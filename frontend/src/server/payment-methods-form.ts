@@ -1,10 +1,8 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import { saveWorkspacePaymentMethod } from './payment-methods'
 import { loadShellContext } from './shell'
-
-const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
 
 export async function handlePaymentMethodForm(request: Request, workspace: string): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff' }
@@ -31,6 +29,6 @@ export async function handlePaymentMethodForm(request: Request, workspace: strin
     ? { title: 'Error del método de pago', invalid: 'Introduce un nombre válido para el método de pago.', last: 'Debe quedar al menos un método de pago habilitado.', failure: 'No se pudo completar la solicitud. Revisa la información actual antes de volver a intentarlo.', name: 'Nombre', enabled: 'Habilitado', retry: 'Volver a intentar', back: 'Volver a métodos de pago' }
     : { title: 'Payment method error', invalid: 'Enter a valid payment method name.', last: 'At least one payment method must remain enabled.', failure: 'The request could not be completed. Review the current information before retrying.', name: 'Name', enabled: 'Enabled', retry: 'Retry', back: 'Back to payment methods' }
   const message = outcome?.problem?.code === 'payment-method-invalid' ? t.invalid : outcome?.problem?.code === 'payment-method-last-enabled' ? t.last : t.failure
-  const retry = outcome?.status === 403 ? '' : `<form method="post" action="${escape(page)}"><input type="hidden" name="csrf" value="${escape(csrf)}"><input type="hidden" name="id" value="${escape(id)}"><label>${t.name} <input name="name" maxlength="64" required value="${escape(name)}"></label>${action === 'save' ? `<label><input type="checkbox" name="enabled"${enabled ? ' checked' : ''}> ${t.enabled}</label>` : ''}<button name="action" value="${escape(action)}">${t.retry}</button></form>`
-  return retryPage({ lang: locale, title: t.title, message: escape(message), content: retry, backLink: { href: escape(page), label: t.back }, viewport: null, status: outcome?.status ?? 503, headers })
+  const retry = outcome?.status === 403 ? '' : `<form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="id" value="${escapeHTML(id)}"><label>${t.name} <input name="name" maxlength="64" required value="${escapeHTML(name)}"></label>${action === 'save' ? `<label><input type="checkbox" name="enabled"${enabled ? ' checked' : ''}> ${t.enabled}</label>` : ''}<button name="action" value="${escapeHTML(action)}">${t.retry}</button></form>`
+  return retryPage({ lang: locale, title: t.title, message: escapeHTML(message), content: retry, backLink: { href: escapeHTML(page), label: t.back }, viewport: null, status: outcome?.status ?? 503, headers })
 }

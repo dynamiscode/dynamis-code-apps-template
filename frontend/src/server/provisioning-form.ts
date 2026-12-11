@@ -1,9 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { fetchAuthed, readProblem, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, parseWorkspaceParam, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, retryPage } from './native-form'
 import type { ShellContext, WorkspaceProvisioningContext } from './private-ui-types'
-
-const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
 const labels = {
   en: { title: 'SCIM provisioning', back: 'Back to SCIM provisioning', failed: 'The request could not be processed. Review the current settings and try again.', confirm: 'Confirm credential revocation to continue.', revoke: 'Revoke the provisioning credential? Your identity provider stops syncing.', role: 'Default role for new users', choose: 'Choose a role', retry: 'Try again', warning: 'Copy this credential now. It will not be shown again.', credential: 'SCIM credential', unavailable: 'The available roles could not be loaded. Return to settings and try again.' },

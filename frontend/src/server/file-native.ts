@@ -1,10 +1,8 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { clearSessionOn401, fetchAuthed, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import { clearSessionCookies } from './session'
-
-const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
 export const handleFileNativePost = createServerOnlyFn(async (request: Request, workspace: string, fileId: string, kind: 'copy' | 'versions'): Promise<Response> => {
   const headers = { 'Cache-Control': 'private, no-store' }

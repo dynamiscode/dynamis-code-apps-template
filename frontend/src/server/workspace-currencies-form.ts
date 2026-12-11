@@ -1,9 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { CurrencySettingsContext, ShellContext } from './private-ui-types'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, parseWorkspaceParam, retryPage } from './native-form'
-
-const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
+import { checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, retryPage } from './native-form'
 
 export async function submitWorkspaceCurrenciesForm(request: Request, workspaceId: string): Promise<Response> {
   const id = parseWorkspaceParam(workspaceId)
@@ -67,7 +65,7 @@ export async function submitWorkspaceCurrenciesForm(request: Request, workspaceI
     const rows = response.status === 409 && context ? context.currencies : current
     const snapshot = rows.map(({ code, decimals, default: isDefault }) => ({ code, decimals, default: isDefault }))
     const enabled = new Set(rows.map((row) => row.code))
-    const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${escapeHTML(name === 'csrf' && session && cookies[csrfCookieName] ? cookies[csrfCookieName] : value)}">`
+    const hidden = (name: string, value: string) => hiddenField(name, name === 'csrf' && session && cookies[csrfCookieName] ? cookies[csrfCookieName] : value)
     const available = context?.available ?? (field('new_code') ? [{ code: field('new_code') }] : [])
     retry = `<form method="post" action="${page}">${hidden('csrf', field('csrf'))}${hidden('revision', String(response.status === 409 && context ? context.revision : revision))}${hidden('current', JSON.stringify(snapshot))}${rows.map((row) => `<fieldset><legend>${escapeHTML(row.code)}</legend><label><input type="radio" name="default" value="${escapeHTML(row.code)}"${field('default') === row.code ? ' checked' : ''}> ${text.default}</label><label><input type="checkbox" name="remove" value="${escapeHTML(row.code)}"${removeCodes.includes(row.code) ? ' checked' : ''}> ${text.remove}</label></fieldset>`).join('')}<label>${text.add} <select name="new_code"><option value="">${text.none}</option>${available.filter((choice) => !enabled.has(choice.code)).map((choice) => `<option value="${escapeHTML(choice.code)}"${field('new_code') === choice.code ? ' selected' : ''}>${escapeHTML(choice.code)}</option>`).join('')}</select></label><label><input type="radio" name="default" value="__new"${field('default') === '__new' ? ' checked' : ''}> ${text.makeDefault}</label><button type="submit">${text.retry}</button></form>`
   }

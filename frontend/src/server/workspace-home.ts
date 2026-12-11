@@ -1,15 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { WorkspaceHome } from './private-ui-types'
+import type { PostSelectView, WorkspaceHome } from './private-ui-types'
 import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceHomeLoadResult =
-  | { status: 'ok'; home: WorkspaceHome }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceHomeLoadResult = PostSelectView<{ home: WorkspaceHome }>
 
 export const loadWorkspaceHome = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -31,10 +28,7 @@ export const loadWorkspaceHome = createServerFn({ method: 'GET' }).middleware([s
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no WorkspaceHome exists.
-export type WorkspaceHomeView =
-  | { status: 'ok'; home: WorkspaceHome }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceHomeView = PostSelectView<{ home: WorkspaceHome }>
 
 // QUERY-07/10/14/17: shared key+fn for loader prefetch and component
 // suspense read. Server identity is workspaceId only (loader input has no

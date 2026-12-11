@@ -1,6 +1,6 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies } from '@tanstack/react-start/server'
 import type {
   AddClientTimelineRequest,
   ClearClientValueRequest,
@@ -8,32 +8,25 @@ import type {
   ClientDetailResult,
   ClientDetailValidationProblem,
   ClientTimelineResult,
+  MutationOutcome,
+  PostSelectView,
   SetClientValueRequest,
   UpdateClientFieldRequest,
   UpdateClientRequest,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type ClientDetailLoadResult =
-  | { status: 'ok'; context: ClientDetailContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null }>
 
 const detailPath = (workspaceId: number, clientId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/detail`
 
-export const loadClientDetail = createServerFn({ method: 'GET' })
+export const loadClientDetail = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; clientId: string; timelinePage?: number }) => input)
-  .handler(async ({ data }): Promise<ClientDetailLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const context: PrivateUIContext = {
-      session: cookies[sessionCookieName],
-      origin: undefined,
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<ClientDetailLoadResult> => {
     const suffix = data.timelinePage && data.timelinePage > 1 ? `?timeline_page=${data.timelinePage}` : ''
     const result = await loadAuthedGet<ClientDetailContext>(
       context,
@@ -48,7 +41,7 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: result.data,
-      csrf: cookies[csrfCookieName] ?? null,
+      csrf: context.csrfCookie,
     }
   })
 
@@ -79,25 +72,16 @@ export function clientDetailOptions(query: ClientDetailQuery) {
   })
 }
 
-export type ClientDetailOutcome<T> = {
-  status: number
-  result: T | null
-  problem: ClientDetailValidationProblem | null
-}
+export type ClientDetailOutcome<T> = MutationOutcome<T, ClientDetailValidationProblem>
 
 async function mutate<T>(
+  context: PrivateUIContext,
   workspaceId: number,
   clientId: string,
   suffix: string,
   body: unknown,
   csrf: string,
 ): Promise<ClientDetailOutcome<T>> {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const context: PrivateUIContext = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   const outcome = await mutateAuthed<T>(
     context,
     {
@@ -116,46 +100,46 @@ async function mutate<T>(
 
 type Base = { workspaceId: number; clientId: string; csrf: string }
 
-export const updateClientDetail = createServerFn({ method: 'POST' })
+export const updateClientDetail = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: Base & { body: UpdateClientRequest }) => input)
-  .handler(({ data }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
-    mutate(data.workspaceId, data.clientId, '', data.body, data.csrf),
+  .handler(({ data, context }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
+    mutate(context, data.workspaceId, data.clientId, '', data.body, data.csrf),
   )
 
-export const updateClientField = createServerFn({ method: 'POST' })
+export const updateClientField = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: Base & { body: UpdateClientFieldRequest }) => input)
-  .handler(({ data }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
-    mutate(data.workspaceId, data.clientId, '/field', data.body, data.csrf),
+  .handler(({ data, context }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
+    mutate(context, data.workspaceId, data.clientId, '/field', data.body, data.csrf),
   )
 
-export const setClientValue = createServerFn({ method: 'POST' })
+export const setClientValue = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: Base & { fieldId: string; body: SetClientValueRequest }) => input)
-  .handler(({ data }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
-    mutate(data.workspaceId, data.clientId, `/values/${encodeURIComponent(data.fieldId)}`, data.body, data.csrf),
+  .handler(({ data, context }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
+    mutate(context, data.workspaceId, data.clientId, `/values/${encodeURIComponent(data.fieldId)}`, data.body, data.csrf),
   )
 
-export const clearClientValue = createServerFn({ method: 'POST' })
+export const clearClientValue = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: Base & { fieldId: string; body: ClearClientValueRequest }) => input)
-  .handler(({ data }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
-    mutate(data.workspaceId, data.clientId, `/values/${encodeURIComponent(data.fieldId)}/clear`, data.body, data.csrf),
+  .handler(({ data, context }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
+    mutate(context, data.workspaceId, data.clientId, `/values/${encodeURIComponent(data.fieldId)}/clear`, data.body, data.csrf),
   )
 
-export const addClientTimelineEntry = createServerFn({ method: 'POST' })
+export const addClientTimelineEntry = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: Base & { body: AddClientTimelineRequest }) => input)
-  .handler(({ data }): Promise<ClientDetailOutcome<ClientTimelineResult>> =>
-    mutate(data.workspaceId, data.clientId, '/timeline', data.body, data.csrf),
+  .handler(({ data, context }): Promise<ClientDetailOutcome<ClientTimelineResult>> =>
+    mutate(context, data.workspaceId, data.clientId, '/timeline', data.body, data.csrf),
   )
 
-export const archiveClient = createServerFn({ method: 'POST' })
+export const archiveClient = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: Base) => input)
-  .handler(({ data }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
-    mutate(data.workspaceId, data.clientId, '/archive', {}, data.csrf),
+  .handler(({ data, context }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
+    mutate(context, data.workspaceId, data.clientId, '/archive', {}, data.csrf),
   )
 
-export const unarchiveClient = createServerFn({ method: 'POST' })
+export const unarchiveClient = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: Base) => input)
-  .handler(({ data }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
-    mutate(data.workspaceId, data.clientId, '/unarchive', {}, data.csrf),
+  .handler(({ data, context }): Promise<ClientDetailOutcome<ClientDetailResult>> =>
+    mutate(context, data.workspaceId, data.clientId, '/unarchive', {}, data.csrf),
   )
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)

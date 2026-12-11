@@ -6,6 +6,8 @@ import type {
   CreateWorkspaceWebhookRequest,
   CreateWorkspaceWebhookResult,
   DeleteWorkspaceWebhookResult,
+  MutationOutcome,
+  PostSelectView,
   Problem,
   RotateWorkspaceWebhookSecretResult,
   WorkspaceWebhooksContext,
@@ -15,10 +17,7 @@ import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceWebhooksLoadResult =
-  | { status: 'ok'; context: WorkspaceWebhooksContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceWebhooksLoadResult = PostSelectView<{ context: WorkspaceWebhooksContext; csrf: string | null }>
 
 const webhooksPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/webhooks`
@@ -42,10 +41,7 @@ export const loadWorkspaceWebhooks = createServerFn({ method: 'GET' }).middlewar
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceWebhooksView =
-  | { status: 'ok'; context: WorkspaceWebhooksContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceWebhooksView = PostSelectView<{ context: WorkspaceWebhooksContext; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only: loader input is { workspaceId }
@@ -63,8 +59,7 @@ export function workspaceWebhooksOptions(query: { workspaceId: number }) {
   })
 }
 
-export type WorkspaceWebhookOutcome<T> =
-  | { status: number; result: T | null; problem: Problem | null }
+export type WorkspaceWebhookOutcome<T> = MutationOutcome<T>
 
 async function webhookPost<T>(
   path: string,

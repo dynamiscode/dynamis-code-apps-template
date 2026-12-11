@@ -1,10 +1,8 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import { archiveExpenseCategory, createExpenseCategory, renameExpenseCategory } from './expense-categories'
 import { loadShellContext } from './shell'
-
-const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
 
 export async function handleExpenseCategoryForm(request: Request, workspace: string): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff' }
@@ -32,7 +30,7 @@ export async function handleExpenseCategoryForm(request: Request, workspace: str
     ? { title: 'Error de categoría', duplicate: 'Ya existe una categoría con este nombre.', invalid: 'Introduce un nombre de categoría válido.', failure: 'No se pudo completar la solicitud. Revisa la información actual antes de volver a intentarlo.', confirm: 'Confirma que quieres archivar esta categoría.', name: 'Nombre', retry: 'Volver a intentar', back: 'Volver a categorías' }
     : { title: 'Category error', duplicate: 'A category with this name already exists.', invalid: 'Enter a valid category name.', failure: 'The request could not be completed. Review the current information before retrying.', confirm: 'Confirm that you want to archive this category.', name: 'Name', retry: 'Retry', back: 'Back to categories' }
   const message = outcome?.problem?.code === 'category-duplicate' ? t.duplicate : outcome?.problem?.code === 'category-invalid' ? t.invalid : t.failure
-  const fields = action === 'archive' ? `<p>${t.confirm}</p>` : `<label>${t.name} <input name="name" maxlength="64" required value="${escape(name)}"></label>`
-  const retry = outcome?.status === 403 ? '' : `<form method="post" action="${escape(page)}"><input type="hidden" name="csrf" value="${escape(csrf)}"><input type="hidden" name="id" value="${escape(id)}">${fields}<button name="action" value="${escape(action)}">${t.retry}</button></form>`
-  return retryPage({ lang: locale, title: t.title, message: escape(message), content: retry, backLink: { href: escape(page), label: t.back }, viewport: null, status: outcome?.status ?? 503, headers })
+  const fields = action === 'archive' ? `<p>${t.confirm}</p>` : `<label>${t.name} <input name="name" maxlength="64" required value="${escapeHTML(name)}"></label>`
+  const retry = outcome?.status === 403 ? '' : `<form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="id" value="${escapeHTML(id)}">${fields}<button name="action" value="${escapeHTML(action)}">${t.retry}</button></form>`
+  return retryPage({ lang: locale, title: t.title, message: escapeHTML(message), content: retry, backLink: { href: escapeHTML(page), label: t.back }, viewport: null, status: outcome?.status ?? 503, headers })
 }

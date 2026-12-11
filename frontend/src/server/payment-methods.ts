@@ -2,6 +2,8 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type {
+  MutationOutcome,
+  PostSelectView,
   Problem,
   SaveWorkspacePaymentMethodRequest,
   SaveWorkspacePaymentMethodResult,
@@ -11,10 +13,7 @@ import { fetchAuthed, loadPrivateGet, peekAvailable, privateMutation } from './p
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspacePaymentMethodsLoadResult =
-  | { status: 'ok'; context: WorkspacePaymentMethodsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspacePaymentMethodsLoadResult = PostSelectView<{ context: WorkspacePaymentMethodsContext; csrf: string | null }>
 
 const paymentMethodsPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/payment-methods`
@@ -41,10 +40,14 @@ export const loadWorkspacePaymentMethods = createServerFn({ method: 'GET' }).mid
 // QUERY-11: component-facing shape after select. Cache stores raw load
 // result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspacePaymentMethodsView =
-  | { status: 'ok'; workspaceId: number; canRead: boolean; canCreate: boolean; canUpdate: boolean; methods: WorkspacePaymentMethodsContext['methods']; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspacePaymentMethodsView = PostSelectView<{
+  workspaceId: number
+  canRead: boolean
+  canCreate: boolean
+  canUpdate: boolean
+  methods: WorkspacePaymentMethodsContext['methods']
+  csrf: string | null
+}>
 
 // QUERY-07/14/17: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only: verified loader input is
@@ -62,8 +65,7 @@ export function workspacePaymentMethodsOptions(query: { workspaceId: number }) {
   })
 }
 
-export type WorkspacePaymentMethodOutcome<T> =
-  | { status: number; result: T | null; problem: Problem | null }
+export type WorkspacePaymentMethodOutcome<T> = MutationOutcome<T>
 
 export type WorkspacePaymentMethodCheckResult = { name: string; available: boolean }
 

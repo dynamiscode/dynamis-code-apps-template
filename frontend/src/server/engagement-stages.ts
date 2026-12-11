@@ -7,15 +7,14 @@ import type {
   EngagementStageResult,
   EngagementStageValidationProblem,
   EngagementStagesContext,
+  MutationOutcome,
+  PostSelectView,
   ReorderEngagementStagesResult,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
-export type EngagementStagesLoadResult =
-  | { status: 'ok'; context: EngagementStagesContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type EngagementStagesLoadResult = PostSelectView<{ context: EngagementStagesContext; csrf: string | null }>
 
 const stagesPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/engagement-stages`
@@ -51,10 +50,11 @@ export const loadEngagementStages = createServerFn({ method: 'GET' })
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no EngagementStagesContext
 // exists for them, so none is fabricated.
-export type EngagementStagesView =
-  | { status: 'ok'; context: EngagementStagesContext; csrf: string | null; stages: EngagementStageItem[] }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type EngagementStagesView = PostSelectView<{
+  context: EngagementStagesContext
+  csrf: string | null
+  stages: EngagementStageItem[]
+}>
 
 // QUERY-07/14/17: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only: verified loader input is
@@ -76,8 +76,7 @@ export function engagementStagesOptions(query: { workspaceId: number }) {
 
 export type EngagementStageProblem = EngagementStageValidationProblem
 
-export type EngagementStageOutcome<T> =
-  | { status: number; result: T | null; problem: EngagementStageProblem | null }
+export type EngagementStageOutcome<T> = MutationOutcome<T, EngagementStageProblem>
 
 async function stagePost<T>(
   path: string,

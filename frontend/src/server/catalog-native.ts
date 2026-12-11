@@ -1,9 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { WorkspaceCatalogContext } from './private-ui-types'
-
-const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
 export async function handleCatalogCreate(request: Request, rawWorkspaceId: string): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store' }
@@ -135,7 +133,6 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
       : problem?.code === 'catalog-last-price' ? labels.last
         : problem?.code === 'catalog-in-use' ? labels.inUse
           : response?.status === 403 ? labels.forbidden : labels.failure
-  const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${escapeHTML(value)}">`
   const field = (name: string, label: string, value: string, extra = '') => `<p><label>${label} <input name="${name}" value="${escapeHTML(value)}" ${extra}></label></p>`
   const options = (context?.currencies ?? []).map((item) => `<option value="${escapeHTML(item.code)}"${item.code === text('currency') ? ' selected' : ''}>${escapeHTML(item.code)} — ${item.decimals}</option>`).join('')
   const missingCurrency = !context?.currencies.some((item) => item.code === text('currency')) ? `<option value="${escapeHTML(text('currency'))}" selected>${escapeHTML(text('currency'))}</option>` : ''
@@ -148,6 +145,6 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
       ? `<p><label>${labels.mode} <select name="mode"><option value="manual"${text('mode') === 'manual' ? ' selected' : ''}>${labels.manual}</option><option value="fixed"${text('mode') === 'fixed' ? ' selected' : ''}>${labels.fixed}</option></select></label></p>${field('amount', labels.amount, text('amount'), 'inputmode="decimal"')}<p><label>${labels.currency} <select name="currency" required>${missingCurrency}${options}</select></label></p>${field('variant', labels.variant, text('variant'), 'required')}${field('eligibility', labels.eligibility, text('eligibility'))}`
       : action === 'delete-entry' ? `<p>${labels.confirmEntry}</p>` : action === 'delete-price' ? `<p>${labels.confirmPrice}</p>` : ''
   const canRetry = Boolean(allowed && entry && (!editing || latestRevision) && (action !== 'delete-price' || currentPrice))
-  const retry = canRetry ? `<form method="post" action="${escapeHTML(page)}">${hidden('csrf', csrf)}${hidden('locale', spanish ? 'es' : 'en')}${hidden('action', action)}${hidden('entry', entryId)}${hidden('price', priceId)}${editing ? hidden('revision', String(latestRevision)) : ''}${fields}<button type="submit" name="confirm" value="true">${labels.retry}</button></form>` : `<fieldset disabled>${fields}</fieldset>`
+  const retry = canRetry ? `<form method="post" action="${escapeHTML(page)}">${hiddenField('csrf', csrf)}${hiddenField('locale', spanish ? 'es' : 'en')}${hiddenField('action', action)}${hiddenField('entry', entryId)}${hiddenField('price', priceId)}${editing ? hiddenField('revision', String(latestRevision)) : ''}${fields}<button type="submit" name="confirm" value="true">${labels.retry}</button></form>` : `<fieldset disabled>${fields}</fieldset>`
   return retryPage({ lang: spanish ? 'es' : 'en', title: labels.title, message, content: `${current}${retry}`, backLink: { href: escapeHTML(page + '?entry=' + encodeURIComponent(entryId)), label: labels.back }, viewport: 'width=device-width,initial-scale=1', status: response?.status ?? (valid ? 503 : 422), headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
 }

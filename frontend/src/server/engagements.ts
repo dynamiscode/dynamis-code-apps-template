@@ -6,16 +6,15 @@ import type {
   BulkMoveEngagementsResult,
   EngagementsContext,
   EngagementItem,
+  MutationOutcome,
+  PostSelectView,
   Problem,
 } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceEngagementsLoadResult =
-  | { status: 'ok'; engagements: EngagementsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceEngagementsLoadResult = PostSelectView<{ engagements: EngagementsContext; csrf: string | null }>
 
 export type WorkspaceEngagementsQuery = {
   workspaceId: number
@@ -59,18 +58,14 @@ export const loadWorkspaceEngagements = createServerFn({ method: 'GET' }).middle
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no EngagementsContext exists
 // for them, so none is fabricated; guards above each use stay as they were.
-export type WorkspaceEngagementsView =
-  | {
-      status: 'ok'
-      context: EngagementsContext
-      csrf: string | null
-      rows: EngagementItem[]
-      total: number
-      page: number
-      limit: number
-    }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceEngagementsView = PostSelectView<{
+  context: EngagementsContext
+  csrf: string | null
+  rows: EngagementItem[]
+  total: number
+  page: number
+  limit: number
+}>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + validated list identity only; the query
@@ -108,11 +103,7 @@ export function workspaceEngagementsOptions(query: WorkspaceEngagementsQuery) {
   })
 }
 
-export type BulkMoveEngagementsOutcome = {
-  status: number
-  result: BulkMoveEngagementsResult | null
-  problem: Problem | null
-}
+export type BulkMoveEngagementsOutcome = MutationOutcome<BulkMoveEngagementsResult>
 
 export const bulkMoveWorkspaceEngagements = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: BulkMoveEngagementsRequest & { workspaceId: number; csrf: string }) => input)

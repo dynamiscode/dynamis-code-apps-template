@@ -5,7 +5,7 @@ import { createLabels, withCommonLabels, useLocale, type Locale } from '../../..
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
-import { managedWorkspacesOptions, type ManagedWorkspacesView } from '../../../../../server/managed-workspaces'
+import { managedWorkspacesOptions } from '../../../../../server/managed-workspaces'
 import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../lib/table-classes'
 import { EmptyState } from '../../../../../lib/empty-state'
 
@@ -74,21 +74,17 @@ function ManagedWorkspacesPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided denied view here instead of querying. Valid ids
   // render via ManagedWorkspacesContent below, whose options the loader
   // already prefetched through queryClient.query.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <ManagedWorkspacesStatusView data={loaderData} />
+    return loaderData.status === 'denied' ? <DeniedScreen title={labels.denied} body={labels.deniedBody} /> : null
   }
   return <ManagedWorkspacesContent workspaceId={routeWorkspaceId} />
-}
-
-function ManagedWorkspacesStatusView({ data }: { data: ManagedWorkspacesView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
 }
 
 function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspaceId: number }) {

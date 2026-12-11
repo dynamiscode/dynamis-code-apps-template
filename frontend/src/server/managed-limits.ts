@@ -5,6 +5,7 @@ import type {
   ManagedLimitsContext,
   ManagedLimitsSaveRequest,
   ManagedLimitsValidationProblem,
+  MutationOutcome,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
@@ -68,8 +69,7 @@ export function managedLimitsOptions(query: { workspaceId: number; targetId: num
   })
 }
 
-export type ManagedLimitsSaveOutcome =
-  | { status: number; result: ManagedLimitsContext | null; problem: ManagedLimitsProblem | null }
+export type ManagedLimitsSaveOutcome = MutationOutcome<ManagedLimitsContext, ManagedLimitsProblem>
 
 export const saveManagedLimits = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(

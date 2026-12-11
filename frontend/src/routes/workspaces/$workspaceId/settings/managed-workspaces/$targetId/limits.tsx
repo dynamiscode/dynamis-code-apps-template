@@ -10,7 +10,7 @@ import { createLabels, withCommonLabels, useLocale, type Locale } from '../../..
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { loadManagedLimits, managedLimitsOptions, saveManagedLimits, type ManagedLimitsView } from '../../../../../../server/managed-limits'
+import { loadManagedLimits, managedLimitsOptions, saveManagedLimits } from '../../../../../../server/managed-limits'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
 
@@ -98,27 +98,21 @@ function ManagedLimitsPage() {
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided invalid-target view here instead of querying. Valid
   // ids render via ManagedLimitsContent below, whose options the loader
   // already prefetched through queryClient.query.
   if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
-    return <ManagedLimitsStatusView data={loaderData} />
+    return loaderData.status === 'invalid-target' ? (
+      <DeniedScreen title={labels.invalidTarget} body={labels.invalidTargetBody} alert={false}>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
+      </DeniedScreen>
+    ) : null
   }
   return <ManagedLimitsContent workspaceId={workspaceId} targetId={targetId} />
-}
-
-function ManagedLimitsStatusView({ data }: { data: ManagedLimitsView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  return (
-    <main>
-      <h1 className={headingPageClass}>{labels.invalidTarget}</h1>
-      <p className="mt-2">{labels.invalidTargetBody}</p>
-      <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
-    </main>
-  )
 }
 
 function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; targetId: number }) {
@@ -228,11 +222,9 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
   }
   if (data.status === 'invalid-target' || !context) {
     return (
-      <main>
-        <h1 className={headingPageClass}>{labels.invalidTarget}</h1>
-        <p className="mt-2">{labels.invalidTargetBody}</p>
+      <DeniedScreen title={labels.invalidTarget} body={labels.invalidTargetBody} alert={false}>
         <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
-      </main>
+      </DeniedScreen>
     )
   }
 

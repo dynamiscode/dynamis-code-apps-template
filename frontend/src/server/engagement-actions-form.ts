@@ -1,9 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
 import { fetchAuthed, sessionCookieName } from './private-ui'
-import { checkOrigin, parseWorkspaceParam } from './native-form'
-
-const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
+import { checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam } from './native-form'
 
 const labels = {
   en: {
@@ -79,7 +77,6 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
   const text = labels[locale]
   const theme = shell?.user.theme === 'light' || shell?.user.theme === 'dark' ? ` data-theme="${shell.user.theme}"` : ''
   const workspaceName = shell?.currentWorkspace?.name ?? ''
-  const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${escapeHTML(value)}">`
   let detail = ''
   let message = text.failed
   if (operation === 'reschedule' && (response.status === 409 || response.status === 422)) {
@@ -93,7 +90,7 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
       detail = `<dl class="grid gap-2"><div><dt class="font-semibold">${text.engagement}</dt><dd>${escapeHTML(current.name)}</dd></div><div><dt class="font-semibold">${text.action}</dt><dd>${escapeHTML(current.actionText)}</dd></div><div><dt class="font-semibold">${text.due}</dt><dd>${escapeHTML(current.dueDate || '—')}</dd></div><div><dt class="font-semibold">${text.submitted}</dt><dd>${escapeHTML(field('dueDate') || '—')}</dd></div></dl>`
       if (current.actionText) {
         const version = response.status === 409 ? current.version : Number(field('version'))
-        detail += `<form method="post" action="${escapeHTML(queue)}" class="mt-4 flex flex-col items-start gap-3">${hidden('csrf', field('csrf'))}${hidden('operation', 'reschedule')}${hidden('engagementId', current.engagementId)}${hidden('version', String(version))}${hidden('filter', field('filter'))}${hidden('owner', field('owner'))}${hidden('page', field('page'))}<label for="dueDate" class="font-semibold">${text.date}</label><input id="dueDate" name="dueDate" value="${escapeHTML(field('dueDate'))}" aria-describedby="due-hint" class="h-11 w-full max-w-xs rounded-md border border-input bg-background px-3 py-2 text-base text-foreground shadow-sm"><p id="due-hint" class="text-sm">${text.hint}</p><button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">${text.retry}</button></form>`
+        detail += `<form method="post" action="${escapeHTML(queue)}" class="mt-4 flex flex-col items-start gap-3">${hiddenField('csrf', field('csrf'))}${hiddenField('operation', 'reschedule')}${hiddenField('engagementId', current.engagementId)}${hiddenField('version', String(version))}${hiddenField('filter', field('filter'))}${hiddenField('owner', field('owner'))}${hiddenField('page', field('page'))}<label for="dueDate" class="font-semibold">${text.date}</label><input id="dueDate" name="dueDate" value="${escapeHTML(field('dueDate'))}" aria-describedby="due-hint" class="h-11 w-full max-w-xs rounded-md border border-input bg-background px-3 py-2 text-base text-foreground shadow-sm"><p id="due-hint" class="text-sm">${text.hint}</p><button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">${text.retry}</button></form>`
       } else {
         detail += `<p class="mt-4">${text.unavailable}</p>`
       }

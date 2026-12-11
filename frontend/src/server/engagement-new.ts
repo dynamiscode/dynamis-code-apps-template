@@ -5,15 +5,14 @@ import type {
   CreateNewEngagementRequest,
   CreateNewEngagementResult,
   NewEngagementContext,
+  MutationOutcome,
   NewEngagementValidationProblem,
+  PostSelectView,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
-export type NewEngagementLoadResult =
-  | { status: 'ok'; context: NewEngagementContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type NewEngagementLoadResult = PostSelectView<{ context: NewEngagementContext; csrf: string | null }>
 
 export type NewEngagementQuery = { workspaceId: number; client?: string; q?: string; page?: number }
 
@@ -58,23 +57,19 @@ export const loadNewEngagement = createServerFn({ method: 'GET' })
 // and client render the same view. signed-out/denied stay bare
 // discriminants: no NewEngagementContext exists for them, so none is
 // fabricated.
-export type NewEngagementView =
-  | {
-      status: 'ok'
-      context: NewEngagementContext
-      csrf: string | null
-      workspaceId: number
-      clients: NewEngagementContext['clients']
-      total: number
-      page: number
-      search: string
-      stages: NewEngagementContext['stages']
-      selectedClient: NewEngagementContext['selectedClient']
-      invalidClient: boolean
-      canManageFields: boolean
-    }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type NewEngagementView = PostSelectView<{
+  context: NewEngagementContext
+  csrf: string | null
+  workspaceId: number
+  clients: NewEngagementContext['clients']
+  total: number
+  page: number
+  search: string
+  stages: NewEngagementContext['stages']
+  selectedClient: NewEngagementContext['selectedClient']
+  invalidClient: boolean
+  canManageFields: boolean
+}>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component reads.
 // Key/input carry workspaceId + validated client/q/page identity only;
@@ -114,8 +109,7 @@ export function newEngagementOptions(query: NewEngagementQuery) {
   })
 }
 
-export type NewEngagementOutcome =
-  | { status: number; result: CreateNewEngagementResult | null; problem: NewEngagementValidationProblem | null }
+export type NewEngagementOutcome = MutationOutcome<CreateNewEngagementResult, NewEngagementValidationProblem>
 
 export const createNewEngagement = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: CreateNewEngagementRequest; csrf: string }) => input)

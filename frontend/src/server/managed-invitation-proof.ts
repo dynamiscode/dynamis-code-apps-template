@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompleteManagedInvitationProofRequest, CompleteManagedInvitationProofResponse, ManagedInvitationProofStatus } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, managedInvitationBindingCookieName, managedInvitationHandoffCookieName, secureCookies, sessionCookieName } from './private-ui'
+import { loadTokenPeek, privateUIFetch, readProblem, csrfCookieName, managedInvitationBindingCookieName, managedInvitationHandoffCookieName, secureCookies, sessionCookieName } from './private-ui'
 
 // The proof token is a credential: it travels only in the JSON body between
 // this server and Go, never in a URL query, log line, or page data. The
@@ -13,20 +13,13 @@ export const loadManagedInvitationProof = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<ManagedInvitationProofStatus> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     setResponseHeader('Referrer-Policy', 'strict-origin')
-    // Direct privateUIFetch (not fetchAuthed): unauthenticated peek carries no session/CSRF pair.
-    const response = await privateUIFetch({
+    return loadTokenPeek<ManagedInvitationProofStatus>({
       path: '/_internal/ui/v1/managed-invitations/proof/check',
-      method: 'POST',
-      unauthenticated: true,
-      origin: getRequestHeader('origin') ?? publicOrigin,
+      token: data.token,
+      origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ token: data.token }),
+      errorMessage: 'Unable to check the invitation link',
     })
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to check the invitation link')
-    }
-    return (await response.json()) as ManagedInvitationProofStatus
   })
 
 // QUERY-07/14: shared key+fn for loader prefetch and component useQuery.

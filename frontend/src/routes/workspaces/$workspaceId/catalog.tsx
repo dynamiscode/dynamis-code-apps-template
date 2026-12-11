@@ -34,7 +34,7 @@ import {
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../lib/server-table'
 import { withCommonLabels, useLocale, type Locale } from '../../../lib/locale'
-import { RoutePending, RouteError } from '../../../lib/route-boundaries'
+import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { useWindowVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 
 // Catalog is the only client-processed list (TABLE-02): the loader returns
@@ -611,6 +611,8 @@ function EditPriceForm({ labels, currencies, csrf, locale, basePath, entry, pric
 function CatalogPage() {
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) renders the denied
   // view here instead of querying. Valid ids render via CatalogContent,
@@ -625,20 +627,9 @@ function CatalogPage() {
   // throws, to this route's errorComponent (ROUTER-16, verified below).
   // Any residual suspend (cache miss) falls to pendingComponent.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <CatalogDeniedView />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <CatalogContent routeWorkspaceId={routeWorkspaceId} />
-}
-
-function CatalogDeniedView() {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  return (
-    <main role="alert">
-      <h1 className={headingPageClass}>{labels.denied}</h1>
-      <p className="mt-2">{labels.deniedBody}</p>
-    </main>
-  )
 }
 
 // VIRTUAL-17: single-slot scroll snapshot for the >500 virtualized table.
@@ -1039,12 +1030,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       : null
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className={headingPageClass}>{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const enabled = Boolean(context?.catalogEnabled)

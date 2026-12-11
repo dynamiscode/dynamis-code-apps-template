@@ -1,16 +1,13 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
-import type { PresetInvitationContext, PresetInvitationRequest, PresetInvitationReviewResult, PresetInvitationSendRequest, PresetInvitationSendResult, PresetInvitationValidationProblem } from './private-ui-types'
+import type { MutationOutcome, PostSelectView, PresetInvitationContext, PresetInvitationRequest, PresetInvitationReviewResult, PresetInvitationSendRequest, PresetInvitationSendResult, PresetInvitationValidationProblem } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type PresetProblem = PresetInvitationValidationProblem
 
-export type PresetInvitationLoadResult =
-  | { status: 'ok'; context: PresetInvitationContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type PresetInvitationLoadResult = PostSelectView<{ context: PresetInvitationContext; csrf: string | null }>
 
 const basePath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${encodeURIComponent(workspaceId)}/settings/managed-workspaces/preset-invitations`
@@ -41,10 +38,7 @@ export const loadPresetInvitation = createServerFn({ method: 'GET' })
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type PresetInvitationView =
-  | { status: 'ok'; context: PresetInvitationContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type PresetInvitationView = PostSelectView<{ context: PresetInvitationContext; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId only; no session/CSRF/token values.
@@ -60,8 +54,7 @@ export function presetInvitationOptions(query: { workspaceId: number }) {
   })
 }
 
-export type PresetReviewOutcome =
-  | { status: number; result: PresetInvitationReviewResult | null; problem: PresetProblem | null }
+export type PresetReviewOutcome = MutationOutcome<PresetInvitationReviewResult, PresetProblem>
 
 export const reviewPresetInvitation = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: PresetInvitationRequest; csrf: string }) => input)
@@ -80,8 +73,7 @@ export const reviewPresetInvitation = createServerFn({ method: 'POST' })
     return { ...outcome, problem: outcome.problem as PresetProblem | null }
   })
 
-export type PresetSendOutcome =
-  | { status: number; result: PresetInvitationSendResult | null; problem: PresetProblem | null }
+export type PresetSendOutcome = MutationOutcome<PresetInvitationSendResult, PresetProblem>
 
 export const sendPresetInvitation = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: PresetInvitationSendRequest; csrf: string }) => input)

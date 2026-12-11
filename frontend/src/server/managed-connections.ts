@@ -5,6 +5,7 @@ import { queryOptions } from '@tanstack/react-query'
 import type {
   ManagedConnectionsContext,
   ManagedConnectionMutationResult,
+  MutationOutcome,
   Problem,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem, sessionCookieName } from './private-ui'
@@ -70,8 +71,7 @@ export function managedConnectionsOptions(query: { workspaceId: number; targetId
   })
 }
 
-export type ManagedConnectionOutcome =
-  | { status: number; result: ManagedConnectionMutationResult | null; problem: Problem | null }
+export type ManagedConnectionOutcome = MutationOutcome<ManagedConnectionMutationResult>
 
 const mutateConnection = async (
   data: { workspaceId: number; targetId: number; reviewToken: string; csrf: string },

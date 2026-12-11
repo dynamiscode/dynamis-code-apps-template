@@ -24,8 +24,10 @@ process.env.PUBLIC_ORIGIN = 'https://example.test'
 
 mock.module('@tanstack/react-start', () => ({
   createServerOnlyFn: (handler) => handler,
+  createMiddleware: () => ({ server: () => ({}) }),
   createServerFn: () => {
     const chain = {
+      middleware: () => chain,
       validator: () => chain,
       handler: (fn) => fn,
     }
@@ -152,6 +154,22 @@ mock.module('./private-ui', () => {
     }
     return Response.json({}, { status: 404 })
   },
+  }
+  mocked.loadTokenPeek = async (input) => {
+    const response = await mocked.privateUIFetch({
+      path: input.path,
+      method: 'POST',
+      unauthenticated: true,
+      optionalSession: input.optionalSession,
+      origin: input.origin ?? mocked.publicOrigin,
+      requestId: input.requestId,
+      body: JSON.stringify({ token: input.token }),
+    })
+    if (!response.ok) {
+      const problem = await mocked.readProblem(response)
+      throw new Error(problem?.detail ?? input.errorMessage)
+    }
+    return response.json()
   }
   mocked.fetchAuthed = (context, input) => mocked.privateUIFetch({ path: input.path, method: input.method, session: context?.session, origin: context?.origin, requestId: context?.requestId, csrf: input.csrf, signal: input.signal, body: input.body === undefined || typeof input.body === 'string' ? input.body : JSON.stringify(input.body) })
   mocked.loadAuthedGet = (context, input, options) => mocked.loadPrivateGet(() => mocked.fetchAuthed(context, { path: input.path, method: 'GET' }), { onUnauthorized: options.onUnauthorized, deniedStatuses: input.deniedStatuses, mapNotFound: input.mapNotFound, errorMessage: input.errorMessage })

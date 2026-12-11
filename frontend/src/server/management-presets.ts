@@ -1,15 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { ManagementPresetsContext } from './private-ui-types'
+import type { ManagementPresetsContext, PostSelectView } from './private-ui-types'
 import { fetchAuthed, loadPrivateGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type ManagementPresetsLoadResult =
-  | { status: 'ok'; presets: ManagementPresetsContext }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type ManagementPresetsLoadResult = PostSelectView<{ presets: ManagementPresetsContext }>
 
 export const loadManagementPresets = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; preset?: string }) => input)
@@ -34,10 +31,7 @@ export const loadManagementPresets = createServerFn({ method: 'GET' }).middlewar
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type ManagementPresetsView =
-  | { status: 'ok'; presets: ManagementPresetsContext }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type ManagementPresetsView = PostSelectView<{ presets: ManagementPresetsContext }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + validated preset identity only; no

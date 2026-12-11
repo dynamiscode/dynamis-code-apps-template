@@ -1,15 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { WorkspaceSettingsLanding } from './private-ui-types'
+import type { PostSelectView, WorkspaceSettingsLanding } from './private-ui-types'
 import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceSettingsLoadResult =
-  | { status: 'ok'; landing: WorkspaceSettingsLanding }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceSettingsLoadResult = PostSelectView<{ landing: WorkspaceSettingsLanding }>
 
 export const loadWorkspaceSettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -30,10 +27,13 @@ export const loadWorkspaceSettings = createServerFn({ method: 'GET' }).middlewar
 // QUERY-11: component-facing shape after select. Cache stores raw load
 // result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceSettingsView =
-  | { status: 'ok'; workspaceId: number; workspaceName: string; role: string; features: WorkspaceSettingsLanding['features']; permissions: string[] }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceSettingsView = PostSelectView<{
+  workspaceId: number
+  workspaceName: string
+  role: string
+  features: WorkspaceSettingsLanding['features']
+  permissions: string[]
+}>
 
 // QUERY-07/14/17: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only; key/input hold no session/CSRF/token values.

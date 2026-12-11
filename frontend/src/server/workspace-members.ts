@@ -4,7 +4,8 @@ import { queryOptions } from '@tanstack/react-query'
 
 import type {
   MemberActionResult,
-  Problem,
+  MutationOutcome,
+  PostSelectView,
   RemoveWorkspaceMemberRequest,
   UpdateWorkspaceMemberRoleRequest,
   WorkspaceMember,
@@ -14,10 +15,7 @@ import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceMembersLoadResult =
-  | { status: 'ok'; members: WorkspaceMembersContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceMembersLoadResult = PostSelectView<{ members: WorkspaceMembersContext; csrf: string | null }>
 
 export type WorkspaceMembersQuery = {
   workspaceId: number
@@ -60,18 +58,14 @@ export const loadWorkspaceMembers = createServerFn({ method: 'GET' }).middleware
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no WorkspaceMembersContext
 // exists for them, so none is fabricated; guards above each use stay.
-export type WorkspaceMembersView =
-  | {
-      status: 'ok'
-      context: WorkspaceMembersContext
-      members: WorkspaceMember[]
-      csrf: string | null
-      total: number
-      page: number
-      limit: number
-    }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceMembersView = PostSelectView<{
+  context: WorkspaceMembersContext
+  members: WorkspaceMember[]
+  csrf: string | null
+  total: number
+  page: number
+  limit: number
+}>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + validated list identity only; the query
@@ -109,11 +103,7 @@ export function workspaceMembersOptions(query: WorkspaceMembersQuery) {
   })
 }
 
-export type WorkspaceMemberActionOutcome = {
-  status: number
-  result: MemberActionResult | null
-  problem: Problem | null
-}
+export type WorkspaceMemberActionOutcome = MutationOutcome<MemberActionResult>
 
 async function postMemberAction(
   path: string,

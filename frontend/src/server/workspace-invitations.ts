@@ -7,6 +7,8 @@ import type {
   WorkspaceInvitationItem,
   WorkspaceInvitationResult,
   WorkspaceInvitationValidationProblem,
+  MutationOutcome,
+  PostSelectView,
   WorkspaceInvitationsContext,
 } from './private-ui-types'
 import { fetchAuthed, loadPrivateGet, peekAvailable, privateMutation, sessionCookieName } from './private-ui'
@@ -15,10 +17,7 @@ import { clearSessionCookies } from './session'
 
 export type WorkspaceInvitationProblem = WorkspaceInvitationValidationProblem
 
-export type WorkspaceInvitationsLoadResult =
-  | { status: 'ok'; context: WorkspaceInvitationsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceInvitationsLoadResult = PostSelectView<{ context: WorkspaceInvitationsContext; csrf: string | null }>
 
 const invitationsPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/invitations`
@@ -47,15 +46,11 @@ export const loadWorkspaceInvitations = createServerFn({ method: 'GET' }).middle
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no
 // WorkspaceInvitationsContext exists for them, so none is fabricated.
-export type WorkspaceInvitationsView =
-  | {
-      status: 'ok'
-      context: WorkspaceInvitationsContext
-      csrf: string | null
-      invitations: WorkspaceInvitationItem[]
-    }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceInvitationsView = PostSelectView<{
+  context: WorkspaceInvitationsContext
+  csrf: string | null
+  invitations: WorkspaceInvitationItem[]
+}>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId only; the query input holds no session/CSRF/token
@@ -79,8 +74,7 @@ export function workspaceInvitationsOptions(query: { workspaceId: number }) {
   })
 }
 
-export type WorkspaceInvitationOutcome =
-  | { status: number; result: WorkspaceInvitationResult | null; problem: WorkspaceInvitationProblem | null }
+export type WorkspaceInvitationOutcome = MutationOutcome<WorkspaceInvitationResult, WorkspaceInvitationProblem>
 
 async function invitationPost(
   path: string,

@@ -6,15 +6,14 @@ import type {
   ChangeExpenseCategoryResult,
   ExpenseCategoriesContext,
   ExpenseCategoryValidationProblem,
+  MutationOutcome,
+  PostSelectView,
 } from './private-ui-types'
 import { fetchAuthed, loadPrivateGet, peekAvailable, privateMutation, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type ExpenseCategoriesLoadResult =
-  | { status: 'ok'; context: ExpenseCategoriesContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type ExpenseCategoriesLoadResult = PostSelectView<{ context: ExpenseCategoriesContext; csrf: string | null }>
 
 const categoriesPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/categories`
@@ -45,10 +44,15 @@ export const loadExpenseCategories = createServerFn({ method: 'GET' }).middlewar
 // QUERY-11: component-facing shape after select. Cache stores raw load
 // result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type ExpenseCategoriesView =
-  | { status: 'ok'; workspaceId: number; canRead: boolean; canCreate: boolean; canUpdate: boolean; canArchive: boolean; categories: ExpenseCategoriesContext['categories']; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type ExpenseCategoriesView = PostSelectView<{
+  workspaceId: number
+  canRead: boolean
+  canCreate: boolean
+  canUpdate: boolean
+  canArchive: boolean
+  categories: ExpenseCategoriesContext['categories']
+  csrf: string | null
+}>
 
 // QUERY-07/14/17: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only: verified loader input is
@@ -68,8 +72,7 @@ export function expenseCategoriesOptions(query: { workspaceId: number }) {
 
 export type ExpenseCategoryProblem = ExpenseCategoryValidationProblem
 
-export type ExpenseCategoryOutcome =
-  | { status: number; result: ChangeExpenseCategoryResult | null; problem: ExpenseCategoryProblem | null }
+export type ExpenseCategoryOutcome = MutationOutcome<ChangeExpenseCategoryResult, ExpenseCategoryProblem>
 
 async function categoryPost(
   path: string,

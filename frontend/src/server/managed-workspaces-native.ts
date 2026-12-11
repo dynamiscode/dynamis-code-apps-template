@@ -2,7 +2,7 @@ import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import type { ManagedConnectionsContext, ManagedFeaturesContext } from './private-ui-types'
 import { fetchAuthed, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, hiddenField, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 
 export const handleManagedWorkspaceForm = createServerOnlyFn(async (request: Request, workspaceId: number, targetId: number, kind: 'features' | 'connections'): Promise<Response> => {
   const headers = { 'Cache-Control': 'private, no-store' }
@@ -41,11 +41,9 @@ export const handleManagedWorkspaceForm = createServerOnlyFn(async (request: Req
   const text = es
     ? { title: 'No se pudo guardar el cambio', failed: 'Revisa la selección e inténtalo de nuevo.', stale: 'La configuración cambió. Revisa la información actual antes de confirmar.', feature: 'Función', restriction: 'Restricción solicitada', current: 'Estado actual', restrict: 'Restringir', allow: 'Permitir', apply: 'Aplicar conexión', remove: 'Quitar conexión', retry: 'Confirmar de nuevo', back: 'Volver a revisar', target: 'Espacio', provider: 'Proveedor', sender: 'Remitente', source: 'Origen', locked: 'Bloqueada', local: 'Local', instance: 'Predeterminada de la instancia', unavailable: 'La configuración actual no está disponible. Vuelve a revisarla.' }
     : { title: 'The change could not be saved', failed: 'Review your selection and try again.', stale: 'The settings changed. Review the current information before confirming.', feature: 'Feature', restriction: 'Requested restriction', current: 'Current state', restrict: 'Restrict', allow: 'Allow', apply: 'Apply connection', remove: 'Remove connection', retry: 'Confirm again', back: 'Return to review', target: 'Workspace', provider: 'Provider', sender: 'Sender', source: 'Source', locked: 'Locked', local: 'Local', instance: 'Instance default', unavailable: 'Current settings are unavailable. Return to review them.' }
-  const escape = (input: string) => input.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
-  const hiddenValue = (name: string, input: string) => `<input type="hidden" name="${name}" value="${escape(input)}">`
-  const hidden = (name: string) => hiddenValue(name, value(name))
+  const hidden = (name: string) => hiddenField(name, value(name))
   const selection = kind === 'features'
-    ? `<p>${text.feature}: ${escape(value('feature'))}</p><label>${text.restriction} <select name="restricted"><option value="true"${value('restricted') === 'true' ? ' selected' : ''}>${text.restrict}</option><option value="false"${value('restricted') === 'false' ? ' selected' : ''}>${text.allow}</option></select></label>${hidden('feature')}${hidden('revision')}`
+    ? `<p>${text.feature}: ${escapeHTML(value('feature'))}</p><label>${text.restriction} <select name="restricted"><option value="true"${value('restricted') === 'true' ? ' selected' : ''}>${text.restrict}</option><option value="false"${value('restricted') === 'false' ? ' selected' : ''}>${text.allow}</option></select></label>${hidden('feature')}${hidden('revision')}`
     : `<p>${action === 'apply' ? text.apply : text.remove}</p>${hidden('action')}${hidden('reviewToken')}`
   let review = ''
   let retry = `<form method="post" action="${base}">${hidden('csrf')}${selection}<p><button type="submit">${text.retry}</button></p></form>`
@@ -56,19 +54,19 @@ export const handleManagedWorkspaceForm = createServerOnlyFn(async (request: Req
       const context: ManagedFeaturesContext = await current.json()
       const feature = context.features.find((item) => item.name === value('feature'))
       if (context.manager && feature) {
-        review = `<p>${text.target}: ${escape(context.targetName)}</p><p>${text.feature}: ${escape(feature.name)}</p><p>${text.current}: ${feature.direct ? text.restrict : text.allow}</p>`
-        retry = `<form method="post" action="${base}">${hidden('csrf')}${hidden('feature')}${hiddenValue('revision', String(feature.revision))}<label>${text.restriction} <select name="restricted"><option value="true"${value('restricted') === 'true' ? ' selected' : ''}>${text.restrict}</option><option value="false"${value('restricted') === 'false' ? ' selected' : ''}>${text.allow}</option></select></label><p><button type="submit">${text.retry}</button></p></form>`
+        review = `<p>${text.target}: ${escapeHTML(context.targetName)}</p><p>${text.feature}: ${escapeHTML(feature.name)}</p><p>${text.current}: ${feature.direct ? text.restrict : text.allow}</p>`
+        retry = `<form method="post" action="${base}">${hidden('csrf')}${hidden('feature')}${hiddenField('revision', String(feature.revision))}<label>${text.restriction} <select name="restricted"><option value="true"${value('restricted') === 'true' ? ' selected' : ''}>${text.restrict}</option><option value="false"${value('restricted') === 'false' ? ' selected' : ''}>${text.allow}</option></select></label><p><button type="submit">${text.retry}</button></p></form>`
       }
     } else if (current.ok && kind === 'connections') {
       const context: ManagedConnectionsContext = await current.json()
       const after = action === 'apply' ? context.afterApply : context.afterRemoval
       if ((action === 'apply' ? context.source.configured : context.applied && after.configured) && context.reviewToken) {
         const source = after.instanceDefault ? text.instance : after.managerName || text.local
-        review = `<p>${text.target}: ${escape(context.targetName)}</p><p>${action === 'apply' ? text.apply : text.remove}</p><dl><dt>${text.provider}</dt><dd>${escape(after.provider)}</dd><dt>${text.sender}</dt><dd>${escape(after.senderName)} &lt;${escape(after.senderAddress)}&gt;</dd><dt>${text.source}</dt><dd>${escape(source)}${after.locked ? ` — ${text.locked}` : ''}</dd></dl>`
-        retry = `<form method="post" action="${base}">${hidden('csrf')}${hidden('action')}${hiddenValue('reviewToken', context.reviewToken)}<p><button type="submit">${text.retry}</button></p></form>`
+        review = `<p>${text.target}: ${escapeHTML(context.targetName)}</p><p>${action === 'apply' ? text.apply : text.remove}</p><dl><dt>${text.provider}</dt><dd>${escapeHTML(after.provider)}</dd><dt>${text.sender}</dt><dd>${escapeHTML(after.senderName)} &lt;${escapeHTML(after.senderAddress)}&gt;</dd><dt>${text.source}</dt><dd>${escapeHTML(source)}${after.locked ? ` — ${text.locked}` : ''}</dd></dl>`
+        retry = `<form method="post" action="${base}">${hidden('csrf')}${hidden('action')}${hiddenField('reviewToken', context.reviewToken)}<p><button type="submit">${text.retry}</button></p></form>`
       }
     }
-    if (!retry) review = `<p>${kind === 'features' ? `${text.feature}: ${escape(value('feature'))} — ${value('restricted') === 'true' ? text.restrict : text.allow}` : action === 'apply' ? text.apply : text.remove}</p><p>${text.unavailable}</p>`
+    if (!retry) review = `<p>${kind === 'features' ? `${text.feature}: ${escapeHTML(value('feature'))} — ${value('restricted') === 'true' ? text.restrict : text.allow}` : action === 'apply' ? text.apply : text.remove}</p><p>${text.unavailable}</p>`
   }
   return retryPage({ lang: es ? 'es' : 'en', title: text.title, message: response.status === 409 ? text.stale : text.failed, content: `${review}${retry}`, backLink: { href: base, label: text.back }, status: response.status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
 })

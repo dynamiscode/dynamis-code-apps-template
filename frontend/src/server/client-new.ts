@@ -5,16 +5,15 @@ import type {
   CreateNewClientRequest,
   CreateNewClientResult,
   NewClientContext,
+  MutationOutcome,
   NewClientValidationProblem,
+  PostSelectView,
 } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
-export type NewClientLoadResult =
-  | { status: 'ok'; context: NewClientContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type NewClientLoadResult = PostSelectView<{ context: NewClientContext; csrf: string | null }>
 
 const newClientPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/clients/new`
@@ -51,10 +50,11 @@ export const loadNewClient = createServerFn({ method: 'GET' })
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no NewClientContext exists
 // for them, so none is fabricated.
-export type NewClientView =
-  | { status: 'ok'; workspaceId: number; canReadClients: boolean; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type NewClientView = PostSelectView<{
+  workspaceId: number
+  canReadClients: boolean
+  csrf: string | null
+}>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key/input carry workspaceId only; the csrf returned by the fn is
@@ -78,8 +78,7 @@ export function newClientOptions(query: { workspaceId: number }) {
   })
 }
 
-export type NewClientOutcome =
-  | { status: number; result: CreateNewClientResult | null; problem: NewClientValidationProblem | null }
+export type NewClientOutcome = MutationOutcome<CreateNewClientResult, NewClientValidationProblem>
 
 export const createNewClient = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: CreateNewClientRequest; csrf: string }) => input)

@@ -1,9 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect } from './native-form'
+import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, requireSessionRedirect } from './native-form'
 import { archiveClientField, createClientField, createClientFieldBatch, createClientFieldOption, deleteClientField, deleteClientFieldOption, restoreClientField } from './client-fields'
-
-const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
 
 export async function handleClientFieldsForm(request: Request, workspace: string): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' }
@@ -39,8 +37,8 @@ export async function handleClientFieldsForm(request: Request, workspace: string
   const messages: Record<string, string> = { 'field-invalid': 'Enter a valid field label and type.', 'option-invalid': 'Enter a valid option label.', 'field-limit': 'The custom field limit has been reached.', 'option-limit': 'The option limit has been reached.', 'field-not-archived': 'Archive the field before deleting it.', 'field-archived': 'This field is archived.' }
   const message = messages[outcome?.problem?.code ?? ''] ?? 'The request could not be completed. Review the current information before retrying.'
   const types: Record<string, string> = { text: 'Text', number: 'Number', date: 'Date', yes_no: 'Yes/no', single_choice: 'Single choice' }
-  const batchOptions = (rawOptions.length > 0 ? rawOptions : ['']).map((option) => `<label>Option <input name="options[]" maxlength="100" value="${escape(option)}"></label>`).join('')
-  const fields = ['create', 'batch', 'option'].includes(action) ? `<label>Label <input name="label" maxlength="100" required value="${escape(label)}"></label>${action !== 'option' ? `<label>Type <select name="type">${Object.entries(types).map(([key, name]) => `<option value="${key}"${key === type ? ' selected' : ''}>${name}</option>`).join('')}</select></label>${action === 'batch' ? batchOptions : ''}` : ''}` : '<p>Confirm this action.</p>'
-  const retry = outcome?.status === 403 ? '' : `<form method="post" action="${escape(page)}"><input type="hidden" name="csrf" value="${escape(csrf)}"><input type="hidden" name="fieldId" value="${escape(fieldId)}"><input type="hidden" name="optionId" value="${escape(optionId)}"><input type="hidden" name="confirm" value="yes">${fields}<button name="action" value="${escape(action)}">Retry</button></form>`
-  return new Response(`<!doctype html><html><head><meta charset="utf-8"><title>Custom field error</title></head><body><main><h1>Custom field error</h1><p role="alert">${escape(message)}</p>${retry}<p><a href="${escape(page)}">Back to custom fields</a></p></main></body></html>`, { status: outcome?.status ?? 503, headers })
+  const batchOptions = (rawOptions.length > 0 ? rawOptions : ['']).map((option) => `<label>Option <input name="options[]" maxlength="100" value="${escapeHTML(option)}"></label>`).join('')
+  const fields = ['create', 'batch', 'option'].includes(action) ? `<label>Label <input name="label" maxlength="100" required value="${escapeHTML(label)}"></label>${action !== 'option' ? `<label>Type <select name="type">${Object.entries(types).map(([key, name]) => `<option value="${key}"${key === type ? ' selected' : ''}>${name}</option>`).join('')}</select></label>${action === 'batch' ? batchOptions : ''}` : ''}` : '<p>Confirm this action.</p>'
+  const retry = outcome?.status === 403 ? '' : `<form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="fieldId" value="${escapeHTML(fieldId)}"><input type="hidden" name="optionId" value="${escapeHTML(optionId)}"><input type="hidden" name="confirm" value="yes">${fields}<button name="action" value="${escapeHTML(action)}">Retry</button></form>`
+  return new Response(`<!doctype html><html><head><meta charset="utf-8"><title>Custom field error</title></head><body><main><h1>Custom field error</h1><p role="alert">${escapeHTML(message)}</p>${retry}<p><a href="${escapeHTML(page)}">Back to custom fields</a></p></main></body></html>`, { status: outcome?.status ?? 503, headers })
 }

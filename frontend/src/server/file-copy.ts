@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import { createServerFn } from '@tanstack/react-start'
 
-import type { FileCopyContext, FileCopyResult, Problem } from './private-ui-types'
+import type { FileCopyContext, FileCopyResult, MutationOutcome, Problem } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
@@ -51,8 +51,7 @@ export function fileCopyOptions(query: FileCopyQuery) {
   })
 }
 
-export type FileCopyOutcome =
-  | { status: number; result: FileCopyResult | null; problem: Problem | null }
+export type FileCopyOutcome = MutationOutcome<FileCopyResult>
 
 export const copyFile = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; fileId: string; operationId: string; csrf: string }) => input)

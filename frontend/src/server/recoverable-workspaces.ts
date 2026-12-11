@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { Problem, RecoverableWorkspacesContext, RestoreRecoverableWorkspaceResult } from './private-ui-types'
+import type { MutationOutcome, Problem, RecoverableWorkspacesContext, RestoreRecoverableWorkspaceResult } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
@@ -43,8 +43,7 @@ export function recoverableWorkspacesOptions() {
   })
 }
 
-export type RestoreWorkspaceOutcome =
-  | { status: number; result: RestoreRecoverableWorkspaceResult | null; problem: Problem | null }
+export type RestoreWorkspaceOutcome = MutationOutcome<RestoreRecoverableWorkspaceResult>
 
 export const restoreRecoverableWorkspace = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; confirm: boolean; csrf: string }) => input)

@@ -4,6 +4,8 @@ import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type {
   CreateWorkspaceAPITokenRequest,
+  MutationOutcome,
+  PostSelectView,
   WorkspaceAPITokenResult,
   WorkspaceAPITokenValidationProblem,
   WorkspaceAPITokensContext,
@@ -14,10 +16,7 @@ import { clearSessionCookies } from './session'
 
 export type WorkspaceAPITokenProblem = WorkspaceAPITokenValidationProblem
 
-export type WorkspaceAPITokensLoadResult =
-  | { status: 'ok'; context: WorkspaceAPITokensContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceAPITokensLoadResult = PostSelectView<{ context: WorkspaceAPITokensContext; csrf: string | null }>
 
 const tokensPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/tokens`
@@ -41,10 +40,7 @@ export const loadWorkspaceAPITokens = createServerFn({ method: 'GET' }).middlewa
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceAPITokensView =
-  | { status: 'ok'; context: WorkspaceAPITokensContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceAPITokensView = WorkspaceAPITokensLoadResult
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only: verified loader input is
@@ -64,8 +60,7 @@ export function workspaceAPITokensOptions(query: { workspaceId: number }) {
   })
 }
 
-export type WorkspaceAPITokenOutcome =
-  | { status: number; result: WorkspaceAPITokenResult | null; problem: WorkspaceAPITokenProblem | null }
+export type WorkspaceAPITokenOutcome = MutationOutcome<WorkspaceAPITokenResult, WorkspaceAPITokenProblem>
 
 async function tokenPost(
   path: string,

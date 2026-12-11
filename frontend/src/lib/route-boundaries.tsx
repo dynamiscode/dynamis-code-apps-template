@@ -1,4 +1,5 @@
 import { buttonVariants } from '../components/ui/button'
+import { DeniedScreen } from './status-screen'
 import { cn } from './utils'
 
 // DC-R1/R2/S1/A1/X9: shared route boundaries (extraction only; route files
@@ -16,6 +17,15 @@ export function RoutePending({ className }: { className?: string }) {
       <span className="sr-only">Loading…</span>
     </div>
   )
+}
+
+// DC-R3: screen for the invalid-id branch. Split routes render it from the
+// Page guard above the suspense Content; guard-less routes (pilots:
+// clients/engagements/transactions) receive an invalid workspaceId from
+// the loader as status 'denied' and render it from the denied branch.
+// Markup is DeniedScreen's unchanged (main[role=alert] > h1 + p).
+export function InvalidIdScreen({ title, body }: { title: string; body: string }) {
+  return <DeniedScreen title={title} body={body} />
 }
 
 export function RouteError({ title, message, onReset }: { title: string; message: string; onReset?: () => void }) {

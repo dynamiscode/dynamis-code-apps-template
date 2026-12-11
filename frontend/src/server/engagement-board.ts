@@ -1,15 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { EngagementBoardContext, EngagementBoardMoveResult, Problem } from './private-ui-types'
+import type { EngagementBoardContext, EngagementBoardMoveResult, MutationOutcome, PostSelectView, Problem } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type EngagementBoardLoadResult =
-  | { status: 'ok'; board: EngagementBoardContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type EngagementBoardLoadResult = PostSelectView<{ board: EngagementBoardContext; csrf: string | null }>
 
 export type EngagementBoardKind = 'open' | 'won' | 'lost'
 
@@ -49,10 +46,7 @@ export type EngagementBoardQuery = {
 // every read (loader query() and useSuspenseQuery alike), so server and
 // client render the same view. signed-out/denied stay bare discriminants:
 // no EngagementBoardContext exists for them, so none is fabricated.
-export type EngagementBoardView =
-  | { status: 'ok'; board: EngagementBoardContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type EngagementBoardView = PostSelectView<{ board: EngagementBoardContext; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + validated kind only; the query input holds no
@@ -77,8 +71,7 @@ export function engagementBoardOptions(query: EngagementBoardQuery) {
   })
 }
 
-export type EngagementBoardMoveOutcome =
-  | { status: number; result: EngagementBoardMoveResult | null; problem: Problem | null }
+export type EngagementBoardMoveOutcome = MutationOutcome<EngagementBoardMoveResult>
 
 export const moveEngagementBoardItem = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(

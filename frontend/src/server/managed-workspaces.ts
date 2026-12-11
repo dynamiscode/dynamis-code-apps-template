@@ -1,15 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { ManagedWorkspacesOverview } from './private-ui-types'
+import type { ManagedWorkspacesOverview, PostSelectView } from './private-ui-types'
 import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type ManagedWorkspacesLoadResult =
-  | { status: 'ok'; overview: ManagedWorkspacesOverview }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type ManagedWorkspacesLoadResult = PostSelectView<{ overview: ManagedWorkspacesOverview }>
 
 export const loadManagedWorkspaces = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -31,10 +28,10 @@ export const loadManagedWorkspaces = createServerFn({ method: 'GET' }).middlewar
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no overview exists for them.
-export type ManagedWorkspacesView =
-  | { status: 'ok'; overview: ManagedWorkspacesOverview; invitations: ManagedWorkspacesOverview['invitations'] }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type ManagedWorkspacesView = PostSelectView<{
+  overview: ManagedWorkspacesOverview
+  invitations: ManagedWorkspacesOverview['invitations']
+}>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId only; the query input holds no

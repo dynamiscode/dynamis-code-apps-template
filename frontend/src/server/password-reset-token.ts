@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompletePasswordResetRequest, PasswordResetTokenStatus } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { loadTokenPeek, privateUIFetch, readProblem } from './private-ui'
 
 // The reset token is a credential: it travels only in the JSON body between
 // this server and Go, never in a URL query, log line, or page data. The
@@ -12,23 +12,13 @@ export const loadPasswordResetToken = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
   .handler(async ({ data }): Promise<PasswordResetTokenStatus> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    // Checking never mutates and the caller is this server (the document
-    // request that runs the loader may carry no Origin); fall back to the
-    // configured public origin the Go middleware expects.
-    // Direct privateUIFetch (not fetchAuthed): unauthenticated peek carries no session/CSRF pair.
-    const response = await privateUIFetch({
+    return loadTokenPeek<PasswordResetTokenStatus>({
       path: '/_internal/ui/v1/auth/password-reset-token/check',
-      method: 'POST',
-      unauthenticated: true,
-      origin: getRequestHeader('origin') ?? publicOrigin,
+      token: data.token,
+      origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ token: data.token }),
+      errorMessage: 'Unable to check the reset link',
     })
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to check the reset link')
-    }
-    return (await response.json()) as PasswordResetTokenStatus
   })
 
 // QUERY-07/14: shared key+fn for loader prefetch and component useQuery.

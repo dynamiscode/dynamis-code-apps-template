@@ -5,6 +5,8 @@ import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import type {
   CreateMemberTokenRequest,
   MemberTokenActionResult,
+  MutationOutcome,
+  PostSelectView,
   Problem,
   RevokeMemberTokenRequest,
   UpdateMemberTokenScopesRequest,
@@ -14,10 +16,7 @@ import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceMemberTokensLoadResult =
-  | { status: 'ok'; memberTokens: WorkspaceMemberTokensContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceMemberTokensLoadResult = PostSelectView<{ memberTokens: WorkspaceMemberTokensContext; csrf: string | null }>
 
 const memberTokensBase = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/member-tokens`
@@ -42,10 +41,7 @@ export const loadWorkspaceMemberTokens = createServerFn({ method: 'GET' }).middl
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceMemberTokensView =
-  | { status: 'ok'; memberTokens: WorkspaceMemberTokensContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceMemberTokensView = PostSelectView<{ memberTokens: WorkspaceMemberTokensContext; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + validated member_id identity only; the
@@ -65,11 +61,7 @@ export function workspaceMemberTokensOptions(query: { workspaceId: number; membe
   })
 }
 
-export type WorkspaceMemberTokenActionOutcome = {
-  status: number
-  result: MemberTokenActionResult | null
-  problem: Problem | null
-}
+export type WorkspaceMemberTokenActionOutcome = MutationOutcome<MemberTokenActionResult>
 
 async function postMemberTokenAction(
   path: string,

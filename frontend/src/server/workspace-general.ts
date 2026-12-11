@@ -2,15 +2,12 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
-import type { Problem, UpdateWorkspaceGeneralSettingsRequest, UpdateWorkspaceNotificationPreferenceRequest, WorkspaceGeneralSettings } from './private-ui-types'
+import type { PostSelectView, Problem, UpdateWorkspaceGeneralSettingsRequest, UpdateWorkspaceNotificationPreferenceRequest, WorkspaceGeneralSettings } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceGeneralLoadResult =
-  | { status: 'ok'; general: WorkspaceGeneralSettings; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceGeneralLoadResult = PostSelectView<{ general: WorkspaceGeneralSettings; csrf: string | null }>
 
 export const loadWorkspaceGeneralSettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -31,10 +28,7 @@ export const loadWorkspaceGeneralSettings = createServerFn({ method: 'GET' }).mi
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceGeneralSettingsView =
-  | { status: 'ok'; general: WorkspaceGeneralSettings; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceGeneralSettingsView = PostSelectView<{ general: WorkspaceGeneralSettings; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only; key/input hold no session/CSRF/token values.

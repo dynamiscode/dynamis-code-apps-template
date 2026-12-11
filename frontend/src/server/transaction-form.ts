@@ -1,17 +1,15 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, hiddenField, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { TransactionsContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
-
-const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 
 export const handleTransactionForm = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const base = `/workspaces/${encodeURIComponent(workspace)}/transactions`
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin' }
-  const fail = (status: number, message: string) => new Response(escape(message), { status, headers })
+  const fail = (status: number, message: string) => new Response(escapeHTML(message), { status, headers })
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
@@ -60,12 +58,11 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
       ? { field, value: value('value'), version, locale: context.locale, kind }
       : { reason: value('reason'), confirm: value('confirm_void') === 'yes', kind }
     const retryAction = (status: number, message: string, current: typeof entry | null = null) => {
-      const hidden = (name: string, content: string) => `<input type="hidden" name="${escape(name)}" value="${escape(content)}">`
-      const review = current ? `<h2>${escape(t('Current entry', 'Movimiento actual'))}</h2><dl><dt>${escape(t('Description', 'Descripción'))}</dt><dd>${escape(current.description)}</dd><dt>${escape(t('Amount', 'Importe'))}</dt><dd>${escape(current.amountFormatted)}</dd><dt>${escape(t('Date', 'Fecha'))}</dt><dd>${escape(current.occurredOn)}</dd><dt>${escape(t('Note', 'Nota'))}</dt><dd>${escape(current.note)}</dd></dl><p>${escape(t('Review the current entry before saving your draft.', 'Revisa el movimiento actual antes de guardar tu borrador.'))}</p>` : ''
+      const review = current ? `<h2>${escapeHTML(t('Current entry', 'Movimiento actual'))}</h2><dl><dt>${escapeHTML(t('Description', 'Descripción'))}</dt><dd>${escapeHTML(current.description)}</dd><dt>${escapeHTML(t('Amount', 'Importe'))}</dt><dd>${escapeHTML(current.amountFormatted)}</dd><dt>${escapeHTML(t('Date', 'Fecha'))}</dt><dd>${escapeHTML(current.occurredOn)}</dd><dt>${escapeHTML(t('Note', 'Nota'))}</dt><dd>${escapeHTML(current.note)}</dd></dl><p>${escapeHTML(t('Review the current entry before saving your draft.', 'Revisa el movimiento actual antes de guardar tu borrador.'))}</p>` : ''
       const fields = action === 'edit'
-        ? `${hidden('field', field)}${hidden('version', String(current?.revision ?? version))}<label>${escape(field)} <input name="value" value="${escape(value('value'))}"></label>`
-        : `<label>${escape(t('Reason', 'Motivo'))} <input name="reason" value="${escape(value('reason'))}"></label><label><input type="checkbox" name="confirm_void" value="yes" required${value('confirm_void') === 'yes' ? ' checked' : ''}> ${escape(t('Confirm void', 'Confirmar anulación'))}</label>`
-      return retryPage({ lang: spanish ? 'es' : 'en', title: escape(t('Edit entry', 'Editar movimiento')), message: escape(message), content: `${review}<form method="post" action="${escape(base)}">${hidden('csrf', csrf)}${hidden('action', action)}${hidden('entryId', entryId)}${fields}<button type="submit">${escape(current ? t('Save draft after review', 'Guardar borrador después de revisar') : t('Try again', 'Intentar de nuevo'))}</button></form>`, backLink: { href: escape(`${base}?details=${encodeURIComponent(entryId)}`), label: escape(t('View current entry', 'Ver movimiento actual')) }, backLinkWrapped: false, viewport: null, status, headers })
+        ? `${hiddenField('field', field)}${hiddenField('version', String(current?.revision ?? version))}<label>${escapeHTML(field)} <input name="value" value="${escapeHTML(value('value'))}"></label>`
+        : `<label>${escapeHTML(t('Reason', 'Motivo'))} <input name="reason" value="${escapeHTML(value('reason'))}"></label><label><input type="checkbox" name="confirm_void" value="yes" required${value('confirm_void') === 'yes' ? ' checked' : ''}> ${escapeHTML(t('Confirm void', 'Confirmar anulación'))}</label>`
+      return retryPage({ lang: spanish ? 'es' : 'en', title: escapeHTML(t('Edit entry', 'Editar movimiento')), message: escapeHTML(message), content: `${review}<form method="post" action="${escapeHTML(base)}">${hiddenField('csrf', csrf)}${hiddenField('action', action)}${hiddenField('entryId', entryId)}${fields}<button type="submit">${escapeHTML(current ? t('Save draft after review', 'Guardar borrador después de revisar') : t('Try again', 'Intentar de nuevo'))}</button></form>`, backLink: { href: escapeHTML(`${base}?details=${encodeURIComponent(entryId)}`), label: escapeHTML(t('View current entry', 'Ver movimiento actual')) }, backLinkWrapped: false, viewport: null, status, headers })
     }
     if (action === 'void' && value('confirm_void') !== 'yes') return retryAction(400, t('Confirm the void before continuing.', 'Confirma la anulación antes de continuar.'))
     try {
@@ -104,8 +101,8 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
     draft.refundOfEntryId = ''
   } else if (action !== 'create' && !action.startsWith('search')) return fail(400, t('Invalid request.', 'Solicitud no válida.'))
   const retry = (status: number, message: string) => {
-    const input = (name: keyof typeof draft, label: string, type = 'text') => `<label>${escape(label)} <input name="${name}" type="${type}" value="${escape(draft[name])}"></label><br>`
-    const select = (name: keyof typeof draft, label: string, options: { id: string; name: string }[]) => `<label>${escape(label)} <select name="${name}">${draft[name] && !options.some((option) => option.id === draft[name]) ? `<option value="${escape(draft[name])}" selected>${escape(draft[name])}</option>` : ''}${options.map((option) => `<option value="${escape(option.id)}"${option.id === draft[name] ? ' selected' : ''}>${escape(option.name)}</option>`).join('')}</select></label><br>`
+    const input = (name: keyof typeof draft, label: string, type = 'text') => `<label>${escapeHTML(label)} <input name="${name}" type="${type}" value="${escapeHTML(draft[name])}"></label><br>`
+    const select = (name: keyof typeof draft, label: string, options: { id: string; name: string }[]) => `<label>${escapeHTML(label)} <select name="${name}">${draft[name] && !options.some((option) => option.id === draft[name]) ? `<option value="${escapeHTML(draft[name])}" selected>${escapeHTML(draft[name])}</option>` : ''}${options.map((option) => `<option value="${escapeHTML(option.id)}"${option.id === draft[name] ? ' selected' : ''}>${escapeHTML(option.name)}</option>`).join('')}</select></label><br>`
     const blank = { id: '', name: t('None', 'Ninguno') }
     const body = input('description', t('Description', 'Descripción')) +
       select('direction', t('Direction', 'Dirección'), [{ id: 'in', name: t('Money in', 'Ingreso') }, { id: 'out', name: t('Money out', 'Gasto') }]) +
@@ -114,12 +111,12 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
       select('paymentMethod', t('Payment method', 'Método de pago'), [blank, ...context.methods.filter((item) => item.enabled)]) +
       input('occurredOn', t('Date', 'Fecha'), 'date') + select('categoryId', t('Category', 'Categoría'), [blank, ...context.categories.filter((item) => !item.archived)]) +
       select('clientId', t('Client', 'Cliente'), [blank, ...context.clientOptions]) +
-      `<label>${escape(t('Search clients', 'Buscar clientes'))} <input name="client_q" value="${escape(value('client_q'))}"></label><button name="action" value="search" formnovalidate>${escape(t('Search', 'Buscar'))}</button>` +
-      (context.clientPage > 1 ? `<button name="action" value="search:${context.clientPage - 1}" formnovalidate>${escape(t('Previous', 'Anterior'))}</button>` : '') +
-      (context.clientPage * 25 < context.clientTotal ? `<button name="action" value="search:${context.clientPage + 1}" formnovalidate>${escape(t('Next', 'Siguiente'))}</button>` : '') + input('note', t('Note', 'Nota')) +
-      `<input type="hidden" name="replacesEntryId" value="${escape(draft.replacesEntryId)}"><input type="hidden" name="refundOfEntryId" value="${escape(draft.refundOfEntryId)}">` +
-      (draft.replacesEntryId || draft.refundOfEntryId ? `<p>${escape(t('Correction of', 'Corrección de'))}: ${escape(draft.replacesEntryId || draft.refundOfEntryId)} <button name="action" value="clear-correction" formnovalidate>${escape(t('Clear correction', 'Quitar corrección'))}</button></p>` : '')
-    return retryPage({ lang: spanish ? 'es' : 'en', title: escape(t('Record entry', 'Registrar movimiento')), message: escape(message), content: `<form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}">${body}<button type="submit">${escape(t('Record entry', 'Registrar movimiento'))}</button></form>`, backLink: { href: escape(base), label: escape(t('Back to transactions', 'Volver a movimientos')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
+      `<label>${escapeHTML(t('Search clients', 'Buscar clientes'))} <input name="client_q" value="${escapeHTML(value('client_q'))}"></label><button name="action" value="search" formnovalidate>${escapeHTML(t('Search', 'Buscar'))}</button>` +
+      (context.clientPage > 1 ? `<button name="action" value="search:${context.clientPage - 1}" formnovalidate>${escapeHTML(t('Previous', 'Anterior'))}</button>` : '') +
+      (context.clientPage * 25 < context.clientTotal ? `<button name="action" value="search:${context.clientPage + 1}" formnovalidate>${escapeHTML(t('Next', 'Siguiente'))}</button>` : '') + input('note', t('Note', 'Nota')) +
+      `<input type="hidden" name="replacesEntryId" value="${escapeHTML(draft.replacesEntryId)}"><input type="hidden" name="refundOfEntryId" value="${escapeHTML(draft.refundOfEntryId)}">` +
+      (draft.replacesEntryId || draft.refundOfEntryId ? `<p>${escapeHTML(t('Correction of', 'Corrección de'))}: ${escapeHTML(draft.replacesEntryId || draft.refundOfEntryId)} <button name="action" value="clear-correction" formnovalidate>${escapeHTML(t('Clear correction', 'Quitar corrección'))}</button></p>` : '')
+    return retryPage({ lang: spanish ? 'es' : 'en', title: escapeHTML(t('Record entry', 'Registrar movimiento')), message: escapeHTML(message), content: `<form method="post" action="${escapeHTML(base)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}">${body}<button type="submit">${escapeHTML(t('Record entry', 'Registrar movimiento'))}</button></form>`, backLink: { href: escapeHTML(base), label: escapeHTML(t('Back to transactions', 'Volver a movimientos')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
   }
   if (action === 'refund' || action === 'replace' || action === 'clear-correction' || action.startsWith('search')) return retry(200, t('Review the entry before recording it.', 'Revisa el movimiento antes de registrarlo.'))
   if (!['in', 'out'].includes(draft.direction) || !['decimal', 'minor'].includes(draft.amountMode)) return retry(400, t('Review the entry and try again.', 'Revisa el movimiento e inténtalo de nuevo.'))

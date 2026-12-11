@@ -1,8 +1,9 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
-import type { AttestWorkspaceCreatorRequest, Problem, SetWorkspaceAllowanceRequest, WorkspaceAllowanceContext, WorkspaceAllowanceResult } from './private-ui-types'
+import { getCookies } from '@tanstack/react-start/server'
+import type { AttestWorkspaceCreatorRequest, MutationOutcome, Problem, SetWorkspaceAllowanceRequest, WorkspaceAllowanceContext, WorkspaceAllowanceResult } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceAllowancesLoadResult =
@@ -10,14 +11,7 @@ export type WorkspaceAllowancesLoadResult =
   | { status: 'signed-out' }
   | { status: 'denied'; reason: 'mfa-required' | 'forbidden' }
 
-export const loadWorkspaceAllowances = createServerFn({ method: 'GET' }).handler(async (): Promise<WorkspaceAllowancesLoadResult> => {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const cookies = getCookies()
-  const context = {
-    session: cookies[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
+export const loadWorkspaceAllowances = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<WorkspaceAllowancesLoadResult> => {
   const result = await loadAuthedGet<
     WorkspaceAllowanceContext,
     false,
@@ -39,7 +33,7 @@ export const loadWorkspaceAllowances = createServerFn({ method: 'GET' }).handler
   if (result.status === 'signed-out') return result
   if (result.status === 'denied')
     return { status: 'denied', reason: 'reason' in result ? result.reason : 'forbidden' }
-  return { status: 'ok', allowances: result.data, csrf: cookies[csrfCookieName] ?? null }
+  return { status: 'ok', allowances: result.data, csrf: context.csrfCookie }
 })
 // QUERY-11: component-facing shape after select. Cache stores raw load
 // result; select derives this on every read (loader query() and
@@ -68,18 +62,11 @@ export function workspaceAllowancesOptions() {
   })
 }
 
-export type SetAllowanceOutcome =
-  | { status: number; result: WorkspaceAllowanceResult | null; problem: Problem | null }
+export type SetAllowanceOutcome = MutationOutcome<WorkspaceAllowanceResult>
 
-export const setWorkspaceAllowance = createServerFn({ method: 'POST' })
+export const setWorkspaceAllowance = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { userId: number; body: SetWorkspaceAllowanceRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<SetAllowanceOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const context = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<SetAllowanceOutcome> => {
     return mutateAuthed<WorkspaceAllowanceResult>(
       context,
       {
@@ -95,15 +82,9 @@ export const setWorkspaceAllowance = createServerFn({ method: 'POST' })
 export type AttestCreatorOutcome =
   | { status: number; recorded: boolean; problem: Problem | null }
 
-export const attestWorkspaceCreator = createServerFn({ method: 'POST' })
+export const attestWorkspaceCreator = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { body: AttestWorkspaceCreatorRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<AttestCreatorOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const context = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<AttestCreatorOutcome> => {
     const response = await fetchAuthed(context, {
       path: '/_internal/ui/v1/admin/workspace-allowances/attest',
       method: 'POST',

@@ -1,14 +1,11 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
-import type { Problem, UpdateWorkspaceEmailSettingsRequest, WorkspaceEmailSettings } from './private-ui-types'
+import type { PostSelectView, Problem, UpdateWorkspaceEmailSettingsRequest, WorkspaceEmailSettings } from './private-ui-types'
 import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceEmailLoadResult =
-  | { status: 'ok'; email: WorkspaceEmailSettings; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceEmailLoadResult = PostSelectView<{ email: WorkspaceEmailSettings; csrf: string | null }>
 
 export const loadWorkspaceEmailSettings = createServerFn({ method: 'GET' })
   .validator((input: { workspaceId: number }) => input)
@@ -36,10 +33,7 @@ export const loadWorkspaceEmailSettings = createServerFn({ method: 'GET' })
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceEmailSettingsView =
-  | { status: 'ok'; email: WorkspaceEmailSettings; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceEmailSettingsView = PostSelectView<{ email: WorkspaceEmailSettings; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only; key/input hold no session/CSRF/token values.

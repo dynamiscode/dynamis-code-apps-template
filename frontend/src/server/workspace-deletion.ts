@@ -4,6 +4,7 @@ import { queryOptions } from '@tanstack/react-query'
 import type {
   CancelWorkspaceDeletionResult,
   DeleteWorkspaceResult,
+  MutationOutcome,
   Problem,
   ScheduleWorkspaceDeletionResult,
   WorkspaceDeletionPreview,
@@ -69,8 +70,7 @@ export function workspaceDeletionOptions(query: { workspaceId: number }) {
   })
 }
 
-export type WorkspaceDeletionOutcome<T> =
-  | { status: number; result: T | null; problem: Problem | null }
+export type WorkspaceDeletionOutcome<T> = MutationOutcome<T>
 
 async function deletionPost<T>(
   path: string,

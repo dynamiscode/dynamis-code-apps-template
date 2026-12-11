@@ -15,6 +15,14 @@ export function checkOrigin(request: Request, expectedOrigin: string | null | un
   return expectedOrigin != null && request.headers.get('origin') === expectedOrigin
 }
 
+export function escapeHTML(value: string | number): string {
+  return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
+}
+
+export function hiddenField(name: string, value: string | number): string {
+  return `<input type="hidden" name="${escapeHTML(name)}" value="${escapeHTML(value)}">`
+}
+
 export function loginRedirect(returnTo: string, headers?: Record<string, string>): Response {
   return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(returnTo)}` } })
 }

@@ -1,8 +1,9 @@
 import { queryOptions } from '@tanstack/react-query'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
-import type { FileVersionsContext, FileVersionUploadResult, Problem } from './private-ui-types'
-import { clearSessionOn401, fetchAuthed, loadAuthedGet, privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
+import type { FileVersionsContext, FileVersionUploadResult, MutationOutcome, Problem } from './private-ui-types'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, privateMutation, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type FileVersionsLoadResult =
@@ -14,17 +15,11 @@ export type FileVersionsLoadResult =
 const versionsPath = (workspaceId: number, fileId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/files/${encodeURIComponent(fileId)}/versions`
 
-export const loadFileVersions = createServerFn({ method: 'GET' })
+export const loadFileVersions = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; fileId: string }) => input)
-  .handler(async ({ data }): Promise<FileVersionsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<FileVersionsLoadResult> => {
     const result = await loadAuthedGet<FileVersionsContext, true>(
-      {
-        session: cookies[sessionCookieName],
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-      },
+      context,
       {
         path: versionsPath(data.workspaceId, data.fileId),
         deniedStatuses: [403],
@@ -37,7 +32,7 @@ export const loadFileVersions = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: result.data,
-      csrf: cookies[csrfCookieName] ?? null,
+      csrf: context.csrfCookie,
     }
   })
 
@@ -56,13 +51,11 @@ export function fileVersionsOptions(query: FileVersionsQuery) {
   })
 }
 
-export type FileVersionUploadOutcome =
-  { status: number; result: FileVersionUploadResult | null; problem: Problem | null }
+export type FileVersionUploadOutcome = MutationOutcome<FileVersionUploadResult>
 
-export const uploadFileVersion = createServerFn({ method: 'POST' })
+export const uploadFileVersion = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: FormData) => input)
-  .handler(async ({ data }): Promise<FileVersionUploadOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<FileVersionUploadOutcome> => {
     const workspaceId = String(data.get('workspaceId') ?? '')
     const fileId = String(data.get('fileId') ?? '')
     const csrf = String(data.get('csrf') ?? '')
@@ -75,10 +68,10 @@ export const uploadFileVersion = createServerFn({ method: 'POST' })
         privateUIFetch({
           path: versionsPath(Number(workspaceId), fileId),
           method: 'POST',
-          session: getCookies()[sessionCookieName],
+          session: context.session,
           csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
+          origin: context.origin,
+          requestId: context.requestId,
           body: data,
           rawBody: true,
         }),
@@ -105,18 +98,13 @@ export const fetchFileVersion = createServerOnlyFn(async (workspaceId: number, f
   return new Response(response.body, { status: response.status, headers })
 })
 
-export const cancelFileUpload = createServerFn({ method: 'POST' })
+export const cancelFileUpload = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; fileId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<{ status: number; problem: Problem | null }> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<{ status: number; problem: Problem | null }> => {
     // fetchAuthed (not mutateAuthed): OK body is never parsed here, so a
     // non-JSON/empty OK response must not throw like privateMutation would.
     const response = await fetchAuthed(
-      {
-        session: getCookies()[sessionCookieName],
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-      },
+      context,
       {
         path: `/_internal/ui/v1/workspaces/${data.workspaceId}/files/${encodeURIComponent(data.fileId)}/operation/cancel`,
         method: 'POST',
@@ -129,18 +117,13 @@ export const cancelFileUpload = createServerFn({ method: 'POST' })
     return { status: response.status, problem: null }
   })
 
-export const acknowledgeFileUpload = createServerFn({ method: 'POST' })
+export const acknowledgeFileUpload = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; fileId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<{ status: number; problem: Problem | null }> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<{ status: number; problem: Problem | null }> => {
     // fetchAuthed (not mutateAuthed): OK body is never parsed here, so a
     // non-JSON/empty OK response must not throw like privateMutation would.
     const response = await fetchAuthed(
-      {
-        session: getCookies()[sessionCookieName],
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-      },
+      context,
       {
         path: `/_internal/ui/v1/workspaces/${data.workspaceId}/files/${encodeURIComponent(data.fileId)}/operation/acknowledge`,
         method: 'POST',

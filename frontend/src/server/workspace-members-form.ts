@@ -1,9 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
-
-const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
+import { checkOrigin, escapeHTML, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 
 export async function handleWorkspaceMembersForm(request: Request, workspaceId: number): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store' }

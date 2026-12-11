@@ -1,10 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   BookSchedulingRequest,
   CreateSchedulingResourceRequest,
   MoveSchedulingBookingRequest,
+  MutationOutcome,
   Problem,
   SchedulingBookingResult,
   SchedulingOkResult,
@@ -16,7 +16,8 @@ import type {
   UpdateSchedulingTimeZoneRequest,
   WorkspaceSchedulingContext,
 } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
@@ -29,16 +30,9 @@ export type WorkspaceSchedulingLoadResult =
 const schedulingPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/scheduling`
 
-export const loadWorkspaceScheduling = createServerFn({ method: 'GET' })
+export const loadWorkspaceScheduling = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceSchedulingLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const context: PrivateUIContext = {
-      session: cookies[sessionCookieName],
-      origin: undefined,
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<WorkspaceSchedulingLoadResult> => {
     const result = await loadAuthedGet<WorkspaceSchedulingContext, false, { status: 'unavailable' }>(
       context,
       {
@@ -50,7 +44,7 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' })
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
-    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -81,20 +75,14 @@ export function workspaceSchedulingOptions(query: { workspaceId: number }) {
   })
 }
 
-export type WorkspaceSchedulingOutcome<T> =
-  | { status: number; result: T | null; problem: Problem | null }
+export type WorkspaceSchedulingOutcome<T> = MutationOutcome<T>
 
 async function schedulingPost<T>(
+  context: PrivateUIContext,
   path: string,
   csrf: string,
   body: Record<string, unknown>,
 ): Promise<WorkspaceSchedulingOutcome<T>> {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const context: PrivateUIContext = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   return mutateAuthed<T>(
     context,
     { path, csrf, body },
@@ -102,66 +90,70 @@ async function schedulingPost<T>(
   )
 }
 
-export const createWorkspaceSchedulingResource = createServerFn({ method: 'POST' })
+export const createWorkspaceSchedulingResource = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateSchedulingResourceRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceSchedulingOutcome<SchedulingResourceResult>> =>
-    schedulingPost<SchedulingResourceResult>(schedulingPath(data.workspaceId), data.csrf, data.body),
+  .handler(async ({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingResourceResult>> =>
+    schedulingPost<SchedulingResourceResult>(context, schedulingPath(data.workspaceId), data.csrf, data.body),
   )
 
-export const updateWorkspaceSchedulingTimeZone = createServerFn({ method: 'POST' })
+export const updateWorkspaceSchedulingTimeZone = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: UpdateSchedulingTimeZoneRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
-    schedulingPost<SchedulingOkResult>(`${schedulingPath(data.workspaceId)}/time-zone`, data.csrf, data.body),
+  .handler(async ({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+    schedulingPost<SchedulingOkResult>(context, `${schedulingPath(data.workspaceId)}/time-zone`, data.csrf, data.body),
   )
 
-export const updateWorkspaceSchedulingResource = createServerFn({ method: 'POST' })
+export const updateWorkspaceSchedulingResource = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; resourceId: string; body: UpdateSchedulingResourceRequest; csrf: string }) => input,
   )
-  .handler(async ({ data }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
     schedulingPost<SchedulingOkResult>(
+      context,
       `${schedulingPath(data.workspaceId)}/${encodeURIComponent(data.resourceId)}/edit`,
       data.csrf,
       data.body,
     ),
   )
 
-export const updateWorkspaceSchedulingHours = createServerFn({ method: 'POST' })
+export const updateWorkspaceSchedulingHours = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; resourceId: string; body: UpdateSchedulingHoursRequest; csrf: string }) => input,
   )
-  .handler(async ({ data }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
     schedulingPost<SchedulingOkResult>(
+      context,
       `${schedulingPath(data.workspaceId)}/${encodeURIComponent(data.resourceId)}/working-hours`,
       data.csrf,
       data.body,
     ),
   )
 
-export const bookWorkspaceScheduling = createServerFn({ method: 'POST' })
+export const bookWorkspaceScheduling = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; resourceId: string; body: BookSchedulingRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceSchedulingOutcome<SchedulingBookingResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingBookingResult>> =>
     schedulingPost<SchedulingBookingResult>(
+      context,
       `${schedulingPath(data.workspaceId)}/${encodeURIComponent(data.resourceId)}/bookings`,
       data.csrf,
       data.body,
     ),
   )
 
-export const moveWorkspaceSchedulingBooking = createServerFn({ method: 'POST' })
+export const moveWorkspaceSchedulingBooking = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; resourceId: string; bookingId: string; body: MoveSchedulingBookingRequest; csrf: string }) =>
       input,
   )
-  .handler(async ({ data }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
     schedulingPost<SchedulingOkResult>(
+      context,
       `${schedulingPath(data.workspaceId)}/${encodeURIComponent(data.resourceId)}/bookings/${encodeURIComponent(data.bookingId)}/move`,
       data.csrf,
       data.body,
     ),
   )
 
-export const setWorkspaceSchedulingBookingStatus = createServerFn({ method: 'POST' })
+export const setWorkspaceSchedulingBookingStatus = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: {
       workspaceId: number
@@ -171,21 +163,23 @@ export const setWorkspaceSchedulingBookingStatus = createServerFn({ method: 'POS
       csrf: string
     }) => input,
   )
-  .handler(async ({ data }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
     schedulingPost<SchedulingOkResult>(
+      context,
       `${schedulingPath(data.workspaceId)}/${encodeURIComponent(data.resourceId)}/bookings/${encodeURIComponent(data.bookingId)}/status`,
       data.csrf,
       data.body,
     ),
   )
 
-export const setWorkspaceSchedulingBookingEngagement = createServerFn({ method: 'POST' })
+export const setWorkspaceSchedulingBookingEngagement = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; bookingId: string; body: SetSchedulingBookingEngagementRequest; csrf: string }) =>
       input,
   )
-  .handler(async ({ data }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceSchedulingOutcome<SchedulingOkResult>> =>
     schedulingPost<SchedulingOkResult>(
+      context,
       `${schedulingPath(data.workspaceId)}/bookings/${encodeURIComponent(data.bookingId)}/engagement`,
       data.csrf,
       data.body,

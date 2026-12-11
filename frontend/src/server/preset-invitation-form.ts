@@ -1,13 +1,11 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, hiddenField, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { PresetAction, PresetControls, PresetInvitationContext, PresetInvitationReviewResult, PresetInvitationSendResult, ShellContext } from './private-ui-types'
 
 const limits = ['descendants', 'memberships', 'clients', 'retainedBytes'] as const
 const categories = ['limits', 'features', 'connections'] as const
-const escape = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
-const hidden = (name: string, value: string) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`
 
 export const handlePresetInvitationForm = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const id = parseWorkspaceParam(workspace, { safe: true })
@@ -15,7 +13,7 @@ export const handlePresetInvitationForm = createServerOnlyFn(async (request: Req
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
   let es = false
   const t = (en: string, spanish: string) => es ? spanish : en
-  const render = (body: string, status = 200) => retryPage({ lang: es ? 'es' : 'en', title: t('Send a preset invitation', 'Enviar una invitación con preajuste'), content: body, backLink: { href: escape(page), label: t('Start again', 'Empezar de nuevo') }, viewport: 'width=device-width,initial-scale=1', status, headers })
+  const render = (body: string, status = 200) => retryPage({ lang: es ? 'es' : 'en', title: t('Send a preset invitation', 'Enviar una invitación con preajuste'), content: body, backLink: { href: escapeHTML(page), label: t('Start again', 'Empezar de nuevo') }, viewport: 'width=device-width,initial-scale=1', status, headers })
   const fail = (status: number) => render(`<p role="alert">${t('Request not permitted.', 'Solicitud no permitida.')}</p>`, status)
   if (id === null) return fail(400)
   const cookies = getCookies()
@@ -42,20 +40,20 @@ export const handlePresetInvitationForm = createServerOnlyFn(async (request: Req
   if (contextResponse?.status === 401) return loginRedirect(page, { 'Cache-Control': 'private, no-store' })
   if (contextResponse?.status === 403 || contextResponse?.status === 404) return fail(contextResponse.status)
   if (!contextResponse?.ok) {
-    const draft = [...form.entries()].filter(([name, entry]) => name !== 'csrf' && name !== 'reviewToken' && typeof entry === 'string').map(([name, entry]) => `<p><label>${escape(name)} <input value="${escape(String(entry))}" readonly></label></p>`).join('')
+    const draft = [...form.entries()].filter(([name, entry]) => name !== 'csrf' && name !== 'reviewToken' && typeof entry === 'string').map(([name, entry]) => `<p><label>${escapeHTML(name)} <input value="${escapeHTML(String(entry))}" readonly></label></p>`).join('')
     return render(`<p role="alert">${t('The editor is unavailable. Copy your draft before leaving this page.', 'El editor no está disponible. Copia tu borrador antes de salir de esta página.')}</p>${draft}`, 502)
   }
   const context: PresetInvitationContext = await contextResponse.json()
   const names = ['email', 'selectedPresetId', 'attachedPresetId', 'confirmReplace', 'preset-grants-action', ...categories.flatMap((category) => [`${category}Exercise`, `${category}Delegate`]), ...limits.flatMap((key) => [`preset-${key}`, `preset-${key}-value`]), ...context.features.map((name) => `preset-feature-${name}`), 'preset-connection-action']
   const draft: Record<string, string> = Object.fromEntries(names.map((name) => [name, value(name)]))
-  const actionOptions = (name: string, label: string, allowReset = true) => `<label>${escape(label)} <select name="${escape(name)}">${[['', t('Unchanged', 'Sin cambios')], ['set', t('Set', 'Establecer')], ...(allowReset ? [['reset', t('Reset', 'Restablecer')]] : [])].map(([key, text]) => `<option value="${key}"${draft[name] === key ? ' selected' : ''}>${escape(text)}</option>`).join('')}</select></label>`
+  const actionOptions = (name: string, label: string, allowReset = true) => `<label>${escapeHTML(label)} <select name="${escapeHTML(name)}">${[['', t('Unchanged', 'Sin cambios')], ['set', t('Set', 'Establecer')], ...(allowReset ? [['reset', t('Reset', 'Restablecer')]] : [])].map(([key, text]) => `<option value="${key}"${draft[name] === key ? ' selected' : ''}>${escapeHTML(text)}</option>`).join('')}</select></label>`
   const editor = (message = '', fields: Record<string, string> = {}) => {
-    const fieldError = (name: string) => fields[name] ? `<p role="alert">${escape(fields[name])}</p>` : ''
-    const presets = context.presets.map((preset) => `<option value="${escape(preset.id)}"${draft.selectedPresetId === preset.id ? ' selected' : ''}>${escape(preset.name)}</option>`).join('')
-    const grants = categories.map((category) => `<fieldset><legend>${escape(category)}</legend>${['Exercise', 'Delegate'].map((suffix) => { const key = `${category}${suffix}`; return `<label><input type="checkbox" name="${key}" value="yes"${draft[key] === 'yes' ? ' checked' : ''}> ${escape(key)}</label>` }).join(' ')}</fieldset>`).join('')
-    const limitFields = limits.map((key) => `<p>${actionOptions(`preset-${key}`, key)} <label>${t('Value', 'Valor')} <input name="preset-${key}-value" inputmode="numeric" value="${escape(draft[`preset-${key}-value`] ?? '')}"></label>${fieldError(key)}</p>`).join('')
+    const fieldError = (name: string) => fields[name] ? `<p role="alert">${escapeHTML(fields[name])}</p>` : ''
+    const presets = context.presets.map((preset) => `<option value="${escapeHTML(preset.id)}"${draft.selectedPresetId === preset.id ? ' selected' : ''}>${escapeHTML(preset.name)}</option>`).join('')
+    const grants = categories.map((category) => `<fieldset><legend>${escapeHTML(category)}</legend>${['Exercise', 'Delegate'].map((suffix) => { const key = `${category}${suffix}`; return `<label><input type="checkbox" name="${key}" value="yes"${draft[key] === 'yes' ? ' checked' : ''}> ${escapeHTML(key)}</label>` }).join(' ')}</fieldset>`).join('')
+    const limitFields = limits.map((key) => `<p>${actionOptions(`preset-${key}`, key)} <label>${t('Value', 'Valor')} <input name="preset-${key}-value" inputmode="numeric" value="${escapeHTML(draft[`preset-${key}-value`] ?? '')}"></label>${fieldError(key)}</p>`).join('')
     const features = context.features.map((name) => `<p>${actionOptions(`preset-feature-${name}`, name)}</p>`).join('')
-    return `${message ? `<p role="alert">${escape(message)}</p>` : ''}<form method="post" action="${escape(page)}">${hidden('csrf', csrf)}${hidden('attachedPresetId', draft.attachedPresetId ?? '')}<p><label>${t('Email', 'Correo electrónico')} <input name="email" type="email" value="${escape(draft.email ?? '')}"></label>${fieldError('email')}</p><p><label>${t('Saved preset', 'Preajuste guardado')} <select name="selectedPresetId"><option value="">${t('Choose a preset', 'Elige un preajuste')}</option>${presets}</select></label> <label><input type="checkbox" name="confirmReplace" value="yes"${draft.confirmReplace === 'yes' ? ' checked' : ''}> ${t('Replace current customization', 'Reemplazar la personalización actual')}</label> <button name="action" value="load" formnovalidate>${t('Load preset', 'Cargar preajuste')}</button>${draft.attachedPresetId ? ` <button name="action" value="detach" formnovalidate>${t('Detach preset', 'Desvincular preajuste')}</button>` : ''}</p><details open><summary>${t('Management grants', 'Permisos de gestión')}</summary>${actionOptions('preset-grants-action', t('Grants', 'Permisos'), false)}${grants}</details><details open><summary>${t('Limits', 'Límites')}</summary>${limitFields}</details><details open><summary>${t('Features', 'Funciones')}</summary>${features}${fieldError('features')}</details><details open><summary>${t('Connection', 'Conexión')}</summary>${actionOptions('preset-connection-action', t('Connection', 'Conexión'))}${fieldError('connection')}</details>${context.modeEnabled ? `<button name="action" value="review">${t('Review', 'Revisar')}</button>` : `<p>${t('Workspace creation is disabled.', 'La creación de espacios está deshabilitada.')}</p>`}</form>`
+    return `${message ? `<p role="alert">${escapeHTML(message)}</p>` : ''}<form method="post" action="${escapeHTML(page)}">${hiddenField('csrf', csrf)}${hiddenField('attachedPresetId', draft.attachedPresetId ?? '')}<p><label>${t('Email', 'Correo electrónico')} <input name="email" type="email" value="${escapeHTML(draft.email ?? '')}"></label>${fieldError('email')}</p><p><label>${t('Saved preset', 'Preajuste guardado')} <select name="selectedPresetId"><option value="">${t('Choose a preset', 'Elige un preajuste')}</option>${presets}</select></label> <label><input type="checkbox" name="confirmReplace" value="yes"${draft.confirmReplace === 'yes' ? ' checked' : ''}> ${t('Replace current customization', 'Reemplazar la personalización actual')}</label> <button name="action" value="load" formnovalidate>${t('Load preset', 'Cargar preajuste')}</button>${draft.attachedPresetId ? ` <button name="action" value="detach" formnovalidate>${t('Detach preset', 'Desvincular preajuste')}</button>` : ''}</p><details open><summary>${t('Management grants', 'Permisos de gestión')}</summary>${actionOptions('preset-grants-action', t('Grants', 'Permisos'), false)}${grants}</details><details open><summary>${t('Limits', 'Límites')}</summary>${limitFields}</details><details open><summary>${t('Features', 'Funciones')}</summary>${features}${fieldError('features')}</details><details open><summary>${t('Connection', 'Conexión')}</summary>${actionOptions('preset-connection-action', t('Connection', 'Conexión'))}${fieldError('connection')}</details>${context.modeEnabled ? `<button name="action" value="review">${t('Review', 'Revisar')}</button>` : `<p>${t('Workspace creation is disabled.', 'La creación de espacios está deshabilitada.')}</p>`}</form>`
   }
   if (command === 'load') {
     const preset = context.presets.find((item) => item.id === draft.selectedPresetId)
@@ -91,7 +89,7 @@ export const handlePresetInvitationForm = createServerOnlyFn(async (request: Req
   const email = draft.email ?? ''
   if (command === 'send' && !value('reviewToken')) return render(editor(t('Review the invitation again before sending.', 'Revisa la invitación de nuevo antes de enviarla.')), 400)
   const unknownOutcome = () => {
-    const saved = names.filter((name) => name !== 'confirmReplace' && draft[name]).map((name) => `<p><label>${escape(name)} <input readonly value="${escape(draft[name] ?? '')}"></label></p>`).join('')
+    const saved = names.filter((name) => name !== 'confirmReplace' && draft[name]).map((name) => `<p><label>${escapeHTML(name)} <input readonly value="${escapeHTML(draft[name] ?? '')}"></label></p>`).join('')
     return render(`<p role="alert">${t('The outcome is unknown. Check existing invitations before trying again. Copy your draft before leaving.', 'Se desconoce el resultado. Revisa las invitaciones existentes antes de intentarlo de nuevo. Copia tu borrador antes de salir.')}</p>${saved}`, 502)
   }
   let response: Response
@@ -110,14 +108,14 @@ export const handlePresetInvitationForm = createServerOnlyFn(async (request: Req
   if (command === 'send') {
     const result: PresetInvitationSendResult | null = await response.json().catch(() => null)
     if (!result || typeof result.link !== 'string') return unknownOutcome()
-    return render(`<h2>${t('Invitation link ready', 'Enlace de invitación listo')}</h2>${result.deliveryWarning ? `<p role="alert">${escape(result.deliveryWarning)}</p>` : ''}<label>${t('Invitation link', 'Enlace de invitación')} <input readonly value="${escape(result.link)}"></label>`)
+    return render(`<h2>${t('Invitation link ready', 'Enlace de invitación listo')}</h2>${result.deliveryWarning ? `<p role="alert">${escapeHTML(result.deliveryWarning)}</p>` : ''}<label>${t('Invitation link', 'Enlace de invitación')} <input readonly value="${escapeHTML(result.link)}"></label>`)
   }
   const review: PresetInvitationReviewResult = await response.json()
-  const snapshot = names.map((name) => hidden(name, draft[name] ?? '')).join('')
+  const snapshot = names.map((name) => hiddenField(name, draft[name] ?? '')).join('')
   const summary = [`${t('Email', 'Correo electrónico')}: ${email}`, ...categories.flatMap((category) => controls.grants ? [`${category}: exercise ${controls.grants[category].exercise}, delegate ${controls.grants[category].delegate}`] : []), ...limits.map((key) => `${key}: ${controls[key]?.action ?? t('Unchanged', 'Sin cambios')}${controls[key]?.action === 'set' ? ` (${controls[key]?.value})` : ''}`), ...Object.entries(controls.features ?? {}).map(([name, action]) => `${name}: ${action}`), `${t('Connection', 'Conexión')}: ${controls.connection ?? t('Unchanged', 'Sin cambios')}`]
   if (review.connection) {
     summary.push(`${t('Provider', 'Proveedor')}: ${review.connection.provider}`)
     summary.push(`${t('Sender', 'Remitente')}: ${review.connection.senderName} <${review.connection.senderAddress}>`)
   }
-  return render(`<h2>${t('Review invitation', 'Revisar invitación')}</h2><p>${t('Changing the invitation requires a new review.', 'Cambiar la invitación requiere una nueva revisión.')}</p><ul>${summary.map((item) => `<li>${escape(item)}</li>`).join('')}</ul><form method="post" action="${escape(page)}">${hidden('csrf', csrf)}${snapshot}${hidden('reviewToken', review.reviewToken)}<button name="action" value="edit">${t('Edit', 'Editar')}</button> <button name="action" value="send">${t('Send invitation', 'Enviar invitación')}</button></form>`)
+  return render(`<h2>${t('Review invitation', 'Revisar invitación')}</h2><p>${t('Changing the invitation requires a new review.', 'Cambiar la invitación requiere una nueva revisión.')}</p><ul>${summary.map((item) => `<li>${escapeHTML(item)}</li>`).join('')}</ul><form method="post" action="${escapeHTML(page)}">${hiddenField('csrf', csrf)}${snapshot}${hiddenField('reviewToken', review.reviewToken)}<button name="action" value="edit">${t('Edit', 'Editar')}</button> <button name="action" value="send">${t('Send invitation', 'Enviar invitación')}</button></form>`)
 })

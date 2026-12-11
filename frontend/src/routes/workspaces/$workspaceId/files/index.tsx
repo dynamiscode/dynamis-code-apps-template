@@ -19,7 +19,7 @@ import type { FileItem, ListViewsContext } from '../../../../server/private-ui-t
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { withCommonLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
-import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
+import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -257,16 +257,19 @@ function FilesStatusView({ data }: { data: FilesView }) {
 }
 
 function FilesPage() {
-  const { page: loaderPage } = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
-  // render via FilesContent, whose options the loader already
-  // prefetched through queryClient.query.
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' page for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids render via FilesContent,
+  // whose options the loader already prefetched through
+  // queryClient.query (server call still happens in the loader).
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
-    return <FilesStatusView data={loaderPage} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <FilesContent workspaceIdNum={workspaceIdNum} />
 }

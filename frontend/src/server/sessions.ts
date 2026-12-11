@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { AccountSessionsContext, Problem, RevokeSessionResult } from './private-ui-types'
+import type { AccountSessionsContext, MutationOutcome, Problem, RevokeSessionResult } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
@@ -49,8 +49,7 @@ export function sessionsOptions() {
   })
 }
 
-export type RevokeSessionOutcome =
-  | { status: number; result: RevokeSessionResult | null; problem: Problem | null }
+export type RevokeSessionOutcome = MutationOutcome<RevokeSessionResult>
 
 export const revokeSession = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { sessionId: string; csrf: string }) => input)

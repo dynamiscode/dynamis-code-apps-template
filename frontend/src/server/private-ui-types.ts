@@ -390,3 +390,18 @@ export type SetEngagementAgreementRequest = components['schemas']['SetEngagement
 export type SetEngagementAssigneeRequest = components['schemas']['SetEngagementAssigneeRequest']
 export type FilesExportPage = components['schemas']['FilesExportPage']
 
+// DC-V16 pilot: shared discriminants for load results and their post-select
+// views. Ok carries only the ok-branch payload (no status); signed-out and
+// denied stay bare — no payload is fabricated for them. MutationOutcome is
+// the POST counterpart; P defaults to the generic Problem.
+export type PostSelectView<Ok> =
+  | ({ status: 'ok' } & Ok)
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+export type MutationOutcome<T, P = Problem> = {
+  status: number
+  result: T | null
+  problem: P | null
+}
+

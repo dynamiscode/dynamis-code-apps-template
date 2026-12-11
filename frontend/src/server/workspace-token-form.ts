@@ -2,9 +2,7 @@ import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import type { WorkspaceAPITokensContext } from './private-ui-types'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
-
-const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
+import { checkOrigin, escapeHTML, hiddenField, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 
 export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Request, workspaceId: number, kind: 'tokens' | 'member-tokens'): Promise<Response> => {
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' }
@@ -46,7 +44,6 @@ export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Reque
   const fieldErrors = problem && 'fields' in problem && typeof problem.fields === 'object' && problem.fields !== null
     ? Object.values(problem.fields).filter((message): message is string => typeof message === 'string')
     : []
-  const hidden = (name: string, input: string) => `<input type="hidden" name="${name}" value="${escapeHTML(input)}">`
   const field = (name: string, label: string, type = 'text') => `<label>${label} <input name="${name}" type="${type}" value="${escapeHTML(value(name))}"></label>`
   let availableScopes = scopes
   if (kind === 'tokens' && action === 'create') {
@@ -61,7 +58,7 @@ export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Reque
     }
   }
   const fields = kind === 'tokens'
-    ? action === 'create' ? `${field('name', 'Token name')}${availableScopes.map((scope) => `<label><input type="checkbox" name="scope" value="${escapeHTML(scope)}"${scopes.includes(scope) ? ' checked' : ''}>${escapeHTML(scope)}</label>`).join('')}${field('expires_at', 'Expires on', 'date')}` : `${hidden('token_id', value('token_id'))}<label><input type="checkbox" name="confirm" value="yes" required> Confirm revocation</label>`
+    ? action === 'create' ? `${field('name', 'Token name')}${availableScopes.map((scope) => `<label><input type="checkbox" name="scope" value="${escapeHTML(scope)}"${scopes.includes(scope) ? ' checked' : ''}>${escapeHTML(scope)}</label>`).join('')}${field('expires_at', 'Expires on', 'date')}` : `${hiddenField('token_id', value('token_id'))}<label><input type="checkbox" name="confirm" value="yes" required> Confirm revocation</label>`
     : `${field('member_id', 'Member ID', 'number')}${action === 'create' ? field('name', 'Token name') : field('token_id', 'Token ID', 'number')}${action !== 'revoke' ? field('scopes', 'Scopes') : ''}${action === 'create' ? field('expires_at', 'Expires on', 'date') : ''}`
-  return page(`<p role="alert">${escapeHTML(problem?.detail ?? 'The request could not be completed. Review the values and try again.')}</p>${fieldErrors.length ? `<ul>${fieldErrors.map((message) => `<li>${escapeHTML(message)}</li>`).join('')}</ul>` : ''}<form method="post" action="${base}">${hidden('csrf', csrf)}${hidden('action', action)}${fields}<button type="submit">Try again</button></form>`, response?.status ?? 503)
+  return page(`<p role="alert">${escapeHTML(problem?.detail ?? 'The request could not be completed. Review the values and try again.')}</p>${fieldErrors.length ? `<ul>${fieldErrors.map((message) => `<li>${escapeHTML(message)}</li>`).join('')}</ul>` : ''}<form method="post" action="${base}">${hiddenField('csrf', csrf)}${hiddenField('action', action)}${fields}<button type="submit">Try again</button></form>`, response?.status ?? 503)
 })

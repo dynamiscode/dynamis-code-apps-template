@@ -23,8 +23,7 @@ import { formatClientFilterDate } from '../../../../components/client-date'
 import { useAsyncThrottler } from '@tanstack/react-pacer'
 import { useAppForm } from '../../../../lib/app-form'
 import { withCommonLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
-import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../lib/status-screen'
+import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
 import { tableClassName, headingPageClass } from '../../../../lib/table-classes'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -337,19 +336,14 @@ function WorkspaceClientsPage() {
   const { saved, builderError: nativeBuilderError } = Route.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
-  // via queryClient.query (mandatory, awaited). Hydration-safe by
-  // construction: on SSR the loader await fills the dehydrated entry before
-  // hydration, and on client navigation the loader awaits the same key
-  // before this component commits — so the suspense read resolves
-  // synchronously in both paths and never suspends cold (no mismatch, no
-  // loader-page fallback needed). Suspend-on-keychange can only occur if
-  // the cache entry is absent at commit (e.g. evicted), which the route
-  // pendingComponent above covers inside the shell. placeholderData/
-  // keepPreviousData is dropped (QUERY-12's previous-page painting is
-  // superseded here by the pending skeleton). signed-out/denied arrive as
-  // resolved values, not throws, so the branches below render them
-  // unchanged; only a failed load throws, to RouteError/the loader await.
-  // Search params stay the source of truth above.
+  // via queryClient.query (mandatory, awaited), so the read resolves
+  // synchronously on SSR and client navigation — no cold suspend, no
+  // loader-data fallback. An evicted cache entry may suspend to the route
+  // pendingComponent. placeholderData is dropped: the pending skeleton
+  // supersedes QUERY-12 previous-page painting. signed-out/denied arrive
+  // as resolved values (an invalid workspaceId arrives as denied), so the
+  // branches below render them unchanged; only a failed load throws, to
+  // RouteError/the loader await. Search params stay the source of truth.
   const { data } = useSuspenseQuery(
     workspaceClientsOptions(clientsQueryFor(Number(routeWorkspaceId), search)),
   )
@@ -556,7 +550,7 @@ function WorkspaceClientsPage() {
     )
   }
   if (data.status !== 'ok') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const context = data.context

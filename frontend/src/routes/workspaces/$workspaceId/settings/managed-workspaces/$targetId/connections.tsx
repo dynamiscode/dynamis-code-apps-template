@@ -16,7 +16,6 @@ import {
   loadManagedConnections,
   managedConnectionsOptions,
   removeManagedConnection,
-  type ManagedConnectionsView,
 } from '../../../../../../server/managed-connections'
 import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
 
@@ -112,28 +111,24 @@ function ManagedConnectionsPage() {
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided invalid-target view here instead of querying. Valid
   // ids render via ManagedConnectionsContent below, whose options the
   // loader already prefetched through queryClient.query.
   if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
-    return <ManagedConnectionsStatusView data={loaderData} workspaceId={workspaceId} />
+    const invalid = loaderData.status === 'invalid-target'
+    return (
+      <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
+        <p className="mt-2">
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+        </p>
+      </DeniedScreen>
+    )
   }
   return <ManagedConnectionsContent workspaceId={workspaceId} targetId={targetId} />
-}
-
-function ManagedConnectionsStatusView({ data, workspaceId }: { data: ManagedConnectionsView; workspaceId: number }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  const invalid = data.status === 'invalid-target'
-  return (
-    <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
-      <p className="mt-2">
-        <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
-      </p>
-    </DeniedScreen>
-  )
 }
 
 function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: number; targetId: number }) {

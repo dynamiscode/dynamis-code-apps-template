@@ -1,37 +1,35 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
+import { deleteCookie, getCookies, setCookie } from '@tanstack/react-start/server'
 import type {
+  MutationOutcome,
   OwnershipMutationResult,
+  PostSelectView,
   OwnershipOIDCBeginResult,
   Problem,
   WorkspaceOwnershipContext,
 } from './private-ui-types'
 import { fetchAuthed, loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, csrfCookieName, oidcBrowserCookieName, oidcFlowCookieName, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, ownershipReauthCookieName, secureCookies, sessionCookieName } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type OwnershipLoadResult =
-  | { status: 'ok'; context: WorkspaceOwnershipContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type OwnershipLoadResult = PostSelectView<{ context: WorkspaceOwnershipContext; csrf: string | null }>
 
 const basePath = (workspaceId: number) => `/_internal/ui/v1/workspaces/${workspaceId}/settings/ownership`
 
-export const loadOwnershipContext = createServerFn({ method: 'GET' })
+export const loadOwnershipContext = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<OwnershipLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<OwnershipLoadResult> => {
     // ownershipReauth cookie has no fetchAuthed/loadAuthedGet field; keep privateUIFetch direct.
     const result = await loadPrivateGet<WorkspaceOwnershipContext>(
       () =>
         privateUIFetch({
           path: basePath(data.workspaceId),
           method: 'GET',
-          session: cookies[sessionCookieName],
-          ownershipReauth: cookies[ownershipReauthCookieName],
-          requestId: getRequestHeader('x-request-id'),
+          session: context.session,
+          ownershipReauth: getCookies()[ownershipReauthCookieName],
+          requestId: context.requestId,
         }),
       {
         onUnauthorized: () => clearSessionCookies(),
@@ -40,16 +38,13 @@ export const loadOwnershipContext = createServerFn({ method: 'GET' })
       },
     )
     if (result.status !== 'ok') return result
-    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceOwnershipView =
-  | { status: 'ok'; context: WorkspaceOwnershipContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceOwnershipView = PostSelectView<{ context: WorkspaceOwnershipContext; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId only (loader input is { workspaceId }; search only
@@ -68,23 +63,20 @@ export function workspaceOwnershipOptions(query: { workspaceId: number }) {
   })
 }
 
-export type OwnershipOutcome =
-  | { status: number; result: OwnershipMutationResult | null; problem: Problem | null }
+export type OwnershipOutcome = MutationOutcome<OwnershipMutationResult>
 
-const ownershipPost = createServerOnlyFn(async (path: string, csrf: string, body: string | undefined): Promise<OwnershipOutcome> => {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const cookies = getCookies()
+const ownershipPost = createServerOnlyFn(async (context: PrivateUIContext, ownershipReauth: string | undefined, path: string, csrf: string, body: string | undefined): Promise<OwnershipOutcome> => {
   // ownershipReauth cookie has no mutateAuthed field; keep privateUIFetch direct.
   const outcome = await privateMutation<OwnershipMutationResult>(
     () =>
       privateUIFetch({
         path,
         method: 'POST',
-        session: cookies[sessionCookieName],
-        ownershipReauth: cookies[ownershipReauthCookieName],
+        session: context.session,
+        ownershipReauth,
         csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
+        origin: context.origin,
+        requestId: context.requestId,
         body,
       }),
     { onUnauthorized: () => clearSessionCookies() },
@@ -101,28 +93,28 @@ function mutationBody(input: MutationInput, extra: Record<string, unknown>): str
   return JSON.stringify({ confirm: input.confirm, password: input.password ?? '', ...extra })
 }
 
-export const proposeOwnership = createServerFn({ method: 'POST' })
+export const proposeOwnership = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: MutationInput & { memberId: number }) => input)
-  .handler(async ({ data }): Promise<OwnershipOutcome> =>
-    ownershipPost(`${basePath(data.workspaceId)}/propose`, data.csrf, mutationBody(data, { memberId: data.memberId })),
+  .handler(async ({ data, context }): Promise<OwnershipOutcome> =>
+    ownershipPost(context, getCookies()[ownershipReauthCookieName], `${basePath(data.workspaceId)}/propose`, data.csrf, mutationBody(data, { memberId: data.memberId })),
   )
 
-export const acceptOwnership = createServerFn({ method: 'POST' })
+export const acceptOwnership = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: MutationInput) => input)
-  .handler(async ({ data }): Promise<OwnershipOutcome> =>
-    ownershipPost(`${basePath(data.workspaceId)}/accept`, data.csrf, mutationBody(data, {})),
+  .handler(async ({ data, context }): Promise<OwnershipOutcome> =>
+    ownershipPost(context, getCookies()[ownershipReauthCookieName], `${basePath(data.workspaceId)}/accept`, data.csrf, mutationBody(data, {})),
   )
 
-export const cancelOwnership = createServerFn({ method: 'POST' })
+export const cancelOwnership = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: MutationInput) => input)
-  .handler(async ({ data }): Promise<OwnershipOutcome> =>
-    ownershipPost(`${basePath(data.workspaceId)}/cancel`, data.csrf, mutationBody(data, {})),
+  .handler(async ({ data, context }): Promise<OwnershipOutcome> =>
+    ownershipPost(context, getCookies()[ownershipReauthCookieName], `${basePath(data.workspaceId)}/cancel`, data.csrf, mutationBody(data, {})),
   )
 
-export const leaveWorkspace = createServerFn({ method: 'POST' })
+export const leaveWorkspace = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: MutationInput) => input)
-  .handler(async ({ data }): Promise<OwnershipOutcome> =>
-    ownershipPost(`${basePath(data.workspaceId)}/leave`, data.csrf, mutationBody(data, {})),
+  .handler(async ({ data, context }): Promise<OwnershipOutcome> =>
+    ownershipPost(context, getCookies()[ownershipReauthCookieName], `${basePath(data.workspaceId)}/leave`, data.csrf, mutationBody(data, {})),
   )
 
 export type OwnershipOIDCOutcome =
@@ -144,14 +136,7 @@ function isHttpRedirect(value: string): boolean {
 // instead of establishing a session.
 type OIDCInput = { workspaceId: number; operation: 'propose' | 'accept'; memberId?: number; csrf: string }
 
-const startOwnershipOIDC = createServerOnlyFn(async (data: OIDCInput): Promise<OwnershipOIDCOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const context: PrivateUIContext = {
-      session: cookies[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+const startOwnershipOIDC = createServerOnlyFn(async (context: PrivateUIContext, data: OIDCInput): Promise<OwnershipOIDCOutcome> => {
     const response = await fetchAuthed(context, {
       path: `${basePath(data.workspaceId)}/oidc-begin`,
       method: 'POST',
@@ -178,9 +163,9 @@ const startOwnershipOIDC = createServerOnlyFn(async (data: OIDCInput): Promise<O
     return { outcome: 'redirect', authorizeUrl: begin.authorizeUrl }
 })
 
-export const beginOwnershipOIDC = createServerFn({ method: 'POST' })
+export const beginOwnershipOIDC = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: OIDCInput) => input)
-  .handler(async ({ data }) => startOwnershipOIDC(data))
+  .handler(async ({ data, context }) => startOwnershipOIDC(context, data))
 
 export const handleOwnershipForm = createServerOnlyFn(async (request: Request, workspaceId: number): Promise<Response> => {
   const base = `/workspaces/${workspaceId}/settings/ownership`
@@ -198,12 +183,19 @@ export const handleOwnershipForm = createServerOnlyFn(async (request: Request, w
   const returnTo = `${base}${action === 'leave' ? '?leave=1' : action === 'propose' && memberId > 0 ? `?memberId=${memberId}` : ''}`
   const redirectTo = (location: string) => new Response(null, { status: 303, headers: { ...headers, Location: location } })
   if (value('reauth') === 'propose' || value('reauth') === 'accept') {
-    const result = await startOwnershipOIDC({ workspaceId, csrf, operation: value('reauth') === 'propose' ? 'propose' : 'accept', memberId })
+    const result = await startOwnershipOIDC(
+      { session: cookies[sessionCookieName], origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined },
+      { workspaceId, csrf, operation: value('reauth') === 'propose' ? 'propose' : 'accept', memberId },
+    )
     return redirectTo(result.outcome === 'redirect' ? result.authorizeUrl : `${base}?reauth=failed`)
   }
   if (action !== 'propose' && action !== 'accept' && action !== 'cancel' && action !== 'leave') return new Response('Invalid form', { status: 400, headers })
   const input = { workspaceId, csrf, confirm: value('confirm') === 'yes', password: value('password') }
-  const result = await ownershipPost(`${basePath(workspaceId)}/${action}`, csrf, mutationBody(input, action === 'propose' ? { memberId } : {}))
+  const result = await ownershipPost(
+    { session: cookies[sessionCookieName], origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined },
+    cookies[ownershipReauthCookieName],
+    `${basePath(workspaceId)}/${action}`, csrf, mutationBody(input, action === 'propose' ? { memberId } : {}),
+  )
   if (result.status === 401) return redirectTo(`/login?return_to=${encodeURIComponent(returnTo)}`)
   if (!result.result) return redirectTo(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=${encodeURIComponent(result.problem?.code ?? 'failed')}`)
   if (action === 'accept') return redirectTo('/?ownership=accepted')

@@ -3,6 +3,8 @@ import { queryOptions } from '@tanstack/react-query'
 
 import type {
   CreateTransactionRequest,
+  MutationOutcome,
+  PostSelectView,
   Problem,
   TransactionActionResult,
   TransactionsContext,
@@ -13,10 +15,7 @@ import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceTransactionsLoadResult =
-  | { status: 'ok'; transactions: TransactionsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceTransactionsLoadResult = PostSelectView<{ transactions: TransactionsContext; csrf: string | null }>
 
 export type WorkspaceTransactionsQuery = {
   workspaceId: number
@@ -84,18 +83,14 @@ export const loadWorkspaceTransactions = createServerFn({ method: 'GET' }).middl
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no TransactionsContext exists
 // for them, so none is fabricated; guards above each use stay as they were.
-export type WorkspaceTransactionsView =
-  | {
-      status: 'ok'
-      context: TransactionsContext
-      csrf: string | null
-      entries: TransactionsContext['entries']
-      total: number
-      page: number
-      limit: number
-    }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceTransactionsView = PostSelectView<{
+  context: TransactionsContext
+  csrf: string | null
+  entries: TransactionsContext['entries']
+  total: number
+  page: number
+  limit: number
+}>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + validated list identity only; the query
@@ -143,11 +138,7 @@ export function workspaceTransactionsOptions(query: WorkspaceTransactionsQuery) 
   })
 }
 
-export type WorkspaceTransactionActionOutcome = {
-  status: number
-  result: TransactionActionResult | null
-  problem: Problem | null
-}
+export type WorkspaceTransactionActionOutcome = MutationOutcome<TransactionActionResult>
 
 async function postTransactionAction(
   context: { session: string | undefined; origin: string | undefined; requestId: string | undefined },

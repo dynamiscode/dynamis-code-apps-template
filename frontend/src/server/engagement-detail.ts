@@ -1,11 +1,12 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies } from '@tanstack/react-start/server'
 import type {
   EngagementDetailContext,
   EngagementDetailResult,
   EngagementDetailValidationProblem,
   MoveEngagementDetailRequest,
+  PostSelectView,
   SetEngagementAgreementRequest,
   SetEngagementAssigneeRequest,
   SetEngagementNameRequest,
@@ -13,7 +14,8 @@ import type {
   SetEngagementNotesRequest,
   SetEngagementQuoteRequest,
 } from './private-ui-types'
-import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 type Context = EngagementDetailContext
@@ -31,17 +33,11 @@ type Mutation =
 const path = (workspaceId: number, engagementId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/engagements/${encodeURIComponent(engagementId)}/detail`
 
-export const loadEngagementDetail = createServerFn({ method: 'GET' })
+export const loadEngagementDetail = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; engagementId: string; activityPage: number; agreementPage: number }) => input)
-  .handler(async ({ data }): Promise<{ status: 'ok'; context: Context; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<{ status: 'ok'; context: Context; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }> => {
     const result = await loadAuthedGet<Context>(
-      {
-        session: cookies[sessionCookieName],
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-      },
+      context,
       {
         path: `${path(data.workspaceId, data.engagementId)}?activity_page=${data.activityPage}&agreement_page=${data.agreementPage}`,
         deniedStatuses: [403, 404],
@@ -50,7 +46,7 @@ export const loadEngagementDetail = createServerFn({ method: 'GET' })
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
-    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 export type EngagementDetailQuery = {
@@ -66,10 +62,7 @@ export type EngagementDetailQuery = {
 // signed-out/denied stay bare discriminants: no EngagementDetailContext
 // exists for them, so none is fabricated (the loader maps them to
 // redirect/notFound before this component renders).
-export type EngagementDetailView =
-  | { status: 'ok'; context: Context; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type EngagementDetailView = PostSelectView<{ context: Context; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + engagementId + validated page identity only; the
@@ -96,21 +89,16 @@ export function engagementDetailOptions(query: EngagementDetailQuery) {
   })
 }
 
-export const mutateEngagementDetail = createServerFn({ method: 'POST' })
+export const mutateEngagementDetail = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; engagementId: string; csrf: string; mutation: Mutation }) => {
     if (!['name', 'notes', 'stage', 'next-action', 'quote', 'agreement', 'assignee'].includes(input.mutation?.kind)) {
       throw new Error('Invalid engagement action')
     }
     return input
   })
-  .handler(async ({ data }): Promise<{ status: number; result: Result | null; problem: Problem | null }> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<{ status: number; result: Result | null; problem: Problem | null }> => {
     const outcome = await mutateAuthed<Result>(
-      {
-        session: getCookies()[sessionCookieName],
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-      },
+      context,
       {
         path: `${path(data.workspaceId, data.engagementId)}/${data.mutation.kind}`,
         csrf: data.csrf,

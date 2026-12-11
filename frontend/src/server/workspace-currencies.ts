@@ -1,15 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { CurrencySettingsContext, Problem, SaveCurrencySettingsRequest } from './private-ui-types'
+import type { CurrencySettingsContext, PostSelectView, Problem, SaveCurrencySettingsRequest } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceCurrenciesLoadResult =
-  | { status: 'ok'; currencies: CurrencySettingsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceCurrenciesLoadResult = PostSelectView<{ currencies: CurrencySettingsContext; csrf: string | null }>
 
 const currenciesPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/currencies`
@@ -33,10 +30,7 @@ export const loadWorkspaceCurrencies = createServerFn({ method: 'GET' }).middlew
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceCurrenciesView =
-  | { status: 'ok'; currencies: CurrencySettingsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceCurrenciesView = PostSelectView<{ currencies: CurrencySettingsContext; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only: verified loader input is

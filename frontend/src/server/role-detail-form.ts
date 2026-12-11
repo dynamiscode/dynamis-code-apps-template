@@ -1,5 +1,5 @@
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, hiddenField, retryPage } from './native-form'
 import type { RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact, ShellContext } from './private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -34,18 +34,16 @@ const text = {
   },
 }
 
-const escape = (value: string | number) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
-const hidden = (name: string, value: string | number) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`
 const grantValue = (grant: Draft['grants'][number]) => [grant.permission, ...grant.conditions].join('|')
 
 function draftFields(draft: Draft, csrf: string): string {
-  return hidden('csrf', csrf) + hidden('kind', draft.kind) + hidden('expectedVersion', draft.expectedVersion) +
-    hidden('name', draft.name) + draft.parentIds.map((parent) => hidden('parent', parent)).join('') +
-    draft.grants.map((grant) => hidden('grant', grantValue(grant))).join('')
+  return hiddenField('csrf', csrf) + hiddenField('kind', draft.kind) + hiddenField('expectedVersion', draft.expectedVersion) +
+    hiddenField('name', draft.name) + draft.parentIds.map((parent) => hiddenField('parent', parent)).join('') +
+    draft.grants.map((grant) => hiddenField('grant', grantValue(grant))).join('')
 }
 
 function document(locale: Locale, title: string, body: string, status = 200): Response {
-  return retryPage({ lang: locale, title: escape(title), content: body, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
+  return retryPage({ lang: locale, title: escapeHTML(title), content: body, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
 }
 
 function editor(context: RoleDetailContext, draft: Draft, csrf: string, action: string, locale: Locale): string {
@@ -53,39 +51,39 @@ function editor(context: RoleDetailContext, draft: Draft, csrf: string, action: 
   const selectedParents = new Set(draft.parentIds)
   const selectedGrants = new Set(draft.grants.map(grantValue))
   const parents = context.roles.filter((role) => role.id !== context.roleId).map((role) =>
-    `<label><input type="checkbox" name="parent" value="${escape(role.id)}"${selectedParents.has(role.id) ? ' checked' : ''}> ${escape(role.name)}</label><br>`).join('')
+    `<label><input type="checkbox" name="parent" value="${escapeHTML(role.id)}"${selectedParents.has(role.id) ? ' checked' : ''}> ${escapeHTML(role.name)}</label><br>`).join('')
   const knownParents = new Set(context.roles.map((role) => role.id))
   const extraParents = draft.parentIds.filter((id) => !knownParents.has(id) || id === context.roleId).map((id) =>
-    `<label><input type="checkbox" name="parent" value="${escape(id)}" checked> ${escape(id)}</label><br>`).join('')
+    `<label><input type="checkbox" name="parent" value="${escapeHTML(id)}" checked> ${escapeHTML(id)}</label><br>`).join('')
   const rendered = new Set<string>()
   const grants = context.catalog.map((entry) => {
     let options: string[][] = [[]]
     for (const condition of entry.conditions) options = [...options, ...options.map((option) => [...option, condition])]
-    return `<fieldset><legend>${escape(entry.group)}: ${escape(entry.action)} (${escape(entry.permission)})</legend>${options.map((conditions) => {
+    return `<fieldset><legend>${escapeHTML(entry.group)}: ${escapeHTML(entry.action)} (${escapeHTML(entry.permission)})</legend>${options.map((conditions) => {
       const value = grantValue({ permission: entry.permission, conditions })
       rendered.add(value)
-      return `<label><input type="checkbox" name="grant" value="${escape(value)}"${selectedGrants.has(value) ? ' checked' : ''}> ${escape(conditions.length ? conditions.join(' + ') : t.unconditional)}</label><br>`
+      return `<label><input type="checkbox" name="grant" value="${escapeHTML(value)}"${selectedGrants.has(value) ? ' checked' : ''}> ${escapeHTML(conditions.length ? conditions.join(' + ') : t.unconditional)}</label><br>`
     }).join('')}</fieldset>`
   }).join('')
   const extraGrants = [...selectedGrants].filter((value) => !rendered.has(value)).map((value) =>
-    `<label><input type="checkbox" name="grant" value="${escape(value)}" checked> ${escape(value)}</label><br>`).join('')
-  const fields = draft.kind === 'delete' ? `<p>${escape(t.delete)}</p>${hidden('name', draft.name)}${draft.parentIds.map((id) => hidden('parent', id)).join('')}${draft.grants.map((grant) => hidden('grant', grantValue(grant))).join('')}` :
-    `<label>${escape(t.name)} <input name="name" value="${escape(draft.name)}" required maxlength="120"></label><fieldset><legend>${escape(t.parents)}</legend>${parents}${extraParents}</fieldset><fieldset><legend>${escape(t.grants)}</legend>${grants}${extraGrants}</fieldset>`
-  return `<form method="post" action="${escape(action)}"><h2>${escape(t.draft)}</h2>${hidden('csrf', csrf)}${hidden('kind', draft.kind)}${hidden('expectedVersion', draft.expectedVersion)}${fields}<button name="action" value="preview">${escape(t.preview)}</button></form>`
+    `<label><input type="checkbox" name="grant" value="${escapeHTML(value)}" checked> ${escapeHTML(value)}</label><br>`).join('')
+  const fields = draft.kind === 'delete' ? `<p>${escapeHTML(t.delete)}</p>${hiddenField('name', draft.name)}${draft.parentIds.map((id) => hiddenField('parent', id)).join('')}${draft.grants.map((grant) => hiddenField('grant', grantValue(grant))).join('')}` :
+    `<label>${escapeHTML(t.name)} <input name="name" value="${escapeHTML(draft.name)}" required maxlength="120"></label><fieldset><legend>${escapeHTML(t.parents)}</legend>${parents}${extraParents}</fieldset><fieldset><legend>${escapeHTML(t.grants)}</legend>${grants}${extraGrants}</fieldset>`
+  return `<form method="post" action="${escapeHTML(action)}"><h2>${escapeHTML(t.draft)}</h2>${hiddenField('csrf', csrf)}${hiddenField('kind', draft.kind)}${hiddenField('expectedVersion', draft.expectedVersion)}${fields}<button name="action" value="preview">${escapeHTML(t.preview)}</button></form>`
 }
 
 function impactHTML(impact: RoleDetailImpact, draft: Draft, csrf: string, action: string, locale: Locale): string {
   const t = text[locale]
-  const list = (values: string[]) => escape(values.join(', ') || t.noValues)
+  const list = (values: string[]) => escapeHTML(values.join(', ') || t.noValues)
   const item = (value: { gains: string[]; losses: string[]; uncertain: boolean }) =>
-    `<p>${escape(t.gains)}: ${list(value.gains)}</p><p>${escape(t.losses)}: ${list(value.losses)}</p>${value.uncertain ? `<p>${escape(t.uncertain)}</p>` : ''}`
-  const members = impact.members.map((member) => `<li><strong>${escape(member.email)}</strong>${item(member)}${member.becomesRoleless ? `<p>${escape(t.roleless)}</p>` : ''}${member.becomesPermissionless ? `<p>${escape(t.permissionless)}</p>` : ''}</li>`).join('')
-  const roles = impact.dependentRoles.map((role) => `<li><strong>${escape(role.name)}</strong>${item(role)}</li>`).join('')
+    `<p>${escapeHTML(t.gains)}: ${list(value.gains)}</p><p>${escapeHTML(t.losses)}: ${list(value.losses)}</p>${value.uncertain ? `<p>${escapeHTML(t.uncertain)}</p>` : ''}`
+  const members = impact.members.map((member) => `<li><strong>${escapeHTML(member.email)}</strong>${item(member)}${member.becomesRoleless ? `<p>${escapeHTML(t.roleless)}</p>` : ''}${member.becomesPermissionless ? `<p>${escapeHTML(t.permissionless)}</p>` : ''}</li>`).join('')
+  const roles = impact.dependentRoles.map((role) => `<li><strong>${escapeHTML(role.name)}</strong>${item(role)}</li>`).join('')
   const fields = draftFields(draft, csrf)
-  return `<section><h2>${escape(t.impact)}</h2>${impact.uncertain ? `<p>${escape(t.uncertain)}</p>` : ''}<h3>${escape(t.members)} (${impact.memberCount})</h3><ul>${members}</ul><h3>${escape(t.roles)} (${impact.roleCount})</h3><ul>${roles}</ul></section>` +
-    `<form method="post" action="${escape(action)}">${fields}<label>${escape(t.search)} <input name="search" value="${escape(draft.search ?? '')}"></label><label>${escape(t.page)} <input name="page" type="number" min="1" value="${escape(draft.page ?? 1)}"></label><button name="action" value="preview">${escape(t.searchButton)}</button></form>` +
-    `<form method="post" action="${escape(action)}">${fields}${hidden('search', draft.search ?? '')}${hidden('page', draft.page ?? 1)}${hidden('previewToken', impact.previewToken)}<label><input type="checkbox" name="confirm" value="yes" required> ${escape(t.confirm)}</label><button name="action" value="apply">${escape(t.apply)}</button></form>` +
-    `<form method="post" action="${escape(action)}">${fields}<button name="action" value="edit">${escape(t.edit)}</button></form>`
+  return `<section><h2>${escapeHTML(t.impact)}</h2>${impact.uncertain ? `<p>${escapeHTML(t.uncertain)}</p>` : ''}<h3>${escapeHTML(t.members)} (${impact.memberCount})</h3><ul>${members}</ul><h3>${escapeHTML(t.roles)} (${impact.roleCount})</h3><ul>${roles}</ul></section>` +
+    `<form method="post" action="${escapeHTML(action)}">${fields}<label>${escapeHTML(t.search)} <input name="search" value="${escapeHTML(draft.search ?? '')}"></label><label>${escapeHTML(t.page)} <input name="page" type="number" min="1" value="${escapeHTML(draft.page ?? 1)}"></label><button name="action" value="preview">${escapeHTML(t.searchButton)}</button></form>` +
+    `<form method="post" action="${escapeHTML(action)}">${fields}${hiddenField('search', draft.search ?? '')}${hiddenField('page', draft.page ?? 1)}${hiddenField('previewToken', impact.previewToken)}<label><input type="checkbox" name="confirm" value="yes" required> ${escapeHTML(t.confirm)}</label><button name="action" value="apply">${escapeHTML(t.apply)}</button></form>` +
+    `<form method="post" action="${escapeHTML(action)}">${fields}<button name="action" value="edit">${escapeHTML(t.edit)}</button></form>`
 }
 
 export async function handleRoleDetailForm(request: Request, workspaceId: number, roleId: string): Promise<Response> {
@@ -104,7 +102,7 @@ export async function handleRoleDetailForm(request: Request, workspaceId: number
   const path = `/_internal/ui/v1/workspaces/${workspaceId}/settings/roles/${encodeURIComponent(roleId)}/detail`
   const requestId = request.headers.get('x-request-id') ?? undefined
   let locale: Locale = 'en'
-  const fail = (message: string, status: number) => document(locale, text[locale].title, `<p role="alert">${escape(message)}</p><p><a href="${escape(base)}">${escape(text[locale].back)}</a></p>`, status)
+  const fail = (message: string, status: number) => document(locale, text[locale].title, `<p role="alert">${escapeHTML(message)}</p><p><a href="${escapeHTML(base)}">${escapeHTML(text[locale].back)}</a></p>`, status)
   if (!session) return fail(text[locale].signedOut, 401)
   if (request.method !== 'POST' || !checkOrigin(request)) return fail(text[locale].denied, 403)
   let form: FormData
@@ -131,9 +129,9 @@ export async function handleRoleDetailForm(request: Request, workspaceId: number
   if (contextResponse.status === 404) return fail(t.missing, 404)
   if (!contextResponse.ok) return fail(t.failed, 502)
   const context = (await contextResponse.json()) as RoleDetailContext
-  const render = (body: string, status = 200) => document(locale, t.title, `${body}<p><a href="${escape(base)}">${escape(t.back)}</a></p>`, status)
+  const render = (body: string, status = 200) => document(locale, t.title, `${body}<p><a href="${escapeHTML(base)}">${escapeHTML(t.back)}</a></p>`, status)
   if (command === 'edit' || command === 'review') return render(editor(context, draft, csrf, action, locale))
-  if (command === 'apply' && (value('confirm') !== 'yes' || !value('previewToken'))) return render(`<p role="alert">${escape(t.confirmRequired)}</p>${editor(context, draft, csrf, action, locale)}`, 400)
+  if (command === 'apply' && (value('confirm') !== 'yes' || !value('previewToken'))) return render(`<p role="alert">${escapeHTML(t.confirmRequired)}</p>${editor(context, draft, csrf, action, locale)}`, 400)
   const body: Draft = command === 'apply' ? { ...draft, previewToken: value('previewToken'), confirm: true } : draft
   const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: `${path}/${command === 'apply' ? 'apply' : 'preview'}`, method: 'POST', csrf, body: JSON.stringify(body) })
   if (response.status === 401) return fail(t.signedOut, 401)
@@ -144,16 +142,16 @@ export async function handleRoleDetailForm(request: Request, workspaceId: number
       if (!fresh.ok) return fail(fresh.status === 401 ? t.signedOut : fresh.status === 403 ? t.denied : fresh.status === 404 ? t.missing : t.failed, fresh.status)
       const current = (await fresh.json()) as RoleDetailContext
       const role = current.role
-      const facts = role ? `<section><h2>${escape(t.current)}</h2><p>${escape(t.name)}: ${escape(role.name)}</p><p>${escape(t.version)}: ${role.version}</p><p>${escape(t.parents)}: ${escape(role.parentIds.map((id) => current.roles.find((option) => option.id === id)?.name ?? id).join(', ') || t.noValues)}</p><p>${escape(t.grants)}: ${escape(role.grants.map(grantValue).join(', ') || t.noValues)}</p></section>` : ''
-      const review = role || draft.kind === 'create' ? `<form method="post" action="${escape(action)}">${draftFields({ ...draft, expectedVersion: role?.version ?? 0 }, csrf)}<button name="action" value="review">${escape(t.review)}</button></form>` : ''
-      return render(`<p role="alert">${escape(t.stale)}</p>${facts}${review}`, 409)
+      const facts = role ? `<section><h2>${escapeHTML(t.current)}</h2><p>${escapeHTML(t.name)}: ${escapeHTML(role.name)}</p><p>${escapeHTML(t.version)}: ${role.version}</p><p>${escapeHTML(t.parents)}: ${escapeHTML(role.parentIds.map((id) => current.roles.find((option) => option.id === id)?.name ?? id).join(', ') || t.noValues)}</p><p>${escapeHTML(t.grants)}: ${escapeHTML(role.grants.map(grantValue).join(', ') || t.noValues)}</p></section>` : ''
+      const review = role || draft.kind === 'create' ? `<form method="post" action="${escapeHTML(action)}">${draftFields({ ...draft, expectedVersion: role?.version ?? 0 }, csrf)}<button name="action" value="review">${escapeHTML(t.review)}</button></form>` : ''
+      return render(`<p role="alert">${escapeHTML(t.stale)}</p>${facts}${review}`, 409)
     }
     const message = response.status === 403 ? t.denied : response.status === 404 ? t.missing : problem?.code === 'role-change-confirm-required' ? t.confirmRequired : problem?.code === 'role-change-invalid' ? t.invalid : t.failed
-    return render(`<p role="alert">${escape(message)}</p>${editor(context, draft, csrf, action, locale)}`, response.status)
+    return render(`<p role="alert">${escapeHTML(message)}</p>${editor(context, draft, csrf, action, locale)}`, response.status)
   }
   if (command === 'apply') {
     const result = (await response.json()) as RoleDetailApplyResult
-    if (!result.saved) return render(`<p role="alert">${escape(t.failed)}</p>${editor(context, draft, csrf, action, locale)}`, 502)
+    if (!result.saved) return render(`<p role="alert">${escapeHTML(t.failed)}</p>${editor(context, draft, csrf, action, locale)}`, 502)
     return new Response(null, { status: 303, headers: { Location: base, 'Cache-Control': 'private, no-store' } })
   }
   return render(impactHTML((await response.json()) as RoleDetailImpact, draft, csrf, action, locale))

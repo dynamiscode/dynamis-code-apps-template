@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   PasskeyCompleteRequest,
   PasskeyEnrollmentChallenge,
@@ -13,7 +12,8 @@ import type {
   TOTPCompleteRequest,
   TOTPEnrollment,
 } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadAuthedGet, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
@@ -21,14 +21,7 @@ export type SecurityLoadResult =
   | { status: 'ok'; security: SecurityContext; csrf: string | null }
   | { status: 'signed-out' }
 
-export const loadSecurity = createServerFn({ method: 'GET' }).handler(async (): Promise<SecurityLoadResult> => {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const cookies = getCookies()
-  const context: PrivateUIContext = {
-    session: cookies[sessionCookieName],
-    origin: undefined,
-    requestId: getRequestHeader('x-request-id'),
-  }
+export const loadSecurity = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<SecurityLoadResult> => {
   const result = await loadAuthedGet<SecurityContext>(
     context,
     { path: '/_internal/ui/v1/account/security', errorMessage: 'Unable to load security settings' },
@@ -36,7 +29,7 @@ export const loadSecurity = createServerFn({ method: 'GET' }).handler(async (): 
   )
   if (result.status === 'signed-out') return result
   if (result.status === 'denied') throw new Error('Unable to load security settings')
-  return { status: 'ok', security: result.data, csrf: cookies[csrfCookieName] ?? null }
+  return { status: 'ok', security: result.data, csrf: context.csrfCookie }
 })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -75,13 +68,7 @@ function clearIfSessionLost(problem: Problem | null | undefined) {
   if (problem?.code?.startsWith('session-')) clearSessionCookies()
 }
 
-async function mutation<T>(path: string, body: unknown, csrf: string): Promise<MutationResult<T>> {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const context: PrivateUIContext = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
+async function mutation<T>(context: PrivateUIContext, path: string, body: unknown, csrf: string): Promise<MutationResult<T>> {
   const response = await fetchAuthed(context, { path, method: 'POST', csrf, body: JSON.stringify(body) })
   if (!response.ok) {
     const problem = (await readProblem(response)) ?? null
@@ -95,51 +82,51 @@ async function mutation<T>(path: string, body: unknown, csrf: string): Promise<M
 }
 
 export type StartEnrollmentResult = MutationResult<TOTPEnrollment>
-export const startTOTPEnrollment = createServerFn({ method: 'POST' })
+export const startTOTPEnrollment = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: SecurityPasswordRequest & { csrf: string }) => input)
-  .handler(async ({ data }): Promise<StartEnrollmentResult> => {
+  .handler(async ({ data, context }): Promise<StartEnrollmentResult> => {
     const { csrf, ...body } = data
-    return mutation<TOTPEnrollment>('/_internal/ui/v1/account/security/totp/start', body, csrf)
+    return mutation<TOTPEnrollment>(context, '/_internal/ui/v1/account/security/totp/start', body, csrf)
   })
 
 export type CompleteTOTPResult = MutationResult<RecoveryCodesResult>
-export const completeTOTPEnrollment = createServerFn({ method: 'POST' })
+export const completeTOTPEnrollment = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: TOTPCompleteRequest & { csrf: string }) => input)
-  .handler(async ({ data }): Promise<CompleteTOTPResult> => {
+  .handler(async ({ data, context }): Promise<CompleteTOTPResult> => {
     const { csrf, ...body } = data
-    return mutation<RecoveryCodesResult>('/_internal/ui/v1/account/security/totp/complete', body, csrf)
+    return mutation<RecoveryCodesResult>(context, '/_internal/ui/v1/account/security/totp/complete', body, csrf)
   })
 
 export type RemoveTOTPResult = MutationResult<never>
-export const removeTOTP = createServerFn({ method: 'POST' })
+export const removeTOTP = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: SecurityRemoveRequest & { csrf: string }) => input)
-  .handler(async ({ data }): Promise<RemoveTOTPResult> => {
+  .handler(async ({ data, context }): Promise<RemoveTOTPResult> => {
     const { csrf, ...body } = data
-    return mutation<never>('/_internal/ui/v1/account/security/totp/remove', body, csrf)
+    return mutation<never>(context, '/_internal/ui/v1/account/security/totp/remove', body, csrf)
   })
 
 export type StartPasskeyResult = MutationResult<PasskeyEnrollmentChallenge>
-export const startPasskeyEnrollment = createServerFn({ method: 'POST' })
+export const startPasskeyEnrollment = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: SecurityPasswordRequest & { csrf: string }) => input)
-  .handler(async ({ data }): Promise<StartPasskeyResult> => {
+  .handler(async ({ data, context }): Promise<StartPasskeyResult> => {
     const { csrf, ...body } = data
-    const result = await mutation<PasskeyEnrollmentChallenge>('/_internal/ui/v1/account/security/passkey/start', body, csrf)
+    const result = await mutation<PasskeyEnrollmentChallenge>(context, '/_internal/ui/v1/account/security/passkey/start', body, csrf)
     if (result.data) result.data = { ...result.data, options: JSON.stringify(result.data.options) }
     return result
   })
 
 export type CompletePasskeyResult = MutationResult<RecoveryCodesResult>
-export const completePasskeyEnrollment = createServerFn({ method: 'POST' })
+export const completePasskeyEnrollment = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: PasskeyCompleteRequest & { csrf: string }) => input)
-  .handler(async ({ data }): Promise<CompletePasskeyResult> => {
+  .handler(async ({ data, context }): Promise<CompletePasskeyResult> => {
     const { csrf, ...body } = data
-    return mutation<RecoveryCodesResult>('/_internal/ui/v1/account/security/passkey/complete', body, csrf)
+    return mutation<RecoveryCodesResult>(context, '/_internal/ui/v1/account/security/passkey/complete', body, csrf)
   })
 
 export type RemovePasskeyResult = MutationResult<never>
-export const removePasskey = createServerFn({ method: 'POST' })
+export const removePasskey = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: PasskeyRemoveRequest & { csrf: string }) => input)
-  .handler(async ({ data }): Promise<RemovePasskeyResult> => {
+  .handler(async ({ data, context }): Promise<RemovePasskeyResult> => {
     const { csrf, ...body } = data
-    return mutation<never>('/_internal/ui/v1/account/security/passkey/remove', body, csrf)
+    return mutation<never>(context, '/_internal/ui/v1/account/security/passkey/remove', body, csrf)
   })

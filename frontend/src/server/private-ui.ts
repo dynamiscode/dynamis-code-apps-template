@@ -1,4 +1,4 @@
-import type { Problem } from './private-ui-types'
+import type { MutationOutcome, Problem } from './private-ui-types'
 
 const env = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env
 const baseURL = env?.PRIVATE_UI_API_URL
@@ -263,7 +263,7 @@ export async function loadPrivateGet<T, M extends boolean = false, X extends { s
 
 // POST mutation outcome (DC-V3): 401 clears via callback but still returns
 // the outcome; non-OK returns the problem, OK returns the JSON result.
-export type PrivateMutationOutcome<T> = { status: number; result: T | null; problem: Problem | null }
+export type PrivateMutationOutcome<T> = MutationOutcome<T>
 
 export async function privateMutation<T>(
   fetchResponse: () => Promise<Response>,
@@ -274,6 +274,36 @@ export async function privateMutation<T>(
   if (!response.ok)
     return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
   return { status: response.status, result: (await response.json()) as T, problem: null }
+}
+
+// Token peek (DC-V7): unauthenticated POST check for credential-token
+// pages. The token travels only in the JSON body; origin falls back to
+// the configured public origin because the document request running the
+// loader may carry no Origin. Pure reads only (SELECT in Go): side-
+// effecting continuations keep their own fetch. Non-OK throws the
+// problem detail; OK returns the raw status JSON unchanged.
+export async function loadTokenPeek<T>(input: {
+  path: string
+  token: string
+  origin?: string
+  requestId?: string
+  optionalSession?: string
+  errorMessage: string
+}): Promise<T> {
+  const response = await privateUIFetch({
+    path: input.path,
+    method: 'POST',
+    unauthenticated: true,
+    optionalSession: input.optionalSession,
+    origin: input.origin ?? publicOrigin,
+    requestId: input.requestId,
+    body: JSON.stringify({ token: input.token }),
+  })
+  if (!response.ok) {
+    const problem = await readProblem(response)
+    throw new Error(problem?.detail ?? input.errorMessage)
+  }
+  return (await response.json()) as T
 }
 
 // Endpoint adapters (DC-V4): context-carrying wrappers around privateUIFetch

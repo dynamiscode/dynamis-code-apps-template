@@ -1,17 +1,15 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, hiddenField, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { WorkspaceSchedulingContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
-
-const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 
 export const handleSchedulingCreate = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const base = `/workspaces/${encodeURIComponent(workspace)}/scheduling`
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin' }
-  const fail = (status: number, message: string) => new Response(escape(message), { status, headers })
+  const fail = (status: number, message: string) => new Response(escapeHTML(message), { status, headers })
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
@@ -88,16 +86,16 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
     const spanish = request.headers.get('accept-language')?.toLowerCase().startsWith('es') ?? false
     const t = (en: string, es: string) => spanish ? es : en
     const input = (name: string, label: string, type = 'text', current = value(name)) =>
-      `<label>${escape(label)} <input type="${type}" name="${name}" value="${escape(current)}"></label><br>`
+      `<label>${escapeHTML(label)} <input type="${type}" name="${name}" value="${escapeHTML(current)}"></label><br>`
     const select = (name: string, label: string, options: { id: string; label: string }[], blank = false) => {
       const current = value(name)
-      const choices = (blank ? `<option value="">${escape(t('None', 'Ninguno'))}</option>` : '') +
-        (current && !options.some((option) => option.id === current) ? `<option value="${escape(current)}" selected>${escape(current)}</option>` : '') +
-        options.map((option) => `<option value="${escape(option.id)}"${option.id === current ? ' selected' : ''}>${escape(option.label)}</option>`).join('')
-      return `<label>${escape(label)} <select name="${name}">${choices}</select></label><br>`
+      const choices = (blank ? `<option value="">${escapeHTML(t('None', 'Ninguno'))}</option>` : '') +
+        (current && !options.some((option) => option.id === current) ? `<option value="${escapeHTML(current)}" selected>${escapeHTML(current)}</option>` : '') +
+        options.map((option) => `<option value="${escapeHTML(option.id)}"${option.id === current ? ' selected' : ''}>${escapeHTML(option.label)}</option>`).join('')
+      return `<label>${escapeHTML(label)} <select name="${name}">${choices}</select></label><br>`
     }
     const retry = (status: number, message: string) => {
-      const hidden = ['intent', ...(intent === 'edit' ? [] : ['resource_id']), 'booking_id', 'status'].map((name) => `<input type="hidden" name="${name}" value="${escape(value(name))}">`).join('')
+      const hidden = ['intent', ...(intent === 'edit' ? [] : ['resource_id']), 'booking_id', 'status'].map((name) => hiddenField(name, value(name))).join('')
       let fields = ''
       if (intent === 'zone') fields = input('time_zone', t('Time zone', 'Zona horaria'))
       if (intent === 'edit') fields = input('resource_id', t('Resource ID', 'ID del recurso')) + input('name', t('Resource name', 'Nombre del recurso')) + select('user_id', t('Linked member', 'Miembro vinculado'), (context.members ?? []).map((member) => ({ id: member.id, label: member.email })), true)
@@ -105,7 +103,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
       if (intent === 'book') fields = select('entry_id', t('Entry', 'Servicio'), (context.entries ?? []).map((entry) => ({ id: entry.id, label: entry.name })) ) + select('engagement_id', t('Engagement', 'Vinculación'), (context.engagements ?? []).map((entry) => ({ id: entry.id, label: entry.label })), true) + input('start', t('Start', 'Inicio'), 'datetime-local')
       if (intent === 'move') fields = input('start', t('Start', 'Inicio'), 'datetime-local')
       if (intent === 'engagement') fields = select('engagement_id', t('Engagement', 'Vinculación'), (context.engagements ?? []).map((entry) => ({ id: entry.id, label: entry.label })), true)
-      return retryPage({ lang: spanish ? 'es' : 'en', title: escape(t('Scheduling', 'Agenda')), message: escape(message), content: `<form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}">${hidden}${fields}<button type="submit">${escape(t('Try again', 'Intentar de nuevo'))}</button></form>`, backLink: { href: escape(base), label: escape(t('Back to scheduling', 'Volver a la agenda')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
+      return retryPage({ lang: spanish ? 'es' : 'en', title: escapeHTML(t('Scheduling', 'Agenda')), message: escapeHTML(message), content: `<form method="post" action="${escapeHTML(base)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}">${hidden}${fields}<button type="submit">${escapeHTML(t('Try again', 'Intentar de nuevo'))}</button></form>`, backLink: { href: escapeHTML(base), label: escapeHTML(t('Back to scheduling', 'Volver a la agenda')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
     }
     try {
       const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: target, method: 'POST', csrf, body: JSON.stringify(body) })
@@ -132,10 +130,10 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
   const t = (en: string, es: string) => spanish ? es : en
   const retry = (status: number, message: string) => {
     const members = context.members ?? []
-    const options = `<option value="">${escape(t('No linked member', 'Sin miembro vinculado'))}</option>` +
-      (userId && !members.some((member) => member.id === userId) ? `<option value="${escape(userId)}" selected>${escape(userId)}</option>` : '') +
-      members.map((member) => `<option value="${escape(member.id)}"${member.id === userId ? ' selected' : ''}>${escape(member.email)}</option>`).join('')
-    return retryPage({ lang: spanish ? 'es' : 'en', title: escape(t('Create resource', 'Crear recurso')), message: escape(message), content: `<form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}"><label>${escape(t('Resource name', 'Nombre del recurso'))} <input name="name" value="${escape(name)}" required></label><br><label>${escape(t('Linked workspace member (optional)', 'Miembro vinculado (opcional)'))} <select name="user_id">${options}</select></label><br><button type="submit">${escape(t('Create', 'Crear'))}</button></form>`, backLink: { href: escape(base), label: escape(t('Back to scheduling', 'Volver a la agenda')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
+    const options = `<option value="">${escapeHTML(t('No linked member', 'Sin miembro vinculado'))}</option>` +
+      (userId && !members.some((member) => member.id === userId) ? `<option value="${escapeHTML(userId)}" selected>${escapeHTML(userId)}</option>` : '') +
+      members.map((member) => `<option value="${escapeHTML(member.id)}"${member.id === userId ? ' selected' : ''}>${escapeHTML(member.email)}</option>`).join('')
+    return retryPage({ lang: spanish ? 'es' : 'en', title: escapeHTML(t('Create resource', 'Crear recurso')), message: escapeHTML(message), content: `<form method="post" action="${escapeHTML(base)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><label>${escapeHTML(t('Resource name', 'Nombre del recurso'))} <input name="name" value="${escapeHTML(name)}" required></label><br><label>${escapeHTML(t('Linked workspace member (optional)', 'Miembro vinculado (opcional)'))} <select name="user_id">${options}</select></label><br><button type="submit">${escapeHTML(t('Create', 'Crear'))}</button></form>`, backLink: { href: escapeHTML(base), label: escapeHTML(t('Back to scheduling', 'Volver a la agenda')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
   }
   try {
     const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path, method: 'POST', csrf, body: JSON.stringify({ name, userId: userId || null }) })

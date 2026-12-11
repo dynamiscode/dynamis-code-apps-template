@@ -1,9 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, parseWorkspaceParam, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, parseWorkspaceParam, retryPage } from './native-form'
 import { mutateIntakeSettings } from './intake-settings'
-
-const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
 
 export async function handleIntakeSettingsForm(request: Request, workspace: string): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' }
@@ -40,8 +38,8 @@ export async function handleIntakeSettingsForm(request: Request, workspace: stri
         : outcome?.problem?.code === 'intake-conflict' ? t('The link state changed. Review the current settings before retrying.', 'El estado del enlace cambió. Revisa la configuración actual antes de volver a intentarlo.')
           : t('The request could not be completed. Check the current link before retrying.', 'No se pudo completar la solicitud. Revisa el enlace actual antes de volver a intentarlo.')
   const label = action === 'disable' ? t('Confirm disable', 'Confirmar desactivación') : action === 'rotate' ? t('Confirm rotate', 'Confirmar rotación') : t('Retry', 'Reintentar')
-  const fields = `<label for="consent">${t('Consent text', 'Texto de consentimiento')}</label><textarea id="consent" name="consent" rows="5" maxlength="2000"${action === 'disable' ? '' : ' required'}>${escape(consent)}</textarea>`
-  const retry = signedOut || outcome?.status === 403 ? fields : `<form method="post" action="${escape(page)}"><input type="hidden" name="csrf" value="${escape(csrf)}"><input type="hidden" name="locale" value="${es ? 'es' : 'en'}">${fields}${destructive ? '<input type="hidden" name="confirmed" value="yes">' : ''}<button type="submit" name="action" value="${escape(action)}">${label}</button></form>`
+  const fields = `<label for="consent">${t('Consent text', 'Texto de consentimiento')}</label><textarea id="consent" name="consent" rows="5" maxlength="2000"${action === 'disable' ? '' : ' required'}>${escapeHTML(consent)}</textarea>`
+  const retry = signedOut || outcome?.status === 403 ? fields : `<form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="locale" value="${es ? 'es' : 'en'}">${fields}${destructive ? '<input type="hidden" name="confirmed" value="yes">' : ''}<button type="submit" name="action" value="${escapeHTML(action)}">${label}</button></form>`
   const title = t('Client request form', 'Formulario de solicitud de clientes')
-  return retryPage({ lang: es ? 'es' : 'en', title, message: confirmation ? undefined : escape(message), content: `${confirmation ? `<p role="status">${escape(message)}</p>` : ''}${retry}`, backLink: { href: signedOut ? `/login?return_to=${encodeURIComponent(page)}` : escape(page), label: signedOut ? t('Sign in', 'Iniciar sesión') : t('Back to settings', 'Volver a la configuración') }, viewport: 'width=device-width,initial-scale=1', status: confirmation ? 200 : signedOut ? 401 : outcome?.status ?? (validConsent ? 503 : 422), headers })
+  return retryPage({ lang: es ? 'es' : 'en', title, message: confirmation ? undefined : escapeHTML(message), content: `${confirmation ? `<p role="status">${escapeHTML(message)}</p>` : ''}${retry}`, backLink: { href: signedOut ? `/login?return_to=${encodeURIComponent(page)}` : escapeHTML(page), label: signedOut ? t('Sign in', 'Iniciar sesión') : t('Back to settings', 'Volver a la configuración') }, viewport: 'width=device-width,initial-scale=1', status: confirmation ? 200 : signedOut ? 401 : outcome?.status ?? (validConsent ? 503 : 422), headers })
 }

@@ -1,19 +1,16 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, hiddenField, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 import type { RecoveryCodesResult, TOTPEnrollment } from './private-ui-types'
 import { clearSessionCookies } from './session'
-
-const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
-const hidden = (name: string, value: string) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`
 
 export const handleSecurityForm = createServerOnlyFn(async (request: Request): Promise<Response> => {
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   const page = (body: string, status = 200) => retryPage({ lang: 'en', title: 'Security', content: body, backLink: { href: '/account/security', label: 'Back to security' }, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
-  const fail = (message: string, status: number) => page(`<p role="alert">${escape(message)}</p>`, status)
+  const fail = (message: string, status: number) => page(`<p role="alert">${escapeHTML(message)}</p>`, status)
   const signedOut = requireSessionRedirect({ session, returnTo: '/account/security', headers: { 'Cache-Control': 'private, no-store' } })
   if (signedOut) return signedOut
   if (!checkOrigin(request)) return fail('Request denied.', 403)
@@ -38,7 +35,7 @@ export const handleSecurityForm = createServerOnlyFn(async (request: Request): P
     default:
       return fail('This action requires JavaScript or is invalid.', 400)
   }
-  const completeForm = () => `<form method="post" action="/account/security">${hidden('action', 'totp-complete')}${hidden('csrf', csrf)}${hidden('challenge', challenge)}<label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="9"></label><button type="submit">Confirm authenticator</button></form>`
+  const completeForm = () => `<form method="post" action="/account/security">${hiddenField('action', 'totp-complete')}${hiddenField('csrf', csrf)}${hiddenField('challenge', challenge)}<label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="9"></label><button type="submit">Confirm authenticator</button></form>`
   let response: Response
   try {
     response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }, { path: `/_internal/ui/v1/account/security/${path}`, method: 'POST', csrf, body: JSON.stringify(body) })
@@ -52,7 +49,7 @@ export const handleSecurityForm = createServerOnlyFn(async (request: Request): P
       return loginRedirect('/account/security', { 'Cache-Control': 'private, no-store' })
     }
     const message = problem?.code === 'reauthentication-failed' ? 'Current password is incorrect.' : problem?.code === 'mfa-code-invalid' ? 'Authenticator code is invalid. Try again.' : problem?.code === 'mfa-last-factor' ? 'You cannot remove the last authentication factor.' : problem?.code === 'confirmation-required' ? 'Confirm removal and try again.' : 'The request could not be completed. Try again.'
-    return page(`<p role="alert">${escape(message)}</p>${action === 'totp-complete' && problem?.code === 'mfa-code-invalid' ? completeForm() : ''}`, response.status)
+    return page(`<p role="alert">${escapeHTML(message)}</p>${action === 'totp-complete' && problem?.code === 'mfa-code-invalid' ? completeForm() : ''}`, response.status)
   }
   if (action === 'totp-remove' || action === 'passkey-remove') {
     clearSessionCookies()
@@ -60,9 +57,9 @@ export const handleSecurityForm = createServerOnlyFn(async (request: Request): P
   }
   if (action === 'totp-start') {
     const enrollment = (await response.json()) as TOTPEnrollment
-    const completion = `<form method="post" action="/account/security">${hidden('action', 'totp-complete')}${hidden('csrf', csrf)}${hidden('challenge', enrollment.challenge)}<label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="9"></label><button type="submit">Confirm authenticator</button></form>`
-    return page(`<p>Setup key: <code>${escape(enrollment.secret)}</code></p><p>Setup link: <code>${escape(enrollment.otpauthUrl)}</code></p>${completion}`)
+    const completion = `<form method="post" action="/account/security">${hiddenField('action', 'totp-complete')}${hiddenField('csrf', csrf)}${hiddenField('challenge', enrollment.challenge)}<label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="9"></label><button type="submit">Confirm authenticator</button></form>`
+    return page(`<p>Setup key: <code>${escapeHTML(enrollment.secret)}</code></p><p>Setup link: <code>${escapeHTML(enrollment.otpauthUrl)}</code></p>${completion}`)
   }
   const result = (await response.json()) as RecoveryCodesResult
-  return page(`<h2>Recovery codes</h2><p>Store these codes safely. Each code can only be used once.</p><ul>${result.recoveryCodes.map((code) => `<li><code>${escape(code)}</code></li>`).join('')}</ul>`)
+  return page(`<h2>Recovery codes</h2><p>Store these codes safely. Each code can only be used once.</p><ul>${result.recoveryCodes.map((code) => `<li><code>${escapeHTML(code)}</code></li>`).join('')}</ul>`)
 })

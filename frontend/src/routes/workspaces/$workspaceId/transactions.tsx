@@ -21,8 +21,7 @@ import type {
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 import { withCommonLabels, useLocale } from '../../../lib/locale'
-import { RoutePending, RouteError } from '../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../lib/status-screen'
+import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../lib/table-helpers'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 import { cn } from '../../../lib/utils'
@@ -582,19 +581,15 @@ function WorkspaceTransactionsPage() {
   const { saved } = Route.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
-  // via queryClient.query (mandatory, awaited). Hydration-safe by
-  // construction: on SSR the loader await fills the dehydrated entry before
-  // hydration, and on client navigation the loader (blocking reload) awaits
-  // the same key before this component commits — so the suspense read
-  // resolves synchronously in both paths and never suspends cold (no
-  // mismatch, no loader-page fallback needed; the old useQuery +
-  // loaderPage fallback is dropped). Suspend-on-keychange can only occur
-  // if the cache entry is absent at commit (e.g. evicted), which the
-  // route's existing RoutePending covers inside the AppShell (verified:
-  // root renders per-route pending inside <Outlet/> within AppShell).
-  // signed-out/denied arrive as resolved values, not throws, so the
-  // branches below render them unchanged; only a failed load throws, to
-  // RouteError/the loader await. Search params stay the source of truth.
+  // via queryClient.query (mandatory, awaited; loader is blocking-reload),
+  // so the read resolves synchronously on SSR and client navigation — no
+  // cold suspend, no loader-data fallback (the old useQuery fallback is
+  // dropped). An evicted cache entry may suspend to the route
+  // pendingComponent, which the root renders inside the AppShell.
+  // signed-out/denied arrive as resolved values (an invalid workspaceId
+  // arrives as denied), so the branches below render them unchanged; only
+  // a failed load throws, to RouteError/the loader await. Search params
+  // stay the source of truth.
   const { data } = useSuspenseQuery(
     workspaceTransactionsOptions(transactionsQueryFor(Number(routeWorkspaceId), search)),
   )
@@ -844,7 +839,7 @@ function WorkspaceTransactionsPage() {
     )
   }
   if (data.status !== 'ok') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const txns = data.context

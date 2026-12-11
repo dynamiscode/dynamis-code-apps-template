@@ -6,6 +6,7 @@ import type {
   ManagedGrantsApplyResult,
   ManagedGrantsContext,
   ManagedGrantsPreviewResult,
+  MutationOutcome,
   Problem,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
@@ -98,8 +99,7 @@ export const previewManagedGrants = createServerFn({ method: 'POST' })
     return { status: outcome.status, review: outcome.result, problem: outcome.problem }
   })
 
-export type ManagedGrantsApplyOutcome =
-  | { status: number; result: ManagedGrantsApplyResult | null; problem: Problem | null }
+export type ManagedGrantsApplyOutcome = MutationOutcome<ManagedGrantsApplyResult>
 
 export const applyManagedGrants = createServerFn({ method: 'POST' })
   .validator(

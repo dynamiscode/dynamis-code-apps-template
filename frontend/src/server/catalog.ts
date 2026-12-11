@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   ArchiveCatalogEntryRequest,
   CatalogEntryResult,
@@ -11,6 +10,8 @@ import type {
   DeleteCatalogEntryRequest,
   DeleteCatalogPriceRequest,
   DeleteCatalogPriceResult,
+  MutationOutcome,
+  PostSelectView,
   Problem,
   UpdateCatalogEntryRequest,
   UpdateCatalogEntryResult,
@@ -18,26 +19,23 @@ import type {
   UpdateCatalogPriceResult,
   WorkspaceCatalogContext,
 } from './private-ui-types'
-import { fetchAuthed, loadPrivateGet, privateMutation, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadPrivateGet, privateMutation } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceCatalogLoadResult =
-  | { status: 'ok'; context: WorkspaceCatalogContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceCatalogLoadResult = PostSelectView<{ context: WorkspaceCatalogContext; csrf: string | null }>
 
 const catalogPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/catalog`
 
-export const loadWorkspaceCatalog = createServerFn({ method: 'GET' })
+export const loadWorkspaceCatalog = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceCatalogLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<WorkspaceCatalogLoadResult> => {
     const result = await loadPrivateGet<WorkspaceCatalogContext>(
       () =>
         fetchAuthed(
-          { session: cookies[sessionCookieName], origin: undefined, requestId: getRequestHeader('x-request-id') },
+          context,
           { path: catalogPath(data.workspaceId), method: 'GET' },
         ),
       {
@@ -47,7 +45,7 @@ export const loadWorkspaceCatalog = createServerFn({ method: 'GET' })
       },
     )
     if (result.status !== 'ok') return result
-    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -86,85 +84,90 @@ export function workspaceCatalogOptions(query: WorkspaceCatalogQuery) {
   })
 }
 
-export type WorkspaceCatalogOutcome<T> =
-  | { status: number; result: T | null; problem: Problem | null }
+export type WorkspaceCatalogOutcome<T> = MutationOutcome<T>
 
 async function catalogPost<T>(
+  context: PrivateUIContext,
   path: string,
   csrf: string,
   body: Record<string, unknown>,
 ): Promise<WorkspaceCatalogOutcome<T>> {
-  setResponseHeader('Cache-Control', 'private, no-store')
   return privateMutation<T>(
     () =>
       fetchAuthed(
-        { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+        context,
         { path, method: 'POST', csrf, body: JSON.stringify(body) },
       ),
     { onUnauthorized: () => clearSessionCookies() },
   )
 }
 
-export const createWorkspaceCatalogEntry = createServerFn({ method: 'POST' })
+export const createWorkspaceCatalogEntry = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateCatalogEntryRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceCatalogOutcome<CatalogEntryResult>> =>
-    catalogPost<CatalogEntryResult>(catalogPath(data.workspaceId), data.csrf, data.body),
+  .handler(async ({ data, context }): Promise<WorkspaceCatalogOutcome<CatalogEntryResult>> =>
+    catalogPost<CatalogEntryResult>(context, catalogPath(data.workspaceId), data.csrf, data.body),
   )
 
-export const updateWorkspaceCatalogEntry = createServerFn({ method: 'POST' })
+export const updateWorkspaceCatalogEntry = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; entryId: string; body: UpdateCatalogEntryRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceCatalogOutcome<UpdateCatalogEntryResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceCatalogOutcome<UpdateCatalogEntryResult>> =>
     catalogPost<UpdateCatalogEntryResult>(
+      context,
       `${catalogPath(data.workspaceId)}/${encodeURIComponent(data.entryId)}/edit`,
       data.csrf,
       data.body,
     ),
   )
 
-export const archiveWorkspaceCatalogEntry = createServerFn({ method: 'POST' })
+export const archiveWorkspaceCatalogEntry = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; entryId: string; body: ArchiveCatalogEntryRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceCatalogOutcome<{ archived: boolean }>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceCatalogOutcome<{ archived: boolean }>> =>
     catalogPost<{ archived: boolean }>(
+      context,
       `${catalogPath(data.workspaceId)}/${encodeURIComponent(data.entryId)}/archive`,
       data.csrf,
       data.body,
     ),
   )
 
-export const deleteWorkspaceCatalogEntry = createServerFn({ method: 'POST' })
+export const deleteWorkspaceCatalogEntry = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; entryId: string; body: DeleteCatalogEntryRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceCatalogOutcome<DeleteCatalogEntryResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceCatalogOutcome<DeleteCatalogEntryResult>> =>
     catalogPost<DeleteCatalogEntryResult>(
+      context,
       `${catalogPath(data.workspaceId)}/${encodeURIComponent(data.entryId)}/delete`,
       data.csrf,
       data.body,
     ),
   )
 
-export const addWorkspaceCatalogPrice = createServerFn({ method: 'POST' })
+export const addWorkspaceCatalogPrice = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; entryId: string; body: CatalogPriceInput; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceCatalogOutcome<CatalogPriceResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceCatalogOutcome<CatalogPriceResult>> =>
     catalogPost<CatalogPriceResult>(
+      context,
       `${catalogPath(data.workspaceId)}/${encodeURIComponent(data.entryId)}/prices`,
       data.csrf,
       data.body,
     ),
   )
 
-export const updateWorkspaceCatalogPrice = createServerFn({ method: 'POST' })
+export const updateWorkspaceCatalogPrice = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; entryId: string; priceId: string; body: UpdateCatalogPriceRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceCatalogOutcome<UpdateCatalogPriceResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceCatalogOutcome<UpdateCatalogPriceResult>> =>
     catalogPost<UpdateCatalogPriceResult>(
+      context,
       `${catalogPath(data.workspaceId)}/${encodeURIComponent(data.entryId)}/prices/${encodeURIComponent(data.priceId)}/edit`,
       data.csrf,
       data.body,
     ),
   )
 
-export const deleteWorkspaceCatalogPrice = createServerFn({ method: 'POST' })
+export const deleteWorkspaceCatalogPrice = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; entryId: string; priceId: string; body: DeleteCatalogPriceRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceCatalogOutcome<DeleteCatalogPriceResult>> =>
+  .handler(async ({ data, context }): Promise<WorkspaceCatalogOutcome<DeleteCatalogPriceResult>> =>
     catalogPost<DeleteCatalogPriceResult>(
+      context,
       `${catalogPath(data.workspaceId)}/${encodeURIComponent(data.entryId)}/prices/${encodeURIComponent(data.priceId)}/delete`,
       data.csrf,
       data.body,

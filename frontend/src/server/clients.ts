@@ -1,14 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import type { ClientField, ClientItem, ClientsContext } from './private-ui-types'
+import type { ClientField, ClientItem, ClientsContext, PostSelectView } from './private-ui-types'
 import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceClientsLoadResult =
-  | { status: 'ok'; clients: ClientsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceClientsLoadResult = PostSelectView<{ clients: ClientsContext; csrf: string | null }>
 
 export type WorkspaceClientsQuery = {
   workspaceId: number
@@ -56,19 +53,15 @@ export const loadWorkspaceClients = createServerFn({ method: 'GET' }).middleware
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no ClientsContext exists for
 // them, so none is fabricated; guards above each use stay as they were.
-export type WorkspaceClientsView =
-  | {
-      status: 'ok'
-      context: ClientsContext
-      csrf: string | null
-      rows: ClientItem[]
-      fields: ClientField[]
-      total: number
-      page: number
-      limit: number
-    }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceClientsView = PostSelectView<{
+  context: ClientsContext
+  csrf: string | null
+  rows: ClientItem[]
+  fields: ClientField[]
+  total: number
+  page: number
+  limit: number
+}>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + validated list identity only; the query

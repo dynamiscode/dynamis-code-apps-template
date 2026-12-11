@@ -6,6 +6,7 @@ import type {
   PresetApplyContext,
   PresetApplyResult,
   PresetPreviewResult,
+  MutationOutcome,
   Problem,
 } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
@@ -93,8 +94,7 @@ export const previewPresetApply = createServerFn({ method: 'POST' })
     return { status: outcome.status, review: outcome.result, problem: outcome.problem }
   })
 
-export type PresetApplyOutcome =
-  | { status: number; result: PresetApplyResult | null; problem: Problem | null }
+export type PresetApplyOutcome = MutationOutcome<PresetApplyResult>
 
 export const applyPreset = createServerFn({ method: 'POST' })
   .validator(

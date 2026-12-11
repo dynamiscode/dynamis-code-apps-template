@@ -6,16 +6,15 @@ import type {
   ProvisioningCredentialResult,
   RevokeProvisioningCredentialRequest,
   SetProvisioningDefaultRoleRequest,
+  MutationOutcome,
+  PostSelectView,
   WorkspaceProvisioningContext,
 } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceProvisioningLoadResult =
-  | { status: 'ok'; context: WorkspaceProvisioningContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceProvisioningLoadResult = PostSelectView<{ context: WorkspaceProvisioningContext; csrf: string | null }>
 
 const provisioningPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/provisioning`
@@ -46,10 +45,7 @@ export const loadWorkspaceProvisioning = createServerFn({ method: 'GET' })
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceProvisioningView =
-  | { status: 'ok'; context: WorkspaceProvisioningContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceProvisioningView = PostSelectView<{ context: WorkspaceProvisioningContext; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId only; the query input holds no session/CSRF/token
@@ -68,8 +64,10 @@ export function workspaceProvisioningOptions(query: { workspaceId: number }) {
   })
 }
 
-export type WorkspaceProvisioningOutcome =
-  | { status: number; result: ProvisioningCredentialResult | null; problem: { code?: string; detail?: string } | null }
+export type WorkspaceProvisioningOutcome = MutationOutcome<
+  ProvisioningCredentialResult,
+  { code?: string; detail?: string }
+>
 
 async function provisioningPost(
   path: string,

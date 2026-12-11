@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { InvitationLandingRegisterResult, InvitationLandingStatus } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, sessionCookieName } from './private-ui'
+import { loadTokenPeek, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
 
 // The invitation secret is a credential: it travels only in the JSON body
 // between this server and Go, never in a URL query, log line, or page data
@@ -12,26 +12,16 @@ export const loadInvitationLanding = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
   .handler(async ({ data }): Promise<InvitationLandingStatus> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    // Peeking never mutates and the caller is this server (the document
-    // request that runs the loader may carry no Origin); fall back to the
-    // configured public origin the Go middleware expects. The visitor's
-    // session cookie, when present, is forwarded so Go can report whether
-    // the page is authenticated; it grants nothing on this read.
-    // Direct privateUIFetch (not fetchAuthed): unauthenticated peek + optionalSession have no fetchAuthed fields.
-    const response = await privateUIFetch({
+    // The visitor's session cookie, when present, is forwarded so Go can
+    // report whether the page is authenticated; it grants nothing on this read.
+    return loadTokenPeek<InvitationLandingStatus>({
       path: '/_internal/ui/v1/invitations/landing/check',
-      method: 'POST',
-      unauthenticated: true,
-      optionalSession: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin') ?? publicOrigin,
+      token: data.token,
+      origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ token: data.token }),
+      optionalSession: getCookies()[sessionCookieName],
+      errorMessage: 'Unable to check the invitation link',
     })
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to check the invitation link')
-    }
-    return (await response.json()) as InvitationLandingStatus
   })
 
 export type SendInvitationVerificationOutcome =

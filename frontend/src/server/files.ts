@@ -1,8 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
-import type { FileItem, FilesListContext, FileVersionUploadResult, Problem } from './private-ui-types'
-import { loadAuthedGet, privateMutation, privateUIFetch, csrfCookieName, sessionCookieName } from './private-ui'
+import type { FileItem, FilesListContext, FileVersionUploadResult, MutationOutcome, Problem } from './private-ui-types'
+import { loadAuthedGet, privateMutation, privateUIFetch } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type FilesLoadResult =
@@ -26,10 +26,9 @@ export type FilesQuery = {
 const filesPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/files`
 
-export const loadFiles = createServerFn({ method: 'GET' })
+export const loadFiles = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: FilesQuery) => input)
-  .handler(async ({ data }): Promise<FilesLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<FilesLoadResult> => {
     const params = new URLSearchParams()
     if (data.q) params.set('q', data.q)
     if (data.mime) params.set('mime', data.mime)
@@ -41,11 +40,7 @@ export const loadFiles = createServerFn({ method: 'GET' })
     if (data.limit) params.set('limit', String(data.limit))
     const suffix = params.toString() ? `?${params.toString()}` : ''
     const result = await loadAuthedGet<FilesListContext, true>(
-      {
-        session: getCookies()[sessionCookieName],
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-      },
+      context,
       {
         path: `${filesPath(data.workspaceId)}${suffix}`,
         deniedStatuses: [403],
@@ -55,7 +50,7 @@ export const loadFiles = createServerFn({ method: 'GET' })
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
-    return { status: 'ok', context: result.data, csrf: getCookies()[csrfCookieName] ?? null }
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -116,13 +111,11 @@ export function workspaceFilesOptions(query: FilesQuery) {
   })
 }
 
-export type FileUploadOutcome =
-  { status: number; result: FileVersionUploadResult | null; problem: Problem | null }
+export type FileUploadOutcome = MutationOutcome<FileVersionUploadResult>
 
-export const uploadFile = createServerFn({ method: 'POST' })
+export const uploadFile = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: FormData) => input)
-  .handler(async ({ data }): Promise<FileUploadOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<FileUploadOutcome> => {
     const workspaceId = String(data.get('workspaceId') ?? '')
     const csrf = String(data.get('csrf') ?? '')
     data.delete('workspaceId')
@@ -133,10 +126,10 @@ export const uploadFile = createServerFn({ method: 'POST' })
         privateUIFetch({
           path: filesPath(Number(workspaceId)),
           method: 'POST',
-          session: getCookies()[sessionCookieName],
+          session: context.session,
           csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
+          origin: context.origin,
+          requestId: context.requestId,
           body: data,
           rawBody: true,
         }),

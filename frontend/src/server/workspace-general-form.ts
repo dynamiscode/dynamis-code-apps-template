@@ -1,9 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, parseWorkspaceParam, retryPage } from './native-form'
-
-const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
+import { checkOrigin, hiddenField, parseWorkspaceParam, retryPage } from './native-form'
 
 export async function submitWorkspaceGeneralForm(request: Request, workspaceId: string): Promise<Response> {
   const id = parseWorkspaceParam(workspaceId)
@@ -52,7 +50,7 @@ export async function submitWorkspaceGeneralForm(request: Request, workspaceId: 
     : csrfChanged
       ? (locale === 'es' ? 'La sesión cambió. Revisa los datos y vuelve a intentarlo.' : 'Your session changed. Review the details and retry.')
       : problem?.code === 'invalid-locale' ? text.invalidLocale : problem?.code === 'notification-preference-invalid' ? text.invalidNotification : response.status === 403 ? text.denied : text.failure
-  const hidden = (name: string) => `<input type="hidden" name="${name}" value="${escapeHTML(name === 'csrf' && session && cookies[csrfCookieName] ? cookies[csrfCookieName] : field(name))}">`
+  const hidden = (name: string) => hiddenField(name, name === 'csrf' && session && cookies[csrfCookieName] ? cookies[csrfCookieName] : field(name))
   const login = response.status === 401 ? `<p><a href="/login?return_to=${encodeURIComponent(page)}" target="_blank" rel="noopener noreferrer">${locale === 'es' ? 'Iniciar sesión' : 'Sign in'}</a></p>` : ''
   const input = operation === 'locale'
     ? `<label>${text.language} <select name="locale"><option value="">${text.choose}</option>${['en', 'es'].map((v) => `<option value="${v}"${field('locale') === v ? ' selected' : ''}>${v === 'en' ? 'English' : 'Español'}</option>`).join('')}</select></label>`

@@ -1,5 +1,5 @@
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, parseWorkspaceParam, retryPage } from './native-form'
+import { checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, retryPage } from './native-form'
 import type { ManagedGrantsContext, ManagedGrantsPreviewResult, ManagedLimitsContext, ManagementGrants, ShellContext } from './private-ui-types'
 
 type Kind = 'limits' | 'grants'
@@ -10,15 +10,13 @@ const text = {
   en: { limits: 'Workspace limits', grants: 'Management grants', descendants: 'Managed workspaces', memberships: 'Memberships', clients: 'Clients', retainedBytes: 'Retained bytes', features: 'Features', connections: 'Connections', exercise: 'Exercise', delegate: 'Delegate', review: 'Review', edit: 'Edit', confirm: 'Confirm', unlimited: 'Unlimited', current: 'Current values', proposed: 'Proposed values', impact: 'Downstream impact', warning: 'Review these changes carefully before confirming.', expansion: 'Expanded grants require approval; reductions take effect immediately.', stale: 'The current settings changed. Review the current values and your draft again.', failed: 'Unable to complete the request. Your draft is preserved below.', invalid: 'Check the values and try again.', denied: 'You are not authorized to make this change.', signedOut: 'Your session has ended. Sign in again.', back: 'Back to settings', saved: 'Changes saved.', requested: 'Approval requested.' },
   es: { limits: 'Límites del espacio', grants: 'Derechos de gestión', descendants: 'Espacios gestionados', memberships: 'Membresías', clients: 'Clientes', retainedBytes: 'Bytes retenidos', features: 'Funciones', connections: 'Conexiones', exercise: 'Ejercer', delegate: 'Delegar', review: 'Revisar', edit: 'Editar', confirm: 'Confirmar', unlimited: 'Sin límite', current: 'Valores actuales', proposed: 'Valores propuestos', impact: 'Impacto posterior', warning: 'Revisa estos cambios antes de confirmar.', expansion: 'Ampliar derechos requiere aprobación; reducirlos tiene efecto inmediato.', stale: 'La configuración cambió. Revisa los valores actuales y tu borrador de nuevo.', failed: 'No se pudo completar la solicitud. Tu borrador se conserva abajo.', invalid: 'Comprueba los valores e inténtalo de nuevo.', denied: 'No tienes autorización para realizar este cambio.', signedOut: 'Tu sesión terminó. Inicia sesión de nuevo.', back: 'Volver a configuración', saved: 'Cambios guardados.', requested: 'Aprobación solicitada.' },
 }
-const escape = (value: string | number) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
-const hidden = (name: string, value: string | number) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`
 
 export async function handleManagedControlsForm(request: Request, workspaceParam: string, targetParam: string, kind: Kind): Promise<Response> {
   const workspaceId = parseWorkspaceParam(workspaceParam, { safe: true })
   const targetId = parseWorkspaceParam(targetParam, { safe: true })
   let locale: Locale = 'en'
-  const page = (body: string, status = 200) => retryPage({ lang: locale, title: escape(text[locale][kind]), content: body, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
-  const fail = (message: string, status: number) => page(`<p role="alert">${escape(message)}</p>`, status)
+  const page = (body: string, status = 200) => retryPage({ lang: locale, title: escapeHTML(text[locale][kind]), content: body, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
+  const fail = (message: string, status: number) => page(`<p role="alert">${escapeHTML(message)}</p>`, status)
   if (workspaceId === null || targetId === null) return fail(text.en.invalid, 400)
   const cookies: Record<string, string> = {}
   for (const part of (request.headers.get('cookie') ?? '').split(';')) {
@@ -58,19 +56,19 @@ export async function handleManagedControlsForm(request: Request, workspaceParam
     features: { exercise: value('features.exercise') === 'on', delegate: value('features.delegate') === 'on' },
     connections: { exercise: value('connections.exercise') === 'on', delegate: value('connections.delegate') === 'on' },
   }
-  const fields = hidden('csrf', csrf) + hidden('revision', revision)
-  const draftFields = kind === 'limits' ? names.map((name) => hidden(name, value(name))).join('') : categories.flatMap((category) => (['exercise', 'delegate'] as const).filter((right) => grants[category][right]).map((right) => hidden(`${category}.${right}`, 'on'))).join('')
-  const grantSummary = (items: ManagementGrants) => `<ul>${categories.map((category) => `<li>${escape(t[category])}: ${(['exercise', 'delegate'] as const).filter((right) => items[category][right]).map((right) => escape(t[right])).join(', ') || '—'}</li>`).join('')}</ul>`
-  const currentValues = (source: ManagedLimitsContext | ManagedGrantsContext) => 'editable' in source ? `<ul>${names.map((name) => `<li>${escape(t[name])}: ${escape(source.direct[name] ?? t.unlimited)}</li>`).join('')}</ul>` : grantSummary(source.direct)
+  const fields = hiddenField('csrf', csrf) + hiddenField('revision', revision)
+  const draftFields = kind === 'limits' ? names.map((name) => hiddenField(name, value(name))).join('') : categories.flatMap((category) => (['exercise', 'delegate'] as const).filter((right) => grants[category][right]).map((right) => hiddenField(`${category}.${right}`, 'on'))).join('')
+  const grantSummary = (items: ManagementGrants) => `<ul>${categories.map((category) => `<li>${escapeHTML(t[category])}: ${(['exercise', 'delegate'] as const).filter((right) => items[category][right]).map((right) => escapeHTML(t[right])).join(', ') || '—'}</li>`).join('')}</ul>`
+  const currentValues = (source: ManagedLimitsContext | ManagedGrantsContext) => 'editable' in source ? `<ul>${names.map((name) => `<li>${escapeHTML(t[name])}: ${escapeHTML(source.direct[name] ?? t.unlimited)}</li>`).join('')}</ul>` : grantSummary(source.direct)
   const current = currentValues(context)
   const editor = (message = '', status = 200, freshRevision = revision, currentHTML = current) => {
-    const inputs = kind === 'limits' ? names.map((name) => `<p><label>${escape(t[name])} <input name="${name}" inputmode="numeric" value="${escape(value(name))}"></label></p>`).join('') : categories.map((category) => `<fieldset><legend>${escape(t[category])}</legend>${(['exercise', 'delegate'] as const).map((right) => `<label><input type="checkbox" name="${category}.${right}"${grants[category][right] ? ' checked' : ''}> ${escape(t[right])}</label>`).join(' ')}</fieldset>`).join('')
-    return page(`${message ? `<p role="alert">${escape(message)}</p>` : ''}<h2>${escape(t.current)}</h2>${currentHTML}<form method="post" action="${escape(action)}">${hidden('csrf', csrf)}${hidden('revision', freshRevision)}<h2>${escape(t.proposed)}</h2>${inputs}<button name="action" value="review">${escape(t.review)}</button></form><p><a href="${escape(action)}">${escape(t.back)}</a></p>`, status)
+    const inputs = kind === 'limits' ? names.map((name) => `<p><label>${escapeHTML(t[name])} <input name="${name}" inputmode="numeric" value="${escapeHTML(value(name))}"></label></p>`).join('') : categories.map((category) => `<fieldset><legend>${escapeHTML(t[category])}</legend>${(['exercise', 'delegate'] as const).map((right) => `<label><input type="checkbox" name="${category}.${right}"${grants[category][right] ? ' checked' : ''}> ${escapeHTML(t[right])}</label>`).join(' ')}</fieldset>`).join('')
+    return page(`${message ? `<p role="alert">${escapeHTML(message)}</p>` : ''}<h2>${escapeHTML(t.current)}</h2>${currentHTML}<form method="post" action="${escapeHTML(action)}">${hiddenField('csrf', csrf)}${hiddenField('revision', freshRevision)}<h2>${escapeHTML(t.proposed)}</h2>${inputs}<button name="action" value="review">${escapeHTML(t.review)}</button></form><p><a href="${escapeHTML(action)}">${escapeHTML(t.back)}</a></p>`, status)
   }
   if (command === 'edit') return editor()
   if (revision !== context.revision) return editor(t.stale, 409, context.revision)
   if (kind === 'limits' && names.some((name) => value(name).trim() !== '' && !/^\d+$/.test(value(name).trim()))) return editor(t.invalid, 422)
-  if (command === 'review' && kind === 'limits') return page(`<h2>${escape(t.current)}</h2>${current}<h2>${escape(t.proposed)}</h2><ul>${names.map((name) => `<li>${escape(t[name])}: ${escape(value(name).trim() || t.unlimited)}</li>`).join('')}</ul><p>${escape(t.warning)}</p><form method="post" action="${escape(action)}">${fields}${draftFields}<button name="action" value="edit">${escape(t.edit)}</button><button name="action" value="apply">${escape(t.confirm)}</button></form>`)
+  if (command === 'review' && kind === 'limits') return page(`<h2>${escapeHTML(t.current)}</h2>${current}<h2>${escapeHTML(t.proposed)}</h2><ul>${names.map((name) => `<li>${escapeHTML(t[name])}: ${escapeHTML(value(name).trim() || t.unlimited)}</li>`).join('')}</ul><p>${escapeHTML(t.warning)}</p><form method="post" action="${escapeHTML(action)}">${fields}${draftFields}<button name="action" value="edit">${escapeHTML(t.edit)}</button><button name="action" value="apply">${escapeHTML(t.confirm)}</button></form>`)
   const token = value('reviewToken')
   if (kind === 'grants' && command === 'apply' && !token) return editor(t.invalid, 400)
   const body = kind === 'limits' ? { revision, ...Object.fromEntries(names.map((name) => [name, value(name)])) } : { revision, grants, ...(command === 'apply' ? { reviewToken: token } : {}) }
@@ -90,8 +88,8 @@ export async function handleManagedControlsForm(request: Request, workspaceParam
   }
   if (kind === 'grants' && command === 'review') {
     const review = await result.json() as ManagedGrantsPreviewResult
-    return page(`<h2>${escape(t.current)}</h2>${current}<h2>${escape(t.proposed)}</h2>${grantSummary(grants)}<p>${escape(t.expansion)}</p><h2>${escape(t.impact)}</h2>${grantSummary(review.impact)}<p>${escape(t.warning)}</p><form method="post" action="${escape(action)}">${fields}${draftFields}${hidden('reviewToken', review.reviewToken)}<button name="action" value="edit">${escape(t.edit)}</button><button name="action" value="apply">${escape(t.confirm)}</button></form>`)
+    return page(`<h2>${escapeHTML(t.current)}</h2>${current}<h2>${escapeHTML(t.proposed)}</h2>${grantSummary(grants)}<p>${escapeHTML(t.expansion)}</p><h2>${escapeHTML(t.impact)}</h2>${grantSummary(review.impact)}<p>${escapeHTML(t.warning)}</p><form method="post" action="${escapeHTML(action)}">${fields}${draftFields}${hiddenField('reviewToken', review.reviewToken)}<button name="action" value="edit">${escapeHTML(t.edit)}</button><button name="action" value="apply">${escapeHTML(t.confirm)}</button></form>`)
   }
   const outcome = kind === 'grants' ? await result.json() as { status: string } : null
-  return page(`<p role="status">${escape(outcome?.status === 'pending-approval' ? t.requested : t.saved)}</p><p><a href="${escape(action)}">${escape(t.back)}</a></p>`)
+  return page(`<p role="status">${escapeHTML(outcome?.status === 'pending-approval' ? t.requested : t.saved)}</p><p><a href="${escapeHTML(action)}">${escapeHTML(t.back)}</a></p>`)
 }

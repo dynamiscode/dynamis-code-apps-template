@@ -1,15 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { ClientWriteResultContext } from './private-ui-types'
+import type { ClientWriteResultContext, PostSelectView } from './private-ui-types'
 import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type ClientWriteResultLoadResult =
-  | { status: 'ok'; context: ClientWriteResultContext }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type ClientWriteResultLoadResult = PostSelectView<{ context: ClientWriteResultContext }>
 
 export const loadClientWriteResult = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -37,10 +34,7 @@ export const loadClientWriteResult = createServerFn({ method: 'GET' }).middlewar
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no ClientWriteResultContext
 // exists for them, so none is fabricated.
-export type ClientWriteResultView =
-  | { status: 'ok'; workspaceId: number }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type ClientWriteResultView = PostSelectView<{ workspaceId: number }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. The Go endpoint is a pure membership gate (no result token, nothing

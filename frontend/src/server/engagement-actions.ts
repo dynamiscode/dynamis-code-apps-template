@@ -1,15 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { DueActionMutationResult, DueActionsContext, Problem } from './private-ui-types'
+import type { DueActionMutationResult, DueActionsContext, MutationOutcome, PostSelectView, Problem } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type DueActionsLoadResult =
-  | { status: 'ok'; queue: DueActionsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type DueActionsLoadResult = PostSelectView<{ queue: DueActionsContext; csrf: string | null }>
 
 export type DueActionsFilter = '' | 'overdue' | 'today' | 'upcoming' | 'undated' | 'completed'
 
@@ -60,10 +57,7 @@ export type WorkspaceDueActionsQuery = {
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied stay bare discriminants: no DueActionsContext exists
 // for them, so none is fabricated.
-export type WorkspaceDueActionsView =
-  | { status: 'ok'; queue: DueActionsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceDueActionsView = PostSelectView<{ queue: DueActionsContext; csrf: string | null }>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + validated filter/owner/page identity only; the
@@ -90,8 +84,7 @@ export function workspaceDueActionsOptions(query: WorkspaceDueActionsQuery) {
   })
 }
 
-export type DueActionOutcome =
-  | { status: number; result: DueActionMutationResult | null; problem: Problem | null }
+export type DueActionOutcome = MutationOutcome<DueActionMutationResult>
 
 export const mutateDueAction = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
