@@ -2,7 +2,7 @@ import { Alert } from '../../../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { Button } from '../../../../../components/ui/button'
+import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Input } from '../../../../../components/ui/input'
 import {
@@ -305,7 +305,7 @@ function FileVersionsPage() {
               <p>{recoveryText}</p>
               {recovery.state === 'pending' ? (
                 <div className="flex flex-wrap gap-3">
-                  <a href={selfPath} className="btn btn-secondary min-h-11">{labels.checkUpload}</a>
+                  <a href={selfPath} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{labels.checkUpload}</a>
                   <form method="post" action={selfPath} onSubmit={(event) => { event.preventDefault(); void act('cancel') }}>
                     <input type="hidden" name="csrf" value={csrf} />
                     <input type="hidden" name="action" value="cancel" />

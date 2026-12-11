@@ -153,8 +153,8 @@ function ManagedFeaturesPage() {
         <p className="mt-1 text-sm opacity-80">{labels.explanation}</p>
       </header>
 
-      {search.error ? <p role="alert" className="alert alert-error">{search.error === 'managed-feature-stale' ? labels.stale : labels.failed}</p> : null}
-      {search.saved ? <p role="status" className="alert alert-success">{labels.saved}</p> : null}
+      {search.error ? <p role="alert" className="rounded-md border border-destructive p-3 text-destructive">{search.error === 'managed-feature-stale' ? labels.stale : labels.failed}</p> : null}
+      {search.saved ? <p role="status" className="rounded-md border border-border bg-surface p-3 text-foreground">{labels.saved}</p> : null}
       {error ? (
         <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>

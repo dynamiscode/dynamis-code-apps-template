@@ -1,7 +1,4 @@
 @import "tailwindcss";
-@plugin "daisyui" {
-  themes: light --default, dark --prefersdark;
-}
 
 :root,
 [data-theme="light"] {
@@ -61,11 +58,20 @@
   --color-secondary-foreground: var(--shadcn-secondary-foreground);
   --color-destructive: var(--shadcn-destructive);
   --color-destructive-foreground: var(--shadcn-destructive-foreground);
+  --color-success: oklch(76% 0.177 163.223);
+  --color-success-content: oklch(37% 0.077 168.94);
+  --color-warning: oklch(82% 0.189 84.429);
+  --color-warning-content: oklch(41% 0.112 45.904);
   --color-muted-foreground: color-mix(in oklab, var(--shadcn-foreground) 65%, transparent);
   --color-accent: var(--shadcn-accent);
   --color-accent-foreground: var(--shadcn-accent-foreground);
   --color-input: color-mix(in oklab, var(--shadcn-foreground) 60%, var(--shadcn-background));
   --color-ring: var(--shadcn-primary);
+}
+
+body {
+  background: var(--shadcn-background);
+  color: var(--shadcn-foreground);
 }
 
 /* Skip link: visually hidden until focused, then first in tab order. */

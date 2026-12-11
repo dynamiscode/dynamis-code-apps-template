@@ -212,7 +212,7 @@ function NewClientPage() {
   return (
     <div className="flex flex-col gap-6">
       <p>
-        <a href={backHref} className="link" onClick={guardDiscard}>{backLabel}</a>
+        <a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{backLabel}</a>
       </p>
       <div>
         <h1 className="text-2xl font-bold">{labels.newClient}</h1>
@@ -268,7 +268,7 @@ function NewClientPage() {
                 className="mt-1 min-h-11 w-full max-w-md"
               />
               {fieldErrors.displayName ? (
-                <p id="client-display-name-error" className="mt-1 text-sm text-error">{fieldErrors.displayName}</p>
+                <p id="client-display-name-error" className="mt-1 text-sm text-destructive">{fieldErrors.displayName}</p>
               ) : null}
             </div>
             <details open={advancedOpen || undefined}>
@@ -287,7 +287,7 @@ function NewClientPage() {
                     className="mt-1 min-h-11 w-full max-w-md"
                   />
                   {fieldErrors.email ? (
-                    <p id="client-email-error" className="mt-1 text-sm text-error">{fieldErrors.email}</p>
+                    <p id="client-email-error" className="mt-1 text-sm text-destructive">{fieldErrors.email}</p>
                   ) : null}
                 </div>
                 <div>

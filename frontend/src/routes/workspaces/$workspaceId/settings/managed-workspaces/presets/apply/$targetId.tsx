@@ -338,7 +338,7 @@ function PresetApplyPage() {
         <form method="post">
           <input type="hidden" name="csrf" value={csrf ?? ''} />
           <input type="hidden" name="locale" value={locale} />
-          <button className="btn" type="submit" name="intent" value="edit">{labels.title}</button>
+          <Button type="submit" name="intent" value="edit">{labels.title}</Button>
         </form>
       </noscript>
       <header>

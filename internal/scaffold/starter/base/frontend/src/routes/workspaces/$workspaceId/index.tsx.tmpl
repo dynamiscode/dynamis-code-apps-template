@@ -114,7 +114,7 @@ function WorkspaceHomePage() {
                   <a className="underline underline-offset-4 hover:no-underline" href={`${base}/engagements/${action.engagementId}`}>{action.text}</a>
                 </p>
                 <p className="mt-1 text-sm">
-                  <span className={action.overdue ? 'font-semibold text-error' : 'font-medium'}>
+                  <span className={action.overdue ? 'font-semibold text-destructive' : 'font-medium'}>
                     {action.overdue ? `${labels.overdue} · ${action.dueDate}` : `${labels.dueToday} · ${action.dueDate}`}
                   </span>
                   <span className="opacity-80"> — {action.engagementName} · {action.clientName}</span>

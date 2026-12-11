@@ -6,7 +6,7 @@ const alertVariants = cva('relative flex w-full items-start gap-3 rounded-sm bor
   variants: {
     variant: {
       default: 'border-border bg-background text-foreground',
-      destructive: 'border-destructive bg-destructive/10 text-destructive',
+      destructive: 'border-destructive bg-destructive/10 text-foreground',
       success: 'border-green-300 bg-green-100 text-green-900',
       warning: 'border-secondary bg-secondary/20 text-foreground',
     },

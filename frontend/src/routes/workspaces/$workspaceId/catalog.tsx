@@ -1,3 +1,6 @@
+import { NativeSelect } from '../../../components/ui/native-select'
+import { badgeVariants } from '../../../components/ui/badge'
+import { alertVariants } from '../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -463,15 +466,15 @@ function CatalogPage() {
 
   const nativePriceFields = (price?: CatalogPrice) => (
     <>
-      <label>{labels.mode} <select name="mode" defaultValue={price?.mode ?? 'manual'}>
+      <label>{labels.mode} <NativeSelect name="mode" defaultValue={price?.mode ?? 'manual'}>
         <option value="manual">{labels.manual}</option><option value="fixed">{labels.fixed}</option>
-      </select></label>
+      </NativeSelect></label>
       <label>{labels.amount} <Input name="amount" defaultValue={price?.amount ?? ''} inputMode="decimal" /></label>
       <p>{labels.priceHelp}</p>
-      <label>{labels.currency} <select name="currency" required defaultValue={price?.currency || defaultCurrency(currencies)}>
+      <label>{labels.currency} <NativeSelect name="currency" required defaultValue={price?.currency || defaultCurrency(currencies)}>
         {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
         {price?.currency && !currencies.some((currency) => currency.code === price.currency) ? <option value={price.currency}>{price.currency} — {labels.currencyUnavailable}</option> : null}
-      </select></label>
+      </NativeSelect></label>
       <label>{labels.variant} <Input name="variant" required defaultValue={price?.variant ?? ''} /></label>
       <label>{labels.eligibility} <Input name="eligibility" defaultValue={price?.eligibility ?? ''} /></label>
     </>
@@ -489,7 +492,7 @@ function CatalogPage() {
       <select
         id={props.id} name="currency" required value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
-        className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+        className="mt-1 min-h-11 w-full max-w-md"
       >
         {currencies.map((c) => (
           <option key={c.code} value={c.code}>{c.code} — {c.decimals} {labels.decimals}</option>
@@ -497,7 +500,7 @@ function CatalogPage() {
         {props.value && !currencies.some((c) => c.code === props.value) ? (
           <option value={props.value}>{props.value} — {labels.currencyUnavailable}</option>
         ) : null}
-      </select>
+      </NativeSelect>
     </div>
   )
 
@@ -513,11 +516,11 @@ function CatalogPage() {
         <select
           id={`${props.idPrefix}-mode`} name="mode" value={props.draft.mode}
           onChange={(event) => props.onChange({ ...props.draft, mode: event.target.value })}
-          className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+          className="mt-1 min-h-11 w-full max-w-md"
         >
           <option value="fixed">{labels.fixed}</option>
           <option value="manual">{labels.manual}</option>
-        </select>
+        </NativeSelect>
       </div>
       <div>
         <label htmlFor={`${props.idPrefix}-amount`} className="mt-1 block font-medium">{props.amountLabel}</label>
@@ -560,7 +563,7 @@ function CatalogPage() {
     <div className="catalog-page flex flex-col gap-6">
       <noscript><style>{'.catalog-page button[type="button"] { display: none; }'}</style></noscript>
       {search.entry ? (
-        <p><a href={basePath} className="link">{labels.back}</a></p>
+        <p><a href={basePath} className="text-primary underline underline-offset-4 hover:text-primary/80">{labels.back}</a></p>
       ) : null}
 
       <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
@@ -572,24 +575,24 @@ function CatalogPage() {
       <p className="text-sm opacity-80">{labels.description}</p>
 
       {context && !context.catalogEnabled ? (
-        <div role="alert" className="alert alert-warning outline-none">
+        <div role="alert" className={alertVariants({ variant: 'warning', className: 'outline-none' })}>
           <span><strong>{labels.disabledTitle}.</strong> {labels.disabledBody}</span>
         </div>
       ) : null}
 
       {notice ? (
-        <p role="status" className="alert alert-success outline-none"><span>{notice}</span></p>
+        <p role="status" className={alertVariants({ variant: 'success', className: 'outline-none' })}><span>{notice}</span></p>
       ) : null}
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
 
       {canCreate && (search.create === 'true' || !context?.canRead) && !search.entry ? (
-        <section aria-labelledby="catalog-create-title" className="card bg-card text-card-foreground shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="catalog-create-title" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+          <div className="p-6 sm:p-8">
             <h2 id="catalog-create-title" className="text-lg font-semibold">{labels.create}</h2>
             <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => void onCreate(event)}>
               <input type="hidden" name="csrf" value={csrf} />
@@ -665,11 +668,11 @@ function CatalogPage() {
             <label htmlFor="catalog-status" className="mt-1 block font-medium">{labels.status}</label>
             <select
               id="catalog-status" name="includeArchived" defaultValue={includeArchived ? 'true' : 'false'}
-              className="select select-bordered mt-1 min-h-11"
+              className="mt-1 min-h-11"
             >
               <option value="false">{labels.active}</option>
               <option value="true">{labels.archived}</option>
-            </select>
+            </NativeSelect>
           </div>
           <Button type="submit" className="min-h-11">{labels.open}</Button>
         </form>
@@ -677,7 +680,7 @@ function CatalogPage() {
 
       {includeArchived && !search.entry ? (
         <p className="flex flex-wrap gap-2">
-          <span className="badge gap-1 py-1 pl-3">{labels.status}: {labels.archived}</span>
+          <span className={badgeVariants({ className: 'gap-1 py-1 pl-3' })}>{labels.status}: {labels.archived}</span>
         </p>
       ) : null}
 
@@ -697,14 +700,14 @@ function CatalogPage() {
         <>
           <p className="text-sm opacity-80 md:hidden">{labels.tableScroll}</p>
           <div className="hidden overflow-x-auto md:block">
-            <table className="table w-full" aria-label={labels.title}>
+            <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border" aria-label={labels.title}>
               <thead>
                 <tr>
                   <th aria-sort={search.sort === 'name' ? (search.direction === 'desc' ? 'descending' : 'ascending') : undefined}>
-                    <a href={sortHref('name')} className="link">{labels.name}</a>
+                    <a href={sortHref('name')} className="text-primary underline underline-offset-4 hover:text-primary/80">{labels.name}</a>
                   </th>
                   <th aria-sort={search.sort === 'duration' ? (search.direction === 'desc' ? 'descending' : 'ascending') : undefined}>
-                    <a href={sortHref('duration')} className="link">{labels.durationLabel}</a>
+                    <a href={sortHref('duration')} className="text-primary underline underline-offset-4 hover:text-primary/80">{labels.durationLabel}</a>
                   </th>
                   <th>{labels.prices}</th>
                   <th>{labels.actions}</th>
@@ -713,7 +716,7 @@ function CatalogPage() {
               <tbody>
                 {visible.map((entry) => (
                   <tr key={entry.id}>
-                    <td><a href={detailHref(entry)} className="link">{entry.name}</a></td>
+                    <td><a href={detailHref(entry)} className="text-primary underline underline-offset-4 hover:text-primary/80">{entry.name}</a></td>
                     <td>{durationText(entry)}</td>
                     <td>
                       {entry.prices.map((price) => (
@@ -745,10 +748,10 @@ function CatalogPage() {
           </div>
           <ul className="flex flex-col gap-4 md:hidden">
             {visible.map((entry) => (
-              <li key={entry.id} className="card bg-card text-card-foreground p-4 shadow-xl">
+              <li key={entry.id} className="rounded-lg border bg-card text-card-foreground p-4 shadow-xl">
                 <dl className="flex flex-col gap-1">
                   <dt className="text-sm opacity-70">{labels.name}</dt>
-                  <dd><a href={detailHref(entry)} className="link">{entry.name}</a></dd>
+                  <dd><a href={detailHref(entry)} className="text-primary underline underline-offset-4 hover:text-primary/80">{entry.name}</a></dd>
                   <dt className="text-sm opacity-70">{labels.durationLabel}</dt>
                   <dd>{durationText(entry)}</dd>
                   <dt className="text-sm opacity-70">{labels.prices}</dt>
@@ -781,14 +784,14 @@ function CatalogPage() {
       ) : null}
 
       {search.entry && context?.canRead && !detailEntry ? (
-        <p role="alert" className="alert alert-error outline-none"><span>{labels.notFound}</span></p>
+        <p role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}><span>{labels.notFound}</span></p>
       ) : null}
 
       {detailEntry ? (
-        <article className="card bg-card text-card-foreground p-4 shadow-xl sm:p-6">
+        <article className="rounded-lg border bg-card text-card-foreground p-4 shadow-xl sm:p-6">
           <h2 className="text-lg font-semibold">{labels.entryDetails}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            {detailEntry.archived ? <span className="badge">{labels.archived}</span> : null}
+            {detailEntry.archived ? <span className={badgeVariants({  })}>{labels.archived}</span> : null}
             <p className="text-sm">{labels.durationLabel}: {durationText(detailEntry)}</p>
           </div>
           {nativeArchive(detailEntry)}
@@ -890,7 +893,7 @@ function CatalogPage() {
             {detailEntry.prices.map((price) => {
               const draft = priceDrafts[price.id]
               return (
-                <li key={price.id} className="rounded-box border border-border p-3">
+                <li key={price.id} className="rounded-lg border border-border p-3">
                   <noscript>
                     {canPriceUpdate ? <details><summary>{labels.editPrice}</summary>
                       <form method="post" action={basePath}>
@@ -927,7 +930,7 @@ function CatalogPage() {
                         {labels.deletePrice}
                       </Button>
                       {confirmDeletePriceId === price.id ? (
-                        <div role="alert" className="alert alert-warning mt-3 outline-none">
+                        <div role="alert" className={alertVariants({ variant: 'warning', className: 'mt-3 outline-none' })}>
                           <span>{labels.deletePriceConfirm}</span>
                           <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onDeletePrice(detailEntry, price)}>
                             {labels.confirm}
@@ -993,7 +996,7 @@ function CatalogPage() {
           ) : null}
 
           {confirmDeleteEntry && context?.canDelete ? (
-            <div role="alert" className="alert alert-warning mt-3 outline-none">
+            <div role="alert" className={alertVariants({ variant: 'warning', className: 'mt-3 outline-none' })}>
               <span>{labels.deleteConfirm}</span>
               <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onDeleteEntry(detailEntry)}>
                 {labels.confirm}
