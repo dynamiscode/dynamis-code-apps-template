@@ -8,7 +8,7 @@ mkdir -p "$output"
 awk 'NF != 3 || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/ { exit 1 }' "$input"
 awk '{ print $1, $2 + $3 }' "$input" | sort -k2,2nr -k1,1 | awk -v output="$output" '
   BEGIN {
-    web = "example.com/dynamis-code/apps-template/internal/web"
+    uiapi = "example.com/dynamis-code/apps-template/internal/uiapi"
     scaffold = "example.com/dynamis-code/apps-template/internal/scaffold"
     database = "example.com/dynamis-code/apps-template/internal/platform/database"
     for (i = 0; i < 3; i++) {
@@ -19,7 +19,7 @@ awk '{ print $1, $2 + $3 }' "$input" | sort -k2,2nr -k1,1 | awk -v output="$outp
   }
   NF != 2 || $2 !~ /^[0-9]+$/ { print "invalid package input: " $0 > "/dev/stderr"; exit 1 }
   seen[$1]++ { print "duplicate package: " $1 > "/dev/stderr"; exit 1 }
-  $1 == web || $1 == scaffold { next }
+  $1 == uiapi || $1 == scaffold { next }
   {
     shard = 0
     for (i = 1; i < 3; i++) if (load[i] < load[shard]) shard = i
@@ -28,7 +28,7 @@ awk '{ print $1, $2 + $3 }' "$input" | sort -k2,2nr -k1,1 | awk -v output="$outp
     load[shard] += $2 + 1
   }
   END {
-    if (!seen[web] || !seen[scaffold] || !seen[database]) {
+    if (!seen[uiapi] || !seen[scaffold] || !seen[database]) {
       print "required package missing" > "/dev/stderr"; exit 1
     }
     for (i = 0; i < 3; i++) if (!count[i]) {

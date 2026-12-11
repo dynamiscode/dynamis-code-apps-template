@@ -1,6 +1,7 @@
 import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
 import { AppShell } from '../components/AppShell'
 import { loadShellContext } from '../server/shell'
+import { useWebMCP } from '../webmcp'
 import '../styles.css'
 
 function workspaceIdFrom(pathname: string, search: Record<string, unknown>): number | undefined {
@@ -49,6 +50,7 @@ export const Route = createRootRoute({
 })
 
 function Root() {
+  useWebMCP()
   const { shell } = Route.useLoaderData()
   const locale = shell?.user.locale === 'es' ? 'es' : 'en'
   const theme = shell?.user.theme

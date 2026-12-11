@@ -9,7 +9,7 @@ if [ -n "$status" ]; then
 fi
 printf 'Checking commit %s (clean working tree)\n' "$head"
 failed=""
-for target in lint test-unit race deps-check workflow-check generate-check templ-check css-check notes-check build frontend-build secret-check scaffold-smoke; do
+for target in lint test-unit race deps-check workflow-check generate-check build frontend-build secret-check scaffold-smoke; do
   printf '\n=== %s ===\n' "$target"
   if ! make "$target"; then
     failed="$failed $target"

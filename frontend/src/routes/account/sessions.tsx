@@ -146,6 +146,8 @@ function SessionsPage() {
                 </dl>
                 {!expired ? (
                   <button
+                    data-webmcp-tool="session-revoke-v1"
+                    data-webmcp-id={session.id}
                     type="button"
                     className="btn btn-outline btn-error secondary self-start"
                     disabled={revokingID === session.id}

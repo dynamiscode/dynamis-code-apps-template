@@ -4,7 +4,7 @@ set -eu
 # Reports relative Markdown links whose target path or anchor does not exist.
 # External, mailto, and absolute links are skipped.
 status=0
-for file in $(find . -name '*.md' -not -path './.git/*' -not -path './node_modules/*'); do
+for file in $(find . -name '*.md' -not -path '*/.git/*' -not -path '*/node_modules/*' -not -path '*/vendor/*'); do
 	dir="$(dirname "$file")"
 	targets="$(grep -oE '\]\([^)]+\)' "$file" | sed -e 's/^](//' -e 's/)$//' -e 's/#.*$//' | grep -vE '^(https?:|mailto:|/|$)' || true)"
 	for target in $targets; do

@@ -13,6 +13,7 @@ import (
 
 type workspaceMemberJSON struct {
 	ID      int64    `json:"id"`
+	ShortID string   `json:"shortId"`
 	UserID  int64    `json:"userId"`
 	Email   string   `json:"email"`
 	Role    string   `json:"role"`
@@ -181,7 +182,7 @@ func (h *Handler) workspaceMembers(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, member := range filtered {
 		entry := workspaceMemberJSON{
-			ID: int64(member.ID), UserID: int64(member.UserID), Email: member.Email,
+			ID: int64(member.ID), ShortID: member.ID.String(), UserID: int64(member.UserID), Email: member.Email,
 			Role: string(member.Role), Created: member.CreatedAt.Format(time.RFC3339),
 			Roles: []string{},
 		}

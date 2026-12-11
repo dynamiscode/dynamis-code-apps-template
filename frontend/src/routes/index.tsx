@@ -125,6 +125,31 @@ function WorkspaceSelection() {
     }
   }
 
+  const canCreate = shell.canCreateWorkspace && csrf !== null
+  const createForm = canCreate ? (
+    <>
+      {error ? (
+        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+          <span>{error}</span>
+        </div>
+      ) : null}
+      <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
+        <label className="form-control w-full" htmlFor="workspace-name">
+          <span className="label-text pb-1 font-semibold">{labels.workspaceName}</span>
+          <input
+            id="workspace-name" name="name" type="text" required maxLength={120}
+            autoFocus={shell.workspaces.length === 0} value={name}
+            onChange={(event) => setName(event.target.value)}
+            className="input input-bordered min-h-11 w-full"
+          />
+        </label>
+        <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
+          {submitting ? labels.creating : labels.createWorkspace}
+        </button>
+      </form>
+    </>
+  ) : null
+
   if (shell.workspaces.length > 1) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
@@ -161,13 +186,13 @@ function WorkspaceSelection() {
                 </li>
               ))}
             </ul>
+            {createForm}
           </div>
         </section>
       </div>
     )
   }
 
-  const canCreate = shell.canCreateWorkspace && csrf !== null
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
       <section aria-labelledby="workspace-empty-heading" className="card bg-base-100 shadow-xl">
@@ -180,33 +205,7 @@ function WorkspaceSelection() {
             <a className="link" href="/workspaces/recoverable">{labels.recoverDeleted}</a>
           </p>
 
-          {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
-              <span>{error}</span>
-            </div>
-          ) : null}
-
-          {canCreate ? (
-            <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
-              <label className="form-control w-full" htmlFor="workspace-name">
-                <span className="label-text pb-1 font-semibold">{labels.workspaceName}</span>
-                <input
-                  id="workspace-name"
-                  name="name"
-                  type="text"
-                  required
-                  maxLength={120}
-                  autoFocus
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  className="input input-bordered min-h-11 w-full"
-                />
-              </label>
-              <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
-                {submitting ? labels.creating : labels.createWorkspace}
-              </button>
-            </form>
-          ) : null}
+          {createForm}
         </div>
       </section>
     </div>

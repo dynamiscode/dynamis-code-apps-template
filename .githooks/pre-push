@@ -1,21 +1,4 @@
 #!/bin/sh
 set -eu
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/dynamis-pre-push.XXXXXX")
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
-
-while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
-  case "$local_sha" in
-    *[!0]*) ;;
-    *) continue ;;
-  esac
-  tree=$(mktemp -d "$tmp/tree.XXXXXX")
-  git archive "$local_sha" \
-    scripts/check-js-actions.mjs \
-    scripts/reviewed-browser-scripts.json \
-    internal/web/assets |
-    tar -x -C "$tree"
-  node "$tree/scripts/check-js-actions.mjs" </dev/null
-done
-
 make scaffold-preflight-quick </dev/null

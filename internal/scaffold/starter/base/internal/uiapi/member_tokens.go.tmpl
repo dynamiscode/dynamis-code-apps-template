@@ -15,6 +15,7 @@ const permissionMemberTokensManageOthers identity.Permission = "member_tokens:ma
 
 type memberTokenJSON struct {
 	ID        int64    `json:"id"`
+	ShortID   string   `json:"shortId"`
 	Name      string   `json:"name"`
 	Scopes    []string `json:"scopes"`
 	CreatedAt string   `json:"createdAt"`
@@ -29,6 +30,7 @@ func memberTokenOf(token identity.APIToken) memberTokenJSON {
 	}
 	result := memberTokenJSON{
 		ID:        int64(token.ID),
+		ShortID:   token.ID.String(),
 		Name:      token.Name,
 		Scopes:    scopes,
 		CreatedAt: token.CreatedAt.Format(time.RFC3339),
@@ -44,6 +46,7 @@ func memberTokenOf(token identity.APIToken) memberTokenJSON {
 
 type memberTokenMemberJSON struct {
 	ID    int64  `json:"id"`
+	ShortID string `json:"shortId"`
 	Email string `json:"email"`
 	Role  string `json:"role"`
 }
@@ -132,7 +135,7 @@ func (h *Handler) workspaceMemberTokens(w http.ResponseWriter, r *http.Request) 
 	}
 	for _, member := range members {
 		if member.UserID != principal.UserID && member.Role != identity.Owner && (member.Role != identity.Admin || principal.Role == identity.Owner) {
-			result.Members = append(result.Members, memberTokenMemberJSON{ID: int64(member.ID), Email: member.Email, Role: string(member.Role)})
+			result.Members = append(result.Members, memberTokenMemberJSON{ID: int64(member.ID), ShortID: member.ID.String(), Email: member.Email, Role: string(member.Role)})
 		}
 	}
 	if memberID > 0 {

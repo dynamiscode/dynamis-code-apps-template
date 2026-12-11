@@ -13,7 +13,7 @@
 		reverse_proxy go:8081
 	}
 
-	@go_protocol path /mcp /oauth/* /.well-known/oauth-authorization-server /.well-known/oauth-protected-resource/*
+	@go_protocol path /mcp /oauth/token /oauth/revoke /oauth/register /.well-known/oauth-authorization-server /.well-known/oauth-protected-resource/*
 	handle @go_protocol {
 		reverse_proxy go:8081
 	}

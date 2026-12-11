@@ -135,6 +135,11 @@ func TestWorkspaceInvitationAdministrationListCreateResendRevoke(t *testing.T) {
 	if !facts.CanRead || !facts.CanCreate || !facts.CanResend || !facts.CanDelete || !facts.CanAdmin || facts.Role != string(identity.Owner) || facts.WorkspaceName != "Alpha" {
 		t.Fatalf("owner facts: %+v", facts)
 	}
+	for _, item := range facts.Invitations {
+		if item.Email == "pending@example.com" && item.ID != pending.ID.String() {
+			t.Fatalf("invitation ID = %q", item.ID)
+		}
+	}
 	statuses := statusByEmail()
 	if statuses["pending@example.com"] != "pending" || statuses["expiring@example.com"] != "expired" {
 		t.Fatalf("statuses = %v, want pending+expired", statuses)

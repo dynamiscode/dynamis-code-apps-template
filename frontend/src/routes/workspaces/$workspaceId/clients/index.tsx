@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { useEffect, useState, type FormEvent } from 'react'
+import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceClients } from '../../../../server/clients'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ClientField, ListViewsContext } from '../../../../server/private-ui-types'
@@ -214,6 +214,16 @@ function WorkspaceClientsPage() {
   const search: ClientsSearch = Route.useSearch()
   const { page: data, saved } = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
+  const { workspaceId: routeWorkspaceId } = Route.useParams()
+  const router = useRouter()
+  useEffect(() => {
+    if (data.status !== 'ok') return
+    const events = new EventSource(`/workspaces/${encodeURIComponent(routeWorkspaceId)}/clients/events`)
+    const refresh = () => { void router.invalidate() }
+    events.addEventListener('client.changed', refresh)
+    events.addEventListener('resync', refresh)
+    return () => events.close()
+  }, [data.status, router, routeWorkspaceId])
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const [builderField, setBuilderField] = useState('displayName')

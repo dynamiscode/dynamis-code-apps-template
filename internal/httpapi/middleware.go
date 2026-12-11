@@ -263,14 +263,22 @@ func isStreamingPath(path string) bool {
 }
 
 func isNotificationEventsPath(path string) bool {
-	return path == "/notifications/events"
+	return path == "/notifications/events" || path == "/_internal/ui/v1/notifications/events"
 }
 
 // isChangeStreamPath reports a workspace realtime stream (Items or Clients). These
 // streams are exempt from the request concurrency limit and the request deadline.
 func isChangeStreamPath(path string) bool {
-	return strings.HasPrefix(path, "/workspaces/") &&
-		strings.HasSuffix(path, "/clients/events")
+	if strings.HasPrefix(path, "/workspaces/") && strings.HasSuffix(path, "/clients/events") {
+		return true
+	}
+	const prefix = "/_internal/ui/v1/workspaces/"
+	const suffix = "/clients/events"
+	if !strings.HasPrefix(path, prefix) || !strings.HasSuffix(path, suffix) {
+		return false
+	}
+	workspaceID := strings.TrimSuffix(strings.TrimPrefix(path, prefix), suffix)
+	return workspaceID != "" && !strings.Contains(workspaceID, "/")
 }
 
 func isFileStreamingPath(path string) bool {

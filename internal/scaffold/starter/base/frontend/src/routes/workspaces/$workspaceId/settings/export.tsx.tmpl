@@ -130,7 +130,7 @@ function WorkspaceExportSettingsPage() {
             <a
               href={downloadHref}
               className="btn btn-primary min-h-11"
-              data-webmcp-export=""
+              data-webmcp-tool="workspace-export-v1"
               aria-disabled={downloading || undefined}
               onClick={onDownload}
             >

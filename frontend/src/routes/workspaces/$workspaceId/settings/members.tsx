@@ -47,6 +47,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     adminChangeConfirm: "I understand this changes the member's admin status.",
     changeRole: 'Change role',
     remove: 'Remove',
+    transfer: 'Transfer ownership',
     removeConfirm: 'Remove this member?',
     removeConsequence:
       'This removes their workspace access, revokes their workspace tokens, and stops sharing workspace resources with them.',
@@ -98,6 +99,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     adminChangeConfirm: 'Entiendo que esto cambia el estado de administrador del miembro.',
     changeRole: 'Cambiar rol',
     remove: 'Eliminar',
+    transfer: 'Transferir propiedad',
     removeConfirm: '¿Eliminar este miembro?',
     removeConsequence:
       'Esto quita su acceso al espacio de trabajo, revoca sus tokens y deja de compartir recursos con esa persona.',
@@ -534,7 +536,9 @@ function WorkspaceMembersPage() {
                           </p>
                         ) : null}
                         {showRoleForm ? (
-                          <form method="post" onSubmit={(event) => void onRoleSubmit(event, member)}>
+                          <form method="post" onSubmit={(event) => void onRoleSubmit(event, member)}
+                            data-webmcp-tool="member-role-update-v1"
+                            data-webmcp-id={member.shortId}>
                             <label htmlFor={`role-${member.id}`} className="block text-sm font-medium">
                               {labels.adminStatus}
                             </label>
@@ -553,14 +557,16 @@ function WorkspaceMembersPage() {
                                 <input type="checkbox" name="confirm_role" value="yes" required className="checkbox" />
                                 <span>{labels.adminChangeConfirm}</span>
                               </label>
-                              <button type="submit" className="btn btn-primary mt-2 min-h-11 w-full sm:w-auto">
+                              <button type="submit" data-webmcp-control="" className="btn btn-primary mt-2 min-h-11 w-full sm:w-auto">
                                 {labels.changeRole}
                               </button>
                             </fieldset>
                           </form>
                         ) : null}
                         {showRemoveForm ? (
-                          <form method="post" onSubmit={(event) => void onRemoveSubmit(event, member.id, false)}>
+                          <form method="post" onSubmit={(event) => void onRemoveSubmit(event, member.id, false)}
+                            data-webmcp-tool="member-remove-v1"
+                            data-webmcp-id={member.shortId}>
                             <p id={`remove-consequence-${member.id}`} className="text-sm opacity-80">
                               {labels.removeConsequence}
                             </p>
@@ -579,10 +585,20 @@ function WorkspaceMembersPage() {
                               />
                               <span>{labels.removeConfirm}</span>
                             </label>
-                            <button type="submit" className="btn btn-error mt-2 min-h-11 w-full sm:w-auto">
+                            <button type="submit" data-webmcp-control="" className="btn btn-error mt-2 min-h-11 w-full sm:w-auto">
                               {labels.remove}
                             </button>
                           </form>
+                        ) : null}
+                        {members.canTransfer && member.role !== 'owner' && !isSelf ? (
+                          <a
+                            href={`${base}/settings/ownership?memberId=${member.id}`}
+                            className="btn btn-outline min-h-11 w-full sm:w-auto"
+                            data-webmcp-tool="ownership-transfer-v1"
+                            data-webmcp-id={member.shortId}
+                          >
+                            {labels.transfer}
+                          </a>
                         ) : null}
                       </div>
                     </td>

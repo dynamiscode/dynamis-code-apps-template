@@ -1,14 +1,14 @@
 # TanStack UI route inventory
 
-Status: planning artifact; no application routes or UI have been implemented.
+Status: the 72 screen families below have TanStack route owners. This inventory maps ownership; it does not establish behavioral parity or cutover verification.
 
-The current Go router has **72 distinct rendered screen/state families**. Each row below maps one screen to one page ticket. Count aliases as one screen when they invoke the same handler and page family; count separate editor modes and page states separately when the user-facing workflow differs. Exclude redirects, protocol callbacks, SSE, data endpoints, downloads, and mutations from the page count.
+The former Go router had **72 distinct rendered screen/state families**. Each row maps one screen to one page ticket and its TanStack route. Count aliases as one screen when they invoke the same handler and page family; count separate editor modes and page states separately when the user-facing workflow differs. Exclude redirects, protocol callbacks, SSE, data endpoints, downloads, and mutations from the page count.
 
-Canonical paths are proposals for TanStack Start, not a promise to preserve old URLs. Use workspace short IDs in workspace paths. All Go authorization remains authoritative and is rechecked for each private UI API operation.
+TanStack workspace routes use the numeric workspace IDs returned by the private UI API. Old Go UI URLs need not remain compatible. All Go authorization remains authoritative and is rechecked for each private UI API operation.
 
 ## Global, account, and invitation — 22 screens
 
-| # / ticket | Screen | Current GET route | Proposed canonical route | Access and visible states |
+| # / ticket | Screen | Former Go GET route | TanStack route | Access and visible states |
 |---|---|---|---|---|
 | 01 / DCS-368 | Public intake | `/intake/{token}` | `/intake/$token` | Public token; open, unavailable/expired, invalid submission, generic confirmation. |
 | 02 / DCS-355 | Sign-in | `/login` | `/login` | Public; credentials, errors, safe return, MFA/OIDC handoff. |
@@ -35,7 +35,7 @@ Canonical paths are proposals for TanStack Start, not a promise to preserve old 
 
 ## Managed-workspace pages and workspace home — 10 screens
 
-| # / ticket | Screen | Current GET route | Proposed canonical route | Access and visible states |
+| # / ticket | Screen | Former Go GET route | TanStack route | Access and visible states |
 |---|---|---|---|---|
 | 23 / DCS-373 | Workspace deletion | `/workspaces/{workspaceId}/settings/deletion` | `/workspaces/$workspaceId/settings/deletion` | Workspace owner; confirm/cancel, blocked or failed deletion. |
 | 24 / DCS-374 | Managed-workspace overview | `/workspaces/{workspaceId}/settings/managed-workspaces` | `/workspaces/$workspaceId/settings/managed-workspaces` | Managing owner/admin; empty/list states and applicable delegated-management controls. |
@@ -50,7 +50,7 @@ Canonical paths are proposals for TanStack Start, not a promise to preserve old 
 
 ## Workspace product pages — 22 screens
 
-| # / ticket | Screen | Current GET route | Proposed canonical route | Access and visible states |
+| # / ticket | Screen | Former Go GET route | TanStack route | Access and visible states |
 |---|---|---|---|---|
 | 33 / DCS-403 | Transaction settings overview | `/workspaces/{workspaceId}/settings/transactions` | `/workspaces/$workspaceId/settings/transactions` | Transactions-enabled workspace; overview and read/write permissions. |
 | 34 / DCS-404 | Expense categories | `/workspaces/{workspaceId}/settings/transactions/categories` | `/workspaces/$workspaceId/settings/transactions/categories` | Transactions-enabled; add/rename/archive, history retention, validation. |
@@ -77,7 +77,7 @@ Canonical paths are proposals for TanStack Start, not a promise to preserve old 
 
 ## Workspace administration — 18 screens
 
-| # / ticket | Screen | Current GET route | Proposed canonical route | Access and visible states |
+| # / ticket | Screen | Former Go GET route | TanStack route | Access and visible states |
 |---|---|---|---|---|
 | 55 / DCS-371 | Settings landing | `/workspaces/{workspaceId}/settings` | `/workspaces/$workspaceId/settings` | Workspace member; role-filtered settings links and feature availability. |
 | 56 / DCS-408 | Currency settings | `/workspaces/{workspaceId}/settings/currencies` | `/workspaces/$workspaceId/settings/currencies` | Currency reader; owner/admin writes, enabled list, default selection, validation. |
@@ -102,16 +102,16 @@ Canonical paths are proposals for TanStack Start, not a promise to preserve old 
 
 These remain separate work items; they are not rendered pages and do not inflate the 72-screen count.
 
-- **DCS-356 — OIDC sign-in initiation:** redirect/protocol handling, provider availability, state and safe return path. Current route: `/auth/oidc/{providerId}`.
-- **DCS-357 — OIDC callback:** provider result, state validation, login/session handoff, workspace access and safe redirect. Current route: `/auth/oidc/{providerId}/callback`.
-- **DCS-423 — Saved list-view preferences:** create/update/apply/delete/rename/default, filters/columns and URL state are controls embedded in list screens, not a standalone page.
-- Other non-page contracts to retain in Go or proxy through the BFF: locale-cookie redirect; notification/client SSE; transaction client-options/totals; file-operation APIs; upload/download streams; workspace-export download; and all state-changing requests.
+- **DCS-356 — OIDC sign-in initiation:** `frontend/src/routes/auth/oidc/$providerId/index.tsx` delegates validation and transaction creation to Go.
+- **DCS-357 — OIDC callback:** `frontend/src/routes/auth/oidc/$providerId/callback.tsx` delegates provider validation and session handoff to Go.
+- **DCS-423 — Saved list-view preferences:** `frontend/src/components/ListViewSwitcher.tsx` and `frontend/src/server/list-views.ts` own shared list controls and their private API calls.
+- Other non-page contracts include locale-cookie redirect; notification/client SSE; transaction client-options/totals; file-operation APIs; upload/download streams; workspace-export download; and state-changing requests. TanStack proxies authenticated private notification and client streams. Go retains the previous notification and client SSE paths as non-page realtime protocols; they do not render HTML. Client streams exist only with the Clients capability.
 - No current workspace-import GET page is registered. DCS-401 is reassigned to the missing File versions screen. Do not add an import page unless a separately verified product requirement exists.
 
 ## Reconciliation and coverage
 
 - DCS-352 through DCS-426 contains 72 page tickets mapped above and three non-page contract tickets (DCS-356, DCS-357, DCS-423).
 - DCS-332 through DCS-349 remain canceled as superseded grouping tickets.
-- DCS-319 owns this source inventory; DCS-322 owns route/ticket reconciliation; DCS-350 remains blocked until every page owner and non-page contract is complete.
-- Workspace paths are private; current Go checks return 404 for malformed/unknown/non-member workspace IDs and 403 for missing permission. TanStack forwards the Go-issued opaque session and does not make authorization decisions.
-- Route registrations and page facts: `internal/web/handler.go:187-423`, `internal/web/invitations.go:34-36`, and `docs/web.md`. Aliases and distinct states are supported by their named page handlers, including `transactions_settings.go:31-36`, `management_preset_apply.go:34-44,197-200`, `files_copy.go:79-83`, and `files_versions.go:47-50`.
+- DCS-319 owns this source inventory; DCS-322 owns route/ticket reconciliation. DCS-350 removes the legacy UI after these owners are available; DCS-351 owns final parity and cutover review.
+- Workspace paths are private; Go checks return 404 for malformed, unknown, or non-member workspace IDs and 403 for missing permission. TanStack forwards the Go-issued opaque session and does not make authorization decisions.
+- TanStack route files are under `frontend/src/routes`; private UI API operations are under `internal/uiapi`. The former Go routes and aliases were inventoried from `internal/web/handler.go` and `internal/web/invitations.go` at commit `4a282b65`.

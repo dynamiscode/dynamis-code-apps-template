@@ -4,7 +4,7 @@ script=$(CDPATH= cd -- "$(dirname "$0")" && pwd)/verify-commit.sh
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 repo=$work/source
-mkdir "$repo" "$work/bin"
+mkdir "$repo"
 git -C "$repo" init -q
 git -C "$repo" config user.name Test
 git -C "$repo" config user.email test@example.invalid
@@ -15,9 +15,6 @@ git -C "$repo" commit -qm initial
 commit=$(git -C "$repo" rev-parse HEAD)
 printf 'dirty\n' > "$repo/content"
 printf 'untracked\n' > "$repo/untracked"
-printf '#!/bin/sh\nexit 0\n' > "$work/bin/npm"
-chmod +x "$work/bin/npm"
-export PATH="$work/bin:$PATH"
 (cd "$repo" && sh "$script" "$commit") > "$work/output" 2>&1
 grep -q "Verified commit $commit" "$work/output"
 orphan=$(printf 'unreferenced\n' | git -C "$repo" commit-tree "$commit^{tree}")

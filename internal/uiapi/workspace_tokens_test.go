@@ -139,6 +139,9 @@ func TestWorkspaceAPITokensListCreateRevoke(t *testing.T) {
 	if statuses["expired token"].Status != "expired" || statuses["active token"].Status != "active" {
 		t.Fatalf("statuses = %+v, want expired+active", statuses)
 	}
+	if statuses["active token"].ID != active.ID.String() {
+		t.Fatalf("token ID = %q", statuses["active token"].ID)
+	}
 	if len(statuses["active token"].Scopes) != 1 || statuses["active token"].Scopes[0] != string(identity.WorkspaceRead) {
 		t.Fatalf("active token scopes = %v", statuses["active token"].Scopes)
 	}

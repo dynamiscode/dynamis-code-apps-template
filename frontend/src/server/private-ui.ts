@@ -26,6 +26,8 @@ export type PrivateUIRequest = {
   sessionCookieOnly?: boolean
   origin?: string
   requestId?: string
+  lastEventId?: string
+  signal?: AbortSignal
   // Multipart/streamed bodies (file version upload): fetch derives the
   // Content-Type (with boundary) instead of forcing application/json.
   rawBody?: boolean
@@ -60,6 +62,7 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
   if (input.ownershipReauth) cookies.push(`ownership_reauth=${input.ownershipReauth}`)
   if (cookies.length > 0) headers.set('Cookie', cookies.join('; '))
   if (input.requestId) headers.set('X-Request-ID', input.requestId)
+  if (input.lastEventId) headers.set('Last-Event-ID', input.lastEventId)
   if (input.body !== undefined && !input.rawBody) headers.set('Content-Type', 'application/json')
   if (input.nativeMultipart) {
     headers.set('Content-Type', input.nativeMultipart)
@@ -98,6 +101,7 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
     body: input.body,
     cache: 'no-store',
     redirect: 'manual',
+    signal: input.signal,
   }
   if (input.nativeMultipart) options.duplex = 'half'
   return fetch(url, options)

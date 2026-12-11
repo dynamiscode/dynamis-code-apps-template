@@ -120,7 +120,7 @@ See [template lifecycle](docs/template-lifecycle.md) for the update procedure.
 
 ```sh
 make verify
-npm ci && make accessibility-smoke
+make accessibility-smoke
 make docker-smoke
 ```
 

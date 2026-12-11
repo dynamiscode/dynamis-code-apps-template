@@ -88,9 +88,17 @@ function NotificationsPage() {
   const [markedRead, setMarkedRead] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
+  const initialCursor = useRef(data.context.notifications[0]?.id ?? 'invalid')
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
+  useEffect(() => {
+    const events = new EventSource(`/notifications/events?after=${encodeURIComponent(initialCursor.current)}`)
+    const refresh = () => { void router.invalidate() }
+    events.addEventListener('notification.created', refresh)
+    events.addEventListener('resync', refresh)
+    return () => events.close()
+  }, [router])
 
   async function onMarkRead(notification: Notification) {
     if (markingID) return

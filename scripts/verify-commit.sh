@@ -17,6 +17,5 @@ git clone --quiet --no-local --no-checkout "$repo" "$work/repo"
 git -C "$work/repo" fetch --quiet --no-tags "$repo" "$commit"
 git -C "$work/repo" checkout --quiet --detach "$commit"
 cd "$work/repo"
-npm ci
 make verify
 printf 'Verified commit %s\n' "$commit"

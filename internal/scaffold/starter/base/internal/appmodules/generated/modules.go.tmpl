@@ -1,10 +1,13 @@
 package generated
 
 import (
+	"net/http"
+
 	"{{.Module}}/internal/appmodules/base"
 	"{{.Module}}/internal/bootstrap"
 	"{{.Module}}/internal/i18n"
 	appmail "{{.Module}}/internal/platform/mail"
+	"{{.Module}}/internal/realtime"
 	"{{.Module}}/internal/uiapi"
 {{if or .Agent .Files .Clients}}	"{{.Module}}/internal/platform/config"
 {{end}}	"{{.Module}}/internal/platform/database"
@@ -72,7 +75,16 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	if err != nil {
 		return err
 	}
+	streams := realtime.New(baseServices.Identity, baseServices.Config.HTTP)
+	if err := baseServices.Router.Handle("/notifications/events", http.HandlerFunc(streams.Notifications)); err != nil {
+		return err
+	}
+{{if .Clients}}	if err := baseServices.Router.Handle("/workspaces/{workspaceId}/clients/events", streams.Clients(clientServices.Clients)); err != nil {
+		return err
+	}
+{{end}}
 	opts := []uiapi.Option{
+		uiapi.WithRealtime(streams.Notifications, {{if .Clients}}streams.Clients(clientServices.Clients){{else}}nil{{end}}),
 		uiapi.WithSetupToken(baseServices.Config.Bootstrap.SetupToken),
 		uiapi.WithOIDC(baseServices.OIDC),
 		uiapi.WithPasswordResetDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),

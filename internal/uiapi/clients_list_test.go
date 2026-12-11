@@ -2,6 +2,7 @@ package uiapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 type clientsListFixture struct {
 	handler  http.Handler
+	db       *sql.DB
 	service  *identity.Service
 	clients  *clients.Service
 	owner    identity.BootstrapResult
@@ -59,7 +61,7 @@ func newClientsListFixture(t *testing.T) clientsListFixture {
 	clientSvc := clients.NewService(db, config.SQLite, service, 10)
 	handler := New(service, "service-secret", "https://app.example",
 		WithClientsList(clientSvc))
-	return clientsListFixture{handler: handler, service: service, clients: clientSvc, owner: owner,
+	return clientsListFixture{handler: handler, service: service, clients: clientSvc, owner: owner, db: db,
 		secret:   sessionFor(owner.UserID),
 		viewer:   sessionFor(viewerID),
 		outsider: sessionFor(insertUser("outsider@example.com"))}

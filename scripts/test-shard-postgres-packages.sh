@@ -6,7 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 prefix=example.com/dynamis-code/apps-template
 cat > "$tmp/packages" <<EOF
-$prefix/internal/web 4 0
+$prefix/internal/uiapi 4 0
 $prefix/internal/scaffold 4 0
 $prefix/internal/platform/database 20 1
 $prefix/a 9 0
@@ -32,7 +32,7 @@ if sh "$script" "$tmp/invalid" "$tmp/shards" >/dev/null 2>&1; then
 	echo 'expected missing database package to fail' >&2
 	exit 1
 fi
-grep -v '/internal/web ' "$tmp/packages" > "$tmp/invalid"
+grep -v '/internal/uiapi ' "$tmp/packages" > "$tmp/invalid"
 if sh "$script" "$tmp/invalid" "$tmp/shards" >/dev/null 2>&1; then
 	echo 'expected missing excluded package to fail' >&2
 	exit 1

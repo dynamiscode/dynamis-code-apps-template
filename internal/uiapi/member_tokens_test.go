@@ -157,12 +157,14 @@ type memberTokenListJSON struct {
 	Blind            bool  `json:"blind"`
 	SelectedMemberID int64 `json:"selectedMemberId"`
 	Members          []struct {
-		ID    int64  `json:"id"`
-		Email string `json:"email"`
-		Role  string `json:"role"`
+		ID      int64  `json:"id"`
+		ShortID string `json:"shortId"`
+		Email   string `json:"email"`
+		Role    string `json:"role"`
 	} `json:"members"`
 	Tokens []struct {
 		ID        int64    `json:"id"`
+		ShortID   string   `json:"shortId"`
 		Name      string   `json:"name"`
 		Scopes    []string `json:"scopes"`
 		RevokedAt string   `json:"revokedAt"`
@@ -174,9 +176,10 @@ type memberTokenActionJSON struct {
 	Processed bool   `json:"processed"`
 	Secret    string `json:"secret"`
 	Token     *struct {
-		ID     int64    `json:"id"`
-		Name   string   `json:"name"`
-		Scopes []string `json:"scopes"`
+		ID      int64    `json:"id"`
+		ShortID string   `json:"shortId"`
+		Name    string   `json:"name"`
+		Scopes  []string `json:"scopes"`
 	} `json:"token"`
 }
 
@@ -216,6 +219,9 @@ func TestWorkspaceMemberTokensReadableFlow(t *testing.T) {
 	for _, m := range ctx.Members {
 		if m.Email == "target@example.com" {
 			foundTarget = true
+			if m.ID != int64(f.target.ID) || m.ShortID != f.target.ID.String() {
+				t.Fatalf("member identifiers = %+v", m)
+			}
 		}
 		if m.ID == int64(f.ownerMember) {
 			foundOwner = true
@@ -253,12 +259,22 @@ func TestWorkspaceMemberTokensReadableFlow(t *testing.T) {
 	if !action.OK || action.Secret == "" || action.Token == nil {
 		t.Fatalf("create action = %+v", action)
 	}
+	if action.Token.ShortID != identity.APITokenID(action.Token.ID).String() {
+		t.Fatalf("created token identifiers = %+v", action.Token)
+	}
 	secret := action.Secret
 
 	// Later lists never re-display the secret.
 	listed := f.request(http.MethodGet, f.path(fmt.Sprintf("?member_id=%d", f.target.ID)), "", f.ownerSecret, "")
 	if listed.Code != http.StatusOK || strings.Contains(listed.Body.String(), secret) || !strings.Contains(listed.Body.String(), `"name":"recipient token"`) {
 		t.Fatalf("list after create = %d %s", listed.Code, listed.Body.String())
+	}
+	var tokenList memberTokenListJSON
+	if err := json.Unmarshal(listed.Body.Bytes(), &tokenList); err != nil {
+		t.Fatal(err)
+	}
+	if len(tokenList.Tokens) != 1 || tokenList.Tokens[0].ID != action.Token.ID || tokenList.Tokens[0].ShortID != action.Token.ShortID {
+		t.Fatalf("listed token identifiers = %+v", tokenList.Tokens)
 	}
 
 	// Update scopes, then revoke.

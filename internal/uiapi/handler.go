@@ -27,6 +27,8 @@ const prefix = "/_internal/ui/v1"
 
 type Handler struct {
 	identity                *identity.Service
+	notificationEvents      http.HandlerFunc
+	clientEvents            http.HandlerFunc
 	home                    *engagement.Service
 	oidc                    *identity.OIDCRegistry
 	intake                  *intake.Service
@@ -80,6 +82,13 @@ type Handler struct {
 
 // Option configures optional Handler dependencies.
 type Option func(*Handler)
+
+func WithRealtime(notifications, clients http.HandlerFunc) Option {
+	return func(h *Handler) {
+		h.notificationEvents = notifications
+		h.clientEvents = clients
+	}
+}
 
 // WithSetupToken sets the bootstrap setup-token requirement (hash only).
 func WithSetupToken(token string) Option {
@@ -493,6 +502,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/oauth/authorize", h.oauthAuthorizeDecision)
 	mux.HandleFunc("GET "+prefix+"/notifications", h.listNotifications)
 	mux.HandleFunc("POST "+prefix+"/notifications/{notificationId}/read", h.markNotificationRead)
+	if h.notificationEvents != nil {
+		mux.HandleFunc("GET "+prefix+"/notifications/events", h.notificationEvents)
+	}
+	if h.clientEvents != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/events", h.clientEvents)
+	}
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 	})

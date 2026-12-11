@@ -1,14 +1,12 @@
 GOVULNCHECK_VERSION ?= v1.7.0
 ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
-ACTIONCHECK_TEST ?= go test ./scripts/actioncheck/...
 
-.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check templ-generate templ-check test-templ-check css-build css-check build frontend-build frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-fixture-smoke browser-compile-check webmcp-smoke scaffold-smoke scaffold-preflight scaffold-preflight-quick verify js-check test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook
+.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-compile-check webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-preflight scaffold-preflight-quick verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
 	go mod download
-	npm ci
 	cd frontend && npm ci
 
 setup-hooks:
@@ -16,9 +14,6 @@ setup-hooks:
 
 fmt-check:
 	test -z "$$(gofmt -l $$(find . -name '*.go' -not -path './vendor/*'))"
-
-js-check:
-	for f in internal/web/assets/*.js; do node --check "$$f"; done
 
 doc-links:
 	node --test scripts/check-doc-link-anchors.test.mjs
@@ -29,18 +24,9 @@ doc-links:
 	node --test scripts/check-formal-verification.test.mjs
 	node scripts/check-formal-verification.mjs
 
-web-conformance:
-	@flags="$$(go env GOFLAGS)" && experiments="$$(go env GOEXPERIMENT)" && work="$$(go env GOWORK)" && test -z "$$flags$$experiments" && { test -z "$$work" || test "$$work" = off; } || { echo "Unsupported Go output build overrides"; exit 1; }
-	./scripts/check-web-conformance.sh
-	node --test scripts/check-js-actions.test.mjs
-	node scripts/check-js-actions.mjs
-	$(ACTIONCHECK_TEST)
-	go run ./scripts/actioncheck/cmd
-
 test-unit:
-	node --test internal/web/assets/*.test.mjs
+	node --test frontend/src/webmcp.test.mjs
 	node --test scripts/pr-security-inventory.test.mjs
-	node --test scripts/check-action-links.test.mjs
 	node --test scripts/webmcp-smoke.test.mjs
 	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/pre-pr-check.test.mjs
 	sh scripts/test-postgres-routing.sh
@@ -53,7 +39,7 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: fmt-check vet js-check doc-links web-conformance logger-injection commit-msg-hook test-templ-check browser-compile-check migration-history-guard scaffold-preflight-quick
+lint: fmt-check vet doc-links logger-injection commit-msg-hook browser-compile-check migration-history-guard scaffold-preflight-quick
 
 migration-history-guard:
 	go test ./scripts/check-numeric-history
@@ -102,32 +88,6 @@ generate-check:
 	after="$$(git diff -- api/contract.gen.go)"; \
 	test "$$before" = "$$after"
 
-templ-generate:
-	go generate ./internal/web
-
-templ-check:
-	go tool templ generate -path internal/web -check
-
-test-templ-check:
-	sh scripts/test-templ-check.sh
-
-css-build:
-	npm run build:css
-
-css-check:
-	tmp="$$(mktemp)"; \
-	trap 'rm -f "$$tmp"' EXIT; \
-	npm exec -- tailwindcss -i internal/web/tailwind.css -o "$$tmp" --minify; \
-	cmp "$$tmp" internal/web/assets/components.css
-
-.PHONY: notes-check
-notes-check:
-	set -e; tmp="$$(mktemp -d)"; \
-	trap 'rm -rf "$$tmp"' EXIT; \
-	npm exec -- esbuild internal/web/assets/notes-editor-source.mjs --bundle --minify --format=iife --outfile="$$tmp/notes-editor.js"; \
-	cmp "$$tmp/notes-editor.js" internal/web/assets/notes-editor.js; \
-	cmp "$$tmp/notes-editor.css" internal/web/assets/notes-editor.css
-
 
 frontend-build:
 	cd frontend && npm ci && npm run build
@@ -146,19 +106,21 @@ docker-smoke:
 webmcp-smoke:
 	./scripts/webmcp-smoke.sh
 
+starter-webmcp-smoke:
+	./scripts/starter-webmcp-smoke.sh
+
 accessibility-smoke:
 	./scripts/accessibility-smoke.sh
 
-browser-smoke:
-	go test -tags browser -count=1 -v -timeout 30m ./internal/browsertest/... ./cmd/browsersmoke ./cmd/preview ./cmd/screenshot
+browser-smoke: accessibility-smoke webmcp-smoke starter-webmcp-smoke browser-regression
+
+browser-regression:
+	go test -tags browser -count=1 -timeout 10m ./internal/ssrtest -run '^TestSSR(EmailProviderValidationWithoutJavaScript|InvitationDraftRecovery|InvitationProofNative|PasswordResetNative|SetupWizard|SignInNative|WorkspaceSettingsNative)$$'
 
 browser-compile-check:
-	@set -e; for package in ./internal/browsertest ./cmd/browsersmoke ./cmd/preview ./cmd/screenshot; do \
+	@set -e; for package in ./cmd/browsersmoke ./cmd/webmcpfixture ./internal/ssrtest; do \
 		go test -tags browser -vet=off -c -o /dev/null "$$package"; \
 	done
-
-browser-fixture-smoke:
-	go test -tags browser -count=1 -v -timeout 10m ./internal/browsertest -run '^(TestFixtureIsolationConcurrent|TestListFilterFieldSelectionStaysLocalAndReloadCloses|TestResponsiveListComponent|TestOIDCCompletesVerifiedCallback|TestSetupWizardCreatesOwnerThenDisables|TestFormUXPatterns)$$'
 
 scaffold-preflight:
 	go test ./internal/scaffold ./cmd/scaffold
@@ -173,10 +135,10 @@ scaffold-smoke:
 # race (go test -race -timeout 30m ./...) replaces plain go test to avoid running the suite twice.
 # Excluded (CI-only): workflow-check, vuln-check, docker-smoke, accessibility-smoke,
 # webmcp-smoke, scaffold-smoke, and the Postgres job. See docs/development.md.
-ci-local: lint test-unit race deps-check generate-check templ-check css-check notes-check build frontend-build secret-check
+ci-local: lint test-unit race deps-check generate-check build frontend-build secret-check
 
 .PHONY: pre-pr
 pre-pr:
 	sh scripts/pre-pr-check.sh
 
-verify: lint test-unit race deps-check workflow-check generate-check templ-check css-check notes-check build frontend-build scaffold-smoke
+verify: lint test-unit race deps-check workflow-check generate-check build frontend-build scaffold-smoke

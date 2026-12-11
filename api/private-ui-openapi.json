@@ -3110,6 +3110,40 @@
         }
       }
     },
+    "/notifications/events": {
+      "get": {
+        "operationId": "streamNotifications",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "Last-Event-ID", "in": "header", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Notification event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "401": { "description": "Invalid service credential or session" },
+          "429": { "description": "Stream connection limit reached" }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/clients/events": {
+      "get": {
+        "operationId": "streamClientChanges",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "Last-Event-ID", "in": "header", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Authorized client change event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "400": { "description": "Invalid workspace ID" },
+          "401": { "description": "Invalid service credential or session" },
+          "403": { "description": "Missing client read permission" },
+          "404": { "description": "Workspace or Clients capability unavailable" },
+          "429": { "description": "Stream connection limit reached" }
+        }
+      }
+    },
     "/notifications": {
       "get": {
         "operationId": "listNotifications",
@@ -19713,6 +19747,7 @@
         "type": "object",
         "required": [
           "id",
+          "shortId",
           "userId",
           "email",
           "role",
@@ -19723,6 +19758,9 @@
         "properties": {
           "id": {
             "type": "integer"
+          },
+          "shortId": {
+            "type": "string"
           },
           "userId": {
             "type": "integer"
@@ -19872,6 +19910,7 @@
         "type": "object",
         "required": [
           "id",
+          "shortId",
           "name",
           "scopes",
           "createdAt",
@@ -19882,6 +19921,9 @@
         "properties": {
           "id": {
             "type": "integer"
+          },
+          "shortId": {
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -19907,6 +19949,7 @@
         "type": "object",
         "required": [
           "id",
+          "shortId",
           "email",
           "role"
         ],
@@ -19914,6 +19957,9 @@
         "properties": {
           "id": {
             "type": "integer"
+          },
+          "shortId": {
+            "type": "string"
           },
           "email": {
             "type": "string"

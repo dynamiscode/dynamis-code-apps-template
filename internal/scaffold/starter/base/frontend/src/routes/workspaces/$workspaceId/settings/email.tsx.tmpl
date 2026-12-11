@@ -376,9 +376,10 @@ function WorkspaceEmailSettingsPage() {
                   <input
                     id="email-port"
                     name="port"
-                    type="number"
-                    min={1}
-                    max={65535}
+                    type={hydrated ? 'number' : 'text'}
+                    inputMode="numeric"
+                    min={hydrated ? 1 : undefined}
+                    max={hydrated ? 65535 : undefined}
                     value={port}
                     onChange={(event) => setPort(event.target.value)}
                     aria-invalid={fieldError('port') ? true : undefined}

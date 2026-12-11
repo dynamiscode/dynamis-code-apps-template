@@ -6,6 +6,7 @@ import {
   revokeWorkspaceAPIToken,
 } from '../../../../server/workspace-tokens'
 import type { WorkspaceAPITokenItem } from '../../../../server/private-ui-types'
+import { confirmedAction } from '../../../../confirmed-action'
 
 type Locale = 'en' | 'es'
 
@@ -228,16 +229,17 @@ function WorkspaceAPITokensPage() {
   }
 
   async function onRevoke(token: WorkspaceAPITokenItem) {
-    if (busy !== null) return
-    setBusy(`revoke:${token.id}`)
-    await applyOutcome(
-      revokeWorkspaceAPIToken({ data: { workspaceId, tokenId: token.id, confirm: revokeConfirmed[token.id] === true, csrf } }),
-      async () => {
-        setRevokeConfirmed((current) => ({ ...current, [token.id]: false }))
-        await router.invalidate()
-      },
-      'revoke',
-    )
+    await confirmedAction(busy === null && revokeConfirmed[token.id] === true, async () => {
+      setBusy(`revoke:${token.id}`)
+      await applyOutcome(
+        revokeWorkspaceAPIToken({ data: { workspaceId, tokenId: token.id, confirm: true, csrf } }),
+        async () => {
+          setRevokeConfirmed((current) => ({ ...current, [token.id]: false }))
+          await router.invalidate()
+        },
+        'revoke',
+      )
+    })
   }
 
   async function copySecret() {
@@ -372,9 +374,10 @@ function WorkspaceAPITokensPage() {
                         </p>
                       </div>
                       {token.status === 'active' ? (
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2" data-webmcp-tool="token-revoke-v1" data-webmcp-id={token.id}>
                           <label className="flex min-h-11 items-center gap-2">
                             <input
+                              data-webmcp-control=""
                               type="checkbox" className="checkbox"
                               checked={revokeConfirmed[token.id] === true}
                               aria-label={`${labels.revokeConfirm} ${token.name}`}
@@ -383,8 +386,11 @@ function WorkspaceAPITokensPage() {
                             <span>{labels.revokeConfirm}</span>
                           </label>
                           <button
+                            data-webmcp-control=""
+                            data-webmcp-focus-disabled=""
                             type="button" className="btn btn-outline min-h-11"
-                            disabled={busy !== null || revokeConfirmed[token.id] !== true}
+                            disabled={busy !== null}
+                            aria-disabled={busy !== null || revokeConfirmed[token.id] !== true}
                             aria-label={`${labels.revoke}: ${token.name}`}
                             onClick={() => void onRevoke(token)}
                           >

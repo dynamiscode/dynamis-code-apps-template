@@ -251,3 +251,34 @@ func assertTimeoutProblem(t *testing.T, response *httptest.ResponseRecorder, sta
 		t.Fatalf("problem = %+v", value)
 	}
 }
+
+func TestSimilarPrivatePathsKeepRequestTimeout(t *testing.T) {
+	handler := requestIDMiddleware(timeoutMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}), 10*time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	for _, path := range []string{
+		"/_internal/ui/v1/notifications/events/extra",
+		"/_internal/ui/v1/notifications/events-extra",
+		"/_internal/ui/v1/workspaces/1/clients/events/extra",
+		"/_internal/ui/v1/workspaces/1/nested/clients/events",
+		"/_internal/ui/v1/workspaces//clients/events",
+	} {
+		t.Run(path, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+			defer cancel()
+			request := httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusGatewayTimeout {
+				t.Fatalf("status = %d, want 504: %s", response.Code, response.Body.String())
+			}
+			var value problem
+			if err := json.Unmarshal(response.Body.Bytes(), &value); err != nil {
+				t.Fatal(err)
+			}
+			if value.Code != "request-timeout" {
+				t.Fatalf("problem code = %q, want request-timeout", value.Code)
+			}
+		})
+	}
+}

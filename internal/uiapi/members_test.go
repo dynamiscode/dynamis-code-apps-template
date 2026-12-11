@@ -120,9 +120,10 @@ type membersContextJSON struct {
 	CanDelete     bool  `json:"canDelete"`
 	CanTransfer   bool  `json:"canTransfer"`
 	Members       []struct {
-		ID    int64  `json:"id"`
-		Email string `json:"email"`
-		Role  string `json:"role"`
+		ID      int64  `json:"id"`
+		ShortID string `json:"shortId"`
+		Email   string `json:"email"`
+		Role    string `json:"role"`
 	} `json:"members"`
 }
 
@@ -138,6 +139,9 @@ func TestWorkspaceMembersListSearchSortPageAndDenied(t *testing.T) {
 	}
 	if ctx.Total != 1 || len(ctx.Members) != 1 || ctx.Members[0].Email != "second@example.com" {
 		t.Fatalf("search result = %+v", ctx)
+	}
+	if ctx.Members[0].ID != int64(f.member.ID) || ctx.Members[0].ShortID != f.member.ID.String() {
+		t.Fatalf("member identifiers = %+v", ctx.Members[0])
 	}
 	if !ctx.CanDelete || !ctx.CanTransfer {
 		t.Fatalf("owner capabilities = %+v", ctx)

@@ -52,8 +52,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      # The PostgreSQL race job runs the actioncheck tests.
-      - run: make lint ACTIONCHECK_TEST=true
+      - run: make lint
 
   go-test:
     runs-on: ubuntu-24.04
@@ -115,17 +114,17 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+          cache-dependency-path: frontend/package-lock.json
       - name: Check verification coverage
         shell: bash
         run: |
           set -euo pipefail
           test "$(make -n race)" = 'go test -race -timeout 30m ./...'
-          verify=$(make -n verify ACTIONCHECK_TEST=true)
+          verify=$(make -n verify)
           # scaffold-smoke runs in its own path-filtered job.
-          remaining=$(make -n lint test-unit deps-check workflow-check generate-check templ-check css-check notes-check build frontend-build ACTIONCHECK_TEST=true; make -n scaffold-smoke ACTIONCHECK_TEST=true)
+          remaining=$(make -n lint test-unit deps-check workflow-check generate-check build frontend-build; make -n scaffold-smoke)
           diff -u <(printf '%s\n' "$verify" | sed '/^go test -race -timeout 30m \.\/\.\.\.$/d') <(printf '%s\n' "$remaining")
-      - run: make deps-check workflow-check generate-check templ-check css-check notes-check
+      - run: make deps-check workflow-check generate-check
 
   scaffold-changes:
     runs-on: ubuntu-24.04
@@ -185,7 +184,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: go test -race -timeout 30m ./internal/web
+      - run: go test -race -timeout 30m ./internal/uiapi ./internal/realtime ./internal/oidcflow ./internal/transfer
+      - run: go test -race -tags oidcfixture -run '^Test(ExtractedOIDC|OIDCBegin|OIDCCallback)' ./internal/uiapi
 
   go-scaffold:
     runs-on: ubuntu-24.04
@@ -285,13 +285,13 @@ jobs:
           web=true
           if [ '${{ github.event_name }}' = pull_request ]; then
             web=false
-            if git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|frontend/|cmd/(server|bootstrap-admin|browsersmoke|preview)/|scripts/(accessibility-smoke|webmcp-smoke)\.sh$|Makefile$|go\.(mod|sum)$|package[^/]*\.json$)' >/dev/null; then
+            if git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|frontend/|cmd/(server|bootstrap-admin|browsersmoke|webmcpfixture)/|scripts/(accessibility-smoke|webmcp-smoke|starter-webmcp-smoke)\.sh$|Makefile$|go\.(mod|sum)$)' >/dev/null; then
               web=true
             fi
           fi
           echo "web=$web" >> "$GITHUB_OUTPUT"
           ux=false
-          if [ '${{ github.event_name }}' = pull_request ] && git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|frontend/|cmd/(server|bootstrap-admin|browsersmoke|preview|scaffold)/)' >/dev/null; then
+          if [ '${{ github.event_name }}' = pull_request ] && git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|frontend/|cmd/(server|bootstrap-admin|browsersmoke|webmcpfixture|scaffold)/)' >/dev/null; then
             ux=true
           fi
           echo "ux=$ux" >> "$GITHUB_OUTPUT"
@@ -308,6 +308,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Resolve Go build cache
         id: gocache
         run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
@@ -320,23 +325,16 @@ jobs:
       - name: Build browser smoke binaries
         run: |
           mkdir -p "$RUNNER_TEMP/browser-smoke-bin"
-          go build -o "$RUNNER_TEMP/browser-smoke-bin/" ./cmd/server ./cmd/bootstrap-admin ./cmd/browsersmoke
-      - name: Run browser smoke
-        run: |
-          chrome="$(command -v google-chrome)"
-          mkdir -p "$RUNNER_TEMP/chrome-bin"
-          printf '#!/bin/sh\nexec "%s" --no-sandbox "$@"\n' "$chrome" > "$RUNNER_TEMP/chrome-bin/chrome-wrapper"
-          chmod +x "$RUNNER_TEMP/chrome-bin/chrome-wrapper"
-          for name in headless_shell headless-shell chromium chromium-browser google-chrome; do
-            ln -s chrome-wrapper "$RUNNER_TEMP/chrome-bin/$name"
-          done
-          PATH="$RUNNER_TEMP/chrome-bin:$PATH" make browser-smoke
+          go build -o "$RUNNER_TEMP/browser-smoke-bin/" ./cmd/server ./cmd/bootstrap-admin ./cmd/browsersmoke ./cmd/webmcpfixture
       - run: make accessibility-smoke
         env:
           BROWSER_SMOKE_BIN_DIR: ${{ runner.temp }}/browser-smoke-bin
       - run: make webmcp-smoke
         env:
           BROWSER_SMOKE_BIN_DIR: ${{ runner.temp }}/browser-smoke-bin
+          WEBMCP_REQUIRE_NATIVE: "1"
+      - run: make starter-webmcp-smoke
+      - run: make browser-regression
       - name: Require browser UX evidence
         if: always() && github.event_name == 'pull_request' && needs.changes.outputs.ux == 'true'
         env:

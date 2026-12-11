@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
   createWorkspaceInvitation,
@@ -7,6 +7,8 @@ import {
   revokeWorkspaceInvitation,
 } from '../../../../server/workspace-invitations'
 import type { WorkspaceInvitationItem } from '../../../../server/private-ui-types'
+import { confirmedAction } from '../../../../confirmed-action'
+import { clearInvitationBeforeHydration, readInvitationBeforeHydration } from '../../../../invitation-prehydration'
 
 type Locale = 'en' | 'es'
 
@@ -34,6 +36,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     confirmRequired: 'Confirm invitation revocation to continue.',
     failure: 'The invitation could not be processed. Review the current list and try again.',
     checkFields: 'Check the highlighted fields, then try again.',
+    restored: 'Your unsent invitation was restored.', discardDraft: 'Discard changes',
   },
   es: {
     title: 'Invitaciones', home: 'Inicio',
@@ -57,6 +60,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     confirmRequired: 'Confirma la revocación de la invitación para continuar.',
     failure: 'No se pudo procesar la invitación. Revisa la lista actual e inténtalo de nuevo.',
     checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
+    restored: 'Se restauró tu invitación sin enviar.', discardDraft: 'Descartar cambios',
   },
 }
 
@@ -94,6 +98,7 @@ function WorkspaceInvitationsPage() {
   const errorRef = useRef<HTMLDivElement>(null)
   const linkRef = useRef<HTMLInputElement>(null)
 
+  const [preHydration, setPreHydration] = useState(readInvitationBeforeHydration)
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
   const [roleIds, setRoleIds] = useState<string[]>([])
@@ -107,6 +112,74 @@ function WorkspaceInvitationsPage() {
   const [processed, setProcessed] = useState(false)
   const [copied, setCopied] = useState(false)
   const [revokeConfirmed, setRevokeConfirmed] = useState<Record<string, boolean>>({})
+  const [draftReady, setDraftReady] = useState<string | null>(null)
+  const [restored, setRestored] = useState(false)
+  const draftContext = data.status === 'ok' && data.context.canCreate ? data.context : null
+  const draftKey = draftContext && rootData?.shell?.user.id
+    ? `invitation-draft:${rootData.shell.user.id}:${draftContext.workspaceId}` : null
+  const dirty = email !== '' || role !== 'member' || roleIds.length > 0 || replaceId !== '' || lifetime !== '10080'
+
+  useLayoutEffect(() => {
+    if (!draftKey || !draftContext) {
+      clearInvitationBeforeHydration()
+      return
+    }
+    if (preHydration) {
+      setEmail(preHydration.email)
+      setRole(preHydration.role === 'admin' && draftContext.canAdmin ? 'admin' : 'member')
+      setRoleIds(preHydration.roleIds.filter((id) => draftContext.roles.some((entry) => entry.id === id)))
+      setReplaceId(draftContext.canRead && draftContext.canDelete && draftContext.invitations.some((item) => item.id === preHydration.replaceId && item.status === 'pending') ? preHydration.replaceId : '')
+      setLifetime(preHydration.lifetime)
+      setRestored(false)
+      clearInvitationBeforeHydration()
+      setPreHydration(null)
+      setDraftReady(draftKey)
+      return
+    }
+    setEmail(''); setRole('member'); setRoleIds([]); setReplaceId(''); setLifetime('10080')
+    setRestored(false)
+    try {
+      const raw = sessionStorage.getItem(draftKey)
+      const value: unknown = raw ? JSON.parse(raw) : null
+      if (value && typeof value === 'object' && 'email' in value && typeof value.email === 'string'
+        && 'role' in value && (value.role === 'member' || value.role === 'admin')
+        && 'roleIds' in value && Array.isArray(value.roleIds) && value.roleIds.every((id) => typeof id === 'string')
+        && 'replaceId' in value && typeof value.replaceId === 'string'
+        && 'lifetime' in value && typeof value.lifetime === 'string') {
+        setEmail(value.email)
+        setRole(value.role === 'admin' && draftContext.canAdmin ? 'admin' : 'member')
+        setRoleIds(value.roleIds.filter((id) => draftContext.roles.some((entry) => entry.id === id)))
+        const replacement = value.replaceId
+        setReplaceId(draftContext.canRead && draftContext.canDelete && draftContext.invitations.some((item) => item.id === replacement && item.status === 'pending') ? replacement : '')
+        setLifetime(value.lifetime)
+        setRestored(true)
+      }
+    } catch {
+      // Storage may be unavailable or contain an invalid draft.
+    }
+    setDraftReady(draftKey)
+  }, [draftKey])
+
+  useEffect(() => {
+    if (!draftKey || draftReady !== draftKey || !draftContext) return
+    try {
+      if (dirty) sessionStorage.setItem(draftKey, JSON.stringify({ email, role, roleIds, replaceId, lifetime }))
+      else sessionStorage.removeItem(draftKey)
+    } catch {
+      // The form remains usable when storage is unavailable.
+    }
+  }, [draftKey, draftReady, dirty, email, role, roleIds, replaceId, lifetime, Boolean(draftContext)])
+
+  useEffect(() => {
+    if (!dirty || !draftContext || busy === 'create') return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, Boolean(draftContext), busy])
+
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -183,6 +256,11 @@ function WorkspaceInvitationsPage() {
     if (replaceId !== '') body.replaceInvitationId = replaceId
     await applyOutcome(createWorkspaceInvitation({ data: { workspaceId, body, csrf } }), async (result) => {
       showResult(result)
+      if (draftKey) {
+        try { sessionStorage.removeItem(draftKey) } catch { /* Storage may be unavailable. */ }
+      }
+      setRestored(false)
+      setRole('member')
       setEmail('')
       setRoleIds([])
       setReplaceId('')
@@ -201,15 +279,16 @@ function WorkspaceInvitationsPage() {
   }
 
   async function onRevoke(invitation: WorkspaceInvitationItem) {
-    if (busy !== null) return
-    setBusy(`revoke:${invitation.id}`)
-    await applyOutcome(
-      revokeWorkspaceInvitation({ data: { workspaceId, invitationId: invitation.id, confirm: revokeConfirmed[invitation.id] === true, csrf } }),
-      async () => {
-        setRevokeConfirmed((current) => ({ ...current, [invitation.id]: false }))
-        await router.invalidate()
-      },
-    )
+    await confirmedAction(busy === null && revokeConfirmed[invitation.id] === true, async () => {
+      setBusy(`revoke:${invitation.id}`)
+      await applyOutcome(
+        revokeWorkspaceInvitation({ data: { workspaceId, invitationId: invitation.id, confirm: true, csrf } }),
+        async () => {
+          setRevokeConfirmed((current) => ({ ...current, [invitation.id]: false }))
+          await router.invalidate()
+        },
+      )
+    })
   }
 
   async function copyLink() {
@@ -261,10 +340,12 @@ function WorkspaceInvitationsPage() {
         <section aria-labelledby="invitation-create-title" className="card bg-base-100 shadow-xl">
           <div className="card-body p-6 sm:p-8">
             <h2 id="invitation-create-title" className="text-lg font-semibold">{labels.create}</h2>
+            {restored ? <p role="status">{labels.restored}</p> : null}
             <form
               className="mt-4 flex flex-col gap-4"
               onSubmit={(event) => { event.preventDefault(); void onCreate() }}
             >
+              <fieldset disabled={busy === 'create'} className="flex flex-col gap-4">
               <div>
                 <label htmlFor="invite-email" className="mt-1 block font-medium">{labels.email}</label>
                 <input
@@ -346,6 +427,13 @@ function WorkspaceInvitationsPage() {
                   {busy === 'create' ? labels.creating : labels.create}
                 </button>
               </div>
+              {dirty ? (
+                <button type="button" className="btn btn-outline min-h-11" onClick={() => {
+                  setEmail(''); setRole('member'); setRoleIds([]); setReplaceId(''); setLifetime('10080')
+                  setRestored(false)
+                }}>{labels.discardDraft}</button>
+              ) : null}
+              </fieldset>
             </form>
           </div>
         </section>
@@ -391,7 +479,9 @@ function WorkspaceInvitationsPage() {
                           <td>{labels[invitation.status] ?? invitation.status}</td>
                           <td>{formatTime(locale, invitation.expiresAt)}</td>
                           <td>
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2"
+                              data-webmcp-tool={context.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
+                              data-webmcp-id={context.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
                               {context.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
                                 <button
                                   type="button" className="btn btn-outline min-h-11"
@@ -406,6 +496,7 @@ function WorkspaceInvitationsPage() {
                                 <>
                                   <label className="flex min-h-11 items-center gap-2">
                                     <input
+                                      data-webmcp-control=""
                                       type="checkbox" className="checkbox"
                                       checked={revokeConfirmed[invitation.id] === true}
                                       aria-label={`${labels.revokeConfirm} ${invitation.email}`}
@@ -414,8 +505,11 @@ function WorkspaceInvitationsPage() {
                                     <span>{labels.revokeConfirm}</span>
                                   </label>
                                   <button
+                                    data-webmcp-control=""
+                                    data-webmcp-focus-disabled=""
                                     type="button" className="btn btn-outline min-h-11"
-                                    disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
+                                    disabled={busy !== null}
+                                    aria-disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
                                     aria-label={`${labels.revoke}: ${invitation.email}`}
                                     onClick={() => void onRevoke(invitation)}
                                   >

@@ -1,8 +1,8 @@
 # UX responsiveness implementation map
 
-This map describes the `ux-responsiveness` implementation branch. It does not
-describe `main` until the changes are merged. Source paths are relative to the
-repository root. The app uses Go, templ, htmx 4.0.1, and Alpine.
+This historical map describes the retired Go-rendered interface and the
+`ux-responsiveness` implementation branch. It is not a status report for the
+TanStack frontend.
 
 Each row tracks the named behavior, not a claim that an entire page is
 finished. The next action is an implementation or validation target. A review

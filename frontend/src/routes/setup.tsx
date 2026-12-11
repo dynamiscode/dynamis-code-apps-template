@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { createFirstOwner, handleSetupForm, loadSetupStatus } from '../server/setup'
@@ -53,6 +53,54 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [unavailable, setUnavailable] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [hydrated, setHydrated] = useState(false)
+  const [step, setStep] = useState<1 | 2>(1)
+  const accountLegend = useRef<HTMLLegendElement>(null)
+  const workspaceLegend = useRef<HTMLLegendElement>(null)
+  const errorRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => { setHydrated(true) }, [])
+  useEffect(() => { if (formError) errorRef.current?.focus() }, [formError])
+
+  const moveToStep = (next: 1 | 2) => {
+    setStep(next)
+    requestAnimationFrame(() => (next === 1 ? accountLegend : workspaceLegend).current?.focus())
+  }
+
+  const validateStep = (current: 1 | 2) => {
+    const names: (keyof FieldErrors)[] = current === 1
+      ? [...(setupTokenRequired ? ['setupToken' as const] : []), 'email', 'password', 'passwordConfirmation']
+      : ['workspaceName']
+    for (const name of names) {
+      const field = fieldRefs.current[name]
+      if (!field) continue
+      if (name === 'email' || name === 'workspaceName') field.value = field.value.trim()
+      if (!field.checkValidity()) {
+        setFieldErrors({ [name]: field.validationMessage })
+        if (step !== current) setStep(current)
+        requestAnimationFrame(() => field.reportValidity())
+        return false
+      }
+      if (name === 'password') {
+        const bytes = new TextEncoder().encode(field.value).length
+        if (bytes < 12 || bytes > 1024) {
+          setFieldErrors({ password: 'The password must be 12 to 1024 UTF-8 bytes.' })
+          if (step !== 1) setStep(1)
+          requestAnimationFrame(() => field.focus())
+          return false
+        }
+      }
+    }
+    const password = fieldRefs.current.password
+    const confirmation = fieldRefs.current.passwordConfirmation
+    if (current === 1 && password && confirmation && password.value !== confirmation.value) {
+      setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
+      if (step !== 1) setStep(1)
+      requestAnimationFrame(() => confirmation.focus())
+      return false
+    }
+    return true
+  }
   const fieldRefs = useRef<Record<string, HTMLInputElement | HTMLSelectElement | null>>({})
 
   const focusField = (name: keyof FieldErrors) => {
@@ -62,6 +110,13 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting) return
+    setFormError(null)
+    setFieldErrors({})
+    if (step === 1) {
+      if (validateStep(1)) moveToStep(2)
+      return
+    }
+    if (!validateStep(1) || !validateStep(2)) return
     const form = new FormData(event.currentTarget)
     const input = {
       email: String(form.get('email') ?? ''),
@@ -77,13 +132,6 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
         : undefined,
       csrf: csrf ?? '',
     }
-    setFormError(null)
-    setFieldErrors({})
-    if (input.password !== input.passwordConfirmation) {
-      setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
-      focusField('password')
-      return
-    }
     setSubmitting(true)
     try {
       const result = await createFirstOwner({ data: input })
@@ -95,11 +143,13 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
       switch (problem?.code) {
         case 'password-mismatch':
           setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
-          focusField('password')
+          setStep(1)
+          requestAnimationFrame(() => focusField('password'))
           break
         case 'setup-token-invalid':
           setFieldErrors({ setupToken: problem.detail })
-          focusField('setupToken')
+          setStep(1)
+          requestAnimationFrame(() => focusField('setupToken'))
           break
         case 'csrf-invalid':
           setFormError(setupExpiredMessage)
@@ -109,9 +159,11 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           setUnavailable(true)
           break
         default:
+          setStep(1)
           setFormError(problem?.detail ?? 'Unable to complete setup. Please try again.')
       }
     } catch {
+      setStep(1)
       setFormError('Unable to complete setup. Please try again.')
     } finally {
       setSubmitting(false)
@@ -147,14 +199,14 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
       <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
       <p className="mt-2">Create the first owner account and workspace.</p>
       {formError ? (
-        <div role="alert" className="alert alert-error mt-4">
+        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4">
           <span>{formError}</span>
         </div>
       ) : null}
-      <form method="post" action="/setup" onSubmit={onSubmit} aria-busy={submitting}>
+      <form method="post" action="/setup" onSubmit={onSubmit} aria-busy={submitting} noValidate={hydrated}>
         <input type="hidden" name="csrf" value={csrf ?? ''} />
-        <fieldset className="mt-6">
-          <legend className="text-lg font-semibold">Your owner account</legend>
+        <fieldset className="mt-6" hidden={hydrated && step !== 1}>
+          <legend ref={accountLegend} tabIndex={-1} className="text-lg font-semibold">Your owner account</legend>
           {setupTokenRequired ? (
             <>
               <div className="mt-4">
@@ -211,7 +263,6 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
               name="password"
               type="password"
               required
-              minLength={12}
               maxLength={1024}
               autoComplete="new-password"
               className="input input-bordered w-full"
@@ -219,7 +270,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
               aria-describedby={passwordError.describedBy}
               ref={(el) => { fieldRefs.current.password = el }}
             />
-            <p id="password-hint" className="mt-1 text-sm">The password must be 12 to 1024 characters.</p>
+            <p id="password-hint" className="mt-1 text-sm">The password must be 12 to 1024 UTF-8 bytes.</p>
             {passwordError.message ? <p id="password-error" className="mt-1 text-sm">{passwordError.message}</p> : null}
           </div>
           <div className="mt-4">
@@ -239,8 +290,8 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
             {confirmationError.message ? <p id="passwordConfirmation-error" className="mt-1 text-sm">{confirmationError.message}</p> : null}
           </div>
         </fieldset>
-        <fieldset className="mt-6">
-          <legend className="text-lg font-semibold">Your first workspace</legend>
+        <fieldset className="mt-6" hidden={hydrated && step !== 2}>
+          <legend ref={workspaceLegend} tabIndex={-1} className="text-lg font-semibold">Your first workspace</legend>
           <div className="mt-4">
             <label htmlFor="workspace-name" className="mb-1 block font-medium">Workspace name</label>
             <input
@@ -266,9 +317,16 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
             <p className="mt-1 text-sm">The workspace language preference is optional and can be changed later.</p>
           </div>
         </fieldset>
-        <button type="submit" className="btn btn-primary mt-6 w-full" disabled={submitting}>
-          {submitting ? 'Creating owner account…' : 'Create owner account'}
-        </button>
+        {hydrated && step === 2 ? (
+          <button type="button" className="btn mt-6" onClick={() => moveToStep(1)} disabled={submitting}>Back</button>
+        ) : null}
+        {hydrated && step === 1 ? (
+          <button type="submit" className="btn btn-primary mt-6 w-full">Next</button>
+        ) : (
+          <button type="submit" className="btn btn-primary mt-6 w-full" disabled={submitting}>
+            {submitting ? 'Creating owner account…' : 'Create owner account'}
+          </button>
+        )}
       </form>
     </div>
   )

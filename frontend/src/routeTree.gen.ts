@@ -26,6 +26,7 @@ import { Route as InvitationsTokenRouteImport } from './routes/invitations/$toke
 import { Route as InvitationsContinueRouteImport } from './routes/invitations/continue'
 import { Route as ManagedInvitationsTokenRouteImport } from './routes/managed-invitations/$token'
 import { Route as ManagedInvitationsContinueRouteImport } from './routes/managed-invitations/continue'
+import { Route as NotificationsEventsRouteImport } from './routes/notifications_.events'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
 import { Route as WorkspacesWorkspaceIdRouteRouteImport } from './routes/workspaces/$workspaceId/route'
@@ -46,6 +47,7 @@ import { Route as WorkspacesWorkspaceIdClientsIndexRouteImport } from './routes/
 import { Route as WorkspacesWorkspaceIdClientsClientIdRouteImport } from './routes/workspaces/$workspaceId/clients/$clientId'
 import { Route as WorkspacesWorkspaceIdClientsNewRouteImport } from './routes/workspaces/$workspaceId/clients/new'
 import { Route as WorkspacesWorkspaceIdClientsResultRouteImport } from './routes/workspaces/$workspaceId/clients/result'
+import { Route as WorkspacesWorkspaceIdClientsEventsRouteImport } from './routes/workspaces/$workspaceId/clients_.events'
 import { Route as WorkspacesWorkspaceIdEngagementsIndexRouteImport } from './routes/workspaces/$workspaceId/engagements/index'
 import { Route as WorkspacesWorkspaceIdEngagementsEngagementIdRouteImport } from './routes/workspaces/$workspaceId/engagements/$engagementId'
 import { Route as WorkspacesWorkspaceIdEngagementsActionsRouteImport } from './routes/workspaces/$workspaceId/engagements/actions'
@@ -185,6 +187,11 @@ const ManagedInvitationsContinueRoute =
     path: '/managed-invitations/continue',
     getParentRoute: () => rootRouteImport,
   } as any)
+const NotificationsEventsRoute = NotificationsEventsRouteImport.update({
+  id: '/notifications_/events',
+  path: '/notifications/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
   id: '/oauth/authorize',
   path: '/oauth/authorize',
@@ -298,6 +305,12 @@ const WorkspacesWorkspaceIdClientsResultRoute =
     id: '/result',
     path: '/result',
     getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdClientsEventsRoute =
+  WorkspacesWorkspaceIdClientsEventsRouteImport.update({
+    id: '/clients_/events',
+    path: '/clients/events',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdEngagementsIndexRoute =
   WorkspacesWorkspaceIdEngagementsIndexRouteImport.update({
@@ -639,6 +652,7 @@ export interface FileRoutesByFullPath {
   '/invitations/continue': typeof InvitationsContinueRoute
   '/managed-invitations/$token': typeof ManagedInvitationsTokenRoute
   '/managed-invitations/continue': typeof ManagedInvitationsContinueRoute
+  '/notifications/events': typeof NotificationsEventsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
@@ -658,6 +672,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
+  '/workspaces/$workspaceId/clients/events': typeof WorkspacesWorkspaceIdClientsEventsRoute
   '/workspaces/$workspaceId/engagements/$engagementId': typeof WorkspacesWorkspaceIdEngagementsEngagementIdRoute
   '/workspaces/$workspaceId/engagements/actions': typeof WorkspacesWorkspaceIdEngagementsActionsRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
@@ -727,6 +742,7 @@ export interface FileRoutesByTo {
   '/invitations/continue': typeof InvitationsContinueRoute
   '/managed-invitations/$token': typeof ManagedInvitationsTokenRoute
   '/managed-invitations/continue': typeof ManagedInvitationsContinueRoute
+  '/notifications/events': typeof NotificationsEventsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
@@ -742,6 +758,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
+  '/workspaces/$workspaceId/clients/events': typeof WorkspacesWorkspaceIdClientsEventsRoute
   '/workspaces/$workspaceId/engagements/$engagementId': typeof WorkspacesWorkspaceIdEngagementsEngagementIdRoute
   '/workspaces/$workspaceId/engagements/actions': typeof WorkspacesWorkspaceIdEngagementsActionsRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
@@ -813,6 +830,7 @@ export interface FileRoutesById {
   '/invitations/continue': typeof InvitationsContinueRoute
   '/managed-invitations/$token': typeof ManagedInvitationsTokenRoute
   '/managed-invitations/continue': typeof ManagedInvitationsContinueRoute
+  '/notifications_/events': typeof NotificationsEventsRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
@@ -832,6 +850,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
+  '/workspaces/$workspaceId/clients_/events': typeof WorkspacesWorkspaceIdClientsEventsRoute
   '/workspaces/$workspaceId/engagements/$engagementId': typeof WorkspacesWorkspaceIdEngagementsEngagementIdRoute
   '/workspaces/$workspaceId/engagements/actions': typeof WorkspacesWorkspaceIdEngagementsActionsRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
@@ -905,6 +924,7 @@ export interface FileRouteTypes {
     | '/invitations/continue'
     | '/managed-invitations/$token'
     | '/managed-invitations/continue'
+    | '/notifications/events'
     | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
@@ -924,6 +944,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
+    | '/workspaces/$workspaceId/clients/events'
     | '/workspaces/$workspaceId/engagements/$engagementId'
     | '/workspaces/$workspaceId/engagements/actions'
     | '/workspaces/$workspaceId/engagements/board'
@@ -993,6 +1014,7 @@ export interface FileRouteTypes {
     | '/invitations/continue'
     | '/managed-invitations/$token'
     | '/managed-invitations/continue'
+    | '/notifications/events'
     | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
@@ -1008,6 +1030,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
+    | '/workspaces/$workspaceId/clients/events'
     | '/workspaces/$workspaceId/engagements/$engagementId'
     | '/workspaces/$workspaceId/engagements/actions'
     | '/workspaces/$workspaceId/engagements/board'
@@ -1078,6 +1101,7 @@ export interface FileRouteTypes {
     | '/invitations/continue'
     | '/managed-invitations/$token'
     | '/managed-invitations/continue'
+    | '/notifications_/events'
     | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
@@ -1097,6 +1121,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
+    | '/workspaces/$workspaceId/clients_/events'
     | '/workspaces/$workspaceId/engagements/$engagementId'
     | '/workspaces/$workspaceId/engagements/actions'
     | '/workspaces/$workspaceId/engagements/board'
@@ -1166,6 +1191,7 @@ export interface RootRouteChildren {
   InvitationsContinueRoute: typeof InvitationsContinueRoute
   ManagedInvitationsTokenRoute: typeof ManagedInvitationsTokenRoute
   ManagedInvitationsContinueRoute: typeof ManagedInvitationsContinueRoute
+  NotificationsEventsRoute: typeof NotificationsEventsRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
   ManagedInvitationsVerifyTokenRoute: typeof ManagedInvitationsVerifyTokenRoute
@@ -1292,6 +1318,13 @@ declare module '@tanstack/react-router' {
       path: '/managed-invitations/continue'
       fullPath: '/managed-invitations/continue'
       preLoaderRoute: typeof ManagedInvitationsContinueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notifications_/events': {
+      id: '/notifications_/events'
+      path: '/notifications/events'
+      fullPath: '/notifications/events'
+      preLoaderRoute: typeof NotificationsEventsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/authorize': {
@@ -1433,6 +1466,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/workspaces/$workspaceId/clients/result'
       preLoaderRoute: typeof WorkspacesWorkspaceIdClientsResultRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
+    }
+    '/workspaces/$workspaceId/clients_/events': {
+      id: '/workspaces/$workspaceId/clients_/events'
+      path: '/clients/events'
+      fullPath: '/workspaces/$workspaceId/clients/events'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsEventsRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
     '/workspaces/$workspaceId/engagements/': {
       id: '/workspaces/$workspaceId/engagements/'
@@ -2064,6 +2104,7 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdSchedulingRoute: typeof WorkspacesWorkspaceIdSchedulingRoute
   WorkspacesWorkspaceIdTransactionsRoute: typeof WorkspacesWorkspaceIdTransactionsRoute
   WorkspacesWorkspaceIdIndexRoute: typeof WorkspacesWorkspaceIdIndexRoute
+  WorkspacesWorkspaceIdClientsEventsRoute: typeof WorkspacesWorkspaceIdClientsEventsRoute
   WorkspacesWorkspaceIdFilesActionsRoute: typeof WorkspacesWorkspaceIdFilesActionsRoute
   WorkspacesWorkspaceIdFilesIndexRoute: typeof WorkspacesWorkspaceIdFilesIndexRoute
   WorkspacesWorkspaceIdFilesFileIdCopyRoute: typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
@@ -2085,6 +2126,8 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
     WorkspacesWorkspaceIdTransactionsRoute:
       WorkspacesWorkspaceIdTransactionsRoute,
     WorkspacesWorkspaceIdIndexRoute: WorkspacesWorkspaceIdIndexRoute,
+    WorkspacesWorkspaceIdClientsEventsRoute:
+      WorkspacesWorkspaceIdClientsEventsRoute,
     WorkspacesWorkspaceIdFilesActionsRoute:
       WorkspacesWorkspaceIdFilesActionsRoute,
     WorkspacesWorkspaceIdFilesIndexRoute: WorkspacesWorkspaceIdFilesIndexRoute,
@@ -2129,6 +2172,7 @@ const rootRouteChildren: RootRouteChildren = {
   InvitationsContinueRoute: InvitationsContinueRoute,
   ManagedInvitationsTokenRoute: ManagedInvitationsTokenRoute,
   ManagedInvitationsContinueRoute: ManagedInvitationsContinueRoute,
+  NotificationsEventsRoute: NotificationsEventsRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
   ManagedInvitationsVerifyTokenRoute: ManagedInvitationsVerifyTokenRoute,
@@ -2140,10 +2184,11 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }
