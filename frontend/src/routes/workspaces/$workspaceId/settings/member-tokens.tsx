@@ -9,6 +9,7 @@ import {
   updateWorkspaceMemberToken,
   type WorkspaceMemberTokenActionOutcome,
 } from '../../../../server/workspace-member-tokens'
+import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
 
 type Locale = 'en' | 'es'
 
@@ -100,6 +101,7 @@ type MemberTokenAction = 'create' | 'update' | 'revoke'
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/member-tokens')({
+  server: { handlers: { POST: ({ request, params }) => handleWorkspaceTokenForm(request, Number(params.workspaceId), 'member-tokens') } },
   validateSearch: (search: Record<string, unknown>): MemberTokensSearch => {
     const raw = Number(search.member_id)
     return { member_id: Number.isInteger(raw) && raw > 0 ? raw : undefined }
@@ -388,6 +390,8 @@ function MemberTokensPage() {
           </h2>
           {errorAlert('create')}
           <form method="post" onSubmit={(event) => void onCreate(event)}>
+            <input type="hidden" name="csrf" value={csrfToken} />
+            <input type="hidden" name="action" value="create" />
             {targetField('create-member')}
             {textField('member-token-name', labels.name, 'name', { required: true, maxLength: 100 })}
             {textField('member-token-scopes-create', labels.scopes, 'scopes', { required: true })}
@@ -406,6 +410,8 @@ function MemberTokensPage() {
           </h2>
           {errorAlert('update')}
           <form method="post" onSubmit={(event) => void onUpdate(event)}>
+            <input type="hidden" name="csrf" value={csrfToken} />
+            <input type="hidden" name="action" value="update" />
             {targetField('update-member')}
             {textField('member-token-update-id', labels.tokenId, 'token_id', {
               type: 'number',
@@ -426,6 +432,8 @@ function MemberTokensPage() {
           </h2>
           {errorAlert('revoke')}
           <form method="post" onSubmit={(event) => void onRevoke(event)}>
+            <input type="hidden" name="csrf" value={csrfToken} />
+            <input type="hidden" name="action" value="revoke" />
             {targetField('revoke-member')}
             {textField('member-token-revoke-id', labels.tokenId, 'token_id', {
               type: 'number',
