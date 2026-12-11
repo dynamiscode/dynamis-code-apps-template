@@ -4,6 +4,7 @@ import { loadWorkspaceClients } from '../../../../server/clients'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ClientField, ListViewsContext } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { formatClientFilterDate } from '../../../../components/client-date'
 
 type Locale = 'en' | 'es'
 
@@ -361,7 +362,7 @@ function WorkspaceClientsPage() {
     }
     if (def?.kind === 'date' && filter.op === 'between') {
       const [from = '', to = ''] = filter.value.split(',')
-      return `${formatDate(from)} ${labels.opBetween} ${formatDate(to)}`
+      return `${formatClientFilterDate(from, locale, labels.emptyValue)} ${labels.opBetween} ${formatClientFilterDate(to, locale, labels.emptyValue)}`
     }
     return filter.value
   }
