@@ -1,65 +1,52 @@
 import { Alert } from '../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { recoverableWorkspacesOptions, restoreRecoverableWorkspace } from '../../server/recoverable-workspaces'
 import type { RecoverableWorkspace } from '../../server/private-ui-types'
 import { Button, buttonVariants } from '../../components/ui/button'
+import { createLabels, useLocale, type Locale } from '../../lib/locale'
+import { RoutePending } from '../../lib/route-boundaries'
 
-type Locale = 'en' | 'es'
-
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
-    eyebrow: 'Workspaces', title: 'Recover deleted workspaces',
-    note: 'Restoration keeps promoted children with their new manager. It may put this workspace over a limit; existing data remains, but later growth can be blocked.',
-    back: 'Back to workspaces', empty: 'No deleted workspaces are available for recovery.',
-    manager: 'Manager', deadline: 'Recovery deadline',
-    restore: 'Restore workspace', restoring: 'Restoring…',
-    confirmTitle: 'Restore this workspace?', confirmBody: 'The workspace will become available again for its members.',
-    confirm: 'Yes, restore', cancel: 'Cancel',
-    restored: 'Workspace restored.', openWorkspace: 'Open workspace',
-    unavailable: 'This workspace cannot currently be restored.',
-    restoreUnavailable: 'The workspace cannot currently be restored. Review the current information and try again.',
-    restoreFailed: 'The request could not be completed. Review the current information and try again.',
-    reason_cleanup_started: 'Permanent cleanup has started. This workspace can no longer be restored.',
-    reason_expired: 'The recovery period has ended.',
-    reason_manager_removed: 'The original manager was permanently removed. This workspace cannot be restored elsewhere.',
-    reason_manager_unavailable: 'The original manager is temporarily unavailable. Try again when it is available.',
-  },
-  es: {
-    eyebrow: 'Espacios de trabajo', title: 'Recuperar espacios de trabajo eliminados',
-    note: 'Los espacios secundarios promovidos permanecerán con su nuevo gestor si se restaura este espacio. La restauración puede superar un límite; los datos existentes se conservan, pero el crecimiento posterior puede bloquearse.',
-    back: 'Volver a los espacios de trabajo', empty: 'No hay espacios eliminados disponibles para recuperar.',
-    manager: 'Gestor', deadline: 'Fecha límite de recuperación',
-    restore: 'Restaurar espacio de trabajo', restoring: 'Restaurando…',
-    confirmTitle: '¿Restaurar este espacio?', confirmBody: 'El espacio volverá a estar disponible para sus miembros.',
-    confirm: 'Sí, restaurar', cancel: 'Cancelar',
-    restored: 'Espacio de trabajo restaurado.', openWorkspace: 'Abrir espacio de trabajo',
-    unavailable: 'Este espacio no se puede restaurar actualmente.',
-    restoreUnavailable: 'El espacio no se puede restaurar actualmente. Revisa la información actual e inténtalo de nuevo.',
-    restoreFailed: 'No se pudo completar la solicitud. Revisa la información actual e inténtalo de nuevo.',
-    reason_cleanup_started: 'Comenzó la limpieza permanente. Ya no se puede restaurar este espacio.',
-    reason_expired: 'El plazo de recuperación terminó.',
-    reason_manager_removed: 'El gestor original se eliminó permanentemente. Este espacio no se puede restaurar en otro lugar.',
-    reason_manager_unavailable: 'El gestor original no está disponible temporalmente. Inténtalo de nuevo cuando esté disponible.',
-  },
-}
+// DC-X3 pilot: en-first (key/type source); es partial, missing keys fall
+// back to en. Recoverable es is currently complete (22/22), so no key
+// falls back today.
+const LABELS = createLabels({
+  eyebrow: 'Workspaces', title: 'Recover deleted workspaces',
+  note: 'Restoration keeps promoted children with their new manager. It may put this workspace over a limit; existing data remains, but later growth can be blocked.',
+  back: 'Back to workspaces', empty: 'No deleted workspaces are available for recovery.',
+  manager: 'Manager', deadline: 'Recovery deadline',
+  restore: 'Restore workspace', restoring: 'Restoring…',
+  confirmTitle: 'Restore this workspace?', confirmBody: 'The workspace will become available again for its members.',
+  confirm: 'Yes, restore', cancel: 'Cancel',
+  restored: 'Workspace restored.', openWorkspace: 'Open workspace',
+  unavailable: 'This workspace cannot currently be restored.',
+  restoreUnavailable: 'The workspace cannot currently be restored. Review the current information and try again.',
+  restoreFailed: 'The request could not be completed. Review the current information and try again.',
+  reason_cleanup_started: 'Permanent cleanup has started. This workspace can no longer be restored.',
+  reason_expired: 'The recovery period has ended.',
+  reason_manager_removed: 'The original manager was permanently removed. This workspace cannot be restored elsewhere.',
+  reason_manager_unavailable: 'The original manager is temporarily unavailable. Try again when it is available.',
+}, {
+  eyebrow: 'Espacios de trabajo', title: 'Recuperar espacios de trabajo eliminados',
+  note: 'Los espacios secundarios promovidos permanecerán con su nuevo gestor si se restaura este espacio. La restauración puede superar un límite; los datos existentes se conservan, pero el crecimiento posterior puede bloquearse.',
+  back: 'Volver a los espacios de trabajo', empty: 'No hay espacios eliminados disponibles para recuperar.',
+  manager: 'Gestor', deadline: 'Fecha límite de recuperación',
+  restore: 'Restaurar espacio de trabajo', restoring: 'Restaurando…',
+  confirmTitle: '¿Restaurar este espacio?', confirmBody: 'El espacio volverá a estar disponible para sus miembros.',
+  confirm: 'Sí, restaurar', cancel: 'Cancelar',
+  restored: 'Espacio de trabajo restaurado.', openWorkspace: 'Abrir espacio de trabajo',
+  unavailable: 'Este espacio no se puede restaurar actualmente.',
+  restoreUnavailable: 'El espacio no se puede restaurar actualmente. Revisa la información actual e inténtalo de nuevo.',
+  restoreFailed: 'No se pudo completar la solicitud. Revisa la información actual e inténtalo de nuevo.',
+  reason_cleanup_started: 'Comenzó la limpieza permanente. Ya no se puede restaurar este espacio.',
+  reason_expired: 'El plazo de recuperación terminó.',
+  reason_manager_removed: 'El gestor original se eliminó permanentemente. Este espacio no se puede restaurar en otro lugar.',
+  reason_manager_unavailable: 'El gestor original no está disponible temporalmente. Inténtalo de nuevo cuando esté disponible.',
+})
 
 const LOGIN_RETURN = '/login?return_to=%2Fworkspaces%2Frecoverable'
 const MFA_RETURN = '/mfa?return_to=%2Fworkspaces%2Frecoverable'
-const rootApi = getRouteApi('__root__')
-
-// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
-// chrome stays mounted while this route's loader/suspense settles.
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
 
 export const Route = createFileRoute('/workspaces/recoverable')({
   pendingComponent: RoutePending,
@@ -94,8 +81,7 @@ function RecoverablePage() {
   // the loader-provided ok data, as before.
   const { data: queryData } = useSuspenseQuery(recoverableWorkspacesOptions())
   const data = queryData.status === 'ok' ? queryData : loaderData
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const router = useRouter()
   const queryClient = useQueryClient()

@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../../../lib/status-screen'
 import { useLocale, type Locale } from '../../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
@@ -134,11 +135,9 @@ function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: Webhook
   }
   if (data.status === 'denied') {
     return (
-      <main>
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
+      <DeniedScreen title={labels.denied} body={labels.deniedBody} alert={false}>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
-      </main>
+      </DeniedScreen>
     )
   }
   if (data.status === 'not-found' || data.status === 'invalid') {

@@ -3,6 +3,7 @@ import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { clientWriteResultOptions, type ClientWriteResultView } from '../../../../server/client-write-result'
 import { useLocale, type Locale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
 
@@ -73,12 +74,7 @@ function ClientWriteResultViewComponent({ data }: { data: ClientWriteResultView 
   const labels = LABELS[locale]
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className={headingPageClass}>{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   // The legacy page is one static privacy-safe message: it confirms the

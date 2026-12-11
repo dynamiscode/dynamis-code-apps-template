@@ -7,6 +7,7 @@ import { useSelector } from '@tanstack/react-form'
 import { CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../../../../lib/status-screen'
 import { useLocale, type Locale } from '../../../../../../../lib/locale'
 import type { ManagementPresetControls, PresetPreviewResult } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
@@ -226,13 +227,11 @@ function PresetApplyStatusView({ data, workspaceId }: { data: PresetApplyView; w
   if (data.status === 'denied' || data.status === 'invalid-target') {
     const invalid = data.status === 'invalid-target'
     return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
-        <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
+      <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
-      </main>
+      </DeniedScreen>
     )
   }
   return null

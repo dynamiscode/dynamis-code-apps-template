@@ -1,11 +1,11 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import type { FilesExportPage } from './private-ui-types'
 import { privateUIFetch, sessionCookieName } from './private-ui'
-import type { components } from './private-ui-schema'
 import { clearSessionCookies } from './session'
 
-type ExportPage = components['schemas']['FilesExportPage']
+type ExportPage = FilesExportPage
 type ExportResult = { status: 'ok'; page: ExportPage } | { status: 'signed-out' | 'denied' | 'unavailable' | 'invalid' }
 
 export const loadFilesExport = createServerFn({ method: 'GET' })

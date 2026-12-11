@@ -4,7 +4,7 @@ import { alertVariants } from '../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type AppFieldExtendedReactFormApi, type FormValidateOrFn, type FormAsyncValidateOrFn } from '@tanstack/react-form'
 import { useAppForm, TextField, NativeSelectField, TextareaField, CheckboxField, SubmitButton } from '../../../lib/app-form'
@@ -31,6 +31,8 @@ import {
   type SortingState,
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../lib/server-table'
+import { useLocale, type Locale } from '../../../lib/locale'
+import { RoutePending, RouteError } from '../../../lib/route-boundaries'
 import { useWindowVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 
 // Catalog is the only client-processed list (TABLE-02): the loader returns
@@ -59,8 +61,6 @@ import type {
   UpdateCatalogPriceRequest,
   WorkspaceCatalogContext,
 } from '../../../server/private-ui-types'
-
-type Locale = 'en' | 'es'
 
 // catch+prefault: missing/invalid -> undefined (key always present, as manual validator)
 const catalogTextParam = z
@@ -166,33 +166,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-const rootApi = getRouteApi('__root__')
-
-function RoutePending() {
-  return (
-    <div aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  )
-}
-
-function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
-  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
-  return (
-    <div role="alert" className="mx-auto max-w-xl p-6">
-      <h1 className="text-2xl font-bold">Something went wrong</h1>
-      <p className="mt-2">{message}</p>
-      {reset ? (
-        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
-          Try again
-        </button>
-      ) : null}
-    </div>
-  )
-}
-
 export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
   server: { handlers: { POST: ({ request, params }) => handleCatalogMutation(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Catalog' }] }),
@@ -224,7 +197,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
     },
   },
   pendingComponent: RoutePending,
-  errorComponent: RouteError,
+  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
   component: CatalogPage,
 })
 
@@ -661,8 +634,7 @@ function CatalogPage() {
 }
 
 function CatalogDeniedView() {
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   return (
     <main role="alert">
@@ -772,8 +744,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   // never query identity — the server payload is the full entry set either
   // way. The select-flattened view gives context/csrf directly.
   const { data } = useSuspenseQuery(workspaceCatalogOptions({ workspaceId: routeWorkspaceId }))
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = useLocale()
   const labels = LABELS[locale]
   const router = useRouter()
   const queryClient = useQueryClient()

@@ -1,21 +1,32 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
-import type { components } from './private-ui-schema'
+import type {
+  EngagementDetailContext,
+  EngagementDetailResult,
+  EngagementDetailValidationProblem,
+  MoveEngagementDetailRequest,
+  SetEngagementAgreementRequest,
+  SetEngagementAssigneeRequest,
+  SetEngagementNameRequest,
+  SetEngagementNextActionRequest,
+  SetEngagementNotesRequest,
+  SetEngagementQuoteRequest,
+} from './private-ui-types'
 import { loadPrivateGet, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
-type Context = components['schemas']['EngagementDetailContext']
-type Problem = components['schemas']['EngagementDetailValidationProblem']
-type Result = components['schemas']['EngagementDetailResult']
+type Context = EngagementDetailContext
+type Problem = EngagementDetailValidationProblem
+type Result = EngagementDetailResult
 type Mutation =
-  | { kind: 'name'; body: components['schemas']['SetEngagementNameRequest'] }
-  | { kind: 'notes'; body: components['schemas']['SetEngagementNotesRequest'] }
-  | { kind: 'stage'; body: components['schemas']['MoveEngagementDetailRequest'] }
-  | { kind: 'next-action'; body: components['schemas']['SetEngagementNextActionRequest'] }
-  | { kind: 'quote'; body: components['schemas']['SetEngagementQuoteRequest'] }
-  | { kind: 'agreement'; body: components['schemas']['SetEngagementAgreementRequest'] }
-  | { kind: 'assignee'; body: components['schemas']['SetEngagementAssigneeRequest'] }
+  | { kind: 'name'; body: SetEngagementNameRequest }
+  | { kind: 'notes'; body: SetEngagementNotesRequest }
+  | { kind: 'stage'; body: MoveEngagementDetailRequest }
+  | { kind: 'next-action'; body: SetEngagementNextActionRequest }
+  | { kind: 'quote'; body: SetEngagementQuoteRequest }
+  | { kind: 'agreement'; body: SetEngagementAgreementRequest }
+  | { kind: 'assignee'; body: SetEngagementAssigneeRequest }
 
 const path = (workspaceId: number, engagementId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/engagements/${encodeURIComponent(engagementId)}/detail`

@@ -9,6 +9,16 @@ export function useLocale(): Locale {
   return rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
 }
 
+// DC-X3 pilot: `en` is the key/type source; `esPartial` may omit keys,
+// which fall back to the `en` strings. Index signature keeps dynamic
+// lookups (e.g. `labels[\`reason_\${code}\`]`) typed as `string`.
+export function createLabels<En extends Record<string, string>>(
+  en: En,
+  esPartial?: Partial<En>,
+): Record<Locale, En & Record<string, string>> {
+  return { en, es: { ...en, ...esPartial } }
+}
+
 export function intlLocale(locale: Locale): string {
   return locale === 'es' ? 'es-ES' : 'en-US'
 }

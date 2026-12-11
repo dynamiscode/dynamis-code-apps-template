@@ -8,6 +8,7 @@ import { useForm, useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../../lib/status-screen'
 import { formatTime, useLocale, type Locale } from '../../../../../lib/locale'
 import { CsrfHidden } from '../../../../../lib/app-form'
 import {
@@ -142,12 +143,7 @@ function WorkspaceWebhooksStatusView({ data }: { data: WorkspaceWebhooksView }) 
   const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   return null
 }

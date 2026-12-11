@@ -8,8 +8,8 @@ import { Input } from '../../../../../components/ui/input'
 import { useLocale, type Locale } from '../../../../../lib/locale'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { StatePage } from '../../../../../lib/state-page'
+import { DeniedScreen } from '../../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
-import { headingPageClass } from '../../../../../lib/table-classes'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acknowledgeFileUpload,
@@ -174,12 +174,7 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className={headingPageClass}>{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const workspaceId = data.context.workspaceId

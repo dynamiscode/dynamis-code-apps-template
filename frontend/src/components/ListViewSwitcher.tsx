@@ -92,6 +92,52 @@ function sameQuery(a: string, b: string): boolean {
   return norm(a) === norm(b)
 }
 
+function normalizeOrder(visible: Record<string, boolean>, all: readonly string[] | null | undefined): string[] {
+  const order = [...(all ?? []).filter((key) => key in visible)]
+  for (const key of Object.keys(visible)) if (!order.includes(key)) order.push(key)
+  return order
+}
+
+function columnLabel(key: string, labels: Record<string, string>): string {
+  return labels[key] ?? key
+}
+
+function NameField({
+  label,
+  name,
+  id,
+  defaultValue,
+}: {
+  label: string
+  name: string
+  id?: string
+  defaultValue?: string
+}) {
+  const input = (
+    <Input
+      id={id}
+      name={name}
+      required
+      maxLength={60}
+      defaultValue={defaultValue}
+      {...(id ? { type: 'text', className: 'min-h-11 w-full' } : {})}
+    />
+  )
+  return id ? (
+    <>
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      {input}
+    </>
+  ) : (
+    <label>
+      {label}
+      {input}
+    </label>
+  )
+}
+
 export function ListViewSwitcher({
   workspaceId,
   listKey,
@@ -189,8 +235,7 @@ export function ListViewSwitcher({
     </>
   )
   const nativeVisible = context?.visible ?? {}
-  const nativeOrder = [...(context?.order ?? []).filter((key) => key in nativeVisible)]
-  for (const key of Object.keys(nativeVisible)) if (!nativeOrder.includes(key)) nativeOrder.push(key)
+  const nativeOrder = normalizeOrder(nativeVisible, context?.order)
 
   return (
     <>
@@ -215,7 +260,7 @@ export function ListViewSwitcher({
               <>
                 <form method="post" action={actionPath}>
                   {common}<input type="hidden" name="action" value="rename" /><input type="hidden" name="viewId" value={view.id} />
-                  <label>{labels.name}<Input name="name" defaultValue={view.name} required maxLength={60} /></label>
+                  <NameField label={labels.name} name="name" defaultValue={view.name} />
                   <Button variant="outline" className="min-h-11" type="submit">{labels.rename}</Button>
                 </form>
                 {canSave ? <form method="post" action={actionPath}>
@@ -238,10 +283,10 @@ export function ListViewSwitcher({
               <div key={key} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="column" value={key} />
                 <label className="flex min-h-11 items-center gap-2">
-                  <Checkbox name="visible" value={key} defaultChecked={nativeVisible[key]} />{columnLabels[key] ?? key}
+                  <Checkbox name="visible" value={key} defaultChecked={nativeVisible[key]} />{columnLabel(key, columnLabels)}
                 </label>
-                <Button variant="outline" className="min-h-11" type="submit" name="move" value={`up:${key}`} disabled={index === 0} aria-label={`${labels.moveUp}: ${columnLabels[key] ?? key}`}>↑</Button>
-                <Button variant="outline" className="min-h-11" type="submit" name="move" value={`down:${key}`} disabled={index === nativeOrder.length - 1} aria-label={`${labels.moveDown}: ${columnLabels[key] ?? key}`}>↓</Button>
+                <Button variant="outline" className="min-h-11" type="submit" name="move" value={`up:${key}`} disabled={index === 0} aria-label={`${labels.moveUp}: ${columnLabel(key, columnLabels)}`}>↑</Button>
+                <Button variant="outline" className="min-h-11" type="submit" name="move" value={`down:${key}`} disabled={index === nativeOrder.length - 1} aria-label={`${labels.moveDown}: ${columnLabel(key, columnLabels)}`}>↓</Button>
               </div>
             ))}
           </fieldset>
@@ -249,7 +294,7 @@ export function ListViewSwitcher({
         </form>
         {canSave ? <form method="post" action={actionPath} className="my-3 border-t pt-3">
           {common}<input type="hidden" name="action" value="create" />
-          <label>{labels.name}<Input name="name" required maxLength={60} /></label>
+          <NameField label={labels.name} name="name" />
           {context?.canShare ? <label><Checkbox name="shared" value="1" />{labels.sharedLabel}</label> : null}
           <Button className="min-h-11" type="submit">{labels.saveView}</Button>
         </form> : null}
@@ -278,8 +323,7 @@ export function ListViewSwitcher({
                 <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>{labels.columns}</summary>
                 {(() => {
                   const visible = context.visible ?? {}
-                  const order = [...(context.order ?? []).filter((key) => key in visible)]
-                  for (const key of Object.keys(visible)) if (!order.includes(key)) order.push(key)
+                  const order = normalizeOrder(visible, context.order)
                   return (
                     <ul className="mt-2 flex flex-col gap-2">
                       {order.map((key, index) => (
@@ -293,7 +337,7 @@ export function ListViewSwitcher({
                                 order: context.order ?? [],
                               })}
                             />
-                            {columnLabels[key] ?? key}
+                            {columnLabel(key, columnLabels)}
                           </label>
                           {[-1, 1].map((step) => (
                             <Button
@@ -303,7 +347,7 @@ export function ListViewSwitcher({
                               size="sm"
                               className="min-h-11"
                               disabled={busy || index + step < 0 || index + step >= order.length}
-                              aria-label={`${step < 0 ? labels.moveUp : labels.moveDown}: ${columnLabels[key] ?? key}`}
+                              aria-label={`${step < 0 ? labels.moveUp : labels.moveDown}: ${columnLabel(key, columnLabels)}`}
                               onClick={() => {
                                 const next = [...order]
                                 ;[next[index], next[index + step]] = [next[index + step], next[index]]
@@ -372,17 +416,11 @@ export function ListViewSwitcher({
                                   if (name) void mutate('rename', view.id, { name })
                                 }}
                               >
-                                <label htmlFor={`list-view-rename-${view.id}`} className="text-sm font-medium">
-                                  {labels.name}
-                                </label>
-                                <Input
+                                <NameField
+                                  label={labels.name}
                                   id={`list-view-rename-${view.id}`}
                                   name="view_rename"
-                                  type="text"
-                                  required
-                                  maxLength={60}
                                   defaultValue={view.name}
-                                  className="min-h-11 w-full"
                                 />
                                 <Button type="submit" variant="outline" className="min-h-11" disabled={busy}>
                                   {labels.rename}
@@ -422,17 +460,7 @@ export function ListViewSwitcher({
             </ul>
             {canSave ? (
               <form onSubmit={onCreate} className="mt-4 flex flex-col gap-2 border-t pt-3">
-                <label htmlFor="list-view-new-name" className="text-sm font-medium">
-                  {labels.name}
-                </label>
-                <Input
-                  id="list-view-new-name"
-                  name="view_name"
-                  type="text"
-                  required
-                  maxLength={60}
-                  className="min-h-11 w-full"
-                />
+                <NameField label={labels.name} id="list-view-new-name" name="view_name" />
                 <label className="flex min-h-11 items-center gap-2 text-sm">
                   <Checkbox name="view_shared" value="1" disabled={!context.canShare} />
                   {labels.sharedLabel}

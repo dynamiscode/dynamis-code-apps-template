@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import type { ClientField, ClientItem, ClientsContext } from './private-ui-types'
-import { loadPrivateGet, privateUIFetch } from './private-ui'
+import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -38,19 +38,14 @@ export const loadWorkspaceClients = createServerFn({ method: 'GET' }).middleware
     const suffix = params.toString() ? `?${params.toString()}` : ''
     // 403 (member without clients:read) and 404 (non-member concealed by Go)
     // are the one denied state; no client data accompanies either.
-    const result = await loadPrivateGet<ClientsContext>(
-      () =>
-        privateUIFetch({
-          path: `${clientsBase(data.workspaceId)}${suffix}`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<ClientsContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `${clientsBase(data.workspaceId)}${suffix}`,
         deniedStatuses: [403, 404],
         errorMessage: 'Unable to load clients',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', clients: result.data, csrf: context.csrfCookie }

@@ -14,6 +14,7 @@ import { loadShellContext } from '../../../../server/shell'
 import { useLocale, type Locale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
+import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
 
@@ -226,12 +227,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
   }, [showDirtyWarning])
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className={headingPageClass}>{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   function guardDiscard(event: MouseEvent) {

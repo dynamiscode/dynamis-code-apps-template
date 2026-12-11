@@ -7,6 +7,7 @@ import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../lib/status-screen'
 import { formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
@@ -127,12 +128,7 @@ function WorkspaceInvitationsStatusView({ data }: { data: WorkspaceInvitationsVi
   const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   return null
 }

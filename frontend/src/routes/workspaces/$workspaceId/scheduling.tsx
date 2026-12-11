@@ -34,6 +34,7 @@ import type {
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
 import { useLocale, type Locale } from '../../../lib/locale'
 import { RoutePending, RouteError } from '../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../lib/status-screen'
 import { throwSignedOut } from '../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 
@@ -159,12 +160,7 @@ function SchedulingStatusView({ data }: { data: WorkspaceSchedulingView }) {
   const locale = useLocale()
   const labels = LABELS[locale]
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className={headingPageClass}>{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'unavailable') {
     return (

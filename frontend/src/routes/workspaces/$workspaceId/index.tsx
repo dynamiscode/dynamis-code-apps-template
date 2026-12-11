@@ -5,6 +5,7 @@ import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-typ
 import { workspaceHomeOptions, type WorkspaceHomeView } from '../../../server/workspace-home'
 import { useLocale, type Locale } from '../../../lib/locale'
 import { RoutePending } from '../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../lib/status-screen'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 
 
@@ -100,12 +101,7 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className={headingPageClass}>{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const home: WorkspaceHome = data.home

@@ -9,8 +9,8 @@ import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { useLocale, type Locale } from '../../../../../lib/locale'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { StatePage } from '../../../../../lib/state-page'
+import { DeniedScreen } from '../../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
-import { headingPageClass } from '../../../../../lib/table-classes'
 
 
 // Legacy file-copy strings, kept word for word in both locales.
@@ -145,12 +145,7 @@ function FileCopyContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numbe
   useEffect(() => { if (phase === 'ready') successRef.current?.focus() }, [phase])
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className={headingPageClass}>{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const workspaceId = data.status === 'ok' ? data.context.workspaceId : Number(params.workspaceId)

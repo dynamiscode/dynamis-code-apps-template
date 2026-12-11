@@ -222,3 +222,79 @@ export async function privateMutation<T>(
     return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
   return { status: response.status, result: (await response.json()) as T, problem: null }
 }
+
+// Endpoint adapters (DC-V4): context-carrying wrappers around privateUIFetch
+// + loadPrivateGet/privateMutation. The sessionMiddleware context, a
+// raw-cookie context, and native-handler locals all share this shape, so
+// callers build it once and name only path/method/csrf/body per endpoint.
+// Bodies are JSON values (objects/arrays stringified here, strings passed
+// through); raw/multipart bodies keep using privateUIFetch directly.
+export type PrivateUIContext = {
+  session: string | undefined
+  origin: string | undefined
+  requestId: string | undefined
+}
+
+export type AuthedFetchInput = {
+  path: string
+  method: PrivateUIRequest['method']
+  csrf?: string
+  body?: string | object
+  signal?: AbortSignal
+}
+
+export function fetchAuthed(context: PrivateUIContext, input: AuthedFetchInput): Promise<Response> {
+  return privateUIFetch({
+    path: input.path,
+    method: input.method,
+    session: context.session,
+    origin: context.origin,
+    requestId: context.requestId,
+    csrf: input.csrf,
+    signal: input.signal,
+    body:
+      input.body === undefined || typeof input.body === 'string'
+        ? input.body
+        : JSON.stringify(input.body),
+  })
+}
+
+export async function loadAuthedGet<T, M extends boolean = false>(
+  context: PrivateUIContext,
+  input: {
+    path: string
+    deniedStatuses?: readonly number[]
+    mapNotFound?: M
+    errorMessage: string
+  },
+  options: { onUnauthorized: () => void },
+): Promise<PrivateLoadResult<T, M>> {
+  return loadPrivateGet<T, M>(() => fetchAuthed(context, { path: input.path, method: 'GET' }), {
+    onUnauthorized: options.onUnauthorized,
+    deniedStatuses: input.deniedStatuses,
+    mapNotFound: input.mapNotFound,
+    errorMessage: input.errorMessage,
+  })
+}
+
+export async function mutateAuthed<T>(
+  context: PrivateUIContext,
+  input: {
+    path: string
+    method?: Exclude<PrivateUIRequest['method'], 'GET'>
+    csrf: string
+    body?: string | object
+  },
+  options: { onUnauthorized: () => void },
+): Promise<PrivateMutationOutcome<T>> {
+  return privateMutation<T>(
+    () =>
+      fetchAuthed(context, {
+        path: input.path,
+        method: input.method ?? 'POST',
+        csrf: input.csrf,
+        body: input.body,
+      }),
+    options,
+  )
+}

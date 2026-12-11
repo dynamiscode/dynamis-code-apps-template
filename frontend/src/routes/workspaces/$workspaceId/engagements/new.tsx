@@ -14,6 +14,7 @@ import type { NewEngagementClientOption } from '../../../../server/private-ui-ty
 import { useLocale, type Locale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
+import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
 
@@ -296,12 +297,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   )
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className={headingPageClass}>{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   function guardDiscard(event: MouseEvent) {

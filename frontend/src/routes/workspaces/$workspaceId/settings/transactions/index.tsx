@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../../lib/status-screen'
 import { useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { transactionSettingsOptions, type TransactionSettingsView } from '../../../../../server/transaction-settings'
@@ -106,12 +107,7 @@ function TransactionSettingsStatusView({ data }: { data: TransactionSettingsView
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'unavailable') {
     return (

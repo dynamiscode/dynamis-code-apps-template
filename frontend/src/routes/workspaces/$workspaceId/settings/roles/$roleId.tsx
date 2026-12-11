@@ -5,6 +5,7 @@ import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../../lib/status-screen'
 import { useLocale, type Locale } from '../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
@@ -205,12 +206,7 @@ function RoleDetailStatusView({ data }: { data: RoleDetailView }) {
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'not-found') {
     return (

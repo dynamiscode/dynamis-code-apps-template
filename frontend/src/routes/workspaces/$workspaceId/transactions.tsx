@@ -22,6 +22,7 @@ import type {
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 import { useLocale, type Locale } from '../../../lib/locale'
 import { RoutePending, RouteError } from '../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../lib/status-screen'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../lib/table-helpers'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 import { HiddenInputs } from '../../../lib/search-hidden-inputs'
@@ -847,12 +848,7 @@ function WorkspaceTransactionsPage() {
     )
   }
   if (data.status !== 'ok') {
-    return (
-      <main role="alert">
-        <h1 className={headingPageClass}>{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const txns = data.context

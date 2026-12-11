@@ -20,9 +20,9 @@ import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useLocale, formatDateMedium, type Locale } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
-import { headingPageClass } from '../../../../lib/table-classes'
 
 
 // Legacy file-list strings, kept word for word in both locales.
@@ -258,12 +258,7 @@ function FilesStatusView({ data }: { data: FilesView }) {
   const locale = useLocale()
   const labels = LABELS[locale]
   const notFound = data.status === 'not-found'
-  return (
-    <main role="alert">
-      <h1 className={headingPageClass}>{notFound ? labels.notFound : labels.denied}</h1>
-      <p className="mt-2">{notFound ? labels.notFoundBody : labels.deniedBody}</p>
-    </main>
-  )
+  return <DeniedScreen title={notFound ? labels.notFound : labels.denied} body={notFound ? labels.notFoundBody : labels.deniedBody} />
 }
 
 function FilesPage() {

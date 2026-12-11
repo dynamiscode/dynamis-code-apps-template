@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../../lib/status-screen'
 import { useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
@@ -92,12 +93,7 @@ function ManagedWorkspacesPage() {
 function ManagedWorkspacesStatusView({ data }: { data: ManagedWorkspacesView }) {
   const locale = useLocale()
   const labels = LABELS[locale]
-  return (
-    <main role="alert">
-      <h1 className="text-2xl font-bold">{labels.denied}</h1>
-      <p className="mt-2">{labels.deniedBody}</p>
-    </main>
-  )
+  return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
 }
 
 function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspaceId: number }) {
