@@ -156,8 +156,11 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const labels = spanish
     ? { title: 'Cliente', back: 'Volver al cliente', save: 'Guardar valor', clear: 'Borrar valor', changed: 'Este cliente cambió. Revisa los valores actuales e inténtalo de nuevo.', current: 'Valor actual', forbidden: 'No tienes permiso para hacer este cambio.', failure: 'Algo salió mal. Vuelve a intentarlo.', invalid: 'Los valores del cliente no son válidos.', nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.', valueInvalid: 'El valor no es válido. Para quitar un valor, usa Borrar.', valueOption: 'Elija una de las opciones de este campo.', timelineText: 'Texto', timelineType: 'Tipo', timelineChannel: 'Canal', timelineAdd: 'Agregar entrada', timelineRequired: 'El texto es obligatorio.', timelineLong: 'El texto debe tener 2.000 caracteres o menos.', timelineInvalid: 'La entrada no es válida.', fields: { display_name: 'Nombre para mostrar', email: 'Correo electrónico', phone: 'Teléfono', notes: 'Notas' } as Record<string, string> }
     : { title: 'Client', back: 'Back to client', save: 'Save value', clear: 'Clear value', changed: 'This client changed. Review the current values and try again.', current: 'Current value', forbidden: 'You do not have permission to make this change.', failure: 'Something went wrong. Try again.', invalid: 'The client values are invalid.', nameRequired: 'The display name is required.', emailInvalid: 'The email address is invalid.', valueInvalid: 'The value is invalid. To remove a value, use Clear.', valueOption: "Choose one of this field's options.", timelineText: 'Text', timelineType: 'Type', timelineChannel: 'Channel', timelineAdd: 'Add entry', timelineRequired: 'Text is required.', timelineLong: 'Text must be 2,000 characters or fewer.', timelineInvalid: 'The entry is invalid.', fields: { display_name: 'Display name', email: 'Email', phone: 'Phone', notes: 'Notes' } as Record<string, string> }
+  const archiveLabels = spanish
+    ? { archiveClient: 'Archivar', archiveConfirm: '¿Archivar este cliente? Se ocultará de la lista activa y podrá restaurarse.', unarchive: 'Desarchivar' }
+    : { archiveClient: 'Archive', archiveConfirm: 'Archive this client? It will be hidden from the active list and can be restored.', unarchive: 'Unarchive' }
   const operation = text('operation')
-  if (!['field', 'value', 'clear-value', 'timeline'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
+  if (!['field', 'value', 'clear-value', 'timeline', 'archive', 'unarchive'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
   const session = cookies['__Host-session']
   const origin = request.headers.get('origin') ?? undefined
   const requestId = request.headers.get('x-request-id') ?? undefined
@@ -173,11 +176,13 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const validVersion = Number.isSafeInteger(version) && version > 0
   const valid = operation === 'timeline'
     ? timelineText.trim() !== '' && timelineText.length <= 2000 && TIMELINE_TYPES.includes(timelineType) && TIMELINE_CHANNELS.includes(timelineChannel)
+    : operation === 'unarchive' ? true
+    : operation === 'archive' ? text('confirm') === 'yes'
     : validVersion && (operation !== 'field' || ['display_name', 'email', 'phone', 'notes'].includes(field)) && (operation === 'clear-value' || operation === 'field' || fieldId !== '')
   let response: Response | undefined
   if (valid) {
-    const suffix = operation === 'field' ? '/field' : operation === 'value' ? `/values/${encodeURIComponent(fieldId)}` : operation === 'clear-value' ? `/values/${encodeURIComponent(fieldId)}/clear` : '/timeline'
-    const body = operation === 'field' ? { field, value, version } : operation === 'value' ? { value, version } : operation === 'clear-value' ? { version } : { type: timelineType, channel: timelineChannel, text: timelineText, correctsId: correctsId || null }
+    const suffix = operation === 'field' ? '/field' : operation === 'value' ? `/values/${encodeURIComponent(fieldId)}` : operation === 'clear-value' ? `/values/${encodeURIComponent(fieldId)}/clear` : operation === 'archive' ? '/archive' : operation === 'unarchive' ? '/unarchive' : '/timeline'
+    const body = operation === 'field' ? { field, value, version } : operation === 'value' ? { value, version } : operation === 'clear-value' ? { version } : operation === 'archive' || operation === 'unarchive' ? {} : { type: timelineType, channel: timelineChannel, text: timelineText, correctsId: correctsId || null }
     response = await privateUIFetch({ path: `${base}${suffix}`, method: 'POST', session, csrf, origin, requestId, body: JSON.stringify(body) }).catch(() => undefined)
     if (response?.status === 401) { clearSessionCookies(); return login() }
     if (response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: operation === 'timeline' ? `${page}#client-timeline-heading` : page } })
@@ -194,10 +199,18 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const contextResponse = await privateUIFetch({ path: base, method: 'GET', session, requestId }).catch(() => undefined)
   if (contextResponse?.status === 403 || contextResponse?.status === 404) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
   const context = contextResponse?.ok ? (await contextResponse.json().catch(() => null)) as ClientDetailContext | null : null
-  if (!context?.canUpdate) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
+  const permitted = operation === 'archive' ? context?.canArchive : operation === 'unarchive' ? context?.canRestore : context?.canUpdate
+  if (!context || !permitted) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
   const hidden = (name: string, val: string) => `<input type="hidden" name="${name}" value="${escapeHTML(val)}">`
   const head = hidden('csrf', csrf) + hidden('locale', spanish ? 'es' : 'en') + hidden('operation', operation) + hidden('version', String(context.client.version))
   const alert = `<p role="alert">${escapeHTML(message)}</p>`
+  if (operation === 'archive' || operation === 'unarchive') {
+    const archiveAlert = `<p role="alert">${escapeHTML(conflict ? labels.changed : labels.failure)}</p>`
+    if (operation === 'archive') {
+      return shell(`${archiveAlert}<p>${archiveLabels.archiveConfirm}</p><p>${escapeHTML(context.client.displayName)}</p><form method="post" action="${escapeHTML(page)}">${hidden('csrf', csrf)}${hidden('locale', spanish ? 'es' : 'en')}${hidden('operation', 'archive')}<p><label><input type="checkbox" name="confirm" value="yes" required> ${archiveLabels.archiveConfirm}</label></p><p><button type="submit">${archiveLabels.archiveClient}</button></p></form>`, status)
+    }
+    return shell(`${archiveAlert}<form method="post" action="${escapeHTML(page)}">${hidden('csrf', csrf)}${hidden('locale', spanish ? 'es' : 'en')}${hidden('operation', 'unarchive')}<p><button type="submit">${archiveLabels.unarchive}</button></p></form>`, status)
+  }
   if (operation === 'field') {
     const current = field === 'notes' ? context.client.notes : field === 'email' ? context.client.email : field === 'phone' ? context.client.phone : context.client.displayName
     const input = field === 'notes' ? `<textarea name="value" maxlength="5000">${escapeHTML(value)}</textarea>` : `<input name="value" type="${field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'}" maxlength="${field === 'display_name' ? 200 : field === 'email' ? 254 : 50}" value="${escapeHTML(value)}"${field === 'display_name' ? ' required' : ''}>`

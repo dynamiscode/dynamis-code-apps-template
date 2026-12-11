@@ -68,6 +68,16 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			if _, err := db.Exec(`INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'First', 'open', 1)`, workspace); err != nil {
 				t.Fatal(err)
 			}
+			var disposableID int64
+			if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES ('Disposable Delete', ?) RETURNING id`, now).Scan(&disposableID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, disposableID, manager, now); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)`, disposableID, ownerID, now); err != nil {
+				t.Fatal(err)
+			}
 			intakeService := intake.NewService(db, config.SQLite, service)
 			intakeService.ConfigureEncryption(secretbox.New(map[int][]byte{1: make([]byte, 32)}, 1))
 			intakeToken, err := intakeService.Create(ctx, actor, identity.WorkspaceID(workspace), "We use your details to reply.", identity.AuditContext{})
@@ -179,6 +189,32 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			waitVisible(t, tab, `[role="alert"]`)
 			eventually(t, tab, `document.querySelector('input[name="name"]')?.value.trim() === ''`, "invalid stage draft not preserved")
 
+			// Native reorder (noscript form), group move with confirmation recovery,
+			// stale-snapshot retry, and archive via the noscript details form.
+			run(t, tab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
+			waitVisible(t, tab, "#engagement-stage-name")
+			fill(t, tab, "#engagement-stage-name", "Archive Me")
+			click(t, tab, `form:has(#engagement-stage-name) button[type="submit"]`)
+			eventually(t, tab, bodyHas("Archive Me"), "archive-me create failed")
+			click(t, tab, `noscript form:has(button[aria-label="Move up: Archive Me"]) button[aria-label="Move up: Archive Me"]`)
+			eventually(t, tab, `document.body.innerText.indexOf('Archive Me') < document.body.innerText.indexOf('Browser stage')`, "reorder up failed")
+			eval[any](t, tab, `(() => { const input = document.querySelector('noscript form:has(button[aria-label="Move up: Browser stage"]) input[name="snapshot"]'); if (input) input.value = input.value.replace('Browser stage', 'Tampered'); })()`)
+			click(t, tab, `noscript form:has(button[aria-label="Move up: Browser stage"]) button[aria-label="Move up: Browser stage"]`)
+			waitVisible(t, tab, `[role="alert"]`)
+			eventually(t, tab, `document.querySelector('input[name="snapshot"]')?.value.includes('Tampered') === false`, "stale retry did not carry a fresh snapshot")
+			run(t, tab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
+			waitVisible(t, tab, "#engagement-stage-name")
+			click(t, tab, `noscript form:has(button[aria-label="Move to Won: First"]) button[aria-label="Move to Won: First"]`)
+			waitVisible(t, tab, `input[name="confirm"]`)
+			click(t, tab, `input[name="confirm"]`)
+			click(t, tab, `form:has(input[name="operation"][value="reorder"]) button[type="submit"]`)
+			eventually(t, tab, `document.querySelectorAll('script').length > 0 && document.body.innerText.indexOf('First') > document.body.innerText.indexOf('Browser stage')`, "group move confirm failed")
+			eval[any](t, tab, `[...document.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.includes('Archive Me'))?.querySelector('summary')?.click()`)
+			eventually(t, tab, `[...document.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.includes('Archive Me'))?.open === true`, "archive details did not open")
+			eval[any](t, tab, `[...document.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.includes('Archive Me'))?.querySelector('input[name="confirm"]')?.click()`)
+			eval[any](t, tab, `[...document.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.includes('Archive Me'))?.querySelector('button[type="submit"]')?.click()`)
+			eventually(t, tab, fmt.Sprintf(`!document.body.innerText.includes(%s)`, jsString("Archive Me")), "archive failed")
+
 			// Workspace deletion: schedule then cancel (never delete the fixture workspace).
 			run(t, tab, chromedp.Navigate(origin+ws+"/settings/deletion"))
 			eventually(t, tab, `!!document.querySelector('input[name="consequenceToken"]')`, "deletion form missing")
@@ -188,6 +224,14 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			eventually(t, tab, bodyHas("Scheduled deletion"), "schedule failed")
 			click(t, tab, `form:has(input[name="operation"][value="cancel-scheduled"]) button[type="submit"]`)
 			eventually(t, tab, fmt.Sprintf(`!document.body.innerText.includes(%s)`, jsString("Scheduled deletion")), "cancel-scheduled failed")
+
+			// Delete-now on the disposable managed workspace (never the fixture one).
+			disposablePath := fmt.Sprintf("/workspaces/%d/settings/deletion", disposableID)
+			run(t, tab, chromedp.Navigate(origin+disposablePath))
+			eventually(t, tab, `!!document.querySelector('input[name="consequenceToken"]')`, "disposable deletion form missing")
+			click(t, tab, `form:has(input[name="consequenceToken"]) input[name="confirm"]`)
+			click(t, tab, `form:has(input[name="consequenceToken"]) button[name="operation"][value="delete"]`)
+			eventuallyWithin(t, tab, fmt.Sprintf(`location.pathname === %s`, jsString(ws)), "delete-now did not land on fixture workspace", 15*time.Second)
 
 			// Client detail: noscript field editor and timeline form.
 			clientPath := fmt.Sprintf("%s/clients/%d", ws, clientID)
@@ -202,6 +246,15 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			fill(t, tab, `textarea[name="text"]`, "   ")
 			click(t, tab, `form:has(textarea[name="text"]) button[type="submit"]`)
 			waitVisible(t, tab, `[role="alert"]`)
+
+			// Client archive via noscript form, then unarchive via its form.
+			run(t, tab, chromedp.Navigate(origin+clientPath))
+			waitVisible(t, tab, `form:has(input[name="operation"][value="archive"]) input[name="confirm"]`)
+			click(t, tab, `form:has(input[name="operation"][value="archive"]) input[name="confirm"]`)
+			click(t, tab, `form:has(input[name="operation"][value="archive"]) button[type="submit"]`)
+			eventually(t, tab, bodyHas("This client is archived"), "client archive failed")
+			click(t, tab, `form:has(input[name="operation"][value="unarchive"]) button[type="submit"]`)
+			eventually(t, tab, fmt.Sprintf(`!document.body.innerText.includes(%s)`, jsString("This client is archived")), "client unarchive failed")
 
 			// Admin allowances: raise the owner session to MFA level in the DB
 			// (the browser sign-in itself stays password-only), then attest + save.

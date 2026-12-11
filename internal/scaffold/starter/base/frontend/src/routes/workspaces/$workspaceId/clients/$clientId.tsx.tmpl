@@ -214,17 +214,40 @@ function ClientDetailPage() {
             <a href={`${base}/settings/client-fields`} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.manageFields}</a>
           ) : null}
           {!archived && context.canArchive ? (
-            <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy} onClick={() => setConfirmArchive(true)}>
-              {labels.archive}
-            </button>
+            <>
+              <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy} onClick={() => setConfirmArchive(true)}>
+                {labels.archive}
+              </button>
+              <noscript>
+                <form method="post" action={native.actionPath}>
+                  <input type="hidden" name="csrf" value={csrf} />
+                  <input type="hidden" name="locale" value={locale} />
+                  <input type="hidden" name="operation" value="archive" />
+                  <p>{labels.archiveConfirm}</p>
+                  <p><label><input type="checkbox" name="confirm" value="yes" required /> {labels.archiveConfirm}</label></p>
+                  <p><button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.archive}</button></p>
+                </form>
+              </noscript>
+            </>
           ) : null}
           {archived && context.canRestore ? (
-            <button
-              type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy}
-              onClick={() => void run(() => unarchiveClient({ data: { workspaceId, clientId, csrf } }), 'field')}
+            <form
+              method="post"
+              action={native.actionPath}
+              onSubmit={(event) => {
+                event.preventDefault()
+                void run(() => unarchiveClient({ data: { workspaceId, clientId, csrf } }), 'field')
+              }}
             >
-              {labels.unarchive}
-            </button>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="locale" value={locale} />
+              <input type="hidden" name="operation" value="unarchive" />
+              <button
+                type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy}
+              >
+                {labels.unarchive}
+              </button>
+            </form>
           ) : null}
         </div>
       </div>
@@ -242,19 +265,28 @@ function ClientDetailPage() {
         <section role="alertdialog" aria-labelledby="archive-confirm-title" className={`${cardClass} p-6`}>
           <h2 id="archive-confirm-title" className="font-semibold">{labels.archiveConfirm}</h2>
           <p className="mt-1 break-words">{context.client.displayName}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <form
+            method="post"
+            action={native.actionPath}
+            className="mt-3 flex flex-wrap gap-2"
+            onSubmit={async (event) => {
+              event.preventDefault()
+              if (await run(() => archiveClient({ data: { workspaceId, clientId, csrf } }), 'field')) setConfirmArchive(false)
+            }}
+          >
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="operation" value="archive" />
+            <input type="hidden" name="confirm" value="yes" />
             <button
-              ref={confirmRef} type="button" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy}
-              onClick={async () => {
-                if (await run(() => archiveClient({ data: { workspaceId, clientId, csrf } }), 'field')) setConfirmArchive(false)
-              }}
+              ref={confirmRef} type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy}
             >
               {labels.archive}
             </button>
             <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy} onClick={() => setConfirmArchive(false)}>
               {labels.cancel}
             </button>
-          </div>
+          </form>
         </section>
       ) : null}
 

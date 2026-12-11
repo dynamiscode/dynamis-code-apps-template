@@ -213,17 +213,40 @@ function ClientDetailPage() {
             <a href={`${base}/settings/client-fields`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{labels.manageFields}</a>
           ) : null}
           {!archived && context.canArchive ? (
-            <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setConfirmArchive(true)}>
-              {labels.archive}
-            </Button>
+            <>
+              <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setConfirmArchive(true)}>
+                {labels.archive}
+              </Button>
+              <noscript>
+                <form method="post" action={native.actionPath}>
+                  <input type="hidden" name="csrf" value={csrf} />
+                  <input type="hidden" name="locale" value={locale} />
+                  <input type="hidden" name="operation" value="archive" />
+                  <p>{labels.archiveConfirm}</p>
+                  <p><label><input type="checkbox" name="confirm" value="yes" required /> {labels.archiveConfirm}</label></p>
+                  <p><button type="submit" className="min-h-11">{labels.archive}</button></p>
+                </form>
+              </noscript>
+            </>
           ) : null}
           {archived && context.canRestore ? (
-            <Button
-              type="button" variant="secondary" className="min-h-11" disabled={busy}
-              onClick={() => void run(() => unarchiveClient({ data: { workspaceId, clientId, csrf } }), 'field')}
+            <form
+              method="post"
+              action={native.actionPath}
+              onSubmit={(event) => {
+                event.preventDefault()
+                void run(() => unarchiveClient({ data: { workspaceId, clientId, csrf } }), 'field')
+              }}
             >
-              {labels.unarchive}
-            </Button>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="locale" value={locale} />
+              <input type="hidden" name="operation" value="unarchive" />
+              <Button
+                type="submit" variant="secondary" className="min-h-11" disabled={busy}
+              >
+                {labels.unarchive}
+              </Button>
+            </form>
           ) : null}
         </div>
       </div>
@@ -241,19 +264,28 @@ function ClientDetailPage() {
         <section role="alertdialog" aria-labelledby="archive-confirm-title" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
           <h2 id="archive-confirm-title" className="font-semibold">{labels.archiveConfirm}</h2>
           <p className="mt-1 break-words">{context.client.displayName}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <form
+            method="post"
+            action={native.actionPath}
+            className="mt-3 flex flex-wrap gap-2"
+            onSubmit={async (event) => {
+              event.preventDefault()
+              if (await run(() => archiveClient({ data: { workspaceId, clientId, csrf } }), 'field')) setConfirmArchive(false)
+            }}
+          >
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="operation" value="archive" />
+            <input type="hidden" name="confirm" value="yes" />
             <Button
-              ref={confirmRef} type="button" className="min-h-11" disabled={busy}
-              onClick={async () => {
-                if (await run(() => archiveClient({ data: { workspaceId, clientId, csrf } }), 'field')) setConfirmArchive(false)
-              }}
+              ref={confirmRef} type="submit" className="min-h-11" disabled={busy}
             >
               {labels.archive}
             </Button>
             <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setConfirmArchive(false)}>
               {labels.cancel}
             </Button>
-          </div>
+          </form>
         </section>
       ) : null}
 
