@@ -9,6 +9,7 @@ import {
   loadExpenseCategories,
   renameExpenseCategory,
 } from '../../../../../server/expense-categories'
+import { handleExpenseCategoryForm } from '../../../../../server/expense-categories-form'
 import type { ExpenseCategoryItem } from '../../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -53,6 +54,7 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/categories')({
   head: () => ({ meta: [{ title: 'Manage expense categories' }] }),
+  server: { handlers: { POST: ({ request, params }) => handleExpenseCategoryForm(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`
@@ -220,6 +222,8 @@ function ExpenseCategoriesPage() {
 
         {context?.canCreate ? (
           <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="action" value="create" />
             <div>
               <label htmlFor="transactions-new-category" className="block font-medium">{labels.name}</label>
               <Input
@@ -259,6 +263,9 @@ function ExpenseCategoriesPage() {
                           noValidate
                           onSubmit={(event) => { event.preventDefault(); void onRename(item) }}
                         >
+                          <input type="hidden" name="csrf" value={csrf} />
+                          <input type="hidden" name="action" value="rename" />
+                          <input type="hidden" name="id" value={item.id} />
                           <div>
                             <label htmlFor={`transactions-category-${item.id}`} className="block font-medium">
                               {labels.name}: {item.name}
@@ -304,6 +311,7 @@ function ExpenseCategoriesPage() {
                             </Alert>
                           ) : null}
                         </form>
+                        {context.canArchive ? <noscript><details><summary>{labels.archive}</summary><p>{labels.archiveConfirm}</p><form method="post"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={item.id} /><button name="action" value="archive">{labels.confirm}</button></form></details></noscript> : null}
                       </details>
                     ) : (
                       <span>{item.name}</span>

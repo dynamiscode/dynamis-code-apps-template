@@ -446,7 +446,6 @@ function RoleDetailPage() {
                   <label key={role.id} className="mt-2 flex min-h-11 items-center gap-2">
                     <Checkbox
                       name="parent"
-                      
                       value={role.id}
                       checked={parentIds.includes(role.id)}
                       onChange={(event) => setParentIds((prev) => toggleValue(prev, role.id, event.target.checked))}
@@ -476,7 +475,6 @@ function RoleDetailPage() {
                                 <label key={value} className="mt-1 flex min-h-11 items-center gap-2">
                                   <Checkbox
                                     name="grant"
-                                    
                                     value={value}
                                     checked={selected.includes(value)}
                                     onChange={(event) => setSelected((prev) => toggleValue(prev, value, event.target.checked))}
@@ -597,7 +595,6 @@ function RoleDetailPage() {
 
               <label className="flex min-h-11 items-center gap-2">
                 <Checkbox
-                  
                   required
                   checked={confirm}
                   onChange={(event) => setConfirm(event.target.checked)}

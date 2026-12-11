@@ -11,6 +11,7 @@ import {
 } from '../../../../server/workspace-tokens'
 import type { WorkspaceAPITokenItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
+import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
 
 type Locale = 'en' | 'es'
 
@@ -103,6 +104,7 @@ const ACTIONS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/tokens')({
+  server: { handlers: { POST: ({ request, params }) => handleWorkspaceTokenForm(request, Number(params.workspaceId), 'tokens') } },
   head: () => ({ meta: [{ title: 'API tokens' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -294,9 +296,12 @@ function WorkspaceAPITokensPage() {
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="token-create-title" className="text-lg font-semibold">{labels.create}</h2>
             <form
+              method="post"
               className="mt-4 flex flex-col gap-4"
               onSubmit={(event) => { event.preventDefault(); void onCreate() }}
             >
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="action" value="create" />
               <div>
                 <label htmlFor="token-name" className="mt-1 block font-medium">{labels.name}</label>
                 <Input
@@ -316,7 +321,7 @@ function WorkspaceAPITokensPage() {
                   <div className="mt-2 flex flex-col gap-2">
                     {context.scopes.map((entry) => (
                       <label key={entry.permission} className="flex min-h-11 items-center gap-2">
-                        <Checkbox name="scope" value={entry.permission} 
+                        <Checkbox name="scope" value={entry.permission}
                           checked={scopes.includes(entry.permission)}
                           aria-invalid={fields.scopes ? true : undefined}
                           onChange={(event) => setScopes((current) =>
@@ -377,10 +382,14 @@ function WorkspaceAPITokensPage() {
                         </p>
                       </div>
                       {token.status === 'active' ? (
-                        <div className="flex flex-wrap items-center gap-2" data-webmcp-tool="token-revoke-v1" data-webmcp-id={token.id}>
+                        <form method="post" onSubmit={(event) => { event.preventDefault(); void onRevoke(token) }} className="flex flex-wrap items-center gap-2" data-webmcp-tool="token-revoke-v1" data-webmcp-id={token.id}>
+                          <input type="hidden" name="csrf" value={csrf} />
+                          <input type="hidden" name="action" value="revoke" />
+                          <input type="hidden" name="token_id" value={token.id} />
                           <label className="flex min-h-11 items-center gap-2">
                             <Checkbox
-                              data-webmcp-control="" 
+                              data-webmcp-control=""
+                              name="confirm" value="yes" required
                               checked={revokeConfirmed[token.id] === true}
                               aria-label={`${labels.revokeConfirm} ${token.name}`}
                               onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [token.id]: event.target.checked }))}
@@ -390,15 +399,14 @@ function WorkspaceAPITokensPage() {
                           <Button
                             data-webmcp-control=""
                             data-webmcp-focus-disabled=""
-                            type="button" variant="outline" className="min-h-11"
+                            type="submit" variant="outline" className="min-h-11"
                             disabled={busy !== null}
                             aria-disabled={busy !== null || revokeConfirmed[token.id] !== true}
                             aria-label={`${labels.revoke}: ${token.name}`}
-                            onClick={() => void onRevoke(token)}
                           >
                             {labels.revoke}
                           </Button>
-                        </div>
+                        </form>
                       ) : null}
                     </div>
                   </li>

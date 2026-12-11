@@ -11,6 +11,7 @@ import {
   loadWorkspaceWebhooks,
   rotateWorkspaceWebhookSecret,
 } from '../../../../../server/webhooks'
+import { handleWebhookForm } from '../../../../../server/webhooks-form'
 import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -95,6 +96,7 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/')({
   head: () => ({ meta: [{ title: 'Webhooks' }] }),
+  server: { handlers: { POST: ({ request, params }) => handleWebhookForm(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks`
@@ -293,7 +295,9 @@ function WorkspaceWebhooksPage() {
         <section aria-labelledby="webhook-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="webhook-create-title" className="text-lg font-semibold">{labels.newWebhook}</h2>
-            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
+            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="action" value="create" />
               <div>
                 <label htmlFor="webhook-name" className="mt-1 block font-medium">{labels.name}</label>
                 <Input
@@ -341,7 +345,7 @@ function WorkspaceWebhooksPage() {
                 <div className="mt-2 flex flex-col gap-2">
                   {context.supportedEvents.map((eventName) => (
                     <label key={eventName} className="flex min-h-11 items-center gap-2">
-                      <Checkbox name="events" value={eventName} 
+                      <Checkbox name="events" value={eventName}
                         checked={events.includes(eventName)}
                         aria-invalid={fields.events ? true : undefined}
                         aria-describedby={fields.events ? 'webhook-events-error' : undefined}
@@ -407,6 +411,10 @@ function WorkspaceWebhooksPage() {
                         </Button>
                       ) : null}
                     </div>
+                    <noscript>
+                      {context.canRotate ? <details><summary>{labels.rotate}</summary><p>{labels.rotateConfirm}</p><form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`}><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="confirm" value="yes" /><button name="action" value="rotate">{labels.confirm}</button></form></details> : null}
+                      {context.canDelete ? <details><summary>{labels.delete}</summary><p>{labels.deleteConfirm}</p><form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`}><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="confirm" value="yes" /><button name="action" value="delete">{labels.confirm}</button></form></details> : null}
+                    </noscript>
                     {confirmRotateId === item.id ? (
                       <Alert variant="warning" role="alert" className="mt-3 outline-none">
                         <span>{labels.rotateConfirm}</span>

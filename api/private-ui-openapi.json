@@ -15447,7 +15447,8 @@
           "name",
           "role",
           "locale",
-          "permissions"
+          "permissions",
+          "features"
         ],
         "properties": {
           "id": {
@@ -15463,6 +15464,12 @@
             "type": "string"
           },
           "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "features": {
             "type": "array",
             "items": {
               "type": "string"

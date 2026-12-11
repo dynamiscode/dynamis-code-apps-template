@@ -50,6 +50,9 @@ const LABELS: Record<Locale, Labels> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features')({
+  // Server-only dependencies must stay out of the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../server/managed-workspaces-native')).handleManagedWorkspaceForm(request, Number(params.workspaceId), Number(params.targetId), 'features') } },
+  validateSearch: (search: Record<string, unknown>) => ({ saved: search.saved === '1' || search.saved === 1 || search.saved === true, error: typeof search.error === 'string' ? search.error : undefined }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)
@@ -63,6 +66,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
 
 function ManagedFeaturesPage() {
   const data = Route.useLoaderData()
+  const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -149,6 +153,8 @@ function ManagedFeaturesPage() {
         <p className="mt-1 text-sm opacity-80">{labels.explanation}</p>
       </header>
 
+      {search.error ? <p role="alert" className="alert alert-error">{search.error === 'managed-feature-stale' ? labels.stale : labels.failed}</p> : null}
+      {search.saved ? <p role="status" className="alert alert-success">{labels.saved}</p> : null}
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{error}</span>
@@ -179,17 +185,15 @@ function ManagedFeaturesPage() {
             <p className="mt-1">{labels.allowed}</p>
           )}
           {context.manager ? (
-            <p className="mt-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pendingFeature !== null || !csrf}
-                aria-busy={pendingFeature === feature.name}
-                onClick={() => void toggle(feature.name, !feature.direct, feature.revision)}
-              >
+            <form method="post" className="mt-2" onSubmit={(event) => { event.preventDefault(); void toggle(feature.name, !feature.direct, feature.revision) }}>
+              <input type="hidden" name="csrf" value={csrf ?? ''} />
+              <input type="hidden" name="feature" value={feature.name} />
+              <input type="hidden" name="restricted" value={String(!feature.direct)} />
+              <input type="hidden" name="revision" value={feature.revision} />
+              <Button type="submit" variant="outline" disabled={pendingFeature !== null || !csrf} aria-busy={pendingFeature === feature.name}>
                 {feature.direct ? `${labels.remove} ${featureLabel(feature.name)}` : `${labels.restrict} ${featureLabel(feature.name)}`}
               </Button>
-            </p>
+            </form>
           ) : null}
         </section>
       ))}

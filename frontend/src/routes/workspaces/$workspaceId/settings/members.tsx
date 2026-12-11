@@ -131,11 +131,14 @@ type MembersSearch = {
   sort?: string
   page?: number
   limit?: number
+  native?: string
 }
 
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/members')({
+  // Keep server-only dependencies out of the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/workspace-members-form')).handleWorkspaceMembersForm(request, Number(params.workspaceId)) } },
   validateSearch: (search: Record<string, unknown>): MembersSearch => {
     const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
     const pageRaw = Number(search.page)
@@ -147,6 +150,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/members'
       sort: text(search.sort),
       page: Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : undefined,
       limit: Number.isInteger(limitRaw) && limitRaw > 0 && limitRaw <= 100 ? limitRaw : undefined,
+      native: search.native === 'processed' || search.native === 'warning' ? search.native : undefined,
     }
   },
   loaderDeps: ({ search }: { search: MembersSearch }) => search,
@@ -190,7 +194,7 @@ function WorkspaceMembersPage() {
   const { page: data, saved } = Route.useLoaderData()
   const router = useRouter()
   const [actionError, setActionError] = useState<string | null>(null)
-  const [actionWarning, setActionWarning] = useState(false)
+  const [actionWarning, setActionWarning] = useState(search.native === 'warning')
   const [blindProcessed, setBlindProcessed] = useState(false)
   const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
     saved?.status === 'ok' ? saved.views : null,
@@ -340,8 +344,8 @@ function WorkspaceMembersPage() {
           <h1 className="text-2xl font-bold">{labels.title}</h1>
           <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
         </header>
-        {blindProcessed ? (
-          <Alert variant="success" role="status" >
+        {blindProcessed || search.native ? (
+          <Alert variant="success" role="status">
             <span>{labels.processed}</span>
           </Alert>
         ) : null}
@@ -362,6 +366,9 @@ function WorkspaceMembersPage() {
                 void onRemoveSubmit(event, value, true)
               }}
             >
+              <input type="hidden" name="csrf" value={csrfToken} />
+              <input type="hidden" name="action" value="remove" />
+              <input type="hidden" name="blind" value="1" />
               <label htmlFor="blind-member-id" className="block font-medium">
                 {labels.memberId}
               </label>
@@ -425,6 +432,7 @@ function WorkspaceMembersPage() {
         </p>
       ) : null}
 
+      {search.native === 'processed' ? <Alert variant="success" role="status"><span>{labels.processed}</span></Alert> : null}
       {actionWarning ? (
         <Alert variant="warning" role="status" >
           <span>{labels.notificationFailed}</span>
@@ -545,6 +553,9 @@ function WorkspaceMembersPage() {
                           <form method="post" onSubmit={(event) => void onRoleSubmit(event, member)}
                             data-webmcp-tool="member-role-update-v1"
                             data-webmcp-id={member.shortId}>
+                            <input type="hidden" name="csrf" value={csrfToken} />
+                            <input type="hidden" name="action" value="role" />
+                            <input type="hidden" name="member_id" value={member.id} />
                             <label htmlFor={`role-${member.id}`} className="block text-sm font-medium">
                               {labels.adminStatus}
                             </label>
@@ -573,6 +584,9 @@ function WorkspaceMembersPage() {
                           <form method="post" onSubmit={(event) => void onRemoveSubmit(event, member.id, false)}
                             data-webmcp-tool="member-remove-v1"
                             data-webmcp-id={member.shortId}>
+                            <input type="hidden" name="csrf" value={csrfToken} />
+                            <input type="hidden" name="action" value="remove" />
+                            <input type="hidden" name="member_id" value={member.id} />
                             <p id={`remove-consequence-${member.id}`} className="text-sm opacity-80">
                               {labels.removeConsequence}
                             </p>
@@ -586,7 +600,6 @@ function WorkspaceMembersPage() {
                                 value="yes"
                                 required
                                 aria-describedby={`remove-consequence-${member.id}`}
-                                
                               />
                               <span>{labels.removeConfirm}</span>
                             </label>

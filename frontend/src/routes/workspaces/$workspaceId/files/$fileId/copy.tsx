@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { copyFile, loadFileCopy } from '../../../../../server/file-copy'
+import { handleFileNativePost } from '../../../../../server/file-native'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 
 type Locale = 'en' | 'es'
@@ -56,6 +57,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/copy')({
+  server: { handlers: { POST: ({ request, params }) => handleFileNativePost(request, params.workspaceId, params.fileId, 'copy') } },
   head: () => ({ meta: [{ title: 'Copy file' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -191,7 +193,9 @@ function FileCopyPage() {
             <a className={buttonVariants({ variant: 'secondary' })} href={filesPath}>{labels.cancel}</a>
           </p>
           {phase !== 'terminal' ? (
-            <form onSubmit={(event) => void submit(event)}>
+            <form method="post" action={selfPath} onSubmit={(event) => void submit(event)}>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="operationId" value={data.status === 'ok' ? data.context.operationId : ''} />
               <Button type="submit" disabled={busy} aria-busy={busy}>
                 {phase === 'pending' ? labels.check : labels.copy}
               </Button>

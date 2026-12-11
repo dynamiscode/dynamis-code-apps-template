@@ -9,6 +9,7 @@ import {
   mutateIntakeSettings,
   type IntakeSettingsAction,
 } from '../../../../server/intake-settings'
+import { handleIntakeSettingsForm } from '../../../../server/intake-settings-form'
 import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -89,6 +90,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/intake')({
+  server: { handlers: { POST: ({ request, params }) => handleIntakeSettingsForm(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
@@ -275,7 +277,9 @@ function IntakeSettingsPage() {
       <section aria-labelledby="intake-consent-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-consent-title" className="text-lg font-semibold">{labels.consent}</h2>
-          <form method="post" onSubmit={onSaveConsent} aria-busy={busyAction === 'consent'} className="mt-4">
+          <form id="intake-settings-form" method="post" onSubmit={onSaveConsent} aria-busy={busyAction === 'consent'} className="mt-4">
+            <input type="hidden" name="csrf" value={csrfToken} />
+            <input type="hidden" name="locale" value={locale} />
             <p id="intake-consent-help">{labels.consentHelp}</p>
             <label htmlFor="intake-consent" className="mt-4 block font-medium">{labels.consent}</label>
             <Textarea
@@ -299,6 +303,7 @@ function IntakeSettingsPage() {
             <div className="mt-6 flex flex-wrap gap-3">
               <Button
                 type="submit"
+                name="action" value="consent"
                 disabled={busy}
                 variant={context.active ? 'default' : 'outline'} className="min-h-11"
               >
@@ -306,18 +311,18 @@ function IntakeSettingsPage() {
               </Button>
               {context.active ? (
                 <Button
-                  type="button"
+                  type="submit" name="action" value="rotate"
                   disabled={busy}
-                  onClick={() => setConfirmAction('rotate')}
+                  onClick={(event) => { event.preventDefault(); setConfirmAction('rotate') }}
                   variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive"
                 >
                   {labels.rotate}
                 </Button>
               ) : (
                 <Button
-                  type="button"
+                  type="submit" name="action" value="create"
                   disabled={busy}
-                  onClick={() => void run('create', { consentText: consent })}
+                  onClick={(event) => { event.preventDefault(); void run('create', { consentText: consent }) }}
                   className="min-h-11"
                 >
                   {busyAction === 'create' ? labels.creating : labels.create}
@@ -355,9 +360,9 @@ function IntakeSettingsPage() {
           {context.active ? (
             <div className="mt-6">
               <Button
-                type="button"
+                type="submit" form="intake-settings-form" formNoValidate name="action" value="disable"
                 disabled={busy}
-                onClick={() => setConfirmAction('disable')}
+                onClick={(event) => { event.preventDefault(); setConfirmAction('disable') }}
                 variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive"
               >
                 {labels.disable}

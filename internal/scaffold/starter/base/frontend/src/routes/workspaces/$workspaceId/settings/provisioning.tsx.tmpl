@@ -12,6 +12,7 @@ import {
   revokeProvisioningCredential,
   setProvisioningDefaultRole,
 } from '../../../../server/provisioning'
+import { handleProvisioningForm } from '../../../../server/provisioning-form'
 
 type Locale = 'en' | 'es'
 
@@ -83,6 +84,7 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisioning')({
   head: () => ({ meta: [{ title: 'SCIM provisioning' }] }),
+  server: { handlers: { POST: ({ request, params }) => handleProvisioningForm(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/provisioning`
@@ -255,8 +257,12 @@ function WorkspaceProvisioningPage() {
           ) : (
             <form
               className="mt-4 flex flex-col gap-4"
+              method="post"
+              action={`/workspaces/${workspaceId}/settings/provisioning`}
               onSubmit={(event) => { event.preventDefault(); void onSaveDefaultRole() }}
             >
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="operation" value="default-role" />
               <div>
                 <label htmlFor="scim-default-role" className="mt-1 block font-medium">{labels.defaultRole}</label>
                 <p id="scim-default-role-scroll" className="mt-1 text-sm opacity-80">{labels.defaultRoleScroll}</p>
@@ -311,11 +317,13 @@ function WorkspaceProvisioningPage() {
               </div>
             </>
           ) : null}
-          <div className="mt-4">
-            <button type="button" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null} onClick={() => void onCreate()}>
+          <form method="post" action={`/workspaces/${workspaceId}/settings/provisioning`} className="mt-4" onSubmit={(event) => { event.preventDefault(); void onCreate() }}>
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="operation" value="create" />
+            <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null}>
               {labels.create}
             </button>
-          </div>
+          </form>
         </div>
       </section>
 
@@ -323,9 +331,12 @@ function WorkspaceProvisioningPage() {
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-revoke-heading" className="text-lg font-semibold">{labels.revokeTitle}</h2>
           <p className="mt-2">{labels.revokeDescription}</p>
-          <div className="mt-4 flex flex-wrap items-center gap-4">
+          <form method="post" action={`/workspaces/${workspaceId}/settings/provisioning`} className="mt-4 flex flex-wrap items-center gap-4" onSubmit={(event) => { event.preventDefault(); void onRevoke() }}>
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="operation" value="revoke" />
             <label className="flex min-h-11 items-center gap-2">
               <Checkbox
+                name="confirm" required
                 checked={revokeConfirmed}
                 aria-label={labels.revokeConfirm}
                 onChange={(event) => setRevokeConfirmed(event.target.checked)}
@@ -333,13 +344,12 @@ function WorkspaceProvisioningPage() {
               <span>{labels.revokeConfirm}</span>
             </label>
             <button
-              type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 border-destructive text-destructive' })}
-              disabled={busy !== null || revokeConfirmed !== true}
-              onClick={() => void onRevoke()}
+              type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 border-destructive text-destructive' })}
+              disabled={busy !== null}
             >
               {labels.revoke}
             </button>
-          </div>
+          </form>
         </div>
       </section>
     </div>

@@ -142,6 +142,56 @@ func TestFileVersionsUploadAndErrors(t *testing.T) {
 	}
 }
 
+func TestNativeFileVersionUploadRequiresFormCSRF(t *testing.T) {
+	for _, valid := range []bool{false, true} {
+		t.Run(fmt.Sprintf("valid=%v", valid), func(t *testing.T) {
+			f := newFileCopyFixture(t, &fakeFileCopy{})
+			path := strings.Replace(f.path, "/copy", "/versions", 1)
+			var body bytes.Buffer
+			writer := multipart.NewWriter(&body)
+			token := "invalid"
+			if valid {
+				token = f.csrf
+			}
+			if err := writer.WriteField("csrf", token); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.WriteField("operationId", "op-native"); err != nil {
+				t.Fatal(err)
+			}
+			part, err := writer.CreateFormFile("file", "report.txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.WriteString(part, "hello"); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			request := httptest.NewRequest(http.MethodPost, prefix+path, &body)
+			request.Header.Set("Authorization", "Bearer service-secret")
+			request.Header.Set("Origin", "https://app.example")
+			request.Header.Set("Content-Type", writer.FormDataContentType())
+			request.Header.Set("X-CSRF-Token", f.csrf)
+			request.Header.Set("X-UI-Native-Form", "1")
+			request.AddCookie(&http.Cookie{Name: "session", Value: f.secret})
+			response := httptest.NewRecorder()
+			f.handler.ServeHTTP(response, request)
+			want := http.StatusForbidden
+			if valid {
+				want = http.StatusOK
+			}
+			if response.Code != want {
+				t.Fatalf("status = %d, want %d: %s", response.Code, want, response.Body.String())
+			}
+			if !valid && f.fake.uploadOp != "" {
+				t.Fatal("upload executed with invalid form CSRF")
+			}
+		})
+	}
+}
+
 func TestFileVersionDownloadStreamsAndConceals(t *testing.T) {
 	f := newFileCopyFixture(t, &fakeFileCopy{})
 	download := strings.Replace(f.path, "/copy", "/versions/"+appfiles.FileID(8).String()+"/content", 1)

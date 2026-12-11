@@ -8,6 +8,7 @@ import {
   loadWorkspacePaymentMethods,
   saveWorkspacePaymentMethod,
 } from '../../../../../server/payment-methods'
+import { handlePaymentMethodForm } from '../../../../../server/payment-methods-form'
 import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -60,6 +61,7 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/payment-methods')({
   head: () => ({ meta: [{ title: 'Payment methods' }] }),
+  server: { handlers: { POST: ({ request, params }) => handlePaymentMethodForm(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/payment-methods`
@@ -206,7 +208,9 @@ function WorkspacePaymentMethodsPage() {
         <section aria-labelledby="payment-method-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className="text-lg font-semibold">{labels.add}</h2>
-            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
+            <form method="post" className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="action" value="create" />
               <div>
                 <label htmlFor="payment-method-new-name" className="mt-1 block font-medium">{labels.name}</label>
                 <Input
@@ -245,10 +249,14 @@ function WorkspacePaymentMethodsPage() {
                     </h3>
                     {context.canUpdate ? (
                       <form
+                        method="post"
                         className="mt-4 flex flex-col gap-4"
                         noValidate
                         onSubmit={(event) => { event.preventDefault(); void onSave(method) }}
                       >
+                        <input type="hidden" name="csrf" value={csrf} />
+                        <input type="hidden" name="action" value="save" />
+                        <input type="hidden" name="id" value={method.id} />
                         <div>
                           <label htmlFor={nameId} className="mt-1 block font-medium">{labels.name}</label>
                           <Input
@@ -267,7 +275,7 @@ function WorkspacePaymentMethodsPage() {
                         </div>
                         <label htmlFor={enabledId} className="flex min-h-11 items-center gap-2">
                           <Checkbox
-                            id={enabledId}
+                            id={enabledId} name="enabled"
                             checked={draft.enabled}
                             aria-label={`${labels.enabled} — ${label}`}
                             onChange={(event) =>

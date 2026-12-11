@@ -8,6 +8,7 @@ import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ManagementPresetControls, PresetPreviewResult } from '../../../../../../../server/private-ui-types'
 import { applyPreset, loadPresetApply, previewPresetApply } from '../../../../../../../server/workspace-preset-apply'
+import { handleNativePresetApply } from '../../../../../../../server/preset-apply-native'
 
 type Locale = 'en' | 'es'
 type Action = '' | 'set' | 'reset'
@@ -170,6 +171,7 @@ const LABELS: Record<Locale, Labels> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId')({
+  server: { handlers: { POST: ({ request, params }) => handleNativePresetApply(request, params.workspaceId, params.targetId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)
@@ -332,6 +334,13 @@ function PresetApplyPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <noscript>
+        <form method="post">
+          <input type="hidden" name="csrf" value={csrf ?? ''} />
+          <input type="hidden" name="locale" value={locale} />
+          <button className="btn" type="submit" name="intent" value="edit">{labels.title}</button>
+        </form>
+      </noscript>
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
@@ -427,7 +436,6 @@ function PresetApplyPage() {
             <label className="flex min-h-11 items-center gap-2" htmlFor="preset-apply-confirm">
               <Checkbox
                 id="preset-apply-confirm"
-                
                 checked={confirmApply}
                 disabled={busy}
                 onChange={(event) => setConfirmApply(event.target.checked)}
@@ -473,7 +481,6 @@ function PresetApplyPage() {
               <label className="flex min-h-11 items-center gap-2" htmlFor="preset-replace-confirm">
                 <Checkbox
                   id="preset-replace-confirm"
-                  
                   checked={confirmReplace}
                   disabled={busy}
                   onChange={(event) => setConfirmReplace(event.target.checked)}
@@ -529,7 +536,6 @@ function PresetApplyPage() {
                     <label className="flex min-h-11 items-center gap-2" htmlFor={`preset-grants-${category}-exercise`}>
                       <Checkbox
                         id={`preset-grants-${category}-exercise`}
-                        
                         checked={draft.grants[category].exercise}
                         disabled={busy}
                         onChange={(event) =>
@@ -547,7 +553,6 @@ function PresetApplyPage() {
                     <label className="flex min-h-11 items-center gap-2" htmlFor={`preset-grants-${category}-delegate`}>
                       <Checkbox
                         id={`preset-grants-${category}-delegate`}
-                        
                         checked={draft.grants[category].delegate}
                         disabled={busy}
                         onChange={(event) =>

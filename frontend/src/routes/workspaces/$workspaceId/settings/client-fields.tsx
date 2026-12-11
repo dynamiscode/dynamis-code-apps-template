@@ -1,19 +1,11 @@
 import { Alert } from '../../../../components/ui/alert'
 import { NativeSelect } from '../../../../components/ui/native-select'
 import { Badge } from '../../../../components/ui/badge'
-import { Button } from '../../../../components/ui/button'
+import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import {
-  archiveClientField,
-  createClientField,
-  createClientFieldOption,
-  deleteClientField,
-  deleteClientFieldOption,
-  loadClientFields,
-  restoreClientField,
-} from '../../../../server/client-fields'
+import { createClientField, createClientFieldOption, loadClientFields } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -79,6 +71,8 @@ const TYPE_LABELS: Record<string, string> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/client-fields')({
+  // Keep server-only dependencies out of the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/client-fields-form')).handleClientFieldsForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Custom fields' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -110,8 +104,6 @@ function ClientFieldsPage() {
   const [error, setError] = useState<string | null>(null)
   const [errorTarget, setErrorTarget] = useState('')
   const [saved, setSaved] = useState(false)
-  const [confirmDeleteId, setConfirmDeleteId] = useState('')
-  const [confirmOptionKey, setConfirmOptionKey] = useState('')
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -150,7 +142,7 @@ function ClientFieldsPage() {
   }
 
   function clearNotice() {
-    setError(null); setErrorTarget(''); setSaved(false); setConfirmDeleteId(''); setConfirmOptionKey('')
+    setError(null); setErrorTarget(''); setSaved(false)
   }
 
   async function run(busyKey: string, action: () => Promise<{ status: number; result: unknown; problem: { code?: string } | null }>) {
@@ -160,6 +152,7 @@ function ClientFieldsPage() {
       const outcome = await action()
       if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
         setSaved(true)
+        if (busyKey === 'new') setNewLabel('')
         await router.invalidate()
       } else if (outcome.problem) {
         showProblem(outcome.problem.code, outcome.status, busyKey)
@@ -176,7 +169,6 @@ function ClientFieldsPage() {
   async function onCreate(event: FormEvent) {
     event.preventDefault()
     await run('new', () => createClientField({ data: { workspaceId, label: newLabel, type: newType, csrf } }))
-    setNewLabel('')
   }
 
   async function onAddOption(event: FormEvent, field: ClientSettingsFieldItem) {
@@ -221,6 +213,8 @@ function ClientFieldsPage() {
 
         {context?.canCreate ? (
           <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="action" value="create" />
             <div>
               <label htmlFor="client-field-new-label" className="block font-medium">{labels.newField}: {labels.label}</label>
               <Input
@@ -277,37 +271,23 @@ function ClientFieldsPage() {
                         ) : (
                           <ul className="mt-2 grid list-none gap-2 p-0">
                             {field.options.map((option) => {
-                              const optionKey = `${field.id}:${option.id}`
                               return (
                                 <li key={option.id} className="flex flex-wrap items-center gap-2">
                                   <span>{option.label}</span>
                                   {context.canDelete ? (
-                                    <>
-                                      <Button
-                                        type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null}
-                                        aria-label={`${labels.deleteOption}: ${option.label}`}
-                                        aria-expanded={confirmOptionKey === optionKey}
-                                        onClick={() => setConfirmOptionKey(confirmOptionKey === optionKey ? '' : optionKey)}
-                                      >
-                                        {labels.deleteOption}
-                                      </Button>
-                                      {confirmOptionKey === optionKey ? (
-                                        <Alert variant="warning" role="alert" className="outline-none">
+                                    <details>
+                                      <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 cursor-pointer border-destructive text-destructive hover:text-destructive' })}>{labels.deleteOption}: {option.label}</summary>
+                                      <form method="post">
+                                        <Alert variant="warning">
                                           <span>{labels.optionDeleteConfirm}</span>
-                                          <Button
-                                            type="button" variant="destructive" className="min-h-11" disabled={busy !== null}
-                                            onClick={() => void run(optionKey, () =>
-                                              deleteClientFieldOption({ data: { workspaceId, fieldId: field.id, optionId: option.id, csrf } }),
-                                            )}
-                                          >
-                                            {labels.confirm}
-                                          </Button>
-                                          <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmOptionKey('')}>
-                                            {labels.cancel}
-                                          </Button>
+                                          <input type="hidden" name="csrf" value={csrf} />
+                                          <input type="hidden" name="fieldId" value={field.id} />
+                                          <input type="hidden" name="optionId" value={option.id} />
+                                          <input type="hidden" name="confirm" value="yes" />
+                                          <Button type="submit" name="action" value="delete-option" variant="destructive" className="min-h-11">{labels.confirm}</Button>
                                         </Alert>
-                                      ) : null}
-                                    </>
+                                      </form>
+                                    </details>
                                   ) : null}
                                 </li>
                               )
@@ -316,6 +296,9 @@ function ClientFieldsPage() {
                         )}
                         {context.canCreate && !field.archived ? (
                           <form method="post" className="mt-3 flex max-w-xl flex-wrap items-end gap-2" noValidate onSubmit={(event) => void onAddOption(event, field)}>
+                            <input type="hidden" name="csrf" value={csrf} />
+                            <input type="hidden" name="action" value="option" />
+                            <input type="hidden" name="fieldId" value={field.id} />
                             <div className="min-w-0 flex-1">
                               <label htmlFor={`client-field-option-${field.id}`} className="block font-medium">{labels.optionLabel}</label>
                               <Input
@@ -336,49 +319,30 @@ function ClientFieldsPage() {
                     ) : null}
 
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {!field.archived && context.canArchive ? (
-                        <Button
-                          type="button" variant="outline" className="min-h-11" disabled={busy !== null}
-                          aria-label={`${labels.archive}: ${field.label}`}
-                          onClick={() => void run(field.id, () => archiveClientField({ data: { workspaceId, fieldId: field.id, csrf } }))}
-                        >
-                          {labels.archive}
-                        </Button>
-                      ) : null}
-                      {field.archived && context.canRestore ? (
-                        <Button
-                          type="button" variant="outline" className="min-h-11" disabled={busy !== null}
-                          aria-label={`${labels.restore}: ${field.label}`}
-                          onClick={() => void run(field.id, () => restoreClientField({ data: { workspaceId, fieldId: field.id, csrf } }))}
-                        >
-                          {labels.restore}
-                        </Button>
+                      {((!field.archived && context.canArchive) || (field.archived && context.canRestore)) ? (
+                        <form method="post">
+                          <input type="hidden" name="csrf" value={csrf} />
+                          <input type="hidden" name="fieldId" value={field.id} />
+                          <Button type="submit" name="action" value={field.archived ? 'restore' : 'archive'} variant="outline" className="min-h-11">
+                            {field.archived ? labels.restore : labels.archive}
+                          </Button>
+                        </form>
                       ) : null}
                       {context.canDelete ? (
-                        <Button
-                          type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null}
-                          aria-label={`${labels.deleteField}: ${field.label}`}
-                          aria-expanded={confirmDeleteId === field.id}
-                          onClick={() => setConfirmDeleteId(confirmDeleteId === field.id ? '' : field.id)}
-                        >
-                          {labels.deleteField}
-                        </Button>
+                        <details>
+                          <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 cursor-pointer border-destructive text-destructive hover:text-destructive' })}>{labels.deleteField}: {field.label}</summary>
+                          <form method="post">
+                            <Alert variant="warning">
+                              <span>{labels.deleteConfirm}</span>
+                              <input type="hidden" name="csrf" value={csrf} />
+                              <input type="hidden" name="fieldId" value={field.id} />
+                              <input type="hidden" name="confirm" value="yes" />
+                              <Button type="submit" name="action" value="delete" variant="destructive" className="min-h-11">{labels.confirm}</Button>
+                            </Alert>
+                          </form>
+                        </details>
                       ) : null}
                     </div>
-                    {confirmDeleteId === field.id && context.canDelete ? (
-                      <Alert variant="warning" role="alert" className="mt-2 outline-none">
-                        <span>{labels.deleteConfirm}</span>
-                        <Button
-                          type="button" variant="destructive" className="min-h-11" disabled={busy !== null}
-                          onClick={() => void run(field.id, () => deleteClientField({ data: { workspaceId, fieldId: field.id, csrf } }))}
-                        >
-                          {labels.confirm}
-                        </Button>
-                        <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDeleteId('')}>
-                          {labels.cancel}
-                        </Button>
-                      </Alert>
-                    ) : null}
                   </li>
                 )
               })}

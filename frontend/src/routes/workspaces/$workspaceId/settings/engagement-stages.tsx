@@ -388,7 +388,7 @@ function EngagementStagesPage() {
             </dl>
             <p className="mt-2">{labels.moveConsequence}</p>
             <label className="mt-3 flex items-center gap-2">
-              <Checkbox 
+              <Checkbox
                 checked={moveChecked}
                 onChange={(event) => setMoveChecked(event.target.checked)}
               />
@@ -471,7 +471,7 @@ function EngagementStagesPage() {
                           <div className="flex w-full flex-col items-start gap-2">
                           <p>{labels.archiveNoRestore}</p>
                           <label className="mt-2 flex items-center gap-2">
-                            <Checkbox required 
+                            <Checkbox required
                               checked={archiveChecked[stage.id] ?? false}
                               onChange={(event) => setArchiveChecked((current) => ({ ...current, [stage.id]: event.target.checked }))}
                             />

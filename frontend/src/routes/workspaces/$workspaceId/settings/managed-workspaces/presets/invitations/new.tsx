@@ -73,6 +73,8 @@ interface SentResult { link: string; deliveryWarning: string | null; email: stri
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new')({
+  // Keep the server-only handler out of the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../../server/preset-invitation-form')).handlePresetInvitationForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Send a preset invitation' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -283,10 +285,12 @@ function PresetInvitationPage() {
           </div>
         </section>
       ) : (
-        <form onSubmit={(event) => void submitReview(event)} noValidate className="flex flex-col gap-6">
+        <form method="post" onSubmit={(event) => void submitReview(event)} noValidate className="flex flex-col gap-6">
+          <input type="hidden" name="csrf" value={csrf} />
+          <input type="hidden" name="attachedPresetId" value={attachedPresetId} />
           <div className="flex flex-col gap-1">
             <label htmlFor="preset-email">{labels.email}</label>
-            <Input id="preset-email" type="text" inputMode="email" autoComplete="email" className="w-full max-w-xl"
+            <Input id="preset-email" name="email" type="text" inputMode="email" autoComplete="email" className="w-full max-w-xl"
               value={email} aria-invalid={fields.email ? true : undefined} aria-describedby={fields.email ? 'preset-email-error' : undefined}
               onChange={(event) => setEmail(event.target.value)} />
             {fields.email ? <p id="preset-email-error" className="text-destructive text-sm">{fields.email}</p> : null}
@@ -295,11 +299,12 @@ function PresetInvitationPage() {
           <div className="flex flex-col gap-2">
             <label htmlFor="preset-choose">{labels.choosePreset}</label>
             <div className="flex flex-wrap items-end gap-3">
-              <NativeSelect id="preset-choose"  value={selectedPresetId} onChange={(event) => setSelectedPresetId(event.target.value)}>
+              <NativeSelect id="preset-choose" name="selectedPresetId" value={selectedPresetId} onChange={(event) => setSelectedPresetId(event.target.value)}>
                 <option value="">{labels.choosePrompt}</option>
                 {context.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
               </NativeSelect>
-              <Button type="button" variant="outline" onClick={() => {
+              <Button type="submit" name="action" value="load" formNoValidate variant="outline" onClick={(event) => {
+                event.preventDefault()
                 const preset = context.presets.find((candidate) => candidate.id === selectedPresetId)
                 if (!preset) { setError(labels.choosePresetFirst); return }
                 if (!confirmReplace) { setError(labels.confirmReplaceFirst); return }
@@ -307,7 +312,7 @@ function PresetInvitationPage() {
               }}>{labels.load}</Button>
             </div>
             <label className="flex min-h-11 cursor-pointer items-center justify-start gap-2">
-              <Checkbox  checked={confirmReplace} onChange={(event) => setConfirmReplace(event.target.checked)} />
+              <Checkbox name="confirmReplace" value="yes" checked={confirmReplace} onChange={(event) => setConfirmReplace(event.target.checked)} />
               <span>{labels.replaceConfirm}</span>
             </label>
             {attachedPresetId ? (
@@ -327,7 +332,7 @@ function PresetInvitationPage() {
                   <legend className="px-1">{labels[category]}</legend>
                   {grantKeys.filter(([key]) => key.startsWith(category)).map(([key, label]) => (
                     <label key={key} className="flex min-h-11 cursor-pointer items-center justify-start gap-2">
-                      <Checkbox  checked={grants[key]}
+                      <Checkbox name={key} value="yes" checked={grants[key]}
                         onChange={(event) => setGrants((current) => ({ ...current, [key]: event.target.checked }))} />
                       <span>{label}</span>
                     </label>
@@ -381,7 +386,7 @@ function ActionSelect(props: { id: string; label: string; value: ActionChoice; l
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={props.id}>{props.label}</label>
-      <NativeSelect id={props.id} className="w-full max-w-xl" value={props.value} aria-invalid={props.error ? true : undefined}
+      <NativeSelect id={props.id} name={props.id} className="w-full max-w-xl" value={props.value} aria-invalid={props.error ? true : undefined}
         aria-describedby={props.error ? `${props.id}-error` : undefined}
         onChange={(event) => props.onChange(event.target.value as ActionChoice)}>
         {options.map((option) => <option key={option || 'empty'} value={option}>{optionLabel(option)}</option>)}
@@ -397,7 +402,7 @@ function LimitControl(props: { id: string; label: string; draft: LimitDraft; lab
     <div className="flex flex-col gap-2">
       <ActionSelect id={props.id} label={props.label} value={props.draft.action} labels={props.labels} onChange={props.onAction} />
       <label htmlFor={valueId}>{props.labels.value}</label>
-      <Input id={valueId} type="text" inputMode="numeric" className="w-full max-w-xl" value={props.draft.value}
+      <Input id={valueId} name={valueId} type="text" inputMode="numeric" className="w-full max-w-xl" value={props.draft.value}
         aria-invalid={props.fieldError ? true : undefined} aria-describedby={props.fieldError ? `${valueId}-error` : undefined}
         onChange={(event) => props.onValue(event.target.value)} />
       {props.fieldError ? <p id={`${valueId}-error`} className="text-destructive text-sm">{props.fieldError}</p> : null}
