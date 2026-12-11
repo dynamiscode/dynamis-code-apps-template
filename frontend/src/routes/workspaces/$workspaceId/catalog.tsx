@@ -341,7 +341,7 @@ function CatalogPage() {
       const outcome = await deleteWorkspaceCatalogEntry({
         data: { workspaceId, entryId: entry.id, csrf, body: { confirm: true } },
       })
-      if (outcome.status === 200 && outcome.result) await router.invalidate()
+      if (outcome.status === 200 && outcome.result) window.location.assign(basePath)
       else if (outcome.problem) {
         if (outcome.problem.code === 'catalog-delete-confirmation-required') setError(labels.deleteConfirmationRequired)
         else showProblem(outcome.problem.code, outcome.status)
