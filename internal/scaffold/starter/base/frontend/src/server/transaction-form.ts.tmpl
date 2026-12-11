@@ -57,12 +57,13 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
     const body = action === 'edit'
       ? { field, value: value('value'), version, locale: context.locale, kind }
       : { reason: value('reason'), confirm: value('confirm_void') === 'yes', kind }
-    const retryAction = (status: number, message: string) => {
+    const retryAction = (status: number, message: string, current: typeof entry | null = null) => {
       const hidden = (name: string, content: string) => `<input type="hidden" name="${escape(name)}" value="${escape(content)}">`
+      const review = current ? `<h2>${escape(t('Current entry', 'Movimiento actual'))}</h2><dl><dt>${escape(t('Description', 'Descripción'))}</dt><dd>${escape(current.description)}</dd><dt>${escape(t('Amount', 'Importe'))}</dt><dd>${escape(current.amountFormatted)}</dd><dt>${escape(t('Date', 'Fecha'))}</dt><dd>${escape(current.occurredOn)}</dd><dt>${escape(t('Note', 'Nota'))}</dt><dd>${escape(current.note)}</dd></dl><p>${escape(t('Review the current entry before saving your draft.', 'Revisa el movimiento actual antes de guardar tu borrador.'))}</p>` : ''
       const fields = action === 'edit'
-        ? `${hidden('field', field)}${hidden('version', String(version))}<label>${escape(field)} <input name="value" value="${escape(value('value'))}"></label>`
+        ? `${hidden('field', field)}${hidden('version', String(current?.revision ?? version))}<label>${escape(field)} <input name="value" value="${escape(value('value'))}"></label>`
         : `<label>${escape(t('Reason', 'Motivo'))} <input name="reason" value="${escape(value('reason'))}"></label><label><input type="checkbox" name="confirm_void" value="yes" required${value('confirm_void') === 'yes' ? ' checked' : ''}> ${escape(t('Confirm void', 'Confirmar anulación'))}</label>`
-      return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><title>${escape(t('Edit entry', 'Editar movimiento'))}</title></head><body><main><h1>${escape(t('Edit entry', 'Editar movimiento'))}</h1><p role="alert">${escape(message)}</p><form method="post" action="${escape(base)}">${hidden('csrf', csrf)}${hidden('action', action)}${hidden('entryId', entryId)}${fields}<button type="submit">${escape(t('Try again', 'Intentar de nuevo'))}</button></form><a href="${escape(`${base}?details=${encodeURIComponent(entryId)}`)}">${escape(t('View current entry', 'Ver movimiento actual'))}</a></main></body></html>`, { status, headers })
+      return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><title>${escape(t('Edit entry', 'Editar movimiento'))}</title></head><body><main><h1>${escape(t('Edit entry', 'Editar movimiento'))}</h1><p role="alert">${escape(message)}</p>${review}<form method="post" action="${escape(base)}">${hidden('csrf', csrf)}${hidden('action', action)}${hidden('entryId', entryId)}${fields}<button type="submit">${escape(current ? t('Save draft after review', 'Guardar borrador después de revisar') : t('Try again', 'Intentar de nuevo'))}</button></form><a href="${escape(`${base}?details=${encodeURIComponent(entryId)}`)}">${escape(t('View current entry', 'Ver movimiento actual'))}</a></main></body></html>`, { status, headers })
     }
     if (action === 'void' && value('confirm_void') !== 'yes') return retryAction(400, t('Confirm the void before continuing.', 'Confirma la anulación antes de continuar.'))
     try {
@@ -70,6 +71,15 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
       if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
       if (response.ok) return redirect(`${base}?details=${encodeURIComponent(entryId)}&${action === 'void' ? 'voided' : 'saved'}=1`)
       const problem = await readProblem(response)
+      if (action === 'edit' && problem?.code === 'edit-conflict') {
+        const latestResponse = await privateUIFetch({ path: `${path}?${query}`, method: 'GET', session, requestId })
+        if (latestResponse.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
+        if (!latestResponse.ok) return retryAction(response.status, t('Could not load the current entry. Your draft is retained; try again.', 'No se pudo cargar el movimiento actual. Se conservó tu borrador; inténtalo de nuevo.'))
+        const latest = await latestResponse.json() as TransactionsContext
+        const current = latest.detail?.id === entryId && latest.detail.canUpdate && !latest.detail.voidedAt ? latest.detail : null
+        if (!current) return retryAction(response.status, t('This entry is no longer available to edit. Your draft is retained.', 'Este movimiento ya no se puede editar. Se conservó tu borrador.'))
+        return retryAction(response.status, t('This entry changed. Review the current entry before retrying.', 'Este movimiento cambió. Revisa el movimiento actual antes de volver a intentarlo.'), current)
+      }
       return retryAction(response.status, problem?.detail || t('The entry could not be changed. Review it and try again.', 'No se pudo cambiar el movimiento. Revísalo e inténtalo de nuevo.'))
     } catch { return retryAction(502, t('The request could not be completed. Try again.', 'No se pudo completar la solicitud. Inténtalo de nuevo.')) }
   }
