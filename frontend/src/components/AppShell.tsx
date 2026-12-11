@@ -105,7 +105,7 @@ function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactN
       {open ? (
         <ul
           role="menu"
-          className={`absolute z-40 mt-2 w-64 max-w-[90vw] rounded-md border border-input bg-background p-2 shadow-lg [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:rounded-md [&_a]:px-3 [&_a:hover]:bg-accent [&_button]:min-h-11 [&_button]:w-full [&_button]:rounded-md [&_button]:px-3 [&_button]:text-left [&_button:hover]:bg-accent ${alignEnd ? 'right-0' : 'left-0'}`}
+          className={`absolute z-40 mt-2 w-64 max-w-[90vw] rounded-md border border-input bg-background p-2 shadow-lg [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:rounded-md [&_a]:px-3 [&_a:hover]:bg-accent [&_a:hover]:text-accent-foreground [&_button]:min-h-11 [&_button]:w-full [&_button]:rounded-md [&_button]:px-3 [&_button]:text-left [&_button:hover]:bg-accent [&_button:hover]:text-accent-foreground ${alignEnd ? 'right-0' : 'left-0'}`}
           onClick={(event) => {
             if ((event.target as HTMLElement).closest('a')) setOpen(false)
           }}
@@ -120,7 +120,7 @@ function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactN
 function NavLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
   return (
     <li>
-      <a href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center rounded-md px-3 hover:bg-accent ${active ? 'bg-accent font-semibold' : ''}`}>
+      <a href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center rounded-md px-3 hover:bg-accent hover:text-accent-foreground ${active ? 'bg-accent font-semibold text-accent-foreground' : ''}`}>
         {children}
       </a>
     </li>
