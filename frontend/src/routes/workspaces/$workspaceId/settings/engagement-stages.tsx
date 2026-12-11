@@ -1,3 +1,7 @@
+import { Alert } from '../../../../components/ui/alert'
+import { NativeSelect } from '../../../../components/ui/native-select'
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Toggle } from '@ui-sdk/react/toggle'
@@ -267,25 +271,25 @@ function EngagementStagesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="link w-fit" href={engagementsHref}>{labels.back}</a>
+      <a className="cursor-pointer underline w-fit" href={engagementsHref}>{labels.back}</a>
       <header>
         <p className="text-sm opacity-80">{labels.setup}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
       </header>
-      <section className="settings-panel card min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="engagement-stages-heading">
+      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="engagement-stages-heading">
         <h2 id="engagement-stages-heading" className="text-xl font-bold">{labels.shortTitle}</h2>
         <p className="mt-2">{labels.help}</p>
 
         {saved ? (
-          <div role="status" className="alert alert-success mt-4">
+          <Alert variant="success" role="status" className="mt-4">
             <span>{labels.saved}</span>
-          </div>
+          </Alert>
         ) : null}
 
         {error ? (
-          <div ref={errorRef} id="engagement-stage-error" tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+          <Alert variant="destructive" ref={errorRef} id="engagement-stage-error" tabIndex={-1} role="alert" className="mt-4 outline-none">
             <span>{error}</span>
-          </div>
+          </Alert>
         ) : null}
 
         {context?.canManageLabel ? (
@@ -333,16 +337,16 @@ function EngagementStagesPage() {
             </div>
             <div>
               <label htmlFor="engagement-stage-kind" className="block font-medium">{labels.kind}</label>
-              <select
+              <NativeSelect
                 id="engagement-stage-kind" name="kind" required
                 value={newKind}
                 onChange={(event) => setNewKind(event.target.value as StageKind)}
-                className="select select-bordered mt-1 min-h-11 w-full"
+                className="mt-1 min-h-11 w-full"
               >
                 {KINDS.map((kind) => (
                   <option key={kind} value={kind}>{kindLabel(kind)}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <Button type="submit" className="min-h-11" disabled={busy !== null}>
@@ -373,7 +377,7 @@ function EngagementStagesPage() {
         ) : null}
 
         {pendingMove ? (
-          <div role="alertdialog" aria-labelledby="confirm-stage-move-title" className="alert alert-warning mt-6 outline-none">
+          <Alert variant="warning" role="alertdialog" aria-labelledby="confirm-stage-move-title" className="mt-6 outline-none">
             <div className="flex w-full flex-col items-start gap-2">
             <h3 id="confirm-stage-move-title" className="text-lg font-bold">{labels.confirmMoveTitle}</h3>
             <dl className="mt-2 grid gap-1">
@@ -384,8 +388,7 @@ function EngagementStagesPage() {
             </dl>
             <p className="mt-2">{labels.moveConsequence}</p>
             <label className="mt-3 flex items-center gap-2">
-              <input
-                type="checkbox" className="checkbox"
+              <Checkbox
                 checked={moveChecked}
                 onChange={(event) => setMoveChecked(event.target.checked)}
               />
@@ -403,7 +406,7 @@ function EngagementStagesPage() {
               </Button>
             </div>
             </div>
-          </div>
+          </Alert>
         ) : null}
 
         {visible.length === 0 ? (
@@ -416,10 +419,10 @@ function EngagementStagesPage() {
                 <h3 id={`stage-group-${kind}`} className="text-lg font-bold">{kindLabel(kind)}</h3>
                 <ul className="mt-2 grid list-none gap-3 p-0">
                   {group.map((stage, index) => (
-                    <li key={stage.id} className="settings-record card card-compact bg-base-200 px-4 py-3">
+                    <li key={stage.id} className="settings-record flex flex-col rounded-2xl  bg-muted px-4 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <span className="min-w-0 font-medium">{stage.name}</span>
-                        {stage.archived ? <span className="badge">{labels.archived}</span> : null}
+                        {stage.archived ? <Badge >{labels.archived}</Badge> : null}
                       </div>
                       {!stage.archived && (context?.canUpdate || context?.canArchive) ? (
                         <div className="mt-3 flex flex-wrap gap-2">
@@ -464,12 +467,11 @@ function EngagementStagesPage() {
                         </div>
                       ) : null}
                       {confirmArchiveId === stage.id && context?.canArchive && !stage.archived ? (
-                        <div role="alert" className="alert alert-warning mt-3 outline-none">
+                        <Alert variant="warning" role="alert" className="mt-3 outline-none">
                           <div className="flex w-full flex-col items-start gap-2">
                           <p>{labels.archiveNoRestore}</p>
                           <label className="mt-2 flex items-center gap-2">
-                            <input
-                              type="checkbox" required className="checkbox"
+                            <Checkbox required
                               checked={archiveChecked[stage.id] ?? false}
                               onChange={(event) => setArchiveChecked((current) => ({ ...current, [stage.id]: event.target.checked }))}
                             />
@@ -487,7 +489,7 @@ function EngagementStagesPage() {
                             </Button>
                           </div>
                           </div>
-                        </div>
+                        </Alert>
                       ) : null}
                     </li>
                   ))}

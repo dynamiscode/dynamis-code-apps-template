@@ -1,3 +1,4 @@
+import { Alert } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { Input } from '../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
@@ -125,7 +126,7 @@ function ManagedLimitsPage() {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
-        <p className="mt-2"><a className="link" href="/">{labels.home}</a></p>
+        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
       </main>
     )
   }
@@ -134,7 +135,7 @@ function ManagedLimitsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
-        <p className="mt-2"><a className="link" href="/">{labels.home}</a></p>
+        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
       </main>
     )
   }
@@ -143,7 +144,7 @@ function ManagedLimitsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.invalidTarget}</h1>
         <p className="mt-2">{labels.invalidTargetBody}</p>
-        <p className="mt-2"><a className="link" href="/">{labels.home}</a></p>
+        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
       </main>
     )
   }
@@ -224,9 +225,9 @@ function ManagedLimitsPage() {
       <p className="mt-2">{labels.workspace}: {context.targetName}</p>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-4">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {notice ? (
         <p role="status" className="mt-4">{notice}</p>
@@ -273,7 +274,7 @@ function ManagedLimitsPage() {
                   aria-describedby={fields[name] ? `limits-${name}-error` : name === 'retainedBytes' ? 'limits-retained-help' : undefined}
                   onChange={(event) => setDraft((current) => ({ ...current, [name]: event.target.value }))}
                 />
-                {fields[name] ? <p id={`limits-${name}-error`} className="text-error text-sm">{fields[name]}</p> : null}
+                {fields[name] ? <p id={`limits-${name}-error`} className="text-destructive text-sm">{fields[name]}</p> : null}
                 {name === 'retainedBytes' ? <p id="limits-retained-help" className="text-sm opacity-80">{labels.retainedHelp}</p> : null}
               </div>
             ))}

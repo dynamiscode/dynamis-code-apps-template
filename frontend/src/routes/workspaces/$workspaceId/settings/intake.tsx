@@ -1,3 +1,4 @@
+import { Alert } from '../../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
@@ -124,7 +125,7 @@ function IntakeSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -212,22 +213,22 @@ function IntakeSettingsPage() {
       <p>{labels.description}</p>
 
       {actionError ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none"><span>{actionError}</span></div>
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none"><span>{actionError}</span></Alert>
       ) : null}
 
-      <section aria-labelledby="intake-readiness-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-readiness-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-readiness-title" className="text-lg font-semibold">{labels.readiness}</h2>
           {saved ? (
-            <div role="status" className="alert alert-success mt-4"><span>{labels.saved}</span></div>
+            <Alert variant="success" role="status" className="mt-4"><span>{labels.saved}</span></Alert>
           ) : null}
           {!context.stageAvailabilityKnown ? (
-            <div role="status" className="alert mt-4"><span>{labels.stageUnavailable}</span></div>
+            <Alert role="status" className="mt-4"><span>{labels.stageUnavailable}</span></Alert>
           ) : !context.hasOpenStage ? (
-            <div role="status" className="alert alert-warning mt-4">
+            <Alert variant="warning" role="status" className="mt-4">
               <span>{labels.noOpenStage}</span>
               <a className="font-semibold underline" href={`/workspaces/${workspaceId}/settings/engagement-stages`}>{labels.stages}</a>
-            </div>
+            </Alert>
           ) : null}
           {context.active && formUsable ? (
             <p className="mt-4">{labels.active}</p>
@@ -237,8 +238,8 @@ function IntakeSettingsPage() {
         </div>
       </section>
 
-      <section aria-labelledby="intake-share-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-share-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-share-title" className="text-lg font-semibold">{labels.share}</h2>
           {context.publicLink ? (
             <>
@@ -273,8 +274,8 @@ function IntakeSettingsPage() {
         </div>
       </section>
 
-      <section aria-labelledby="intake-consent-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-consent-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-consent-title" className="text-lg font-semibold">{labels.consent}</h2>
           <form id="intake-settings-form" method="post" onSubmit={onSaveConsent} aria-busy={busyAction === 'consent'} className="mt-4">
             <input type="hidden" name="csrf" value={csrfToken} />
@@ -313,7 +314,7 @@ function IntakeSettingsPage() {
                   type="submit" name="action" value="rotate"
                   disabled={busy}
                   onClick={(event) => { event.preventDefault(); setConfirmAction('rotate') }}
-                  variant="outline" className="min-h-11 border-error text-error hover:text-error"
+                  variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive"
                 >
                   {labels.rotate}
                 </Button>
@@ -331,7 +332,7 @@ function IntakeSettingsPage() {
           </form>
 
           {confirmAction ? (
-            <div ref={confirmRef} tabIndex={-1} role="alert" className="alert alert-warning mt-6 outline-none">
+            <Alert variant="warning" ref={confirmRef} tabIndex={-1} role="alert" className="mt-6 outline-none">
               <span>{confirmAction === 'rotate' ? labels.rotateConfirm : labels.disableConfirm}</span>
               <div className="flex flex-wrap gap-3">
                 <Button
@@ -353,7 +354,7 @@ function IntakeSettingsPage() {
                   {labels.cancel}
                 </Button>
               </div>
-            </div>
+            </Alert>
           ) : null}
 
           {context.active ? (
@@ -362,7 +363,7 @@ function IntakeSettingsPage() {
                 type="submit" form="intake-settings-form" formNoValidate name="action" value="disable"
                 disabled={busy}
                 onClick={(event) => { event.preventDefault(); setConfirmAction('disable') }}
-                variant="outline" className="min-h-11 border-error text-error hover:text-error"
+                variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive"
               >
                 {labels.disable}
               </Button>
@@ -371,8 +372,8 @@ function IntakeSettingsPage() {
         </div>
       </section>
 
-      <section aria-labelledby="intake-delivery-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-delivery-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-delivery-title" className="text-lg font-semibold">{labels.delivery}</h2>
           <p className="mt-4">{labels.deliveryHelp}</p>
           <div className="mt-4 flex flex-wrap gap-3">

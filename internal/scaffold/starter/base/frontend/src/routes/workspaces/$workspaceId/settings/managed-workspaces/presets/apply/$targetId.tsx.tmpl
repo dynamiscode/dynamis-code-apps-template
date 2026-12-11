@@ -1,3 +1,5 @@
+import { Checkbox } from '../../../../../../../components/ui/checkbox'
+import { alertVariants } from '../../../../../../../components/ui/alert'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../../../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../../../../../../components/ui/input'
 import { buttonVariants } from '../../../../../../../components/ui/button'
@@ -219,7 +221,7 @@ function PresetApplyPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-4" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -231,7 +233,7 @@ function PresetApplyPage() {
         <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
         <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="underline underline-offset-4" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
       </main>
     )
@@ -342,7 +344,7 @@ function PresetApplyPage() {
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="underline underline-offset-4" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
         <p className="mt-2">
           {labels.target.replace('{{"{{"}}workspace{{"}}"}}', context.targetName)}
@@ -351,12 +353,12 @@ function PresetApplyPage() {
       </header>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
       {notice ? (
-        <p role="status" className="alert alert-success">
+        <p role="status" className={alertVariants({ variant: 'success' })}>
           <span>{notice}</span>
         </p>
       ) : null}
@@ -432,10 +434,8 @@ function PresetApplyPage() {
 
           <form onSubmit={(event) => void submitApply(event)} className="mt-6">
             <label className="flex min-h-11 items-center gap-2" htmlFor="preset-apply-confirm">
-              <input
+              <Checkbox
                 id="preset-apply-confirm"
-                type="checkbox"
-                className="checkbox"
                 checked={confirmApply}
                 disabled={busy}
                 onChange={(event) => setConfirmApply(event.target.checked)}
@@ -479,10 +479,8 @@ function PresetApplyPage() {
                 ))}
               </ShadcnNativeSelect>
               <label className="flex min-h-11 items-center gap-2" htmlFor="preset-replace-confirm">
-                <input
+                <Checkbox
                   id="preset-replace-confirm"
-                  type="checkbox"
-                  className="checkbox"
                   checked={confirmReplace}
                   disabled={busy}
                   onChange={(event) => setConfirmReplace(event.target.checked)}
@@ -531,15 +529,13 @@ function PresetApplyPage() {
                   <option value="set">{labels.set}</option>
                 </ShadcnNativeSelect>
                 {GRANT_CATEGORIES.map((category) => (
-                  <fieldset key={category} className="fieldset">
-                    <legend className="fieldset-legend font-semibold">
+                  <fieldset key={category} className="flex flex-col gap-2">
+                    <legend className="font-semibold">
                       {labels[`grants${category[0].toUpperCase()}${category.slice(1)}`]}
                     </legend>
                     <label className="flex min-h-11 items-center gap-2" htmlFor={`preset-grants-${category}-exercise`}>
-                      <input
+                      <Checkbox
                         id={`preset-grants-${category}-exercise`}
-                        type="checkbox"
-                        className="checkbox"
                         checked={draft.grants[category].exercise}
                         disabled={busy}
                         onChange={(event) =>
@@ -555,10 +551,8 @@ function PresetApplyPage() {
                       <span>{labels.exercise}</span>
                     </label>
                     <label className="flex min-h-11 items-center gap-2" htmlFor={`preset-grants-${category}-delegate`}>
-                      <input
+                      <Checkbox
                         id={`preset-grants-${category}-delegate`}
-                        type="checkbox"
-                        className="checkbox"
                         checked={draft.grants[category].delegate}
                         disabled={busy}
                         onChange={(event) =>

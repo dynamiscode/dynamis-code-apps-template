@@ -70,7 +70,7 @@ function WorkspaceRolesPage() {
       <div>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </div>
     )
@@ -114,7 +114,7 @@ function WorkspaceRolesPage() {
             const parents = parentNames(role)
             return (
               <li key={role.id}>
-                <a className="link wrap-anywhere" href={`/workspaces/${data.roles.workspaceId}/settings/roles/${role.id}`}>
+                <a className="cursor-pointer underline wrap-anywhere" href={`/workspaces/${data.roles.workspaceId}/settings/roles/${role.id}`}>
                   {role.name}
                 </a>
                 {parents !== '' ? <span> — {labels.parents}: {parents}</span> : null}

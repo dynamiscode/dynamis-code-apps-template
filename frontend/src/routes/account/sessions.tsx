@@ -3,6 +3,8 @@ import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/rea
 import { loadSessions, revokeSession } from '../../server/sessions'
 import type { AccountSession } from '../../server/private-ui-types'
 import { Button } from '../../components/ui/button'
+import { Alert } from '../../components/ui/alert'
+import { Badge } from '../../components/ui/badge'
 
 type Locale = 'en' | 'es'
 
@@ -100,14 +102,14 @@ function SessionsPage() {
       </header>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {revoked && !error ? (
-        <div ref={successRef} tabIndex={-1} role="status" className="alert alert-success outline-none">
+        <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
           <span>{labels.revokedFeedback}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {sessions.length === 0 ? (
@@ -120,15 +122,15 @@ function SessionsPage() {
             const authLabel = session.authMethod === 'oidc' ? labels.oidc : labels.localPassword
             const created = formatDate(locale, session.createdAt)
             return (
-              <li key={session.id} className="card min-w-0 bg-base-100 p-5 shadow-sm">
+              <li key={session.id} className="flex min-w-0 flex-col rounded-lg border bg-card p-5 text-card-foreground shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <strong>{authLabel}</strong>
                   {session.oidcProviderId ? <span className="opacity-70">{session.oidcProviderId}</span> : null}
-                  {isCurrent ? <span className="badge badge-info">{labels.current}</span> : null}
+                  {isCurrent ? <Badge variant="secondary">{labels.current}</Badge> : null}
                   {expired ? (
-                    <span className="badge badge-warning">{labels.expired}</span>
+                    <Badge variant="warning">{labels.expired}</Badge>
                   ) : (
-                    <span className="badge badge-success">{labels.active}</span>
+                    <Badge variant="success">{labels.active}</Badge>
                   )}
                 </div>
                 <dl className="my-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))]">

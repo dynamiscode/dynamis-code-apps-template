@@ -1,3 +1,5 @@
+import { Alert } from '../../../../../components/ui/alert'
+import { Checkbox } from '../../../../../components/ui/checkbox'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -191,20 +193,20 @@ function WorkspacePaymentMethodsPage() {
       <p className="text-sm opacity-80">{labels.help}</p>
 
       {saved ? (
-        <p role="status" className="alert alert-success">
+        <Alert role="status" variant="success">
           <span>{labels.saved}</span>
-        </p>
+        </Alert>
       ) : null}
 
       {error ? (
-        <div ref={errorRef} id={errorId} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} id={errorId} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="payment-method-create-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="payment-method-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className="text-lg font-semibold">{labels.add}</h2>
             <form method="post" className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
               <input type="hidden" name="csrf" value={csrf} />
@@ -240,8 +242,8 @@ function WorkspacePaymentMethodsPage() {
               const nameId = `payment-method-name-${index}`
               const enabledId = `payment-method-enabled-${index}`
               return (
-                <li key={method.id} className="card bg-base-100 shadow-xl">
-                  <div className="card-body p-6">
+                <li key={method.id} className="flex flex-col rounded-2xl bg-background shadow-xl">
+                  <div className="flex flex-col gap-2 p-6">
                     <h3 className="font-semibold">
                       {label} · {method.enabled ? labels.statusEnabled : labels.statusDisabled}
                     </h3>
@@ -272,8 +274,8 @@ function WorkspacePaymentMethodsPage() {
                           />
                         </div>
                         <label htmlFor={enabledId} className="flex min-h-11 items-center gap-2">
-                          <input
-                            id={enabledId} name="enabled" type="checkbox" className="toggle"
+                          <Checkbox
+                            id={enabledId} name="enabled"
                             checked={draft.enabled}
                             aria-label={`${labels.enabled} — ${label}`}
                             onChange={(event) =>

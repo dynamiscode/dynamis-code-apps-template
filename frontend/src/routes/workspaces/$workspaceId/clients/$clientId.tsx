@@ -1,3 +1,6 @@
+import { Alert } from '../../../../components/ui/alert'
+import { Badge } from '../../../../components/ui/badge'
+import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
@@ -198,7 +201,7 @@ function ClientDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <p><a href={`${base}/clients`} className="link">{labels.back}</a></p>
+      <p><a href={`${base}/clients`} className="underline underline-offset-2">{labels.back}</a></p>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="min-w-0 break-words text-2xl font-bold">{context.client.displayName}</h1>
         <div className="flex flex-wrap gap-2">
@@ -222,16 +225,16 @@ function ClientDetailPage() {
       </div>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
           {error === labels.changed ? (
             <Button type="button" variant="secondary" size="sm" onClick={() => window.location.reload()}>{labels.reload}</Button>
           ) : null}
-        </div>
+        </Alert>
       ) : null}
 
       {confirmArchive ? (
-        <section role="alertdialog" aria-labelledby="archive-confirm-title" className="card bg-base-100 p-6 shadow-xl">
+        <section role="alertdialog" aria-labelledby="archive-confirm-title" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
           <h2 id="archive-confirm-title" className="font-semibold">{labels.archiveConfirm}</h2>
           <p className="mt-1 break-words">{context.client.displayName}</p>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -251,14 +254,14 @@ function ClientDetailPage() {
       ) : null}
 
       {context.client.possibleDuplicate ? (
-        <div role="status" className="alert alert-warning"><span>{labels.possibleDuplicate}</span></div>
+        <Alert role="status" variant="warning"><span>{labels.possibleDuplicate}</span></Alert>
       ) : null}
       {archived ? (
         <p role="status" className="status-line">{labels.archivedStatus}</p>
       ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
 
-      <section aria-labelledby="client-heading" className="card bg-base-100 p-6 shadow-xl">
+      <section aria-labelledby="client-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
         <h2 id="client-heading" className="sr-only">{context.client.displayName}</h2>
         <dl className="grid grid-cols-1 gap-y-1">
           <CommonField
@@ -287,7 +290,7 @@ function ClientDetailPage() {
       </section>
 
       {context.customValuesVisible ? (
-        <section aria-labelledby="custom-values-heading" className="card bg-base-100 p-6 shadow-xl">
+        <section aria-labelledby="custom-values-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
           <h2 id="custom-values-heading" className="text-xl font-bold">{labels.customFields}</h2>
           {context.customValues.length === 0 ? (
             <p className="mt-2">{labels.valuesNone}</p>
@@ -307,7 +310,7 @@ function ClientDetailPage() {
       ) : null}
 
       {context.engagementsEnabled ? (
-        <section aria-labelledby="engagement-heading" className="card bg-base-100 p-6 shadow-xl">
+        <section aria-labelledby="engagement-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="engagement-heading" className="text-xl font-bold">{labels.engagements}</h2>
             {context.canCreateEngagement && !archived && context.hasOpenStage ? (
@@ -330,7 +333,7 @@ function ClientDetailPage() {
             <ul className="mt-3 flex flex-col gap-2">
               {context.engagements.map((item) => (
                 <li key={item.id}>
-                  <a href={`${base}/engagements/${encodeURIComponent(item.id)}`} className="card card-border block p-4 no-underline hover:bg-base-200 focus-visible:bg-base-200">
+                  <a href={`${base}/engagements/${encodeURIComponent(item.id)}`} className="block rounded-2xl border border-border p-4 no-underline hover:bg-muted focus-visible:bg-muted">
                     <span className="block break-words font-semibold">{item.name}</span>
                     {item.stageName ? (
                       <span className="mt-1 block break-words text-sm">{labels.stage}: {item.stageName}</span>
@@ -343,16 +346,16 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="client-timeline-heading" className="card bg-base-100 p-6 shadow-xl">
+      <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
         <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
         {context.timeline.length === 0 ? (
           <p className="mt-2">{labels.timelineEmpty}</p>
         ) : (
           <ol className="mt-3 flex flex-col gap-4">
             {context.timeline.map((entry) => (
-              <li key={entry.id} id={`timeline-${entry.id}`} className="border-t border-base-300 pt-3">
+              <li key={entry.id} id={`timeline-${entry.id}`} className="border-t border-border pt-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <strong className="badge badge-soft badge-primary">{TYPE_LABELS[locale][entry.type] ?? entry.type}</strong>
+                  <Badge variant="secondary"><strong>{TYPE_LABELS[locale][entry.type] ?? entry.type}</strong></Badge>
                   {entry.channel ? <span className="text-sm">{CHANNEL_LABELS[locale][entry.channel] ?? entry.channel}</span> : null}
                   <time className="text-sm" dateTime={entry.createdAt}>{entry.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</time>
                 </div>
@@ -360,7 +363,7 @@ function ClientDetailPage() {
                 {entry.correctsId ? (
                   <p className="text-sm">
                     {labels.timelineCorrects}:{' '}
-                    <a href={`#timeline-${entry.correctsId}`} className="link">{entry.correctsId}</a>
+                    <a href={`#timeline-${entry.correctsId}`} className="underline underline-offset-2">{entry.correctsId}</a>
                   </p>
                 ) : null}
                 <p className="text-sm">
@@ -529,18 +532,18 @@ function CustomValueField(props: {
             <div className="min-w-0 flex-1">
               <label htmlFor={inputId} className="sr-only">{row.label}</label>
               {row.type === 'yes_no' ? (
-                <select id={inputId} value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="select select-bordered min-h-11 w-full">
+                <NativeSelect id={inputId} value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="min-h-11 w-full">
                   <option value="" disabled>{labels.chooseValue}</option>
                   <option value="true">{labels.yes}</option>
                   <option value="false">{labels.no}</option>
-                </select>
+                </NativeSelect>
               ) : row.type === 'single_choice' ? (
-                <select id={inputId} value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="select select-bordered min-h-11 w-full">
+                <NativeSelect id={inputId} value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="min-h-11 w-full">
                   <option value="" disabled>{labels.chooseValue}</option>
                   {row.choices.map((choice) => (
                     <option key={choice.value} value={choice.value}>{choice.label}</option>
                   ))}
-                </select>
+                </NativeSelect>
               ) : (
                 <Input
                   id={inputId} type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}
@@ -581,7 +584,7 @@ function TimelineForm(props: {
   const [fieldError, setFieldError] = useState<string | null>(null)
   return (
     <form
-      className="mt-6 border-t border-base-300 pt-4"
+      className="mt-6 border-t border-border pt-4"
       onSubmit={async (e) => {
         e.preventDefault()
         setFieldError(null)
@@ -599,36 +602,36 @@ function TimelineForm(props: {
           aria-describedby={fieldError ? 'timeline-text-error' : undefined}
           onChange={(e) => setText(e.target.value)} className="mt-1 min-h-32 w-full"
         />
-        {fieldError ? <p id="timeline-text-error" className="mt-1 text-sm text-error">{fieldError}</p> : null}
+        {fieldError ? <p id="timeline-text-error" className="mt-1 text-sm text-destructive">{fieldError}</p> : null}
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="timeline-type" className="block font-medium">{labels.timelineType}</label>
-          <select id="timeline-type" value={type} disabled={props.busy} onChange={(e) => setType(e.target.value)} className="select select-bordered mt-1 min-h-11 w-full">
+          <NativeSelect id="timeline-type" value={type} disabled={props.busy} onChange={(e) => setType(e.target.value)} className="mt-1 min-h-11 w-full">
             {Object.entries(TYPE_LABELS[locale]).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div>
           <label htmlFor="timeline-channel" className="block font-medium">{labels.timelineChannel} {labels.optional}</label>
-          <select id="timeline-channel" value={channel} disabled={props.busy} onChange={(e) => setChannel(e.target.value)} className="select select-bordered mt-1 min-h-11 w-full">
+          <NativeSelect id="timeline-channel" value={channel} disabled={props.busy} onChange={(e) => setChannel(e.target.value)} className="mt-1 min-h-11 w-full">
             {Object.entries(CHANNEL_LABELS[locale]).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
       </div>
       <details className="mt-3">
         <summary className="cursor-pointer font-medium">{labels.timelineCorrects} {labels.optional}</summary>
         <div className="mt-2">
           <label htmlFor="timeline-corrects" className="block font-medium">{labels.timelineCorrects} {labels.optional}</label>
-          <select id="timeline-corrects" value={correctsId} disabled={props.busy} onChange={(e) => setCorrectsId(e.target.value)} className="select select-bordered mt-1 min-h-11 w-full">
+          <NativeSelect id="timeline-corrects" value={correctsId} disabled={props.busy} onChange={(e) => setCorrectsId(e.target.value)} className="mt-1 min-h-11 w-full">
             <option value="">{labels.timelineNone}</option>
             {props.correctionOptions.map((entry) => (
               <option key={entry.id} value={entry.id}>{entry.id} — {entry.text}</option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
       </details>
       <Button type="submit" className="mt-3 min-h-11" disabled={props.busy} aria-busy={props.busy || undefined}>

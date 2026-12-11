@@ -1,3 +1,5 @@
+import { cardClass } from '../../../../components/ui/card'
+import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
@@ -134,7 +136,7 @@ function MemberTokensPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">
+          <a className="underline underline-offset-4" href="/">
             {labels.home}
           </a>
         </p>
@@ -318,7 +320,7 @@ function MemberTokensPage() {
 
   const errorAlert = (action: MemberTokenAction) =>
     actionError?.action === action ? (
-      <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+      <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}>
         <span>{actionError.text}</span>
       </div>
     ) : null
@@ -331,18 +333,18 @@ function MemberTokensPage() {
       </header>
 
       <p>
-        <a className="link" href={`${base}/settings/tokens`}>
+        <a className="underline underline-offset-4" href={`${base}/settings/tokens`}>
           {labels.tokensLink}
         </a>
       </p>
 
       {savedKind ? (
-        <p role="status" className="alert alert-success">
+        <p role="status" className={alertVariants({ variant: 'success' })}>
           <span>{savedKind === 'saved' ? labels.saved : labels.processed}</span>
         </p>
       ) : null}
       {secret ? (
-        <div role="alert" className="alert alert-warning flex-col items-start">
+        <div role="alert" className={alertVariants({ variant: 'warning', className: 'flex-col items-start' })}>
           <p>{labels.secretWarning}</p>
           <code className="break-all">{secret}</code>
         </div>
@@ -385,8 +387,8 @@ function MemberTokensPage() {
         </>
       ) : null}
 
-      <section aria-labelledby="member-token-create-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="member-token-create-title" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-create-title" className="text-lg font-semibold">
             {labels.createTitle}
           </h2>
@@ -405,8 +407,8 @@ function MemberTokensPage() {
         </div>
       </section>
 
-      <section aria-labelledby="member-token-update-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="member-token-update-title" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-update-title" className="text-lg font-semibold">
             {labels.updateTitle}
           </h2>
@@ -427,8 +429,8 @@ function MemberTokensPage() {
         </div>
       </section>
 
-      <section aria-labelledby="member-token-revoke-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="member-token-revoke-title" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-revoke-title" className="text-lg font-semibold">
             {labels.revokeTitle}
           </h2>

@@ -1,3 +1,4 @@
+import { Alert } from '../../../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
@@ -168,16 +169,16 @@ function FileCopyPage() {
       <h1 tabIndex={-1} autoFocus className="text-2xl font-bold outline-none">{labels.title}</h1>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {phase === 'ready' ? (
         <>
-          <div ref={successRef} tabIndex={-1} role="status" className="alert alert-success outline-none">
+          <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
             <span>{labels.success}</span>
-          </div>
+          </Alert>
           <p>{labels.result}: {copiedName}</p>
           <p>
             <a className={buttonVariants({ variant: 'secondary' })} href={filesPath}>{labels.ret}</a>

@@ -1,3 +1,4 @@
+import { Alert } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -129,7 +130,7 @@ function ManagedConnectionsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -141,7 +142,7 @@ function ManagedConnectionsPage() {
         <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
         <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
       </main>
     )
@@ -203,7 +204,7 @@ function ManagedConnectionsPage() {
       <header>
         <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
         <p className="mt-2">{labels.target.replace('{{workspace}}', view.targetName)}</p>
       </header>
@@ -211,14 +212,14 @@ function ManagedConnectionsPage() {
       {search.error ? <p role="alert" className="alert alert-error">{errorLabel(labels, search.error)}</p> : null}
       {search.saved ? <p role="status" className="alert alert-success">{labels.saved}</p> : null}
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {notice ? (
-        <p role="status" className="alert alert-success">
+        <Alert variant="success" role="status" >
           <span>{notice}</span>
-        </p>
+        </Alert>
       ) : null}
 
       <section>
@@ -232,14 +233,14 @@ function ManagedConnectionsPage() {
       </section>
 
       {view.deliveryFailed ? (
-        <p role="alert" className="alert alert-error">
+        <Alert variant="destructive" role="alert" >
           <span>{labels.deliveryFailed}</span>
-        </p>
+        </Alert>
       ) : null}
       {view.appliedOutdated ? (
-        <p role="status" className="alert">
+        <Alert role="status" >
           <span>{labels.outdated}</span>
-        </p>
+        </Alert>
       ) : null}
 
       <section>
@@ -282,9 +283,9 @@ function ManagedConnectionsPage() {
           <p className="mt-2">{labels.fallback}</p>
           {summary(view.afterRemoval)}
           {!view.afterRemoval.configured ? (
-            <p role="alert" className="alert alert-error mt-2">
+            <Alert variant="destructive" role="alert" className="mt-2">
               <span>{labels.unavailable}</span>
-            </p>
+            </Alert>
           ) : null}
           <form onSubmit={(event) => void submit(event, 'remove')} className="mt-4 flex flex-wrap gap-2">
             <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => setReview('')}>{labels.edit}</Button>

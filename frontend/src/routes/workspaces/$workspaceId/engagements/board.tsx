@@ -1,3 +1,6 @@
+import { Alert } from '../../../../components/ui/alert'
+import { Badge } from '../../../../components/ui/badge'
+import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -152,8 +155,8 @@ function EngagementBoardPage() {
   if (data.status === 'denied') {
     return (
       <div className="flex flex-col gap-4">
-        <a className="link w-fit" href={engagementsHref}>{labels.back}</a>
-        <section className="card min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="engagement-board-denied-heading">
+        <a className="underline underline-offset-2 w-fit" href={engagementsHref}>{labels.back}</a>
+        <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-labelledby="engagement-board-denied-heading">
           <h1 id="engagement-board-denied-heading" className="text-2xl font-bold">{labels.denied}</h1>
           <p className="mt-2">{labels.deniedBody}</p>
         </section>
@@ -166,7 +169,7 @@ function EngagementBoardPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="link w-fit" href={engagementsHref}>{labels.back}</a>
+      <a className="underline underline-offset-2 w-fit" href={engagementsHref}>{labels.back}</a>
       <header>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1">{labels.help}</p>
@@ -186,19 +189,19 @@ function EngagementBoardPage() {
       </nav>
 
       {saved ? (
-        <div role="status" className="alert alert-success">
+        <Alert role="status" variant="success">
           <span>{labels.saved}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {error ? (
-        <div ref={errorRef} id="engagement-board-error" tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} id="engagement-board-error" tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {pending && csrf ? (
-        <section className="card min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="engagement-board-confirm-heading">
+        <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-labelledby="engagement-board-confirm-heading">
           <h2 id="engagement-board-confirm-heading" className="text-xl font-bold">{labels.confirmMove}</h2>
           <p className="mt-2">
             {labels.confirmText} <strong>{pending.item.name}</strong> → <strong>{moveTargetName(pending.stageId)}</strong>
@@ -221,13 +224,13 @@ function EngagementBoardPage() {
           {board.columns.map((column) => (
             <section
               key={column.stage.id}
-              className="card min-w-72 flex-1 bg-base-100 p-4 shadow-xl"
+              className="flex min-w-72 flex-1 flex-col rounded-2xl bg-background p-4 shadow-xl"
               aria-labelledby={`engagement-board-stage-${column.stage.id}`}
             >
               <h2 id={`engagement-board-stage-${column.stage.id}`} className="text-lg font-bold">
                 {column.stage.name}
                 {column.stage.archived ? (
-                  <span className="badge badge-outline ml-2">{labels.archived}</span>
+                  <Badge variant="outline" className="ml-2">{labels.archived}</Badge>
                 ) : null}
               </h2>
               <p className="mt-1 text-sm opacity-80">
@@ -241,7 +244,7 @@ function EngagementBoardPage() {
               ) : (
                 <ul className="mt-3 flex flex-col gap-3">
                   {column.engagements.map((item) => (
-                    <li key={item.id} className="rounded-box bg-base-200 p-3">
+                    <li key={item.id} className="rounded-2xl bg-muted p-3">
                       <p className="font-medium">{item.name}</p>
                       <p className="text-sm opacity-80">{item.clientName}</p>
                       {item.canUpdate && csrf ? (
@@ -249,11 +252,11 @@ function EngagementBoardPage() {
                           <label htmlFor={`move-target-${item.id}`} className="text-sm font-medium">
                             {labels.moveTo}
                           </label>
-                          <select
+                          <NativeSelect
                             id={`move-target-${item.id}`}
                             name="stageId"
                             required
-                            className="select select-bordered min-h-11 w-full"
+                            className="min-h-11 w-full"
                             value={targets[item.id] ?? ''}
                             onChange={(event) =>
                               setTargets((prev) => ({ ...prev, [item.id]: event.target.value }))
@@ -265,7 +268,7 @@ function EngagementBoardPage() {
                               .map((stage) => (
                                 <option key={stage.id} value={stage.id}>{stage.name}</option>
                               ))}
-                          </select>
+                          </NativeSelect>
                           <Button type="submit" variant="outline" className="min-h-11" disabled={busyId !== ''}>
                             {labels.move}
                           </Button>

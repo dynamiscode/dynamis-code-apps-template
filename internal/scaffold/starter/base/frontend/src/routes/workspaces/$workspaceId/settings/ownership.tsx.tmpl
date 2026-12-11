@@ -1,3 +1,6 @@
+import { cardClass } from '../../../../components/ui/card'
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { alertVariants } from '../../../../components/ui/alert'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
@@ -303,12 +306,11 @@ function OwnershipPage() {
   function confirmField(id: string, text: string) {
     return (
       <label htmlFor={id} className="flex min-w-0 items-start gap-2">
-        <input
+        <Checkbox
           id={id}
           name="confirm"
           value="yes"
-          type="checkbox"
-          className="checkbox mt-0.5 shrink-0"
+          className="mt-0.5"
           required
           checked={confirmChecked}
           onChange={(event) => setConfirmChecked(event.target.checked)}
@@ -326,7 +328,7 @@ function OwnershipPage() {
         <a href="/?workspaces=1">{labels.back}</a>
       </p>
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
@@ -338,7 +340,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'propose' && selectedMember ? (
-        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.propose}>
+        <section className={`${cardClass} mt-4 min-w-0 p-5`} aria-label={labels.propose}>
           <p>{labels.proposeExplanation.replace('{{"{{"}}.email{{"}}"}}', selectedMember.email)}</p>
           <form
             method="post"
@@ -372,7 +374,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'pending' && pending ? (
-        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.cancel}>
+        <section className={`${cardClass} mt-4 min-w-0 p-5`} aria-label={labels.cancel}>
           {pending.targetEmail === '' ? (
             <p>{labels.unavailable}</p>
           ) : (
@@ -398,7 +400,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'accept' && pending ? (
-        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.accept}>
+        <section className={`${cardClass} mt-4 min-w-0 p-5`} aria-label={labels.accept}>
           <p>{labels.acceptExplanation}</p>
           <p className="mt-2">
             {labels.expires.replace('{{"{{"}}.time{{"}}"}}', formatTime(locale, pending.expiresAt))}
@@ -421,7 +423,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'leave' ? (
-        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.leave}>
+        <section className={`${cardClass} mt-4 min-w-0 p-5`} aria-label={labels.leave}>
           <p>{labels.leaveExplanation}</p>
           <form
             method="post"

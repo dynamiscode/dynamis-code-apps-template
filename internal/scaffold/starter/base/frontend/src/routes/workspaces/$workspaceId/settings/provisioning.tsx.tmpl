@@ -1,3 +1,6 @@
+import { cardClass } from '../../../../components/ui/card'
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { alertVariants } from '../../../../components/ui/alert'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
@@ -214,27 +217,27 @@ function WorkspaceProvisioningPage() {
       <p className="settings-intro">{labels.description}</p>
 
       {saved ? (
-        <div role="status" className="alert alert-success">
+        <div role="status" className={alertVariants({ variant: 'success' })}>
           <span>{labels.saved}</span>
         </div>
       ) : null}
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
 
-      <section aria-labelledby="scim-endpoint-heading" className="settings-panel card min-w-0 bg-base-100 p-5 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="scim-endpoint-heading" className={`${cardClass} settings-panel min-w-0 p-5`}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-endpoint-heading" className="text-lg font-semibold">{labels.endpoint}</h2>
           <p className="mt-2">{labels.endpointDescription}</p>
           <p className="mt-2 break-all"><code className="breakable">{context.endpoint}</code></p>
         </div>
       </section>
 
-      <section aria-labelledby="scim-default-role-heading" className="settings-panel card min-w-0 bg-base-100 p-5 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="scim-default-role-heading" className={`${cardClass} settings-panel min-w-0 p-5`}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-default-role-heading" className="text-lg font-semibold">{labels.defaultRole}</h2>
           <p className="mt-2">{labels.defaultRoleDescription}</p>
           {context.roles.length === 0 ? (
@@ -244,7 +247,7 @@ function WorkspaceProvisioningPage() {
                 <>
                   <p className="mt-2">{labels.defaultRoleRolesHelp}</p>
                   <p className="mt-2">
-                    <a className="link" href={`/workspaces/${workspaceId}/settings/roles`}>{labels.defaultRoleRolesLink}</a>
+                    <a className="underline underline-offset-4" href={`/workspaces/${workspaceId}/settings/roles`}>{labels.defaultRoleRolesLink}</a>
                   </p>
                 </>
               ) : (
@@ -293,13 +296,13 @@ function WorkspaceProvisioningPage() {
         </div>
       </section>
 
-      <section aria-labelledby="scim-credential-heading" className="settings-panel card min-w-0 bg-base-100 p-5 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="scim-credential-heading" className={`${cardClass} settings-panel min-w-0 p-5`}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-credential-heading" className="text-lg font-semibold">{labels.credential}</h2>
           <p className="mt-2">{labels.credentialDescription}</p>
           {secret ? (
             <>
-              <div role="status" className="alert alert-success mt-4">
+              <div role="status" className={alertVariants({ variant: 'success', className: 'mt-4' })}>
                 <span>{labels.secretWarning}</span>
               </div>
               <label htmlFor="scim-secret" className="sr-only">{labels.copySecret}</label>
@@ -324,16 +327,16 @@ function WorkspaceProvisioningPage() {
         </div>
       </section>
 
-      <section aria-labelledby="scim-revoke-heading" className="settings-panel card min-w-0 border border-error bg-base-100 p-5 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="scim-revoke-heading" className={`${cardClass} settings-panel min-w-0 border-destructive p-5`}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-revoke-heading" className="text-lg font-semibold">{labels.revokeTitle}</h2>
           <p className="mt-2">{labels.revokeDescription}</p>
           <form method="post" action={`/workspaces/${workspaceId}/settings/provisioning`} className="mt-4 flex flex-wrap items-center gap-4" onSubmit={(event) => { event.preventDefault(); void onRevoke() }}>
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="operation" value="revoke" />
             <label className="flex min-h-11 items-center gap-2">
-              <input
-                type="checkbox" name="confirm" required className="checkbox"
+              <Checkbox
+                name="confirm" required
                 checked={revokeConfirmed}
                 aria-label={labels.revokeConfirm}
                 onChange={(event) => setRevokeConfirmed(event.target.checked)}

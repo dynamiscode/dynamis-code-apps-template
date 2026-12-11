@@ -1,3 +1,4 @@
+import { alertVariants } from '../../../../../components/ui/alert'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -168,14 +169,14 @@ function FileCopyPage() {
       <h1 tabIndex={-1} autoFocus className="text-2xl font-bold outline-none">{labels.title}</h1>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
 
       {phase === 'ready' ? (
         <>
-          <div ref={successRef} tabIndex={-1} role="status" className="alert alert-success outline-none">
+          <div ref={successRef} tabIndex={-1} role="status" className={alertVariants({ variant: 'success', className: 'outline-none' })}>
             <span>{labels.success}</span>
           </div>
           <p>{labels.result}: {copiedName}</p>

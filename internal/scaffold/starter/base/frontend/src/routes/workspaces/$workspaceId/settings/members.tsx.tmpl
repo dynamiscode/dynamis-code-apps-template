@@ -1,3 +1,7 @@
+import { cardClass } from '../../../../components/ui/card'
+import { Table } from '../../../../components/ui/table'
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
@@ -207,7 +211,7 @@ function WorkspaceMembersPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">
+          <a className="underline underline-offset-4" href="/">
             {labels.home}
           </a>
         </p>
@@ -343,17 +347,17 @@ function WorkspaceMembersPage() {
           <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
         </header>
         {blindProcessed || search.native ? (
-          <p role="status" className="alert alert-success">
+          <p role="status" className={alertVariants({ variant: 'success' })}>
             <span>{labels.processed}</span>
           </p>
         ) : null}
         {actionError ? (
-          <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+          <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
             <span>{actionError}</span>
           </div>
         ) : null}
-        <section aria-labelledby="blind-remove-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="blind-remove-title" className={cardClass}>
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="blind-remove-title" className="text-lg font-semibold">
               {labels.remove}
             </h2>
@@ -380,7 +384,7 @@ function WorkspaceMembersPage() {
               />
               <p className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
               <label className="mt-4 flex min-h-11 items-center gap-2">
-                <input type="checkbox" name="confirm_remove" value="yes" required className="checkbox" />
+                <Checkbox name="confirm_remove" value="yes" required />
                 <span>{labels.removeConfirm}</span>
               </label>
               <button type="submit" className={buttonVariants({ variant: 'destructive', className: 'mt-4 min-h-11 w-full sm:w-auto' })}>
@@ -430,14 +434,14 @@ function WorkspaceMembersPage() {
         </p>
       ) : null}
 
-      {search.native === 'processed' ? <p role="status" className="alert alert-success"><span>{labels.processed}</span></p> : null}
+      {search.native === 'processed' ? <p role="status" className={alertVariants({ variant: 'success' })}><span>{labels.processed}</span></p> : null}
       {actionWarning ? (
-        <p role="status" className="alert alert-warning">
+        <p role="status" className={alertVariants({ variant: 'warning' })}>
           <span>{labels.notificationFailed}</span>
         </p>
       ) : null}
       {actionError ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{actionError}</span>
         </div>
       ) : null}
@@ -482,7 +486,7 @@ function WorkspaceMembersPage() {
           {labels.search}
         </button>
         {search.q || search.role || search.email ? (
-          <a className="link min-h-11 content-center" href={`${pagePath}${search.sort ? `?sort=${search.sort}` : ''}`}>
+          <a className="underline underline-offset-4 min-h-11 content-center" href={`${pagePath}${search.sort ? `?sort=${search.sort}` : ''}`}>
             {labels.clearFilters}
           </a>
         ) : null}
@@ -493,8 +497,8 @@ function WorkspaceMembersPage() {
           {labels.none}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-box">
-          <table className="table w-full">
+        <div className="overflow-x-auto rounded-sm">
+          <Table>
             <thead>
               <tr>
                 {columns.map((column) => (
@@ -569,7 +573,7 @@ function WorkspaceMembersPage() {
                             <fieldset className="mt-3">
                               <legend className="text-sm">{labels.adminChangeConsequence}</legend>
                               <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
-                                <input type="checkbox" name="confirm_role" value="yes" required className="checkbox" />
+                                <Checkbox name="confirm_role" value="yes" required />
                                 <span>{labels.adminChangeConfirm}</span>
                               </label>
                               <button type="submit" data-webmcp-control="" className={buttonVariants({ variant: 'default', className: 'mt-2 min-h-11 w-full sm:w-auto' })}>
@@ -592,14 +596,12 @@ function WorkspaceMembersPage() {
                               htmlFor={`confirm-remove-${member.id}`}
                               className="mt-2 flex min-h-11 items-center gap-2 text-sm"
                             >
-                              <input
+                              <Checkbox
                                 id={`confirm-remove-${member.id}`}
-                                type="checkbox"
                                 name="confirm_remove"
                                 value="yes"
                                 required
                                 aria-describedby={`remove-consequence-${member.id}`}
-                                className="checkbox"
                               />
                               <span>{labels.removeConfirm}</span>
                             </label>
@@ -624,7 +626,7 @@ function WorkspaceMembersPage() {
                 )
               })}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
 
