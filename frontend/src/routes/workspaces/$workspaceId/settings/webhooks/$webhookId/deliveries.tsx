@@ -6,7 +6,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
 import type { WebhookDeliveriesContext } from '../../../../../../server/private-ui-types'
-import { headingPageClass } from '../../../../../../lib/table-classes'
+import { headingPageClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 type WebhookDelivery = WebhookDeliveriesContext['deliveries'][number]
 
@@ -123,14 +123,14 @@ function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: Webhook
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </main>
     )
   }
   if (data.status === 'denied') {
     return (
       <DeniedScreen title={labels.denied} body={labels.deniedBody} alert={false}>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </DeniedScreen>
     )
   }
@@ -140,7 +140,7 @@ function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: Webhook
       <main>
         <h1 className={headingPageClass}>{notFound ? labels.notFound : labels.invalid}</h1>
         <p className="mt-2">{notFound ? labels.notFoundBody : labels.invalidBody}</p>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: workspaceIdParam }}>{labels.back}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: workspaceIdParam }}>{labels.back}</Link></p>
       </main>
     )
   }
@@ -210,14 +210,14 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </main>
     )
   }
   if (data.status === 'denied') {
     return (
       <DeniedScreen title={labels.denied} body={labels.deniedBody} alert={false}>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </DeniedScreen>
     )
   }
@@ -227,7 +227,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
       <main>
         <h1 className={headingPageClass}>{notFound ? labels.notFound : labels.invalid}</h1>
         <p className="mt-2">{notFound ? labels.notFoundBody : labels.invalidBody}</p>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
       </main>
     )
   }
@@ -237,7 +237,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
   return (
     <main>
       <p className="eyebrow">{labels.eyebrow}</p>
-      <p><Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+      <p><Link className={textLinkClass} to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
       <h1 className="text-2xl font-bold wrap-anywhere">{context.webhookName}</h1>
       <h2 className="mt-4 text-xl font-bold">{labels.history}</h2>
       {context.deliveries.length > 0 ? (

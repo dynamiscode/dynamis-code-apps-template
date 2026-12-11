@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
@@ -17,7 +17,7 @@ import {
   setProvisioningDefaultRole,
   type WorkspaceProvisioningView,
 } from '../../../../server/provisioning'
-import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
 import { handleProvisioningForm } from '../../../../server/provisioning-form'
 
 
@@ -162,30 +162,26 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
     kind: 'create' | 'revoke' | 'role',
     onSuccess: (result: NonNullable<Outcome['result']>) => Promise<void> | void,
   ) {
-    try {
-      const result = await outcome
-      if (result.status === 401) {
-        const returnTo = `/workspaces/${workspaceId}/settings/provisioning`
-        window.location.href = `/login?return_to=${encodeURIComponent(returnTo)}`
-        return
-      }
-      if (result.status === 200 && result.result) {
+    const kindFailure = kind === 'create' ? labels.createFailed : kind === 'revoke' ? labels.revokeFailed : labels.invalidAction
+    await submitMutation({
+      fn: () => outcome,
+      setBusy,
+      setError,
+      problemText: (problem) => showProblem(problem, {
+        'confirmation-required': labels.confirmRequired,
+        forbidden: labels.failure,
+      }, kindFailure),
+      failureText: kindFailure,
+      loginReturnTo: `/workspaces/${workspaceId}/settings/provisioning`,
+      isSuccess: (result) => result.status === 200 && result.result !== null,
+      onSuccess: async (result) => {
         setError(null)
-        await onSuccess(result.result)
-        return
-      }
-      const code = result.problem?.code
-      if (code === 'confirmation-required') setError(labels.confirmRequired)
-      else if (code === 'forbidden') setError(labels.failure)
-      else if (kind === 'create') setError(labels.createFailed)
-      else if (kind === 'revoke') setError(labels.revokeFailed)
-      else setError(labels.invalidAction)
-      await queryClient.invalidateQueries({ queryKey: ['workspace-provisioning', { workspaceId: routeWorkspaceId }] })
-    } catch {
-      setError(kind === 'create' ? labels.createFailed : kind === 'revoke' ? labels.revokeFailed : labels.invalidAction)
-    } finally {
-      setBusy(null)
-    }
+        await onSuccess(result as NonNullable<Outcome['result']>)
+      },
+      onProblem: async () => {
+        await queryClient.invalidateQueries({ queryKey: ['workspace-provisioning', { workspaceId: routeWorkspaceId }] })
+      },
+    })
   }
 
   async function onCreate() {
@@ -278,7 +274,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
                 <>
                   <p className="mt-2">{labels.defaultRoleRolesHelp}</p>
                   <p className="mt-2">
-                    <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/roles" params={{ workspaceId: String(workspaceId) }}>{labels.defaultRoleRolesLink}</Link>
+                    <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/roles" params={{ workspaceId: String(workspaceId) }}>{labels.defaultRoleRolesLink}</Link>
                   </p>
                 </>
               ) : (

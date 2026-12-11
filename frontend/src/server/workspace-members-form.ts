@@ -1,6 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
@@ -8,10 +9,11 @@ export async function handleWorkspaceMembersForm(request: Request, workspaceId: 
   const headers = { 'Cache-Control': 'private, no-store' }
   const base = `/workspaces/${workspaceId}/settings/members`
   const cookies = getCookies()
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin || !Number.isSafeInteger(workspaceId) || workspaceId < 1) {
+  if (!checkOrigin(request) || !Number.isSafeInteger(workspaceId) || workspaceId < 1) {
     return new Response('Forbidden', { status: 403, headers })
   }
-  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(base)}` } })
+  const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: base, headers })
+  if (signedOut) return signedOut
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
@@ -37,7 +39,7 @@ export async function handleWorkspaceMembersForm(request: Request, workspaceId: 
   } catch {
     // Preserve submitted values when the service is unavailable.
   }
-  if (response?.status === 401) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(base)}` } })
+  if (response?.status === 401) return loginRedirect(base, headers)
   if (response?.ok) {
     const result: { removedSelf?: boolean; notificationWarning?: boolean } = await response.json()
     const location = result.removedSelf && value('blind') !== '1' ? '/?membership=left' : `${base}?native=${result.notificationWarning ? 'warning' : 'processed'}`
@@ -63,6 +65,5 @@ export async function handleWorkspaceMembersForm(request: Request, workspaceId: 
   const message = problem?.code === 'last-owner' ? text.lastOwner : problem?.code === 'member-not-found' ? text.notFound : text.failed
   const roleField = action === 'role' ? `<label>${text.role} <select name="role"><option value="member"${role === 'member' ? ' selected' : ''}>${text.member}</option><option value="admin"${role === 'admin' ? ' selected' : ''}>${text.admin}</option></select></label>` : ''
   const confirmName = action === 'role' ? 'confirm_role' : 'confirm_remove'
-  const body = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${text.title}</title></head><body><main><h1>${text.title}</h1><p role="alert">${message}</p><form method="post" action="${base}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="action" value="${action}"><input type="hidden" name="blind" value="${value('blind') === '1' ? '1' : ''}"><label>${text.memberId} <input name="member_id" type="number" min="1" required value="${escapeHTML(value('member_id'))}"></label>${roleField}<label><input type="checkbox" name="${confirmName}" value="yes" required${confirmed ? ' checked' : ''}> ${action === 'role' ? text.confirmRole : text.confirmRemove}</label><button type="submit">${text.retry}</button></form><p><a href="${base}">${text.back}</a></p></main></body></html>`
-  return new Response(body, { status: response?.status ?? 503, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
+  return retryPage({ lang: locale, title: text.title, message, content: `<form method="post" action="${base}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="action" value="${action}"><input type="hidden" name="blind" value="${value('blind') === '1' ? '1' : ''}"><label>${text.memberId} <input name="member_id" type="number" min="1" required value="${escapeHTML(value('member_id'))}"></label>${roleField}<label><input type="checkbox" name="${confirmName}" value="yes" required${confirmed ? ' checked' : ''}> ${action === 'role' ? text.confirmRole : text.confirmRemove}</label><button type="submit">${text.retry}</button></form>`, backLink: { href: base, label: text.back }, viewport: 'width=device-width,initial-scale=1', status: response?.status ?? 503, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
 }

@@ -6,7 +6,7 @@ import { createLabels, withCommonLabels, useLocale, type Locale } from '../../..
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { workspaceRolesOptions, type WorkspaceRolesView } from '../../../../server/workspace-roles'
 import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
-import { headingPageClass } from '../../../../lib/table-classes'
+import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
 
 
 const LABELS = withCommonLabels({
@@ -111,7 +111,7 @@ function WorkspaceRolesContent({ workspaceId: routeWorkspaceId }: { workspaceId:
       <div>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </div>
     )

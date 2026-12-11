@@ -1,6 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, parseWorkspaceParam, requireSessionRedirect } from './native-form'
 import type { ManagementPresetControls, PresetApplyContext, PresetPreviewResult } from './private-ui-types'
 
 const limits = ['descendants', 'memberships', 'clients', 'retainedBytes'] as const
@@ -9,12 +10,13 @@ const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<',
 
 export const handleNativePresetApply = createServerOnlyFn(async (request: Request, workspace: string, target: string): Promise<Response> => {
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'same-origin' }
-  const workspaceId = Number(workspace), targetId = Number(target)
-  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !Number.isSafeInteger(targetId) || targetId < 1) return new Response('Invalid workspace', { status: 400, headers })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
+  const workspaceId = parseWorkspaceParam(workspace, { safe: true }), targetId = parseWorkspaceParam(target, { safe: true })
+  if (workspaceId === null || targetId === null) return new Response('Invalid workspace', { status: 400, headers })
+  if (!checkOrigin(request)) return new Response('Forbidden', { status: 403, headers })
   const page = `/workspaces/${workspaceId}/settings/managed-workspaces/presets/apply/${targetId}`
   const cookies = getCookies()
-  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+  const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: page, headers })
+  if (signedOut) return signedOut
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const value = (key: string) => { const item = form.get(key); return typeof item === 'string' ? item : '' }

@@ -1,5 +1,5 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -14,7 +14,7 @@ import {
   saveIntakeEmailAuthority,
   type IntakeEmailAuthorityView,
 } from '../../../../../server/intake-email-authority'
-import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../lib/table-classes'
 import type { IntakeEmailAuthorityContext } from '../../../../../server/private-ui-types'
 
 
@@ -99,7 +99,7 @@ function IntakeEmailAuthorityStatusView({ data }: { data: IntakeEmailAuthorityVi
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -118,7 +118,6 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
   const initial: IntakeEmailAuthorityContext | null = data.status === 'ok' ? data.context : null
   const workspaceId = initial?.workspaceId ?? 0
   const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/authorities/intake-email`)
   const [context, setContext] = useState<IntakeEmailAuthorityContext | null>(initial)
   const [saved, setSaved] = useState(false)
   const [retried, setRetried] = useState(false)
@@ -141,19 +140,23 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
       setSaveError(null)
       setSaved(false)
       setRetried(false)
-      try {
-        const result = await saveIntakeEmailAuthority({ data: { workspaceId, body: { tokenId: value.tokenId }, csrf: csrfToken } })
-        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-        if (result.problem || !result.context) {
-          setSaveError(saveErrorText(result.problem?.code, result.problem?.detail))
-          return
-        }
-        setContext(result.context)
-        saveForm.setFieldValue('tokenId', result.context.currentTokenId)
-        setSaved(true)
-      } catch {
-        setSaveError(labels.unable)
-      }
+      await submitMutation({
+        fn: async () => {
+          const result = await saveIntakeEmailAuthority({ data: { workspaceId, body: { tokenId: value.tokenId }, csrf: csrfToken } })
+          return { status: result.status, result: result.context, problem: result.problem }
+        },
+        setError: setSaveError,
+        problemText: (problem) => saveErrorText(problem?.code, problem?.detail),
+        failureText: labels.unable,
+        loginReturnTo: `/workspaces/${workspaceId}/settings/authorities/intake-email`,
+        isSuccess: (outcome) => !outcome.problem && outcome.result !== null,
+        onSuccess: async (result) => {
+          if (!result) return
+          setContext(result)
+          saveForm.setFieldValue('tokenId', result.currentTokenId)
+          setSaved(true)
+        },
+      })
     },
   }))
   const [clearBusy, setClearBusy] = useState<string | null>(null)
@@ -164,19 +167,23 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
       setSaveError(null)
       setSaved(false)
       setRetried(false)
-      try {
-        const result = await clearIntakeEmailAuthority({ data: { workspaceId, csrf: csrfToken } })
-        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-        if (result.problem || !result.context) {
-          setSaveError(saveErrorText(result.problem?.code, result.problem?.detail))
-          return
-        }
-        setContext(result.context)
-        saveForm.setFieldValue('tokenId', result.context.currentTokenId)
-        setSaved(true)
-      } catch {
-        setSaveError(labels.unable)
-      }
+      await submitMutation({
+        fn: async () => {
+          const result = await clearIntakeEmailAuthority({ data: { workspaceId, csrf: csrfToken } })
+          return { status: result.status, result: result.context, problem: result.problem }
+        },
+        setError: setSaveError,
+        problemText: (problem) => saveErrorText(problem?.code, problem?.detail),
+        failureText: labels.unable,
+        loginReturnTo: `/workspaces/${workspaceId}/settings/authorities/intake-email`,
+        isSuccess: (outcome) => !outcome.problem && outcome.result !== null,
+        onSuccess: async (result) => {
+          if (!result) return
+          setContext(result)
+          saveForm.setFieldValue('tokenId', result.currentTokenId)
+          setSaved(true)
+        },
+      })
     },
   }))
   const [retryBusy, setRetryBusy] = useState<string | null>(null)
@@ -187,23 +194,26 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
       setRetryError(null)
       setSaved(false)
       setRetried(false)
-      try {
-        const result = await retryIntakeEmailDeliveries({ data: { workspaceId, csrf: csrfToken } })
-        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-        if (result.problem || !result.context) {
-          setRetryError(
-            result.problem?.code === 'intake-email-retry-failed' ? labels.retryFailed
-              : result.problem?.code === 'workspace-forbidden' ? labels.deniedBody
-                : (result.problem?.detail ?? labels.unable),
-          )
-          return
-        }
-        setContext(result.context)
-        saveForm.setFieldValue('tokenId', result.context.currentTokenId)
-        setRetried(true)
-      } catch {
-        setRetryError(labels.retryFailed)
-      }
+      await submitMutation({
+        fn: async () => {
+          const result = await retryIntakeEmailDeliveries({ data: { workspaceId, csrf: csrfToken } })
+          return { status: result.status, result: result.context, problem: result.problem }
+        },
+        setError: setRetryError,
+        problemText: (problem) => showProblem(problem, {
+          'intake-email-retry-failed': labels.retryFailed,
+          'workspace-forbidden': labels.deniedBody,
+        }, problem?.detail ?? labels.unable),
+        failureText: labels.retryFailed,
+        loginReturnTo: `/workspaces/${workspaceId}/settings/authorities/intake-email`,
+        isSuccess: (outcome) => !outcome.problem && outcome.result !== null,
+        onSuccess: async (result) => {
+          if (!result) return
+          setContext(result)
+          saveForm.setFieldValue('tokenId', result.currentTokenId)
+          setRetried(true)
+        },
+      })
     },
   }))
   const saving = saveBusy !== null
@@ -219,7 +229,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )

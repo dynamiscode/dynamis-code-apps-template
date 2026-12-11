@@ -1,6 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { PresetAction, PresetControls, PresetInvitationContext, PresetInvitationReviewResult, PresetInvitationSendResult, ShellContext } from './private-ui-types'
 
 const limits = ['descendants', 'memberships', 'clients', 'retainedBytes'] as const
@@ -9,18 +10,19 @@ const escape = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&
 const hidden = (name: string, value: string) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`
 
 export const handlePresetInvitationForm = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
-  const id = Number(workspace)
+  const id = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/managed-workspaces/presets/invitations/new`
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
   let es = false
   const t = (en: string, spanish: string) => es ? spanish : en
-  const render = (body: string, status = 200) => new Response(`<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t('Send a preset invitation', 'Enviar una invitación con preajuste')}</title></head><body><main><h1>${t('Send a preset invitation', 'Enviar una invitación con preajuste')}</h1>${body}<p><a href="${escape(page)}">${t('Start again', 'Empezar de nuevo')}</a></p></main></body></html>`, { status, headers })
+  const render = (body: string, status = 200) => retryPage({ lang: es ? 'es' : 'en', title: t('Send a preset invitation', 'Enviar una invitación con preajuste'), content: body, backLink: { href: escape(page), label: t('Start again', 'Empezar de nuevo') }, viewport: 'width=device-width,initial-scale=1', status, headers })
   const fail = (status: number) => render(`<p role="alert">${t('Request not permitted.', 'Solicitud no permitida.')}</p>`, status)
-  if (!Number.isSafeInteger(id) || id < 1) return fail(400)
+  if (id === null) return fail(400)
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
-  if (!session) return new Response(null, { status: 303, headers: { 'Cache-Control': 'private, no-store', Location: `/login?return_to=${encodeURIComponent(page)}` } })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return fail(403)
+  const signedOut = requireSessionRedirect({ session, returnTo: page, headers: { 'Cache-Control': 'private, no-store' } })
+  if (signedOut) return signedOut
+  if (!checkOrigin(request)) return fail(403)
   let form: FormData
   try { form = await request.formData() } catch { return fail(400) }
   const value = (key: string) => { const entry = form.get(key); return typeof entry === 'string' ? entry : '' }
@@ -37,7 +39,7 @@ export const handlePresetInvitationForm = createServerOnlyFn(async (request: Req
     const shell: ShellContext = await shellResponse.json()
     es = shell.user.locale === 'es'
   }
-  if (contextResponse?.status === 401) return new Response(null, { status: 303, headers: { 'Cache-Control': 'private, no-store', Location: `/login?return_to=${encodeURIComponent(page)}` } })
+  if (contextResponse?.status === 401) return loginRedirect(page, { 'Cache-Control': 'private, no-store' })
   if (contextResponse?.status === 403 || contextResponse?.status === 404) return fail(contextResponse.status)
   if (!contextResponse?.ok) {
     const draft = [...form.entries()].filter(([name, entry]) => name !== 'csrf' && name !== 'reviewToken' && typeof entry === 'string').map(([name, entry]) => `<p><label>${escape(name)} <input value="${escape(String(entry))}" readonly></label></p>`).join('')

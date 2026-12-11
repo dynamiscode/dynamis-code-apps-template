@@ -1,17 +1,19 @@
 import { getCookies } from '@tanstack/react-start/server'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { WorkspaceCatalogContext } from './private-ui-types'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
 export async function handleCatalogCreate(request: Request, rawWorkspaceId: string): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store' }
-  const workspaceId = Number(rawWorkspaceId)
-  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
+  const workspaceId = parseWorkspaceParam(rawWorkspaceId, { safe: true })
+  if (workspaceId === null) return new Response('Invalid workspace', { status: 400, headers })
   const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/catalog`
   const cookies = getCookies()
-  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page + '?create=true')}` } })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
+  const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: `${page}?create=true`, headers })
+  if (signedOut) return signedOut
+  if (!checkOrigin(request)) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
@@ -52,15 +54,13 @@ export async function handleCatalogCreate(request: Request, rawWorkspaceId: stri
     ? { title: 'Añadir entrada', name: 'Nombre', duration: 'Duración en minutos (opcional)', amount: 'Precio (opcional)', currency: 'Moneda', retry: 'Crear', back: 'Volver al catálogo', invalid: 'Revisa los campos obligatorios, la duración y el precio.', forbidden: 'No tienes permiso para hacer este cambio.', failure: 'No se pudo completar la solicitud. Revisa el catálogo antes de volver a intentarlo.' }
     : { title: 'Add entry', name: 'Name', duration: 'Duration in minutes (optional)', amount: 'Price (optional)', currency: 'Currency', retry: 'Create', back: 'Back to catalog', invalid: 'Check the required fields, duration, and price.', forbidden: 'You do not have permission to make this change.', failure: 'The request could not be completed. Check the catalog before trying again.' }
   const message = !validDuration || problem?.code === 'catalog-invalid' ? labels.invalid : response?.status === 403 ? labels.forbidden : labels.failure
-  return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${labels.title}</title></head><body><main><h1>${labels.title}</h1><p role="alert">${message}</p><form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="locale" value="${spanish ? 'es' : 'en'}"><p><label>${labels.name} <input name="name" value="${escapeHTML(name)}" required></label></p><p><label>${labels.duration} <input name="duration_minutes" type="number" min="1" step="1" value="${escapeHTML(duration)}"></label></p><p><label>${labels.amount} <input name="amount" inputmode="decimal" value="${escapeHTML(amount)}"></label></p><p><label>${labels.currency} <select name="currency" required>${unavailable}${options}</select></label></p><button type="submit"${currencies.length ? '' : ' disabled'}>${labels.retry}</button></form><p><a href="${escapeHTML(page)}">${labels.back}</a></p></main></body></html>`, {
-    status: response?.status ?? (validDuration ? 503 : 422), headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
-  })
+  return retryPage({ lang: spanish ? 'es' : 'en', title: labels.title, message, content: `<form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="locale" value="${spanish ? 'es' : 'en'}"><p><label>${labels.name} <input name="name" value="${escapeHTML(name)}" required></label></p><p><label>${labels.duration} <input name="duration_minutes" type="number" min="1" step="1" value="${escapeHTML(duration)}"></label></p><p><label>${labels.amount} <input name="amount" inputmode="decimal" value="${escapeHTML(amount)}"></label></p><p><label>${labels.currency} <select name="currency" required>${unavailable}${options}</select></label></p><button type="submit"${currencies.length ? '' : ' disabled'}>${labels.retry}</button></form>`, backLink: { href: escapeHTML(page), label: labels.back }, viewport: 'width=device-width,initial-scale=1', status: response?.status ?? (validDuration ? 503 : 422), headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
 }
 
 export async function handleCatalogMutation(request: Request, rawWorkspaceId: string): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store' }
-  const workspaceId = Number(rawWorkspaceId)
-  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
+  const workspaceId = parseWorkspaceParam(rawWorkspaceId, { safe: true })
+  if (workspaceId === null) return new Response('Invalid workspace', { status: 400, headers })
   const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/catalog`
   let form: FormData
   try { form = await request.clone().formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
@@ -68,8 +68,9 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
   const action = text('action')
   if (!action) return handleCatalogCreate(request, rawWorkspaceId)
   const cookies = getCookies()
-  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
+  const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: page, headers })
+  if (signedOut) return signedOut
+  if (!checkOrigin(request)) return new Response('Forbidden', { status: 403, headers })
   const csrf = text('csrf')
   if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
   const entryId = text('entry')
@@ -148,7 +149,5 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
       : action === 'delete-entry' ? `<p>${labels.confirmEntry}</p>` : action === 'delete-price' ? `<p>${labels.confirmPrice}</p>` : ''
   const canRetry = Boolean(allowed && entry && (!editing || latestRevision) && (action !== 'delete-price' || currentPrice))
   const retry = canRetry ? `<form method="post" action="${escapeHTML(page)}">${hidden('csrf', csrf)}${hidden('locale', spanish ? 'es' : 'en')}${hidden('action', action)}${hidden('entry', entryId)}${hidden('price', priceId)}${editing ? hidden('revision', String(latestRevision)) : ''}${fields}<button type="submit" name="confirm" value="true">${labels.retry}</button></form>` : `<fieldset disabled>${fields}</fieldset>`
-  return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${labels.title}</title></head><body><main><h1>${labels.title}</h1><p role="alert">${message}</p>${current}${retry}<p><a href="${escapeHTML(page + '?entry=' + encodeURIComponent(entryId))}">${labels.back}</a></p></main></body></html>`, {
-    status: response?.status ?? (valid ? 503 : 422), headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
-  })
+  return retryPage({ lang: spanish ? 'es' : 'en', title: labels.title, message, content: `${current}${retry}`, backLink: { href: escapeHTML(page + '?entry=' + encodeURIComponent(entryId)), label: labels.back }, viewport: 'width=device-width,initial-scale=1', status: response?.status ?? (valid ? 503 : 422), headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
 }

@@ -31,6 +31,7 @@ mock.module('./private-ui', () => { const mocked = {
   ownershipReauthCookieName: 'ownership_reauth',
   oidcFlowCookieNames: ['oidc_flow', 'oidc_browser', 'oidc_state', 'oidc_verifier', 'oidc_nonce', 'oidc_return'],
   readProblem: async (response) => response.json(),
+  clearSessionOn401: (response, clear) => { if (response?.status !== 401) return false; clear(); return true },
   privateUIFetch: async (request) => {
     calls.push(request)
     if (request.method === 'POST') {

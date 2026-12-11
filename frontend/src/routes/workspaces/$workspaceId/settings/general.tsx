@@ -1,6 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
-import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
@@ -9,7 +9,7 @@ import { createLabels, withCommonLabels, useLocale, type Locale } from '../../..
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, workspaceGeneralSettingsOptions, type WorkspaceGeneralSettingsView } from '../../../../server/workspace-general'
 import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
-import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
 
 type WorkspaceLocale = '' | 'en' | 'es'
 type NotificationKind = 'security' | 'workspace' | 'system'
@@ -94,7 +94,7 @@ function WorkspaceGeneralSettingsStatusView({ data }: { data: WorkspaceGeneralSe
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -120,7 +120,6 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
   const initialChoice: WorkspaceLocale = general?.locale === 'es' || general?.locale === 'en' ? general.locale : ''
   const workspaceId = general?.workspaceId ?? 0
   const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/general`)
   const [localeError, setLocaleError] = useState<string | null>(null)
   const [notificationError, setNotificationError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -134,25 +133,26 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
     onSubmit: async (value) => {
       setLocaleError(null)
       setSaved(false)
-      try {
-        const result = await updateWorkspaceGeneralSettings({ data: { workspaceId, locale: value.locale, csrf: csrfToken } })
-        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-        if (result.problem) {
-          setLocaleError(
-            result.problem.code === 'invalid-locale' ? labels.invalidLocale
-              : result.problem.code === 'workspace-forbidden' ? labels.deniedBody
-                : (result.problem.detail ?? labels.unableLocale),
-          )
-          return
-        }
-        setSaved(true)
-        if (result.general?.canRead && (result.general.locale === 'en' || result.general.locale === 'es')) {
-          localeForm.setFieldValue('locale', result.general.locale)
-        }
-        await queryClient.invalidateQueries({ queryKey: ['workspace-general-settings', { workspaceId: routeWorkspaceId }] })
-      } catch {
-        setLocaleError(labels.unableLocale)
-      }
+      await submitMutation({
+        fn: async () => {
+          const result = await updateWorkspaceGeneralSettings({ data: { workspaceId, locale: value.locale, csrf: csrfToken } })
+          return { status: result.status, result: result.general, problem: result.problem }
+        },
+        setError: setLocaleError,
+        problemText: (problem) => showProblem(problem, {
+          'invalid-locale': labels.invalidLocale,
+          'workspace-forbidden': labels.deniedBody,
+        }, problem?.detail ?? labels.unableLocale),
+        failureText: labels.unableLocale,
+        loginReturnTo: `/workspaces/${workspaceId}/settings/general`,
+        onSuccess: async (result) => {
+          setSaved(true)
+          if (result?.canRead && (result.locale === 'en' || result.locale === 'es')) {
+            localeForm.setFieldValue('locale', result.locale)
+          }
+          await queryClient.invalidateQueries({ queryKey: ['workspace-general-settings', { workspaceId: routeWorkspaceId }] })
+        },
+      })
     },
   }))
   const savingLocale = localeBusy !== null
@@ -164,22 +164,23 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
     onSubmit: async (value) => {
       setNotificationError(null)
       setSaved(false)
-      try {
-        const result = await updateWorkspaceGeneralNotificationPreference({ data: { workspaceId, notificationType: value.notificationType, enabled: value.enabled === 'true', csrf: csrfToken } })
-        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-        if (result.problem) {
-          setNotificationError(
-            result.problem.code === 'notification-preference-invalid' ? labels.invalidNotification
-              : result.problem.code === 'workspace-forbidden' ? labels.deniedBody
-                : (result.problem.detail ?? labels.unableNotification),
-          )
-          return
-        }
-        setSaved(true)
-        await queryClient.invalidateQueries({ queryKey: ['workspace-general-settings', { workspaceId: routeWorkspaceId }] })
-      } catch {
-        setNotificationError(labels.unableNotification)
-      }
+      await submitMutation({
+        fn: async () => {
+          const result = await updateWorkspaceGeneralNotificationPreference({ data: { workspaceId, notificationType: value.notificationType, enabled: value.enabled === 'true', csrf: csrfToken } })
+          return { status: result.status, result: result.general, problem: result.problem }
+        },
+        setError: setNotificationError,
+        problemText: (problem) => showProblem(problem, {
+          'notification-preference-invalid': labels.invalidNotification,
+          'workspace-forbidden': labels.deniedBody,
+        }, problem?.detail ?? labels.unableNotification),
+        failureText: labels.unableNotification,
+        loginReturnTo: `/workspaces/${workspaceId}/settings/general`,
+        onSuccess: async () => {
+          setSaved(true)
+          await queryClient.invalidateQueries({ queryKey: ['workspace-general-settings', { workspaceId: routeWorkspaceId }] })
+        },
+      })
     },
   }))
   const savingNotification = notificationBusy !== null
@@ -191,7 +192,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )

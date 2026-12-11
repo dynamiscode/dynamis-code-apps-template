@@ -6,7 +6,7 @@ import type {
   ManagedLimitsSaveRequest,
   ManagedLimitsValidationProblem,
 } from './private-ui-types'
-import { fetchAuthed, readProblem } from './private-ui'
+import { clearSessionOn401, fetchAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -28,10 +28,7 @@ export const loadManagedLimits = createServerFn({ method: 'GET' }).middleware([s
       path: limitsPath(data.workspaceId, data.targetId),
       method: 'GET',
     })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return { status: 'signed-out' }
     if (response.status === 403) return { status: 'denied' }
     if (response.status === 400) return { status: 'invalid-target' }
     if (!response.ok) {
@@ -86,7 +83,7 @@ export const saveManagedLimits = createServerFn({ method: 'POST' }).middleware([
       csrf: data.csrf,
       body: data.body,
     })
-    if (response.status === 401) clearSessionCookies()
+    clearSessionOn401(response, clearSessionCookies)
     if (!response.ok)
       return { status: response.status, result: null, problem: (await readProblem(response)) as ManagedLimitsProblem | null }
     return { status: response.status, result: (await response.json()) as ManagedLimitsContext, problem: null }

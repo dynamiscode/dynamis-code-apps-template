@@ -22,7 +22,7 @@ import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 import { formatClientFilterDate } from '../../../../components/client-date'
 import { useAsyncThrottler } from '@tanstack/react-pacer'
 import { useAppForm } from '../../../../lib/app-form'
-import { createLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
+import { withCommonLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
@@ -32,10 +32,9 @@ import { EmptyState } from '../../../../lib/empty-state'
 import { z } from 'zod'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   title: 'Clients',
   signedOut: 'You are signed out',
-  home: 'Home',
   denied: 'Clients are not available',
   deniedBody: 'You do not have access to clients in this workspace.',
   search: 'Search',
@@ -92,7 +91,6 @@ const LABELS = createLabels({
 }, {
   title: 'Clientes',
   signedOut: 'Tu sesión terminó',
-  home: 'Inicio',
   denied: 'Los clientes no están disponibles',
   deniedBody: 'No tienes acceso a los clientes en este espacio de trabajo.',
   search: 'Buscar',

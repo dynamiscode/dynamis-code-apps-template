@@ -12,7 +12,7 @@ import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../serv
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { loadManagedLimits, managedLimitsOptions, saveManagedLimits, type ManagedLimitsView } from '../../../../../../server/managed-limits'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
-import { headingPageClass, headingSectionClass } from '../../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
 
@@ -116,7 +116,7 @@ function ManagedLimitsStatusView({ data }: { data: ManagedLimitsView }) {
     <main>
       <h1 className={headingPageClass}>{labels.invalidTarget}</h1>
       <p className="mt-2">{labels.invalidTargetBody}</p>
-      <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+      <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
     </main>
   )
 }
@@ -215,14 +215,14 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </main>
     )
   }
   if (data.status === 'denied') {
     return (
       <DeniedScreen title={labels.denied} body={labels.deniedBody} alert={false}>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </DeniedScreen>
     )
   }
@@ -231,7 +231,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
       <main>
         <h1 className={headingPageClass}>{labels.invalidTarget}</h1>
         <p className="mt-2">{labels.invalidTargetBody}</p>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </main>
     )
   }

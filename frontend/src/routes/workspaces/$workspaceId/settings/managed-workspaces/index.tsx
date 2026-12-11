@@ -6,7 +6,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
 import { managedWorkspacesOptions, type ManagedWorkspacesView } from '../../../../../server/managed-workspaces'
-import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../lib/table-classes'
 import { EmptyState } from '../../../../../lib/empty-state'
 
 // TABLE-26 core-only: no sort/page/filter search params exist on this
@@ -145,7 +145,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -159,15 +159,15 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
   const targets = (workspace: ManagedWorkspaceSummary, direct: boolean) => (
     <>
       {' · '}
-      <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.connections}</Link>
+      <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.connections}</Link>
       {' · '}
-      <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.limits}</Link>
+      <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.limits}</Link>
       {' · '}
-      <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.features}</Link>
+      <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.features}</Link>
       {direct ? (
         <>
           {' · '}
-          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.presetApply}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.presetApply}</Link>
         </>
       ) : null}
     </>
@@ -186,7 +186,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
           <ul className="mt-2 flex flex-col gap-1">
             {overview.workspaces.map((workspace) => (
               <li key={workspace.id}>
-                <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants" params={{ workspaceId, targetId: String(workspace.id) }}>{workspace.name}</Link>
+                <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants" params={{ workspaceId, targetId: String(workspace.id) }}>{workspace.name}</Link>
                 {targets(workspace, true)}
               </li>
             ))}
@@ -198,7 +198,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
             <ul className="mt-2 flex flex-col gap-1">
               {overview.descendants.map((workspace) => (
                 <li key={workspace.id}>
-                  <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants" params={{ workspaceId, targetId: String(workspace.id) }}>{workspace.name}</Link>
+                  <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants" params={{ workspaceId, targetId: String(workspace.id) }}>{workspace.name}</Link>
                   {targets(workspace, false)}
                 </li>
               ))}
@@ -257,13 +257,13 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
         <p className="mt-2 text-sm opacity-80">{labels.offerExplanation}</p>
         {overview.modeEnabled ? (
           <p className="mt-2">
-            <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.presetInvite}</Link>
+            <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.presetInvite}</Link>
           </p>
         ) : null}
       </section>
 
       <p>
-        <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }}>{labels.presets}</Link>
+        <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }}>{labels.presets}</Link>
       </p>
     </div>
   )

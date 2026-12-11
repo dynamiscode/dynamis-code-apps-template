@@ -17,7 +17,7 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
-import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
@@ -484,7 +484,7 @@ function WorkspaceMembersPage() {
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">
+          <Link className={textLinkClass} to="/">
             {labels.home}
           </Link>
         </p>

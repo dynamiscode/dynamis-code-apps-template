@@ -1,21 +1,23 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { WorkspaceSchedulingContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 
 export const handleSchedulingCreate = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
-  const workspaceId = Number(workspace)
+  const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const base = `/workspaces/${encodeURIComponent(workspace)}/scheduling`
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin' }
   const fail = (status: number, message: string) => new Response(escape(message), { status, headers })
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
-  if (!session) return redirect(`/login?return_to=${encodeURIComponent(base)}`)
-  if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !publicOrigin || request.headers.get('origin') !== publicOrigin) return fail(403, 'Request denied.')
+  const signedOut = requireSessionRedirect({ session, returnTo: base, headers: { 'Cache-Control': 'private, no-store' } })
+  if (signedOut) return signedOut
+  if (workspaceId === null || !checkOrigin(request)) return fail(403, 'Request denied.')
   let form: FormData
   try { form = await request.formData() } catch { return fail(400, 'Invalid request.') }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
@@ -26,7 +28,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
   let context: WorkspaceSchedulingContext
   try {
     const response = await fetchAuthed({ session, origin: undefined, requestId }, { path, method: 'GET' })
-    if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
+    if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
     if (!response.ok) return fail(response.status, 'Scheduling is unavailable.')
     context = await response.json() as WorkspaceSchedulingContext
   } catch { return fail(502, 'Scheduling is unavailable. Try again.') }
@@ -103,11 +105,11 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
       if (intent === 'book') fields = select('entry_id', t('Entry', 'Servicio'), (context.entries ?? []).map((entry) => ({ id: entry.id, label: entry.name })) ) + select('engagement_id', t('Engagement', 'Vinculación'), (context.engagements ?? []).map((entry) => ({ id: entry.id, label: entry.label })), true) + input('start', t('Start', 'Inicio'), 'datetime-local')
       if (intent === 'move') fields = input('start', t('Start', 'Inicio'), 'datetime-local')
       if (intent === 'engagement') fields = select('engagement_id', t('Engagement', 'Vinculación'), (context.engagements ?? []).map((entry) => ({ id: entry.id, label: entry.label })), true)
-      return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(t('Scheduling', 'Agenda'))}</title></head><body><main><h1>${escape(t('Scheduling', 'Agenda'))}</h1><p role="alert">${escape(message)}</p><form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}">${hidden}${fields}<button type="submit">${escape(t('Try again', 'Intentar de nuevo'))}</button></form><p><a href="${escape(base)}">${escape(t('Back to scheduling', 'Volver a la agenda'))}</a></p></main></body></html>`, { status, headers })
+      return retryPage({ lang: spanish ? 'es' : 'en', title: escape(t('Scheduling', 'Agenda')), message: escape(message), content: `<form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}">${hidden}${fields}<button type="submit">${escape(t('Try again', 'Intentar de nuevo'))}</button></form>`, backLink: { href: escape(base), label: escape(t('Back to scheduling', 'Volver a la agenda')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
     }
     try {
       const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: target, method: 'POST', csrf, body: JSON.stringify(body) })
-      if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
+      if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
       if (response.ok) return redirect(`${base}?saved=1`)
       const problem = await readProblem(response)
       const messages: Record<string, string> = {
@@ -133,11 +135,11 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
     const options = `<option value="">${escape(t('No linked member', 'Sin miembro vinculado'))}</option>` +
       (userId && !members.some((member) => member.id === userId) ? `<option value="${escape(userId)}" selected>${escape(userId)}</option>` : '') +
       members.map((member) => `<option value="${escape(member.id)}"${member.id === userId ? ' selected' : ''}>${escape(member.email)}</option>`).join('')
-    return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(t('Create resource', 'Crear recurso'))}</title></head><body><main><h1>${escape(t('Create resource', 'Crear recurso'))}</h1><p role="alert">${escape(message)}</p><form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}"><label>${escape(t('Resource name', 'Nombre del recurso'))} <input name="name" value="${escape(name)}" required></label><br><label>${escape(t('Linked workspace member (optional)', 'Miembro vinculado (opcional)'))} <select name="user_id">${options}</select></label><br><button type="submit">${escape(t('Create', 'Crear'))}</button></form><p><a href="${escape(base)}">${escape(t('Back to scheduling', 'Volver a la agenda'))}</a></p></main></body></html>`, { status, headers })
+    return retryPage({ lang: spanish ? 'es' : 'en', title: escape(t('Create resource', 'Crear recurso')), message: escape(message), content: `<form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}"><label>${escape(t('Resource name', 'Nombre del recurso'))} <input name="name" value="${escape(name)}" required></label><br><label>${escape(t('Linked workspace member (optional)', 'Miembro vinculado (opcional)'))} <select name="user_id">${options}</select></label><br><button type="submit">${escape(t('Create', 'Crear'))}</button></form>`, backLink: { href: escape(base), label: escape(t('Back to scheduling', 'Volver a la agenda')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
   }
   try {
     const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path, method: 'POST', csrf, body: JSON.stringify({ name, userId: userId || null }) })
-    if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
+    if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
     if (response.ok) return redirect(`${base}?saved=1`)
     const problem = await readProblem(response)
     const message = problem?.code === 'scheduling-invalid' ? t('Check the resource name and linked member and try again.', 'Comprueba el nombre y el miembro vinculado e inténtalo de nuevo.') : t('The scheduling request could not be completed. Try again.', 'La solicitud de agenda no se pudo completar. Inténtalo de nuevo.')

@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { Session } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, readProblem, csrfCookieName, secureCookies, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, readProblem, csrfCookieName, secureCookies, sessionCookieName } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
 
 export const loadCurrentSession = createServerFn({ method: 'GET' }).handler(async () => {
@@ -36,7 +36,7 @@ export const setUserLocale = createServerFn({ method: 'POST' })
       csrf: data.csrf,
       body: { locale: data.locale },
     })
-    if (response.status === 401) clearSessionCookies()
+    clearSessionOn401(response, clearSessionCookies)
     return {
       status: response.status,
       problem: await readProblem(response),

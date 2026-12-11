@@ -1,6 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
-import { fetchAuthed, publicOrigin, sessionCookieName } from './private-ui'
+import { fetchAuthed, sessionCookieName } from './private-ui'
+import { checkOrigin, parseWorkspaceParam } from './native-form'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
@@ -38,10 +39,10 @@ const labels = {
 }
 
 export async function submitDueActionForm(request: Request, workspaceId: string): Promise<Response> {
-  const id = Number(workspaceId)
+  const id = parseWorkspaceParam(workspaceId)
   const origin = request.headers.get('origin')
   const cookies = getCookies()
-  if (origin !== publicOrigin || !Number.isInteger(id) || id < 1 || !cookies[sessionCookieName]) {
+  if (!checkOrigin(request) || id === null || !cookies[sessionCookieName]) {
     return new Response('Request not permitted.', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
   }
   const form = await request.formData()

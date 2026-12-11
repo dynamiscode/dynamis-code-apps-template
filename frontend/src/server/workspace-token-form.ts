@@ -1,18 +1,19 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import type { WorkspaceAPITokensContext } from './private-ui-types'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
 export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Request, workspaceId: number, kind: 'tokens' | 'member-tokens'): Promise<Response> => {
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' }
   const base = `/workspaces/${workspaceId}/settings/${kind}`
-  const redirect = (location: string) => new Response(null, { status: 303, headers: { ...headers, Location: location } })
-  const page = (content: string, status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API tokens</title></head><body><main><h1>API tokens</h1>${content}<p><a href="${base}">Back to tokens</a></p></main></body></html>`, { status, headers })
+  const page = (content: string, status = 200) => retryPage({ lang: 'en', title: 'API tokens', content, backLink: { href: base, label: 'Back to tokens' }, viewport: 'width=device-width,initial-scale=1', status, headers })
   const cookies = getCookies()
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin || !Number.isSafeInteger(workspaceId) || workspaceId < 1) return page('<p role="alert">Request denied.</p>', 403)
-  if (!cookies[sessionCookieName]) return redirect(`/login?return_to=${encodeURIComponent(base)}`)
+  if (!checkOrigin(request) || !Number.isSafeInteger(workspaceId) || workspaceId < 1) return page('<p role="alert">Request denied.</p>', 403)
+  const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: base, headers })
+  if (signedOut) return signedOut
   let form: FormData
   try { form = await request.formData() } catch { return page('<p role="alert">Invalid form.</p>', 400) }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
@@ -35,7 +36,7 @@ export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Reque
   } catch {
     // Preserve submitted values when the service is unavailable.
   }
-  if (response?.status === 401) return redirect(`/login?return_to=${encodeURIComponent(base)}`)
+  if (response?.status === 401) return loginRedirect(base, headers)
   if (response?.ok) {
     const result: { secret?: string } = await response.json()
     if (result.secret) return page(`<p role="status">Copy this token now. It will not be shown again.</p><code>${escapeHTML(result.secret)}</code>`)

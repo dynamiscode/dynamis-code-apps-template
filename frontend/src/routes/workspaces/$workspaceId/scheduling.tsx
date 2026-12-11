@@ -32,7 +32,7 @@ import type {
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
-import { createLabels, useLocale } from '../../../lib/locale'
+import { withCommonLabels, useLocale } from '../../../lib/locale'
 import { RoutePending, RouteError } from '../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../lib/status-screen'
 import { throwSignedOut } from '../../../lib/auth-redirects'
@@ -40,10 +40,9 @@ import { headingPageClass, headingSectionClass } from '../../../lib/table-classe
 
 
 // Legacy scheduling strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   title: 'Bookable resources',
   signedOut: 'Sign in to view the schedule.',
-  denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
   disabledTitle: 'Scheduling unavailable',
   disabledBody: 'Scheduling is unavailable for this workspace. Ask an administrator if you need access.',
   unavailableTitle: 'Scheduling unavailable',
@@ -78,7 +77,6 @@ const LABELS = createLabels({
 }, {
   title: 'Recursos reservables',
   signedOut: 'Inicia sesión para ver la agenda.',
-  denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
   disabledTitle: 'Agenda no disponible',
   disabledBody: 'La agenda no está disponible para este espacio de trabajo. Pide acceso a un administrador si lo necesitas.',
   unavailableTitle: 'Agenda no disponible',

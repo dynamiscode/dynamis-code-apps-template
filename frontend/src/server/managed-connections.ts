@@ -7,7 +7,7 @@ import type {
   ManagedConnectionMutationResult,
   Problem,
 } from './private-ui-types'
-import { fetchAuthed, mutateAuthed, readProblem, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -27,10 +27,7 @@ export const loadManagedConnections = createServerFn({ method: 'GET' }).middlewa
       path: connectionsPath(data.workspaceId, data.targetId),
       method: 'GET',
     })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return { status: 'signed-out' }
     if (response.status === 403) {
       const problem = await readProblem(response)
       return { status: problem?.code === 'target-invalid' ? 'invalid-target' : 'denied' }

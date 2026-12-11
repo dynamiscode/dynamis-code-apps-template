@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import type { AccountContext, AccountUser, Problem, SetAccountLocaleRequest, UpdateAccountRequest, UpdateNotificationPreferenceRequest } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, mutateAuthed, readProblem } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -77,7 +77,7 @@ export const updateNotificationPreference = createServerFn({ method: 'POST' }).m
       csrf,
       body,
     })
-    if (response.status === 401) clearSessionCookies()
+    clearSessionOn401(response, clearSessionCookies)
     return { status: response.status, problem: response.ok ? null : ((await readProblem(response)) ?? null) }
   })
 
@@ -93,6 +93,6 @@ export const updateAccountLocale = createServerFn({ method: 'POST' }).middleware
       csrf,
       body,
     })
-    if (response.status === 401) clearSessionCookies()
+    clearSessionOn401(response, clearSessionCookies)
     return { status: response.status, problem: response.ok ? null : ((await readProblem(response)) ?? null) }
   })

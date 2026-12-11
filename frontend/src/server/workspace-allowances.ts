@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { AttestWorkspaceCreatorRequest, Problem, SetWorkspaceAllowanceRequest, WorkspaceAllowanceContext, WorkspaceAllowanceResult } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceAllowancesLoadResult =
@@ -108,7 +108,7 @@ export const attestWorkspaceCreator = createServerFn({ method: 'POST' })
       csrf: data.csrf,
       body: data.body,
     })
-    if (response.status === 401) clearSessionCookies()
+    clearSessionOn401(response, clearSessionCookies)
     if (!response.ok) return { status: response.status, recorded: false, problem: (await readProblem(response)) ?? null }
     return { status: response.status, recorded: true, problem: null }
   })
@@ -157,7 +157,7 @@ export const handleWorkspaceAllowanceNative = createServerOnlyFn(async (request:
       status = 503
       const response = await fetchAuthed(context, { path: '/_internal/ui/v1/admin/workspace-allowances/attest', method: 'POST', csrf, body: { workspaceId, userId, reference, attested: true } }).catch(() => undefined)
       if (response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: ALLOWANCE_PAGE } })
-      if (response?.status === 401) { clearSessionCookies(); return login() }
+      if (clearSessionOn401(response, clearSessionCookies)) return login()
       const problem = response ? await readProblem(response).catch(() => undefined) : undefined
       if (response?.status === 403) return page(`<p role="alert">${labels.forbidden}</p>`, 403)
       if (problem?.code === 'creator-evidence-invalid') message = labels.attestInvalid
@@ -185,7 +185,7 @@ export const handleWorkspaceAllowanceNative = createServerOnlyFn(async (request:
     if (result?.status === 'review-required') return reviewForm(labels.reviewBody, 200, result.account, result.incomplete)
     return new Response(null, { status: 303, headers: { ...headers, Location: ALLOWANCE_PAGE } })
   }
-  if (response?.status === 401) { clearSessionCookies(); return login() }
+  if (clearSessionOn401(response, clearSessionCookies)) return login()
   const problem = response ? await readProblem(response).catch(() => undefined) : undefined
   if (response?.status === 403) return page(`<p role="alert">${labels.forbidden}</p>`, 403)
   if (problem?.code === 'allowance-invalid') return allowanceForm(labels.allowanceInvalid, response?.status ?? 422)

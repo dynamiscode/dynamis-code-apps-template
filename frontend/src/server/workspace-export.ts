@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { WorkspaceExportSettingsContext } from './private-ui-types'
-import { loadAuthedGet, privateUIFetch, sessionCookieName } from './private-ui'
+import { clearSessionOn401, loadAuthedGet, privateUIFetch, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceExportLoadResult =
@@ -68,7 +68,7 @@ export const fetchWorkspaceExportDownload = createServerOnlyFn(
       session: getCookies()[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
-    if (response.status === 401) clearSessionCookies()
+    clearSessionOn401(response, clearSessionCookies)
     if (!response.ok) {
       return new Response(null, { status: response.status, headers: { 'Cache-Control': 'no-store' } })
     }

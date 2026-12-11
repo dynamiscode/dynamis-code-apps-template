@@ -9,7 +9,7 @@ import type {
   EngagementStagesContext,
   ReorderEngagementStagesResult,
 } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type EngagementStagesLoadResult =
@@ -202,7 +202,7 @@ export const handleEngagementStagesNative = createServerOnlyFn(async (request: R
     // fetchAuthed (not mutateAuthed): native handler needs the raw Response
     // (confirmationRequired body / problem are re-rendered below).
     response = await fetchAuthed(auth, { path, method: 'POST', csrf, body }).catch(() => undefined)
-    if (response?.status === 401) { clearSessionCookies(); return login() }
+    if (clearSessionOn401(response, clearSessionCookies)) return login()
     if (response?.ok) {
       if (operation === 'reorder') {
         const result = (await response.json().catch(() => null)) as { confirmationRequired?: boolean; count?: number } | null

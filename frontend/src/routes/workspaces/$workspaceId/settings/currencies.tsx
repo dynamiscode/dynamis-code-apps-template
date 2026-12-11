@@ -12,7 +12,7 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { saveWorkspaceCurrencies, workspaceCurrenciesOptions, type WorkspaceCurrenciesView } from '../../../../server/workspace-currencies'
 import { submitWorkspaceCurrenciesForm } from '../../../../server/workspace-currencies-form'
 import type { CurrencySettingRow } from '../../../../server/private-ui-types'
-import { headingPageClass } from '../../../../lib/table-classes'
+import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
 
 
 // Legacy currency.settings strings, kept word for word in both locales.
@@ -97,7 +97,7 @@ function CurrencySettingsStatusView({ data }: { data: WorkspaceCurrenciesView })
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -165,7 +165,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -228,7 +228,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
           ) : null}
           <p>
             {labels.reloadNote}{' '}
-            <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/currencies" params={{ workspaceId: String(workspaceId) }}>{labels.reload}</Link>
+            <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/currencies" params={{ workspaceId: String(workspaceId) }}>{labels.reload}</Link>
           </p>
         </div>
       ) : null}

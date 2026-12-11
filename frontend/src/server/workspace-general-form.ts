@@ -1,17 +1,18 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, parseWorkspaceParam, retryPage } from './native-form'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
 
 export async function submitWorkspaceGeneralForm(request: Request, workspaceId: string): Promise<Response> {
-  const id = Number(workspaceId)
+  const id = parseWorkspaceParam(workspaceId)
   const origin = request.headers.get('origin')
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
   const context = { session, origin: origin ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
   const headers = { 'Cache-Control': 'private, no-store' }
-  if (!Number.isInteger(id) || id < 1 || origin !== publicOrigin) return new Response('Request not permitted.', { status: 403, headers })
+  if (id === null || !checkOrigin(request)) return new Response('Request not permitted.', { status: 403, headers })
   const form = await request.formData()
   const field = (name: string) => typeof form.get(name) === 'string' ? String(form.get(name)) : ''
   const operation = field('operation')
@@ -56,6 +57,5 @@ export async function submitWorkspaceGeneralForm(request: Request, workspaceId: 
   const input = operation === 'locale'
     ? `<label>${text.language} <select name="locale"><option value="">${text.choose}</option>${['en', 'es'].map((v) => `<option value="${v}"${field('locale') === v ? ' selected' : ''}>${v === 'en' ? 'English' : 'Español'}</option>`).join('')}</select></label>`
     : `<label>${text.notification} <select name="notification_type">${(['security', 'workspace', 'system'] as const).map((v) => `<option value="${v}"${field('notification_type') === v ? ' selected' : ''}>${text[v]}</option>`).join('')}</select></label><label>${text.delivery} <select name="enabled">${['true', 'false'].map((v) => `<option value="${v}"${field('enabled') === v ? ' selected' : ''}>${v === 'true' ? text.enabled : text.disabled}</option>`).join('')}</select></label>`
-  const html = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text.title}</title></head><body><main><h1>${text.title}</h1><p role="alert">${message}</p>${login}<form method="post" action="${page}">${hidden('csrf')}${hidden('operation')}${input}<button type="submit">${text.retry}</button></form><p><a href="${page}">${text.back}</a></p></main></body></html>`
-  return new Response(html, { status: response.status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
+  return retryPage({ lang: locale, title: text.title, message, content: `${login}<form method="post" action="${page}">${hidden('csrf')}${hidden('operation')}${input}<button type="submit">${text.retry}</button></form>`, backLink: { href: page, label: text.back }, status: response.status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
 }

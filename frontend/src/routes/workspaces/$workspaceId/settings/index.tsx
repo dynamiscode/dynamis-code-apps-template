@@ -4,7 +4,7 @@ import { DeniedScreen } from '../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceSettingsOptions, type WorkspaceSettingsView } from '../../../../server/workspace-settings'
-import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
 
 type Feature = 'clients' | 'transactions' | 'files'
 
@@ -162,7 +162,7 @@ function WorkspaceSettingsStatusView({ data }: { data: WorkspaceSettingsView }) 
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -190,7 +190,7 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )

@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
-import { privateUIFetch, sessionCookieName } from './private-ui'
+import { clearSessionOn401, privateUIFetch, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export const proxyEvents = createServerOnlyFn(async (request: Request, path: string): Promise<Response> => {
@@ -13,7 +13,7 @@ export const proxyEvents = createServerOnlyFn(async (request: Request, path: str
     lastEventId: request.headers.get('last-event-id') ?? undefined,
     signal: request.signal,
   })
-  if (response.status === 401) clearSessionCookies()
+  clearSessionOn401(response, clearSessionCookies)
   const headers = new Headers({ 'Cache-Control': 'private, no-store' })
   for (const name of ['Content-Type', 'Retry-After', 'X-Accel-Buffering']) {
     const value = response.headers.get(name)

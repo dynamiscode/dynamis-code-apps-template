@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 
 import type { ListViewsContext, SavedViewState } from './private-ui-types'
-import { fetchAuthed, readProblem } from './private-ui'
+import { clearSessionOn401, fetchAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -81,10 +81,7 @@ export const loadWorkspaceListViews = createServerFn({ method: 'GET' }).middlewa
       path: listViewsBase(data.workspaceId, data.list),
       method: 'GET',
     })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return { status: 'signed-out' }
     if (response.status === 403 || response.status === 404) {
       // 404 when the ops are not wired; 403 when Go denies this list.
       return { status: response.status === 404 ? 'unavailable' : 'denied' }
@@ -138,10 +135,7 @@ export const mutateWorkspaceListView = createServerFn({ method: 'POST' }).middle
       csrf: data.csrf,
       body: JSON.stringify(body),
     })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out', context: null, applied: null }
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return { status: 'signed-out', context: null, applied: null }
     if (response.status === 403 || response.status === 404) {
       return { status: 'denied', context: null, applied: null }
     }

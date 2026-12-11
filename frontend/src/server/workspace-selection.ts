@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { CreateWorkspaceRequest, CreateWorkspaceResponse } from './private-ui-types'
-import { fetchAuthed, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type CreateWorkspaceInput = CreateWorkspaceRequest & { csrf: string }
@@ -68,10 +68,7 @@ export const handleWorkspaceCreateNative = createServerOnlyFn(async (request: Re
       const created = (await response.json().catch(() => null)) as CreateWorkspaceResponse | null
       if (created) return new Response(null, { status: 303, headers: { ...headers, Location: `/workspaces/${encodeURIComponent(String(created.workspaceId))}` } })
     }
-    if (response?.status === 401) {
-      clearSessionCookies()
-      return new Response(null, { status: 303, headers: { ...headers, Location: '/login?return_to=%2F' } })
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return new Response(null, { status: 303, headers: { ...headers, Location: '/login?return_to=%2F' } })
     const problem = response ? await readProblem(response).catch(() => undefined) : undefined
     if (response?.status === 403) { message = labels.forbidden; status = 403 }
     else if (problem?.detail) message = problem.detail

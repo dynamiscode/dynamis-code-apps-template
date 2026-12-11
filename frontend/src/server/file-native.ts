@@ -1,18 +1,20 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { fetchAuthed, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import { clearSessionCookies } from './session'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
 export const handleFileNativePost = createServerOnlyFn(async (request: Request, workspace: string, fileId: string, kind: 'copy' | 'versions'): Promise<Response> => {
   const headers = { 'Cache-Control': 'private, no-store' }
-  const workspaceId = Number(workspace)
+  const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/files/${encodeURIComponent(fileId)}/${kind}`
   const cookies = getCookies()
-  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !/^[a-zA-Z0-9]+$/.test(fileId)) return new Response('Invalid file', { status: 400, headers })
-  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin || !cookies[csrfCookieName]) return new Response('Request not permitted', { status: 403, headers })
+  if (workspaceId === null || !/^[a-zA-Z0-9]+$/.test(fileId)) return new Response('Invalid file', { status: 400, headers })
+  const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: page, headers })
+  if (signedOut) return signedOut
+  if (!checkOrigin(request) || !cookies[csrfCookieName]) return new Response('Request not permitted', { status: 403, headers })
 
   const contentType = request.headers.get('content-type') ?? ''
   let operationId = ''
@@ -43,10 +45,7 @@ export const handleFileNativePost = createServerOnlyFn(async (request: Request, 
   }
   // Direct privateUIFetch (not fetchAuthed): raw multipart body (rawBody/nativeMultipart) has no fetchAuthed path.
   const response = await privateUIFetch({ path, method: 'POST', session: cookies[sessionCookieName], csrf, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body, rawBody: multipart, nativeMultipart: multipart ? contentType : undefined }).catch(() => undefined)
-  if (response?.status === 401) {
-    clearSessionCookies()
-    return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
-  }
+  if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(page, headers)
   if (kind === 'versions' && response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
 
   const shellResponse = await fetchAuthed({ session: cookies[sessionCookieName], origin: undefined, requestId: request.headers.get('x-request-id') ?? undefined }, { path: '/_internal/ui/v1/shell-context', method: 'GET' }).catch(() => undefined)
@@ -73,5 +72,5 @@ export const handleFileNativePost = createServerOnlyFn(async (request: Request, 
   const retry = kind === 'copy' && !ready && !terminal ? `<form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="operationId" value="${escapeHTML(operationId)}"><button type="submit">${t('Check copy', 'Comprobar copia')}</button></form>` : ''
   const back = kind === 'copy' && ready ? `/workspaces/${encodeURIComponent(workspace)}/files` : page
   const title = kind === 'copy' ? t('Copy file', 'Copiar archivo') : t('Upload error', 'Error de carga')
-  return new Response(`<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body><main><h1>${title}</h1><p role="${ready ? 'status' : 'alert'}">${escapeHTML(message)}</p>${ready && typeof result.name === 'string' ? `<p>${escapeHTML(result.name)}</p>` : ''}${retry}<p><a href="${escapeHTML(back)}">${kind === 'copy' && terminal && !denied ? t('Start a new copy', 'Iniciar una copia nueva') : t('Return', 'Volver')}</a></p></main></body></html>`, { status: response?.ok ? 200 : response?.status ?? 503, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
+  return retryPage({ lang: es ? 'es' : 'en', title, message: ready ? undefined : escapeHTML(message), content: `${ready ? `<p role="status">${escapeHTML(message)}</p>` : ''}${ready && typeof result.name === 'string' ? `<p>${escapeHTML(result.name)}</p>` : ''}${retry}`, backLink: { href: escapeHTML(back), label: kind === 'copy' && terminal && !denied ? t('Start a new copy', 'Iniciar una copia nueva') : t('Return', 'Volver') }, viewport: 'width=device-width,initial-scale=1', status: response?.ok ? 200 : response?.status ?? 503, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
 })

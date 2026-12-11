@@ -6,7 +6,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { workspaceAuditHistoryOptions, type WorkspaceAuditHistoryView } from '../../../../server/audit-history'
 import type { AuditHistoryEvent } from '../../../../server/private-ui-types'
-import { headingPageClass } from '../../../../lib/table-classes'
+import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
 
 // TABLE-26 core-only: capped at 100 recent events, no search params for
 // sort/page/filter exist, so no optional features (and no client row
@@ -216,7 +216,7 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )

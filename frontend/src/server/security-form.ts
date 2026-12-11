@@ -1,6 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 import type { RecoveryCodesResult, TOTPEnrollment } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
@@ -11,10 +12,11 @@ export const handleSecurityForm = createServerOnlyFn(async (request: Request): P
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
-  const page = (body: string, status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Security</title></head><body><main><h1>Security</h1>${body}<p><a href="/account/security">Back to security</a></p></main></body></html>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
+  const page = (body: string, status = 200) => retryPage({ lang: 'en', title: 'Security', content: body, backLink: { href: '/account/security', label: 'Back to security' }, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
   const fail = (message: string, status: number) => page(`<p role="alert">${escape(message)}</p>`, status)
-  if (!session) return redirect('/login?return_to=%2Faccount%2Fsecurity')
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return fail('Request denied.', 403)
+  const signedOut = requireSessionRedirect({ session, returnTo: '/account/security', headers: { 'Cache-Control': 'private, no-store' } })
+  if (signedOut) return signedOut
+  if (!checkOrigin(request)) return fail('Request denied.', 403)
   let form: FormData
   try { form = await request.formData() } catch { return fail('Invalid request.', 400) }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
@@ -47,7 +49,7 @@ export const handleSecurityForm = createServerOnlyFn(async (request: Request): P
     const problem = await readProblem(response)
     if (problem?.code?.startsWith('session-')) {
       clearSessionCookies()
-      return redirect('/login?return_to=%2Faccount%2Fsecurity')
+      return loginRedirect('/account/security', { 'Cache-Control': 'private, no-store' })
     }
     const message = problem?.code === 'reauthentication-failed' ? 'Current password is incorrect.' : problem?.code === 'mfa-code-invalid' ? 'Authenticator code is invalid. Try again.' : problem?.code === 'mfa-last-factor' ? 'You cannot remove the last authentication factor.' : problem?.code === 'confirmation-required' ? 'Confirm removal and try again.' : 'The request could not be completed. Try again.'
     return page(`<p role="alert">${escape(message)}</p>${action === 'totp-complete' && problem?.code === 'mfa-code-invalid' ? completeForm() : ''}`, response.status)

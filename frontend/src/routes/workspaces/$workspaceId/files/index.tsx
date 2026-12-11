@@ -18,7 +18,7 @@ import { useServerTable, type ServerTableFeatures } from '../../../../lib/server
 import type { FileItem, ListViewsContext } from '../../../../server/private-ui-types'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { createLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
+import { withCommonLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -28,7 +28,7 @@ import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/ta
 
 
 // Legacy file-list strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   title: 'Files',
   description: 'Upload private workspace files.',
   recent: 'Workspace files',
@@ -72,8 +72,6 @@ const LABELS = createLabels({
   accounting: 'Storage accounting is unavailable. Ask the operator to check storage safety; cleanup may delay releasing space.',
   pending: 'We cannot confirm this retry. Check the previous upload below; acknowledge it before starting a new upload.',
   unknown: 'The upload outcome is unknown. Check your files before retrying; temporary data may remain charged.',
-  denied: 'Workspace not available',
-  deniedBody: 'This workspace is not available with your current permissions.',
   notFound: 'Workspace not available',
   notFoundBody: 'The requested files are not available.',
   previous: 'Previous',
@@ -127,8 +125,6 @@ const LABELS = createLabels({
   accounting: 'La contabilidad de almacenamiento no está disponible. Pide al operador que compruebe la seguridad del almacenamiento; la limpieza puede retrasar la liberación de espacio.',
   pending: 'No podemos confirmar este reintento. Revisa la carga anterior abajo y confírmala antes de iniciar otra.',
   unknown: 'Se desconoce el resultado de la carga. Revisa tus archivos antes de volver a intentarlo; los datos temporales pueden seguir contando.',
-  denied: 'Espacio de trabajo no disponible',
-  deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
   notFound: 'Espacio de trabajo no disponible',
   notFoundBody: 'Los archivos solicitados no están disponibles.',
   previous: 'Anterior',

@@ -6,7 +6,7 @@ import type {
   InvitationContinuationBeginResult,
   InvitationContinuationOffer,
 } from './private-ui-types'
-import { fetchAuthed, privateUIFetch, readProblem, csrfCookieName, invitationHandoffBindingCookieName as invitationHandoffBindingCookie, invitationHandoffCookieName as invitationHandoffCookie, secureCookies, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, privateUIFetch, readProblem, csrfCookieName, invitationHandoffBindingCookieName as invitationHandoffBindingCookie, invitationHandoffCookieName as invitationHandoffCookie, secureCookies, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 // The return handoff is a credential pair minted by Go (BeginInvitationReturn)
@@ -61,7 +61,7 @@ export const beginInvitationContinuation = createServerFn({ method: 'POST' })
     if (!response.ok) {
       const problem = await readProblem(response)
       if (problem?.code === 'invitation-token-invalid') return { outcome: 'token_invalid' }
-      if (response.status === 401) clearSessionCookies()
+      clearSessionOn401(response, clearSessionCookies)
       return { outcome: 'error', detail: problem?.detail }
     }
     const result = (await response.json()) as InvitationContinuationBeginResult
@@ -104,10 +104,7 @@ export const loadInvitationContinuation = createServerFn({ method: 'GET' }).hand
       csrf,
       body: JSON.stringify({ handoffToken: handoff.token, handoffBinding: handoff.binding }),
     })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return { status: 'signed-out' }
     if (response.status === 404) {
       clearInvitationHandoffCookies()
       return { status: 'unavailable' }
@@ -161,10 +158,7 @@ export const acceptInvitationContinuation = createServerFn({ method: 'POST' })
       csrf: data.csrf,
       body: JSON.stringify({ handoffToken: handoff.token, handoffBinding: handoff.binding }),
     })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { outcome: 'signed-out' }
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return { outcome: 'signed-out' }
     if (response.status === 404) {
       clearInvitationHandoffCookies()
       return { outcome: 'unavailable' }

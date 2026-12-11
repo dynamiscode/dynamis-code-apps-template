@@ -1,4 +1,5 @@
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, retryPage } from './native-form'
 import type { RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact, ShellContext } from './private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -44,9 +45,7 @@ function draftFields(draft: Draft, csrf: string): string {
 }
 
 function document(locale: Locale, title: string, body: string, status = 200): Response {
-  return new Response(`<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title></head><body><main><h1>${escape(title)}</h1>${body}</main></body></html>`, {
-    status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" },
-  })
+  return retryPage({ lang: locale, title: escape(title), content: body, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
 }
 
 function editor(context: RoleDetailContext, draft: Draft, csrf: string, action: string, locale: Locale): string {
@@ -107,7 +106,7 @@ export async function handleRoleDetailForm(request: Request, workspaceId: number
   let locale: Locale = 'en'
   const fail = (message: string, status: number) => document(locale, text[locale].title, `<p role="alert">${escape(message)}</p><p><a href="${escape(base)}">${escape(text[locale].back)}</a></p>`, status)
   if (!session) return fail(text[locale].signedOut, 401)
-  if (request.method !== 'POST' || !publicOrigin || request.headers.get('origin') !== publicOrigin) return fail(text[locale].denied, 403)
+  if (request.method !== 'POST' || !checkOrigin(request)) return fail(text[locale].denied, 403)
   let form: FormData
   try { form = await request.formData() } catch { return fail(text[locale].invalid, 400) }
   const value = (key: string) => { const entry = form.get(key); return typeof entry === 'string' ? entry : '' }

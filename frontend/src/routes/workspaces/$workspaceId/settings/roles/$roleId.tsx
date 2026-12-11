@@ -18,7 +18,7 @@ import type {
   RoleDetailGrant,
   RoleDetailImpact,
 } from '../../../../../server/private-ui-types'
-import { headingPageClass } from '../../../../../lib/table-classes'
+import { headingPageClass, textLinkClass } from '../../../../../lib/table-classes'
 
 type ChangeKind = RoleChangeRequest['kind']
 type ErrorKind = 'invalid' | 'stale' | 'denied' | 'confirm-required' | 'not-found' | 'failure'
@@ -187,7 +187,7 @@ function RoleDetailStatusView({ data }: { data: RoleDetailView }) {
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -272,7 +272,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )

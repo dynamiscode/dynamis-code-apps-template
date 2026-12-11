@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { FilesExportPage } from './private-ui-types'
-import { fetchAuthed, privateUIFetch, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, privateUIFetch, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 type ExportPage = FilesExportPage
@@ -16,7 +16,7 @@ export const loadFilesExport = createServerFn({ method: 'GET' })
       { session: getCookies()[sessionCookieName], origin: undefined, requestId: getRequestHeader('x-request-id') },
       { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/files/export?page=${encodeURIComponent(data.page)}`, method: 'GET' },
     )
-    if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
+    if (clearSessionOn401(response, clearSessionCookies)) return { status: 'signed-out' }
     if (response.status === 403) return { status: 'denied' }
     if (response.status === 400) return { status: 'invalid' }
     if (!response.ok) return { status: 'unavailable' }
@@ -49,7 +49,7 @@ export const fetchExportFile = createServerOnlyFn(async (workspaceId: number, fi
     path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/files/export/${encodeURIComponent(fileId)}/download`,
     method: 'GET', session: getCookies()[sessionCookieName], requestId: getRequestHeader('x-request-id'),
   })
-  if (response.status === 401) clearSessionCookies()
+  clearSessionOn401(response, clearSessionCookies)
   const headers = new Headers({ 'Cache-Control': 'private, no-store' })
   if (response.ok) for (const name of ['Content-Type', 'Content-Disposition', 'Content-Length']) {
     const value = response.headers.get(name)

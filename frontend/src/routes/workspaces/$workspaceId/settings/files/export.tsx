@@ -5,7 +5,7 @@ import { createLabels, withCommonLabels, useLocale } from '../../../../../lib/lo
 import { z } from 'zod'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { filesExportOptions, type FilesExportView } from '../../../../../server/files-export'
-import { headingPageClass } from '../../../../../lib/table-classes'
+import { headingPageClass, textLinkClass } from '../../../../../lib/table-classes'
 
 const labels = withCommonLabels(
   { title: 'Export files', help: 'Download each retained file version separately.', empty: 'No files to export.', version: 'Version', previous: 'Previous', next: 'Next', paging: 'File export pages', denied: 'File export is not available with your current permissions.', signedOut: 'Sign in to export files.', invalid: 'This page number is invalid.', unavailable: 'File export is unavailable. Try again later.',first: 'First page' },
@@ -63,7 +63,7 @@ function FilesExportResultView({ data, workspaceId }: { data: FilesExportView; w
   const t = labels[locale]
   const path = `/workspaces/${encodeURIComponent(workspaceId)}/settings/files/export`
   if (data.status !== 'ok') {
-    return <div><h1 className={headingPageClass}>{t.title}</h1><p role="alert" className="mt-4">{data.status === 'signed-out' ? t.signedOut : t[data.status]}</p>{data.status === 'signed-out' ? <Link className="cursor-pointer underline" to="/">{t.home}</Link> : <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/files/export" params={{ workspaceId }}>{t.first}</Link>}</div>
+    return <div><h1 className={headingPageClass}>{t.title}</h1><p role="alert" className="mt-4">{data.status === 'signed-out' ? t.signedOut : t[data.status]}</p>{data.status === 'signed-out' ? <Link className={textLinkClass} to="/">{t.home}</Link> : <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/files/export" params={{ workspaceId }}>{t.first}</Link>}</div>
   }
   const { files, page, total } = data.page
   return <div className="flex flex-col gap-6">

@@ -8,7 +8,7 @@ import type {
   ManagedGrantsPreviewResult,
   Problem,
 } from './private-ui-types'
-import { fetchAuthed, mutateAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ManagedGrantsLoadResult =
@@ -34,10 +34,7 @@ export const loadManagedGrants = createServerFn({ method: 'GET' })
       path: grantsPath(data.workspaceId, data.targetId),
       method: 'GET',
     })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return { status: 'signed-out' }
     if (response.status === 403) return { status: 'denied' }
     if (response.status === 400) return { status: 'invalid-target' }
     if (!response.ok) {

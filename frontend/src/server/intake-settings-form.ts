@@ -1,16 +1,17 @@
 import { getCookies } from '@tanstack/react-start/server'
-import { publicOrigin, csrfCookieName, sessionCookieName } from './private-ui'
+import { csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, parseWorkspaceParam, retryPage } from './native-form'
 import { mutateIntakeSettings } from './intake-settings'
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
 
 export async function handleIntakeSettingsForm(request: Request, workspace: string): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' }
-  const workspaceId = Number(workspace)
+  const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/intake`
   const cookies = getCookies()
-  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
+  if (workspaceId === null) return new Response('Invalid workspace', { status: 400, headers })
+  if (!checkOrigin(request)) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const value = (key: string) => { const item = form.get(key); return typeof item === 'string' ? item : '' }
@@ -42,5 +43,5 @@ export async function handleIntakeSettingsForm(request: Request, workspace: stri
   const fields = `<label for="consent">${t('Consent text', 'Texto de consentimiento')}</label><textarea id="consent" name="consent" rows="5" maxlength="2000"${action === 'disable' ? '' : ' required'}>${escape(consent)}</textarea>`
   const retry = signedOut || outcome?.status === 403 ? fields : `<form method="post" action="${escape(page)}"><input type="hidden" name="csrf" value="${escape(csrf)}"><input type="hidden" name="locale" value="${es ? 'es' : 'en'}">${fields}${destructive ? '<input type="hidden" name="confirmed" value="yes">' : ''}<button type="submit" name="action" value="${escape(action)}">${label}</button></form>`
   const title = t('Client request form', 'Formulario de solicitud de clientes')
-  return new Response(`<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body><main><h1>${title}</h1><p role="${confirmation ? 'status' : 'alert'}">${escape(message)}</p>${retry}<p><a href="${signedOut ? `/login?return_to=${encodeURIComponent(page)}` : escape(page)}">${signedOut ? t('Sign in', 'Iniciar sesión') : t('Back to settings', 'Volver a la configuración')}</a></p></main></body></html>`, { status: confirmation ? 200 : signedOut ? 401 : outcome?.status ?? (validConsent ? 503 : 422), headers })
+  return retryPage({ lang: es ? 'es' : 'en', title, message: confirmation ? undefined : escape(message), content: `${confirmation ? `<p role="status">${escape(message)}</p>` : ''}${retry}`, backLink: { href: signedOut ? `/login?return_to=${encodeURIComponent(page)}` : escape(page), label: signedOut ? t('Sign in', 'Iniciar sesión') : t('Back to settings', 'Volver a la configuración') }, viewport: 'width=device-width,initial-scale=1', status: confirmation ? 200 : signedOut ? 401 : outcome?.status ?? (validConsent ? 503 : 422), headers })
 }

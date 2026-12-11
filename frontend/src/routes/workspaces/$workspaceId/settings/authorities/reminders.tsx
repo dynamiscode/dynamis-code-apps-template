@@ -1,5 +1,5 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -9,7 +9,7 @@ import { createLabels, withCommonLabels, useLocale, type Locale } from '../../..
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
 import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions, type WorkspaceReminderAuthorityView } from '../../../../../server/reminder-authority'
-import { headingPageClass } from '../../../../../lib/table-classes'
+import { headingPageClass, textLinkClass } from '../../../../../lib/table-classes'
 
 
 const LABELS = withCommonLabels({
@@ -85,7 +85,7 @@ function ReminderAuthorityStatusView({ data }: { data: WorkspaceReminderAuthorit
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -104,7 +104,6 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   const initial: ReminderAuthorityContext | null = data.status === 'ok' ? data.context : null
   const workspaceId = initial?.workspaceId ?? 0
   const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/authorities/reminders`)
   const [authority, setAuthority] = useState<ReminderAuthorityContext | null>(initial)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -113,27 +112,28 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   async function submitAuthority(action: 'save' | 'clear', tokenId: string) {
     setError(null)
     setSaved(false)
-    try {
-      const result = await updateWorkspaceReminderAuthority({
-        data: action === 'save'
-          ? { workspaceId, action, tokenId, csrf: csrfToken }
-          : { workspaceId, action, csrf: csrfToken },
-      })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-      if (result.problem) {
-        setError(
-          result.problem.code === 'reminder-token-invalid' ? labels.invalid
-            : result.problem.code === 'workspace-forbidden' ? labels.deniedBody
-              : (result.problem.detail ?? labels.unable),
-        )
-        return
-      }
-      if (result.context) setAuthority(result.context)
-      saveForm.setFieldValue('tokenId', '')
-      setSaved(true)
-    } catch {
-      setError(labels.unable)
-    }
+    await submitMutation({
+      fn: async () => {
+        const result = await updateWorkspaceReminderAuthority({
+          data: action === 'save'
+            ? { workspaceId, action, tokenId, csrf: csrfToken }
+            : { workspaceId, action, csrf: csrfToken },
+        })
+        return { status: result.status, result: result.context, problem: result.problem }
+      },
+      setError,
+      problemText: (problem) => showProblem(problem, {
+        'reminder-token-invalid': labels.invalid,
+        'workspace-forbidden': labels.deniedBody,
+      }, problem?.detail ?? labels.unable),
+      failureText: labels.unable,
+      loginReturnTo: `/workspaces/${workspaceId}/settings/authorities/reminders`,
+      onSuccess: async (result) => {
+        if (result) setAuthority(result)
+        saveForm.setFieldValue('tokenId', '')
+        setSaved(true)
+      },
+    })
   }
 
   const [saveBusy, setSaveBusy] = useState<string | null>(null)
@@ -163,7 +163,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )

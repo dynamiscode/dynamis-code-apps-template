@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { infiniteQueryOptions } from '@tanstack/react-query'
 
 import type { NotificationsContext, Problem } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, readProblem } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -78,7 +78,7 @@ export const markNotificationRead = createServerFn({ method: 'POST' }).middlewar
       method: 'POST',
       csrf: data.csrf,
     })
-    if (response.status === 401) clearSessionCookies()
+    clearSessionOn401(response, clearSessionCookies)
     if (!response.ok) return { status: response.status, problem: (await readProblem(response)) ?? null }
     return { status: response.status, problem: null }
   })

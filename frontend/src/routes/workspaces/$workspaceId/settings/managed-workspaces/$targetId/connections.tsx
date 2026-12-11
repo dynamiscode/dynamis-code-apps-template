@@ -18,7 +18,7 @@ import {
   removeManagedConnection,
   type ManagedConnectionsView,
 } from '../../../../../../server/managed-connections'
-import { headingPageClass, headingSectionClass } from '../../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 type Review = '' | 'apply' | 'remove'
 type Labels = Record<string, string>
@@ -130,7 +130,7 @@ function ManagedConnectionsStatusView({ data, workspaceId }: { data: ManagedConn
   return (
     <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
       <p className="mt-2">
-        <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+        <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
       </p>
     </DeniedScreen>
   )
@@ -202,7 +202,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -212,7 +212,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
     return (
       <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </DeniedScreen>
     )
@@ -252,7 +252,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
       <header>
         <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
         <p className="mt-2">{labels.target.replace('{{workspace}}', view.targetName)}</p>
       </header>

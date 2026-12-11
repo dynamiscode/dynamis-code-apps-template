@@ -1,4 +1,5 @@
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, parseWorkspaceParam, retryPage } from './native-form'
 import type { ManagedGrantsContext, ManagedGrantsPreviewResult, ManagedLimitsContext, ManagementGrants, ShellContext } from './private-ui-types'
 
 type Kind = 'limits' | 'grants'
@@ -13,12 +14,12 @@ const escape = (value: string | number) => String(value).replaceAll('&', '&amp;'
 const hidden = (name: string, value: string | number) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`
 
 export async function handleManagedControlsForm(request: Request, workspaceParam: string, targetParam: string, kind: Kind): Promise<Response> {
-  const workspaceId = Number(workspaceParam)
-  const targetId = Number(targetParam)
+  const workspaceId = parseWorkspaceParam(workspaceParam, { safe: true })
+  const targetId = parseWorkspaceParam(targetParam, { safe: true })
   let locale: Locale = 'en'
-  const page = (body: string, status = 200) => new Response(`<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(text[locale][kind])}</title></head><body><main><h1>${escape(text[locale][kind])}</h1>${body}</main></body></html>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
+  const page = (body: string, status = 200) => retryPage({ lang: locale, title: escape(text[locale][kind]), content: body, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
   const fail = (message: string, status: number) => page(`<p role="alert">${escape(message)}</p>`, status)
-  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !Number.isSafeInteger(targetId) || targetId < 1) return fail(text.en.invalid, 400)
+  if (workspaceId === null || targetId === null) return fail(text.en.invalid, 400)
   const cookies: Record<string, string> = {}
   for (const part of (request.headers.get('cookie') ?? '').split(';')) {
     const separator = part.indexOf('=')
@@ -30,7 +31,7 @@ export async function handleManagedControlsForm(request: Request, workspaceParam
   }
   const session = cookies[sessionCookieName]
   if (!session) return fail(text.en.signedOut, 401)
-  if (request.method !== 'POST' || !publicOrigin || request.headers.get('origin') !== publicOrigin) return fail(text.en.denied, 403)
+  if (request.method !== 'POST' || !checkOrigin(request)) return fail(text.en.denied, 403)
   let form: FormData
   try { form = await request.formData() } catch { return fail(text.en.invalid, 400) }
   const value = (name: string) => { const item = form.get(name); return typeof item === 'string' ? item : '' }

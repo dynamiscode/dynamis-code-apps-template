@@ -1,6 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
-import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -10,7 +10,7 @@ import { createLabels, withCommonLabels, useLocale, type Locale } from '../../..
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions, type WorkspaceEmailSettingsView } from '../../../../server/workspace-email'
-import { headingPageClass } from '../../../../lib/table-classes'
+import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
 
 type Provider = 'smtp' | 'resend' | 'postmark'
 
@@ -139,7 +139,7 @@ function WorkspaceEmailSettingsStatusView({ data }: { data: WorkspaceEmailSettin
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -166,7 +166,6 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
   const initialProvider: Provider = email?.provider === 'resend' || email?.provider === 'postmark' ? email.provider : 'smtp'
   const workspaceId = email?.workspaceId ?? 0
   const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/email`)
   const [saved, setSaved] = useState(search.saved)
   const [error, setError] = useState<string | null>(search.error ? labels.unableSave : null)
   const [hydrated, setHydrated] = useState(false)
@@ -191,28 +190,34 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
     onSubmit: async (value) => {
       const provider = value.provider
       setError(null); setReason(null); setFieldErrors({}); setSaved(false)
-      try {
-        const result = await updateWorkspaceEmailSettings({ data: { workspaceId, provider, senderName: value.senderName, senderAddress: value.senderAddress, host: provider === 'smtp' ? value.host : '', port: provider === 'smtp' ? Number(value.port) || 0 : 0, username: provider === 'smtp' ? value.username : '', password: provider === 'smtp' ? value.smtpPassword : provider === 'resend' ? value.apiKey : value.serverToken, accountToken: provider === 'postmark' ? value.accountToken : '', csrf: csrfToken } })
-        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-        if (result.problem) {
-          const problem = result.problem as unknown as { code?: string; detail?: string; fields?: Record<string, string>; reason?: string }
-          if (problem.fields) setFieldErrors(problem.fields)
-          if (problem.reason) setReason(problem.reason)
-          setError(problem.code === 'email-check-failed' ? (provider === 'resend' ? labels.checkResend : provider === 'postmark' ? labels.checkPostmark : labels.checkSmtp) : problem.code === 'email-password-required' ? labels.passwordRequired : problem.code === 'email-account-token-required' ? labels.accountTokenRequired : problem.code === 'email-settings-stale' ? labels.stale : problem.code === 'email-secret-key' ? labels.secretKey : problem.code === 'email-settings-denied' ? labels.deniedBody : problem.code === 'email-invalid' ? (problem.fields ? labels.invalidFields : labels.invalid) : (problem.detail ?? labels.unableSave))
-          return
-        }
-        setSaved(true)
-        form.setFieldValue('smtpPassword', ''); form.setFieldValue('apiKey', ''); form.setFieldValue('serverToken', ''); form.setFieldValue('accountToken', '')
-        if (result.email?.canRead) {
-          const next = result.email
-          if (next.provider === 'smtp' || next.provider === 'resend' || next.provider === 'postmark') form.setFieldValue('provider', next.provider)
-          form.setFieldValue('senderName', next.senderName); form.setFieldValue('senderAddress', next.senderAddress)
-          form.setFieldValue('host', next.provider === 'smtp' ? next.host : '')
-          form.setFieldValue('port', next.provider === 'smtp' && next.port ? String(next.port) : '587')
-          form.setFieldValue('username', next.provider === 'smtp' ? next.username : '')
-        }
-        await queryClient.invalidateQueries({ queryKey: ['workspace-email-settings', { workspaceId: routeWorkspaceId }] })
-      } catch { setError(labels.unableSave) }
+      await submitMutation({
+        fn: async () => {
+          const result = await updateWorkspaceEmailSettings({ data: { workspaceId, provider, senderName: value.senderName, senderAddress: value.senderAddress, host: provider === 'smtp' ? value.host : '', port: provider === 'smtp' ? Number(value.port) || 0 : 0, username: provider === 'smtp' ? value.username : '', password: provider === 'smtp' ? value.smtpPassword : provider === 'resend' ? value.apiKey : value.serverToken, accountToken: provider === 'postmark' ? value.accountToken : '', csrf: csrfToken } })
+          return { status: result.status, result: result.email, problem: result.problem }
+        },
+        setError,
+        problemText: (problem) => {
+          const p = problem as unknown as { code?: string; detail?: string; fields?: Record<string, string>; reason?: string } | null
+          if (p?.fields) setFieldErrors(p.fields)
+          if (p?.reason) setReason(p.reason)
+          return p?.code === 'email-check-failed' ? (provider === 'resend' ? labels.checkResend : provider === 'postmark' ? labels.checkPostmark : labels.checkSmtp) : p?.code === 'email-password-required' ? labels.passwordRequired : p?.code === 'email-account-token-required' ? labels.accountTokenRequired : p?.code === 'email-settings-stale' ? labels.stale : p?.code === 'email-secret-key' ? labels.secretKey : p?.code === 'email-settings-denied' ? labels.deniedBody : p?.code === 'email-invalid' ? (p.fields ? labels.invalidFields : labels.invalid) : (p?.detail ?? labels.unableSave)
+        },
+        failureText: labels.unableSave,
+        loginReturnTo: `/workspaces/${workspaceId}/settings/email`,
+        onSuccess: async (result) => {
+          setSaved(true)
+          form.setFieldValue('smtpPassword', ''); form.setFieldValue('apiKey', ''); form.setFieldValue('serverToken', ''); form.setFieldValue('accountToken', '')
+          if (result?.canRead) {
+            const next = result
+            if (next.provider === 'smtp' || next.provider === 'resend' || next.provider === 'postmark') form.setFieldValue('provider', next.provider)
+            form.setFieldValue('senderName', next.senderName); form.setFieldValue('senderAddress', next.senderAddress)
+            form.setFieldValue('host', next.provider === 'smtp' ? next.host : '')
+            form.setFieldValue('port', next.provider === 'smtp' && next.port ? String(next.port) : '587')
+            form.setFieldValue('username', next.provider === 'smtp' ? next.username : '')
+          }
+          await queryClient.invalidateQueries({ queryKey: ['workspace-email-settings', { workspaceId: routeWorkspaceId }] })
+        },
+      })
     },
   }))
   const saving = submitBusy !== null
@@ -224,7 +229,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )

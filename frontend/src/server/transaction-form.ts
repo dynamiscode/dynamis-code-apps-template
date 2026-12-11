@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { TransactionsContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
@@ -37,7 +37,7 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
   let context: TransactionsContext
   try {
     const response = await fetchAuthed({ session, origin: undefined, requestId }, { path: query.size ? `${path}?${query}` : path, method: 'GET' })
-    if (response.status === 401) { clearSessionCookies(); return loginRedirect(base, { 'Cache-Control': 'private, no-store' }) }
+    if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
     if (!response.ok) return fail(response.status, 'Transactions are unavailable.')
     context = await response.json() as TransactionsContext
   } catch { return fail(502, 'Transactions are unavailable. Try again.') }
@@ -70,12 +70,12 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
     if (action === 'void' && value('confirm_void') !== 'yes') return retryAction(400, t('Confirm the void before continuing.', 'Confirma la anulación antes de continuar.'))
     try {
       const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: `${path}/${encodeURIComponent(entryId)}/${action === 'edit' ? 'update-field' : 'void'}`, method: 'POST', csrf, body: JSON.stringify(body) })
-      if (response.status === 401) { clearSessionCookies(); return loginRedirect(base, { 'Cache-Control': 'private, no-store' }) }
+      if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
       if (response.ok) return redirect(`${base}?details=${encodeURIComponent(entryId)}&${action === 'void' ? 'voided' : 'saved'}=1`)
       const problem = await readProblem(response)
       if (action === 'edit' && problem?.code === 'edit-conflict') {
         const latestResponse = await fetchAuthed({ session, origin: undefined, requestId }, { path: `${path}?${query}`, method: 'GET' })
-        if (latestResponse.status === 401) { clearSessionCookies(); return loginRedirect(base, { 'Cache-Control': 'private, no-store' }) }
+        if (clearSessionOn401(latestResponse, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
         if (!latestResponse.ok) return retryAction(response.status, t('Could not load the current entry. Your draft is retained; try again.', 'No se pudo cargar el movimiento actual. Se conservó tu borrador; inténtalo de nuevo.'))
         const latest = await latestResponse.json() as TransactionsContext
         const current = latest.detail?.id === entryId && latest.detail.canUpdate && !latest.detail.voidedAt ? latest.detail : null
@@ -125,7 +125,7 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
   if (!['in', 'out'].includes(draft.direction) || !['decimal', 'minor'].includes(draft.amountMode)) return retry(400, t('Review the entry and try again.', 'Revisa el movimiento e inténtalo de nuevo.'))
   try {
     const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path, method: 'POST', csrf, body: JSON.stringify({ ...draft, amountLocale: context.locale, clientId: draft.clientId || undefined, categoryId: draft.categoryId || undefined, replacesEntryId: draft.replacesEntryId || undefined, refundOfEntryId: draft.refundOfEntryId || undefined }) })
-    if (response.status === 401) { clearSessionCookies(); return loginRedirect(base, { 'Cache-Control': 'private, no-store' }) }
+    if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
     if (response.ok) return redirect(`${base}?saved=1`)
     const problem = await readProblem(response)
     return retry(response.status, problem?.detail || t('Review the entry and try again.', 'Revisa el movimiento e inténtalo de nuevo.'))

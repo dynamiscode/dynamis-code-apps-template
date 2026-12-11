@@ -8,7 +8,7 @@ import type {
   ScheduleWorkspaceDeletionResult,
   WorkspaceDeletionPreview,
 } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceDeletionLoadResult =
@@ -161,7 +161,7 @@ export const handleWorkspaceDeletionNative = createServerOnlyFn(async (request: 
     const path = operation === 'delete' ? 'delete' : operation === 'schedule' ? 'schedule' : 'cancel'
     const body = operation === 'cancel-scheduled' ? undefined : JSON.stringify(operation === 'delete' ? { confirm: true, consequenceToken: token } : { confirm: true, consequenceToken: token, at })
     response = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/deletion/${path}`, method: 'POST', csrf, body }).catch(() => undefined)
-    if (response?.status === 401) { clearSessionCookies(); return login() }
+    if (clearSessionOn401(response, clearSessionCookies)) return login()
     if (response?.ok) {
       if (operation === 'delete') return new Response(null, { status: 303, headers: { ...headers, Location: '/' } })
       return new Response(null, { status: 303, headers: { ...headers, Location: page } })

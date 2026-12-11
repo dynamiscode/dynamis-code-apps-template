@@ -33,7 +33,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../lib/server-table'
-import { createLabels, useLocale, type Locale } from '../../../lib/locale'
+import { withCommonLabels, useLocale, type Locale } from '../../../lib/locale'
 import { RoutePending, RouteError } from '../../../lib/route-boundaries'
 import { useWindowVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 
@@ -87,10 +87,9 @@ const catalogSearchSchema = z.object({
 type CatalogSearch = z.infer<typeof catalogSearchSchema>
 
 // Legacy catalog strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   title: 'Catalog', description: 'Manage entries and their price options.',
   signedOut: 'Sign in to manage the catalog.',
-  denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
   disabledTitle: 'Catalog unavailable',
   disabledBody: 'Catalog is unavailable for this workspace. Ask an administrator if you need access.',
   create: 'Add entry', createAction: 'Create', cancel: 'Cancel', save: 'Save',
@@ -128,7 +127,6 @@ const LABELS = createLabels({
 }, {
   title: 'Catálogo', description: 'Administra las entradas y sus opciones de precio.',
   signedOut: 'Inicia sesión para gestionar el catálogo.',
-  denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
   disabledTitle: 'Catálogo no disponible',
   disabledBody: 'El catálogo no está disponible para este espacio de trabajo. Pide acceso a un administrador si lo necesitas.',
   create: 'Añadir entrada', createAction: 'Crear', cancel: 'Cancelar', save: 'Guardar',

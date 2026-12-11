@@ -60,6 +60,7 @@ mock.module('./private-ui', () => {
   ownershipReauthCookieName: 'ownership_reauth',
   oidcFlowCookieNames: ['oidc_flow', 'oidc_browser', 'oidc_state', 'oidc_verifier', 'oidc_nonce', 'oidc_return'],
   readProblem: async (response) => response.clone().json().catch(() => undefined),
+  clearSessionOn401: (response, clear) => { if (response?.status !== 401) return false; clear(); return true },
   loadPrivateGet: async (fetchResponse, options) => {
     const response = await fetchResponse()
     if (response.status === 401) {

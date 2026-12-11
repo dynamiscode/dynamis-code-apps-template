@@ -12,7 +12,7 @@ import type { ManagementGrants, ManagementRight } from '../../../../../../server
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { applyManagedGrants, managedGrantsOptions, previewManagedGrants, type ManagedGrantsView } from '../../../../../../server/managed-grants'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
-import { headingPageClass, headingSectionClass } from '../../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 type GrantCategory = 'limits' | 'features' | 'connections'
 
@@ -175,7 +175,7 @@ function ManagedGrantsStatusView({ data, workspaceId }: { data: ManagedGrantsVie
   return (
     <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
       <p className="mt-2">
-        <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+        <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
       </p>
     </DeniedScreen>
   )
@@ -277,7 +277,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -287,7 +287,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
     return (
       <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </DeniedScreen>
     )
@@ -315,7 +315,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
         <p className="mt-2">{labels.workspace.replace('{{workspace}}', context.targetName)}</p>
         <p className="mt-1">{labels.manager.replace('{{workspace}}', context.managingWorkspaceName)}</p>

@@ -21,7 +21,7 @@ import {
 } from '../../../../server/client-detail'
 import type { ClientDetailOutcome } from '../../../../server/client-detail'
 import type { ClientDetailValue } from '../../../../server/private-ui-types'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -29,7 +29,7 @@ import { headingPageClass, headingSectionClass } from '../../../../lib/table-cla
 
 
 // Legacy client-detail strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   back: 'Back to clients', title: 'Clients', displayName: 'Display name', email: 'Email', phone: 'Phone', notes: 'Notes',
   optional: '(optional)', edit: 'Edit', save: 'Save value', cancel: 'Cancel', saving: 'Saving…',
   valueNone: 'Not set', readOnly: 'You can view clients you have access to.',
@@ -45,7 +45,6 @@ const LABELS = createLabels({
   valueOption: "Choose one of this field's options.", fieldArchived: 'This custom field is archived.',
   invalid: 'The client values are invalid.', forbidden: 'You do not have permission to make this change.',
   failure: 'Something went wrong. Try again.',
-  denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
   notFound: 'Client not found.', notFoundBody: 'The requested client was not found.',
   timeline: 'Timeline', timelineEmpty: 'No timeline entries yet.', timelineAdd: 'Add entry',
   timelineText: 'Text', timelineType: 'Type', timelineChannel: 'Channel', timelineAuthor: 'Author',
@@ -73,7 +72,6 @@ const LABELS = createLabels({
   valueOption: 'Elija una de las opciones de este campo.', fieldArchived: 'Este campo personalizado está archivado.',
   invalid: 'Los valores del cliente no son válidos.', forbidden: 'No tienes permiso para hacer este cambio.',
   failure: 'Algo salió mal. Vuelve a intentarlo.',
-  denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
   notFound: 'Cliente no encontrado.', notFoundBody: 'No se encontró el cliente solicitado.',
   timeline: 'Cronología', timelineEmpty: 'Aún no hay entradas en la cronología.', timelineAdd: 'Agregar entrada',
   timelineText: 'Texto', timelineType: 'Tipo', timelineChannel: 'Canal', timelineAuthor: 'Autor',

@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { FileVersionsContext, FileVersionUploadResult, Problem } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type FileVersionsLoadResult =
@@ -96,7 +96,7 @@ export const fetchFileVersion = createServerOnlyFn(async (workspaceId: number, f
     session: getCookies()[sessionCookieName],
     requestId: getRequestHeader('x-request-id'),
   })
-  if (response.status === 401) clearSessionCookies()
+  clearSessionOn401(response, clearSessionCookies)
   const headers = new Headers({ 'Cache-Control': 'private, no-store' })
   for (const name of ['content-type', 'content-disposition', 'content-length']) {
     const value = response.headers.get(name)
@@ -124,7 +124,7 @@ export const cancelFileUpload = createServerFn({ method: 'POST' })
         body: {},
       },
     )
-    if (response.status === 401) clearSessionCookies()
+    clearSessionOn401(response, clearSessionCookies)
     if (!response.ok) return { status: response.status, problem: (await readProblem(response)) ?? null }
     return { status: response.status, problem: null }
   })
@@ -148,7 +148,7 @@ export const acknowledgeFileUpload = createServerFn({ method: 'POST' })
         body: {},
       },
     )
-    if (response.status === 401) clearSessionCookies()
+    clearSessionOn401(response, clearSessionCookies)
     if (!response.ok) return { status: response.status, problem: (await readProblem(response)) ?? null }
     return { status: response.status, problem: null }
   })

@@ -7,7 +7,7 @@ import type {
   NewEngagementContext,
   NewEngagementValidationProblem,
 } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type NewEngagementLoadResult =
@@ -175,7 +175,7 @@ export const handleNewEngagementPost = createServerOnlyFn(async (request: Reques
         path: newEngagementPath(workspaceId), method: 'POST', csrf,
         body: draft,
       })
-      if (response.status === 401) { clearSessionCookies(); return login() }
+      if (clearSessionOn401(response, clearSessionCookies)) return login()
       if (response.ok) {
         const result: CreateNewEngagementResult = await response.json()
         const destination = result.engagement.id ? `/workspaces/${workspaceId}/engagements/${encodeURIComponent(result.engagement.id)}` : `/workspaces/${workspaceId}`
@@ -193,7 +193,7 @@ export const handleNewEngagementPost = createServerOnlyFn(async (request: Reques
       path: newEngagementPath(workspaceId, { workspaceId, client: draft.clientId, q: field('q'), page }),
       method: 'GET',
     })
-    if (response.status === 401) { clearSessionCookies(); return login() }
+    if (clearSessionOn401(response, clearSessionCookies)) return login()
     if (response.ok) context = await response.json()
   } catch {
     if (status === 200) status = 502

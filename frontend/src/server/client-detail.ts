@@ -12,7 +12,7 @@ import type {
   UpdateClientFieldRequest,
   UpdateClientRequest,
 } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
@@ -215,7 +215,7 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
     const suffix = operation === 'field' ? '/field' : operation === 'value' ? `/values/${encodeURIComponent(fieldId)}` : operation === 'clear-value' ? `/values/${encodeURIComponent(fieldId)}/clear` : operation === 'archive' ? '/archive' : operation === 'unarchive' ? '/unarchive' : '/timeline'
     const body = operation === 'field' ? { field, value, version } : operation === 'value' ? { value, version } : operation === 'clear-value' ? { version } : operation === 'archive' || operation === 'unarchive' ? {} : { type: timelineType, channel: timelineChannel, text: timelineText, correctsId: correctsId || null }
     response = await fetchAuthed(authContext, { path: `${base}${suffix}`, method: 'POST', csrf, body }).catch(() => undefined)
-    if (response?.status === 401) { clearSessionCookies(); return login() }
+    if (clearSessionOn401(response, clearSessionCookies)) return login()
     if (response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: operation === 'timeline' ? `${page}#client-timeline-heading` : page } })
   }
   const problem = response ? await readProblem(response).catch(() => undefined) : undefined

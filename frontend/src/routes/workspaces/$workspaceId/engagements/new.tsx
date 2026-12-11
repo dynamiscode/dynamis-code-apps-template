@@ -11,7 +11,7 @@ import { useAsyncDebouncer } from '@tanstack/react-pacer'
 import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { createNewEngagement, handleNewEngagementPost, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
-import { createLabels, useLocale } from '../../../../lib/locale'
+import { withCommonLabels, useLocale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -19,7 +19,7 @@ import { headingPageClass } from '../../../../lib/table-classes'
 
 
 // Legacy new-engagement strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   create: 'Create engagement', title: 'Engagements', back: 'Back to engagements',
   name: 'Name', client: 'Client', chooseClient: 'Choose a client', searchClients: 'Search clients',
   noClients: 'There are no clients yet. Create a client before creating an engagement.',
@@ -38,7 +38,6 @@ const LABELS = createLabels({
   cancel: 'Cancel', saving: 'Saving…', loading: 'Loading…',
   forbidden: 'You do not have permission to make this change.',
   failure: 'Something went wrong. Try again.',
-  denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
   unsaved: 'You have unsaved changes.', discard: 'Discard changes', keepEditing: 'Keep editing',
 }, {
   create: 'Crear gestión', title: 'Gestiones', back: 'Volver a gestiones',
@@ -59,7 +58,6 @@ const LABELS = createLabels({
   cancel: 'Cancelar', saving: 'Guardando…', loading: 'Cargando…',
   forbidden: 'No tienes permiso para hacer este cambio.',
   failure: 'Algo salió mal. Vuelve a intentarlo.',
-  denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
   unsaved: 'Tienes cambios sin guardar.', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
 })
 

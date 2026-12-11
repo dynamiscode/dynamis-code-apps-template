@@ -20,7 +20,7 @@ import type {
   TransactionMethod,
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
-import { createLabels, useLocale } from '../../../lib/locale'
+import { withCommonLabels, useLocale } from '../../../lib/locale'
 import { RoutePending, RouteError } from '../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../lib/status-screen'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../lib/table-helpers'
@@ -52,9 +52,8 @@ import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../../lib/app-form'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   title: 'Transactions',
-  signedOut: 'You are signed out.',
   home: 'Go home',
   denied: 'Transactions are not available.',
   deniedBody: 'You do not have permission to record or view transactions in this workspace.',
@@ -142,7 +141,6 @@ const LABELS = createLabels({
   sortBy: 'sort',
 }, {
   title: 'Transacciones',
-  signedOut: 'Has cerrado sesión.',
   home: 'Ir al inicio',
   denied: 'Las transacciones no están disponibles.',
   deniedBody: 'No tienes permiso para registrar o ver transacciones en este espacio de trabajo.',

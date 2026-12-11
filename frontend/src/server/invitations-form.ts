@@ -1,22 +1,24 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { CreateWorkspaceInvitationRequest, ShellContext, WorkspaceInvitationResult, WorkspaceInvitationValidationProblem, WorkspaceInvitationsContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
 export const handleInvitationsForm = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
-  const id = Number(workspace)
+  const id = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/invitations`
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
   const redirect = (location: string) => new Response(null, { status: 303, headers: { 'Cache-Control': 'private, no-store', Location: location } })
   const fail = (status: number) => new Response('Request not permitted.', { status, headers })
-  if (!Number.isSafeInteger(id) || id < 1) return fail(400)
+  if (id === null) return fail(400)
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
-  if (!session) return redirect(`/login?return_to=${encodeURIComponent(page)}`)
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return fail(403)
+  const signedOut = requireSessionRedirect({ session, returnTo: page, headers: { 'Cache-Control': 'private, no-store' } })
+  if (signedOut) return signedOut
+  if (!checkOrigin(request)) return fail(403)
   let form: FormData
   try { form = await request.formData() } catch { return fail(400) }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
@@ -39,10 +41,7 @@ export const handleInvitationsForm = createServerOnlyFn(async (request: Request,
   try {
     response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: `${base}/${action}`, method: 'POST', csrf, body: JSON.stringify(body) })
   } catch { /* The mutation outcome is unknown. */ }
-  if (response?.status === 401) {
-    clearSessionCookies()
-    return redirect(`/login?return_to=${encodeURIComponent(page)}`)
-  }
+  if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(page, { 'Cache-Control': 'private, no-store' })
   if (response?.ok && action === 'revoke') return redirect(page)
   const result: WorkspaceInvitationResult | null = response?.ok ? await response.json() : null
   const problem = response && !response.ok ? await readProblem(response) as WorkspaceInvitationValidationProblem | undefined : undefined
@@ -74,5 +73,5 @@ export const handleInvitationsForm = createServerOnlyFn(async (request: Request,
       }
     }
   }
-  return new Response(`<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body><main><h1>${title}</h1>${content}<p><a href="${escapeHTML(page)}">${t('Return to invitations', 'Volver a invitaciones')}</a></p></main></body></html>`, { status: response?.ok ? 200 : response?.status ?? 502, headers })
+  return retryPage({ lang: es ? 'es' : 'en', title, content, backLink: { href: escapeHTML(page), label: t('Return to invitations', 'Volver a invitaciones') }, viewport: 'width=device-width,initial-scale=1', status: response?.ok ? 200 : response?.status ?? 502, headers })
 })

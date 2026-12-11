@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
@@ -372,35 +372,41 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
     outcome: Promise<{ status: number; result: { link?: string; deliveryWarning?: string } | null; problem: { code?: string; fields?: Record<string, string> } | null }>,
     onSuccess: (result: { link?: string; deliveryWarning?: string }) => Promise<void> | void,
   ) {
-    try {
-      const result = await outcome
-      if (result.status === 401) {
-        const returnTo = `/workspaces/${workspaceId}/settings/invitations`
-        window.location.href = `/login?return_to=${encodeURIComponent(returnTo)}`
-        return
-      }
-      if (result.status === 200 && result.result) {
+    await submitMutation({
+      fn: async () => {
+        try {
+          return await outcome
+        } catch (error) {
+          setProcessed(false)
+          throw error
+        }
+      },
+      setBusy,
+      setError,
+      problemText: (problem) => {
+        setProcessed(false)
+        const resultFields = problem?.fields ?? {}
+        setFields(resultFields)
+        if (Object.keys(resultFields).length > 0) return labels.checkFields
+        return showProblem(problem, {
+          'invitation-active': labels.activeExists,
+          'invitation-conflict': labels.stale,
+          'invitation-not-found': labels.stale,
+          'confirmation-required': labels.confirmRequired,
+        }, labels.failure)
+      },
+      failureText: labels.failure,
+      loginReturnTo: `/workspaces/${workspaceId}/settings/invitations`,
+      isSuccess: (result) => result.status === 200 && result.result !== null,
+      onSuccess: async (result) => {
         setError(null)
         setFields({})
-        await onSuccess(result.result)
-        return
-      }
-      const code = result.problem?.code
-      setProcessed(false)
-      const resultFields = result.problem?.fields ?? {}
-      setFields(resultFields)
-      if (Object.keys(resultFields).length > 0) setError(labels.checkFields)
-      else if (code === 'invitation-active') setError(labels.activeExists)
-      else if (code === 'invitation-conflict' || code === 'invitation-not-found') setError(labels.stale)
-      else if (code === 'confirmation-required') setError(labels.confirmRequired)
-      else setError(labels.failure)
-      await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
-    } catch {
-      setProcessed(false)
-      setError(labels.failure)
-    } finally {
-      setBusy(null)
-    }
+        await onSuccess(result as { link?: string; deliveryWarning?: string })
+      },
+      onProblem: async () => {
+        await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
+      },
+    })
   }
 
   function showResult(result: { link?: string; deliveryWarning?: string }) {

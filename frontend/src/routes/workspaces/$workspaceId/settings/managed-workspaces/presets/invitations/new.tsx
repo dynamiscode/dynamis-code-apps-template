@@ -12,7 +12,7 @@ import type { PresetAction, PresetControls, PresetInvitationPreset } from '../..
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView, type PresetProblem } from '../../../../../../../server/preset-invitations'
 import { z } from 'zod'
-import { headingPageClass, headingSectionClass } from '../../../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../../lib/table-classes'
 
 type ActionChoice = '' | PresetAction
 type LimitKey = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
@@ -122,7 +122,7 @@ function PresetInvitationStatusView({ data }: { data: PresetInvitationView }) {
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </main>
     )
   }
@@ -270,7 +270,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
-        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </main>
     )
   }

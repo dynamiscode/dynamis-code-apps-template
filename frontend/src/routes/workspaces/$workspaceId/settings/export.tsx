@@ -7,7 +7,7 @@ import { DeniedScreen } from '../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceExportSettingsOptions, type WorkspaceExportSettingsView } from '../../../../server/workspace-export'
-import { headingPageClass } from '../../../../lib/table-classes'
+import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
 
 
 const LABELS = withCommonLabels({
@@ -70,7 +70,7 @@ function WorkspaceExportSettingsStatusView({ data }: { data: WorkspaceExportSett
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -96,7 +96,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )

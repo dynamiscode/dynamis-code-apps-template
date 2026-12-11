@@ -5,7 +5,7 @@ import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Input } from '../../../../../components/ui/input'
-import { createLabels, useLocale } from '../../../../../lib/locale'
+import { withCommonLabels, useLocale } from '../../../../../lib/locale'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
@@ -20,7 +20,7 @@ import {
 
 
 // Legacy file-versions strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   title: 'Version history',
   help: 'Each retained version counts toward storage limits. Older versions remain available to download.',
   version: 'Version',
@@ -46,8 +46,6 @@ const LABELS = createLabels({
   accounting: 'Storage accounting is unavailable. Ask the operator to check storage safety; cleanup may delay releasing space.',
   pending: 'We cannot confirm this retry. Check the previous upload below; acknowledge it before starting a new upload.',
   unknown: 'The upload outcome is unknown. Check your files before retrying; temporary data may remain charged.',
-  denied: 'Workspace not available',
-  deniedBody: 'This workspace is not available with your current permissions.',
   notFound: 'File not found.',
   notFoundBody: 'The requested file was not found.',
 }, {
@@ -76,8 +74,6 @@ const LABELS = createLabels({
   accounting: 'La contabilidad de almacenamiento no está disponible. Pide al operador que compruebe la seguridad del almacenamiento; la limpieza puede retrasar la liberación de espacio.',
   pending: 'No podemos confirmar este reintento. Revisa la carga anterior abajo y confírmala antes de iniciar otra.',
   unknown: 'Se desconoce el resultado de la carga. Revisa tus archivos antes de volver a intentarlo; los datos temporales pueden seguir contando.',
-  denied: 'Espacio de trabajo no disponible',
-  deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
   notFound: 'Archivo no encontrado.',
   notFoundBody: 'No se encontró el archivo solicitado.',
 })

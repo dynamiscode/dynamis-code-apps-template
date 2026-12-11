@@ -6,14 +6,14 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { copyFile, fileCopyOptions, type FileCopyLoadResult } from '../../../../../server/file-copy'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
-import { createLabels, useLocale } from '../../../../../lib/locale'
+import { withCommonLabels, useLocale } from '../../../../../lib/locale'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 
 
 // Legacy file-copy strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   title: 'Copy file',
   help: 'A separate copy counts toward retained file storage limits.',
   cancel: 'Cancel',
@@ -29,8 +29,6 @@ const LABELS = createLabels({
   conflict: 'This operation belongs to a different copy request. Start a new copy.',
   newCopy: 'Start a new copy',
   failure: 'The copy could not be completed. Try again.',
-  denied: 'Workspace not available',
-  deniedBody: 'This workspace is not available with your current permissions.',
   notFound: 'File not found.',
   notFoundBody: 'The requested file was not found.',
 }, {
@@ -49,8 +47,6 @@ const LABELS = createLabels({
   conflict: 'Esta operación pertenece a una solicitud de copia distinta. Inicia una copia nueva.',
   newCopy: 'Iniciar una copia nueva',
   failure: 'La copia no se pudo completar. Inténtalo de nuevo.',
-  denied: 'Espacio de trabajo no disponible',
-  deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
   notFound: 'Archivo no encontrado.',
   notFoundBody: 'No se encontró el archivo solicitado.',
 })

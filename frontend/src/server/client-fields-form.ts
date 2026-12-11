@@ -1,17 +1,19 @@
 import { getCookies } from '@tanstack/react-start/server'
-import { publicOrigin, csrfCookieName, sessionCookieName } from './private-ui'
+import { csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect } from './native-form'
 import { archiveClientField, createClientField, createClientFieldBatch, createClientFieldOption, deleteClientField, deleteClientFieldOption, restoreClientField } from './client-fields'
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
 
 export async function handleClientFieldsForm(request: Request, workspace: string): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' }
-  const workspaceId = Number(workspace)
+  const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/client-fields`
   const cookies = getCookies()
-  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
-  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
+  if (workspaceId === null) return new Response('Invalid workspace', { status: 400, headers })
+  const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: page, headers })
+  if (signedOut) return signedOut
+  if (!checkOrigin(request)) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const value = (key: string) => { const item = form.get(key); return typeof item === 'string' ? item : '' }
@@ -33,7 +35,7 @@ export async function handleClientFieldsForm(request: Request, workspace: string
     else outcome = await deleteClientFieldOption({ data: { workspaceId, fieldId, optionId, csrf } })
   } catch { /* Preserve the submitted draft below. */ }
   if (outcome?.result && (outcome.status === 200 || outcome.status === 201)) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
-  if (outcome?.status === 401) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+  if (outcome?.status === 401) return loginRedirect(page, headers)
   const messages: Record<string, string> = { 'field-invalid': 'Enter a valid field label and type.', 'option-invalid': 'Enter a valid option label.', 'field-limit': 'The custom field limit has been reached.', 'option-limit': 'The option limit has been reached.', 'field-not-archived': 'Archive the field before deleting it.', 'field-archived': 'This field is archived.' }
   const message = messages[outcome?.problem?.code ?? ''] ?? 'The request could not be completed. Review the current information before retrying.'
   const types: Record<string, string> = { text: 'Text', number: 'Number', date: 'Date', yes_no: 'Yes/no', single_choice: 'Single choice' }

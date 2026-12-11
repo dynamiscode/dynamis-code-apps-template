@@ -8,7 +8,7 @@ import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { managementPresetsOptions, type ManagementPresetsView } from '../../../../../../server/management-presets'
-import { headingPageClass, headingSectionClass } from '../../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 
 const LABELS = withCommonLabels({
@@ -156,7 +156,7 @@ function ManagementPresetsStatusView({ data }: { data: ManagementPresetsView }) 
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -182,7 +182,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -199,9 +199,9 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
     <div className="flex flex-col gap-6">
       <header>
         <p className="text-sm">
-          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings" params={{ workspaceId }}>{labels.settings}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings" params={{ workspaceId }}>{labels.settings}</Link>
           {' · '}
-          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId }}>{labels.managedWorkspaces}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId }}>{labels.managedWorkspaces}</Link>
         </p>
         <h1 className="mt-1 text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">
@@ -217,7 +217,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
             <h2 id="preset-unavailable-title" className="font-semibold">{labels.unavailableTitle}</h2>
             <p>{labels.unavailableBody}</p>
             <p className="mt-1">
-              <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }}>{labels.viewPresets}</Link>
+              <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }}>{labels.viewPresets}</Link>
             </p>
           </Alert>
         </section>
@@ -235,7 +235,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
               return (
                 <li key={preset.key} className="rounded-2xl bg-background p-3">
                   <h3 className="font-semibold">
-                    <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }} search={{ preset: preset.key }} aria-current={selected ? 'true' : undefined}>
+                    <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }} search={{ preset: preset.key }} aria-current={selected ? 'true' : undefined}>
                       {preset.name}
                     </Link>
                     {selected ? <Badge variant="secondary" className="ml-2">{labels.selected}</Badge> : null}
@@ -249,7 +249,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
                     </ul>
                   ) : null}
                   <p className="mt-2">
-                    <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }} search={{ preset: preset.key }}>
+                    <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }} search={{ preset: preset.key }}>
                       {labels.newInvite}
                     </Link>
                   </p>
@@ -259,8 +259,8 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
           </ul>
         )}
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
-          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.newInvite}</Link>
-          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId }}>{labels.applyLink}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.newInvite}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId }}>{labels.applyLink}</Link>
         </p>
       </section>
     </div>

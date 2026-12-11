@@ -22,7 +22,7 @@ import {
   type RowSelectionState,
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../../lib/server-table'
-import { createLabels, useLocale } from '../../../../lib/locale'
+import { withCommonLabels, useLocale } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
@@ -37,11 +37,10 @@ import {
 } from '../../../../server/engagements'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   title: 'Engagements',
   context: 'Track work across your clients.',
   signedOut: 'You are signed out',
-  home: 'Home',
   denied: 'Engagements are not available',
   deniedBody: 'You do not have access to engagements in this workspace.',
   homeSignedOutBody: 'Sign in to view engagements.',
@@ -84,7 +83,6 @@ const LABELS = createLabels({
   title: 'Gestiones',
   context: 'Da seguimiento al trabajo de tus clientes.',
   signedOut: 'Tu sesión terminó',
-  home: 'Inicio',
   denied: 'Las gestiones no están disponibles',
   deniedBody: 'No tienes acceso a las gestiones en este espacio de trabajo.',
   homeSignedOutBody: 'Inicia sesión para ver las gestiones.',

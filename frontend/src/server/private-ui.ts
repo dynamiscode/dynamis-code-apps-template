@@ -180,6 +180,15 @@ export async function peekAvailable(
   }
 }
 
+// 401-clear (DC-V15): runs the clear callback on a 401 response and
+// reports whether it fired, so callers can branch on it. Callback
+// (not a direct clearSessionCookies import), as in peekAvailable above.
+export function clearSessionOn401(response: { status: number } | null | undefined, clear: () => void): boolean {
+  if (response?.status !== 401) return false
+  clear()
+  return true
+}
+
 // GET loader skeleton (DC-V2): 401 clears via callback and reports
 // signed-out; per-endpoint denied statuses (and files' 404 -> not-found)
 // map to bare discriminants; any other non-OK throws problem detail.

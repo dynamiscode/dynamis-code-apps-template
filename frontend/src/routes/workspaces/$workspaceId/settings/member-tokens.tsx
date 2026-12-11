@@ -17,7 +17,7 @@ import {
   updateWorkspaceMemberToken,
   type WorkspaceMemberTokenActionOutcome,
 } from '../../../../server/workspace-member-tokens'
-import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
 import { EmptyState } from '../../../../lib/empty-state'
 import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
 import { z } from 'zod'
@@ -243,7 +243,7 @@ function MemberTokensContent() {
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
-          <Link className="cursor-pointer underline" to="/">
+          <Link className={textLinkClass} to="/">
             {labels.home}
           </Link>
         </p>
@@ -307,7 +307,7 @@ function MemberTokensContent() {
       </header>
 
       <p>
-        <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/tokens" params={{ workspaceId: String(workspaceId) }}>
+        <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/tokens" params={{ workspaceId: String(workspaceId) }}>
           {labels.tokensLink}
         </Link>
       </p>

@@ -6,7 +6,7 @@ import type {
   ManagedContinuationOffer,
 } from './private-ui-types'
 import { clearSessionCookies } from './session'
-import { fetchAuthed, readProblem, csrfCookieName, managedInvitationBindingCookieName as managedHandoffBindingCookie, managedInvitationHandoffCookieName as managedHandoffCookie, secureCookies, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, managedInvitationBindingCookieName as managedHandoffBindingCookie, managedInvitationHandoffCookieName as managedHandoffCookie, secureCookies, sessionCookieName } from './private-ui'
 
 // The managed return handoff is a credential pair minted by Go
 // (BeginManagedWorkspaceInvitationReturn at managed start) and carried only
@@ -62,10 +62,7 @@ export const loadManagedInvitationContinuation = createServerFn({ method: 'GET' 
       csrf,
       body: { handoffToken: handoff.token, handoffBinding: handoff.binding },
     })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return { status: 'signed-out' }
     if (response.status === 404) {
       clearManagedHandoffCookies()
       return { status: 'unavailable' }
@@ -125,10 +122,7 @@ export const acceptManagedInvitationContinuation = createServerFn({ method: 'POS
         locale: data.locale,
       },
     })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { outcome: 'signed-out' }
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return { outcome: 'signed-out' }
     if (response.status === 404) {
       clearManagedHandoffCookies()
       return { outcome: 'unavailable' }
@@ -165,10 +159,7 @@ export const declineManagedInvitationContinuation = createServerFn({ method: 'PO
       csrf: data.csrf,
       body: { handoffToken: handoff.token, handoffBinding: handoff.binding },
     })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { outcome: 'signed-out' }
-    }
+    if (clearSessionOn401(response, clearSessionCookies)) return { outcome: 'signed-out' }
     if (response.status === 404) {
       clearManagedHandoffCookies()
       return { outcome: 'unavailable' }

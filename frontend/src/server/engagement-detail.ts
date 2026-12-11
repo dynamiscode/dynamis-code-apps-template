@@ -13,7 +13,7 @@ import type {
   SetEngagementNotesRequest,
   SetEngagementQuoteRequest,
 } from './private-ui-types'
-import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 type Context = EngagementDetailContext
@@ -171,10 +171,7 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
     path: `${path(workspaceId, engagementId)}/${mutation.kind}`, method: 'POST',
     csrf: submitted.csrf, body: mutation.body,
   })
-  if (response.status === 401) {
-    clearSessionCookies()
-    return new Response(null, { status: 303, headers: { Location: new URL('/login', publicOrigin).href, 'Cache-Control': 'private, no-store' } })
-  }
+  if (clearSessionOn401(response, clearSessionCookies)) return new Response(null, { status: 303, headers: { Location: new URL('/login', publicOrigin).href, 'Cache-Control': 'private, no-store' } })
   if (response.ok) {
     const url = new URL(request.url)
     const location = new URL(`/workspaces/${encodeURIComponent(workspace)}/engagements/${encodeURIComponent(engagementId)}${url.search}`, publicOrigin)
