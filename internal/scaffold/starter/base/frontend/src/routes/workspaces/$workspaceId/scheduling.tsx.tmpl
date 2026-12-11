@@ -365,7 +365,7 @@ function SchedulingPage() {
       ) : null}
 
       {canUpdateHours ? (
-        <section aria-labelledby="scheduling-zone-title" className="card bg-base-100 shadow-xl max-w-xl">
+        <section aria-labelledby="scheduling-zone-title" className="card bg-surface text-foreground shadow-xl max-w-xl">
           <div className="card-body p-6">
             <h2 id="scheduling-zone-title" className="text-lg font-semibold">{labels.zone}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onZone}>
@@ -385,7 +385,7 @@ function SchedulingPage() {
       ) : null}
 
       {canCreateResource ? (
-        <section aria-labelledby="scheduling-create-title" className="card bg-base-100 shadow-xl max-w-xl">
+        <section aria-labelledby="scheduling-create-title" className="card bg-surface text-foreground shadow-xl max-w-xl">
           <div className="card-body p-6">
             <h2 id="scheduling-create-title" className="text-lg font-semibold">{labels.create}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onCreate}>
@@ -405,7 +405,7 @@ function SchedulingPage() {
       ) : null}
 
       {!context?.canReadResources && canUpdateResource ? (
-        <section aria-labelledby="scheduling-target-title" className="card bg-base-100 shadow-xl max-w-xl">
+        <section aria-labelledby="scheduling-target-title" className="card bg-surface text-foreground shadow-xl max-w-xl">
           <div className="card-body p-6">
             <h2 id="scheduling-target-title" className="text-lg font-semibold">{labels.edit}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onTarget}>
@@ -438,7 +438,7 @@ function SchedulingPage() {
         ) : (
           <ul className="flex flex-col gap-6">
             {resources.map((resource) => (
-              <li key={resource.id} className="card bg-base-100 shadow-xl">
+              <li key={resource.id} className="card bg-surface text-foreground shadow-xl">
                 <div className="card-body p-6 flex flex-col gap-4">
                   <h2 className="text-lg font-semibold break-words">{resource.name}</h2>
                   {resource.userId ? <p className="break-words">{members.find((m) => m.id === resource.userId)?.email ?? ''}</p> : null}

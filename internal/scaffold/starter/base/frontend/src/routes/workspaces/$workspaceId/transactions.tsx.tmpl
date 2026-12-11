@@ -712,7 +712,7 @@ function WorkspaceTransactionsPage() {
       ) : null}
 
       {!createOnly ? (
-        <section aria-labelledby="txn-filters-title" className="card bg-base-100 shadow-xl">
+        <section aria-labelledby="txn-filters-title" className="card bg-surface text-foreground shadow-xl">
           <div className="card-body p-6 sm:p-8">
             <h2 id="txn-filters-title" className="text-lg font-semibold">
               {labels.filters}
@@ -958,7 +958,7 @@ function WorkspaceTransactionsPage() {
       {detail && !createOnly ? (
         <section
           aria-labelledby="txn-detail-title"
-          className="card bg-base-100 shadow-xl"
+          className="card bg-surface text-foreground shadow-xl"
           id="transactions-entry-details"
         >
           <div className="card-body p-6 sm:p-8">
@@ -1111,7 +1111,7 @@ function WorkspaceTransactionsPage() {
       ) : null}
 
       {txns.canCreate ? (
-        <div ref={createRef} className="card bg-base-100 shadow-xl">
+        <div ref={createRef} className="card bg-surface text-foreground shadow-xl">
           <div className="card-body p-6 sm:p-8">
             <h2 className="text-lg font-semibold">{labels.create}</h2>
             {formDraft.refundOfEntryId ? (

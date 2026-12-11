@@ -588,7 +588,7 @@ function CatalogPage() {
       ) : null}
 
       {canCreate && (search.create === 'true' || !context?.canRead) && !search.entry ? (
-        <section aria-labelledby="catalog-create-title" className="card bg-base-100 shadow-xl">
+        <section aria-labelledby="catalog-create-title" className="card bg-surface text-foreground shadow-xl">
           <div className="card-body p-6 sm:p-8">
             <h2 id="catalog-create-title" className="text-lg font-semibold">{labels.create}</h2>
             <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => void onCreate(event)}>
@@ -745,7 +745,7 @@ function CatalogPage() {
           </div>
           <ul className="flex flex-col gap-4 md:hidden">
             {visible.map((entry) => (
-              <li key={entry.id} className="card bg-base-100 p-4 shadow-xl">
+              <li key={entry.id} className="card bg-surface text-foreground p-4 shadow-xl">
                 <dl className="flex flex-col gap-1">
                   <dt className="text-sm opacity-70">{labels.name}</dt>
                   <dd><a href={detailHref(entry)} className="link">{entry.name}</a></dd>
@@ -785,7 +785,7 @@ function CatalogPage() {
       ) : null}
 
       {detailEntry ? (
-        <article className="card bg-base-100 p-4 shadow-xl sm:p-6">
+        <article className="card bg-surface text-foreground p-4 shadow-xl sm:p-6">
           <h2 className="text-lg font-semibold">{labels.entryDetails}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {detailEntry.archived ? <span className="badge">{labels.archived}</span> : null}
@@ -890,7 +890,7 @@ function CatalogPage() {
             {detailEntry.prices.map((price) => {
               const draft = priceDrafts[price.id]
               return (
-                <li key={price.id} className="rounded-box border border-base-300 p-3">
+                <li key={price.id} className="rounded-box border border-border p-3">
                   <noscript>
                     {canPriceUpdate ? <details><summary>{labels.editPrice}</summary>
                       <form method="post" action={basePath}>
