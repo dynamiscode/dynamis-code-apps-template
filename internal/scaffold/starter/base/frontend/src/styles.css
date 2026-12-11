@@ -97,7 +97,6 @@
   :root[data-theme="cue-ledger"] .atom-field-error { color: var(--cue-overdue); }
 }
 body {
-  min-width: 320px;
   min-height: 100vh;
   margin: 0;
   background: var(--cue-canvas);
