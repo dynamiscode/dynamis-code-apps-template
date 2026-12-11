@@ -2,13 +2,12 @@ import { Alert } from '../../../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { Button } from '../../../../../components/ui/button'
+import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Input } from '../../../../../components/ui/input'
 import {
   acknowledgeFileUpload,
   cancelFileUpload,
-  downloadFileVersion,
   loadFileVersions,
   uploadFileVersion,
 } from '../../../../../server/file-versions'
@@ -113,7 +112,6 @@ function FileVersionsPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [downloading, setDownloading] = useState<string | null>(null)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
@@ -225,40 +223,6 @@ function FileVersionsPage() {
     }
   }
 
-  async function download(versionFileId: string, fallbackName: string) {
-    if (downloading) return
-    setDownloading(versionFileId)
-    setError(null)
-    try {
-      const response = await downloadFileVersion({
-        data: { workspaceId, fileId: params.fileId, versionFileId },
-      })
-      if (response.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(selfPath)}`
-        return
-      }
-      if (!response.ok) {
-        setError(labels.unknown)
-        return
-      }
-      const disposition = response.headers.get('content-disposition') ?? ''
-      const match = /filename="?([^"]+)"?/.exec(disposition)
-      const blob = await response.blob()
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = match?.[1] ?? fallbackName
-      document.body.appendChild(anchor)
-      anchor.click()
-      anchor.remove()
-      URL.revokeObjectURL(url)
-    } catch {
-      setError(labels.unknown)
-    } finally {
-      setDownloading(null)
-    }
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <h1 tabIndex={-1} autoFocus className="text-2xl font-bold outline-none">{labels.title}</h1>
@@ -281,14 +245,12 @@ function FileVersionsPage() {
         <ul className="flex flex-col gap-2">
           {data.context.versions.map((version) => (
             <li key={version.id} className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="ghost" className="underline underline-offset-2 min-h-11 content-center px-0 font-normal"
-                disabled={downloading !== null}
-                onClick={() => void download(version.id, version.originalName)}
+              <a
+                href={`${selfPath}/${encodeURIComponent(version.id)}/download`}
+                className={buttonVariants({ variant: 'ghost', className: 'underline underline-offset-2 min-h-11 content-center px-0 font-normal' })}
               >
                 {labels.version} {version.versionNumber}
-              </Button>
+              </a>
               <span aria-label={labels.download}>{version.size} {labels.bytes}</span>
             </li>
           ))}

@@ -96,6 +96,7 @@ import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRo
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/index'
 import { Route as WorkspacesWorkspaceIdSettingsRolesRoleIdFormRouteImport } from './routes/workspaces/$workspaceId/settings/roles/$roleId/form'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
+import { Route as WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/versions_.$versionFileId.download'
 import { Route as WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRouteImport } from './routes/workspaces/$workspaceId/settings/files/export_.$fileId.download'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsInvitationsNewRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new'
@@ -609,6 +610,14 @@ const WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute =
     path: '/$webhookId/deliveries',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsWebhooksRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute =
+  WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRouteImport.update(
+    {
+      id: '/files/$fileId/versions_/$versionFileId/download',
+      path: '/files/$fileId/versions/$versionFileId/download',
+      getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+    } as any,
+  )
 const WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRoute =
   WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRouteImport.update({
     id: '/files/export_/$fileId/download',
@@ -722,6 +731,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/roles/$roleId/form': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
   '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
+  '/workspaces/$workspaceId/files/$fileId/versions/$versionFileId/download': typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute
   '/workspaces/$workspaceId/settings/files/export/$fileId/download': typeof WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsInvitationsNewRoute
@@ -807,6 +817,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/roles/$roleId/form': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
   '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
+  '/workspaces/$workspaceId/files/$fileId/versions/$versionFileId/download': typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute
   '/workspaces/$workspaceId/settings/files/export/$fileId/download': typeof WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsInvitationsNewRoute
@@ -900,6 +911,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/roles/$roleId/form': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
   '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
+  '/workspaces/$workspaceId/files/$fileId/versions_/$versionFileId/download': typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute
   '/workspaces/$workspaceId/settings/files/export_/$fileId/download': typeof WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsInvitationsNewRoute
@@ -994,6 +1006,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/roles/$roleId/form'
     | '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
+    | '/workspaces/$workspaceId/files/$fileId/versions/$versionFileId/download'
     | '/workspaces/$workspaceId/settings/files/export/$fileId/download'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new'
@@ -1079,6 +1092,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/roles/$roleId/form'
     | '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
+    | '/workspaces/$workspaceId/files/$fileId/versions/$versionFileId/download'
     | '/workspaces/$workspaceId/settings/files/export/$fileId/download'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new'
@@ -1171,6 +1185,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/roles/$roleId/form'
     | '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
+    | '/workspaces/$workspaceId/files/$fileId/versions_/$versionFileId/download'
     | '/workspaces/$workspaceId/settings/files/export_/$fileId/download'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new'
@@ -1810,6 +1825,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRoute
     }
+    '/workspaces/$workspaceId/files/$fileId/versions_/$versionFileId/download': {
+      id: '/workspaces/$workspaceId/files/$fileId/versions_/$versionFileId/download'
+      path: '/files/$fileId/versions/$versionFileId/download'
+      fullPath: '/workspaces/$workspaceId/files/$fileId/versions/$versionFileId/download'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
     '/workspaces/$workspaceId/settings/files/export_/$fileId/download': {
       id: '/workspaces/$workspaceId/settings/files/export_/$fileId/download'
       path: '/files/export/$fileId/download'
@@ -2111,6 +2133,7 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdFilesFileIdDownloadRoute: typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
   WorkspacesWorkspaceIdFilesFileIdVersionsRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   WorkspacesWorkspaceIdListsListViewsRoute: typeof WorkspacesWorkspaceIdListsListViewsRoute
+  WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute
 }
 
 const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteChildren =
@@ -2139,6 +2162,8 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
       WorkspacesWorkspaceIdFilesFileIdVersionsRoute,
     WorkspacesWorkspaceIdListsListViewsRoute:
       WorkspacesWorkspaceIdListsListViewsRoute,
+    WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute:
+      WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute,
   }
 
 const WorkspacesWorkspaceIdRouteRouteWithChildren =

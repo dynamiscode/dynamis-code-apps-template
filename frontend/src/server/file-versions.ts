@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { FileVersionsContext, FileVersionUploadResult, Problem } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
@@ -70,26 +70,23 @@ export const uploadFileVersion = createServerFn({ method: 'POST' })
   })
 
 // Go authorizes and streams the body; the BFF forwards the stream back
-// without buffering it into memory on the server.
-export const downloadFileVersion = createServerFn({ method: 'GET' })
-  .validator((input: { workspaceId: number; fileId: string; versionFileId: string }) => input)
-  .handler(async ({ data }): Promise<Response> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `${versionsPath(data.workspaceId, data.fileId)}/${encodeURIComponent(data.versionFileId)}/content`,
-      method: 'GET',
-      session: getCookies()['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) clearSessionCookies()
-    const headers = new Headers()
-    for (const name of ['content-type', 'content-disposition', 'content-length']) {
-      const value = response.headers.get(name)
-      if (value) headers.set(name, value)
-    }
-    headers.set('Cache-Control', 'private, no-store')
-    return new Response(response.body, { status: response.status, headers })
+// without buffering it into memory on the server. Native route handler
+// (not a serverFn) so downloads work with JavaScript disabled.
+export const fetchFileVersion = createServerOnlyFn(async (workspaceId: number, fileId: string, versionFileId: string): Promise<Response> => {
+  const response = await privateUIFetch({
+    path: `${versionsPath(workspaceId, fileId)}/${encodeURIComponent(versionFileId)}/content`,
+    method: 'GET',
+    session: getCookies()['__Host-session'],
+    requestId: getRequestHeader('x-request-id'),
   })
+  if (response.status === 401) clearSessionCookies()
+  const headers = new Headers({ 'Cache-Control': 'private, no-store' })
+  for (const name of ['content-type', 'content-disposition', 'content-length']) {
+    const value = response.headers.get(name)
+    if (value) headers.set(name, value)
+  }
+  return new Response(response.body, { status: response.status, headers })
+})
 
 export const cancelFileUpload = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; fileId: string; csrf: string }) => input)
