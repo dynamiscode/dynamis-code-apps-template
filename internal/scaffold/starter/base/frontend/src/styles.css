@@ -41,6 +41,7 @@
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--cue-surface);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
@@ -75,6 +76,11 @@
   --cue-rule: #73858f;
   --cue-hover: #e3eaed;
   --cue-focus-halo: #f0f4f5;
+}
+
+:root,
+:root[data-theme="light"],
+:root[data-theme="dark"] {
   --background: var(--cue-canvas);
   --foreground: var(--cue-ink);
   --primary: var(--cue-shell);
@@ -89,6 +95,48 @@
   --destructive-foreground: var(--cue-overdue-ink);
   --border-color: var(--cue-rule);
   --ring: var(--cue-shell);
+  --focus-outline: var(--cue-surface);
+  --focus-halo: var(--ring);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --cue-shell: #9fc4e1;
+  --cue-canvas: #111f2c;
+  --cue-priority: #f2b544;
+  --cue-overdue: #f18b80;
+  --cue-overdue-ink: #290d0a;
+  --cue-ink: #edf4f7;
+  --cue-muted: #bdcdd6;
+  --cue-surface: #1c2d3b;
+  --cue-rule: #8298a5;
+  --cue-hover: #2b4150;
+  --cue-focus-halo: #111f2c;
+  --secondary-foreground: var(--cue-surface);
+  --color-secondary-content: var(--cue-surface);
+  --color-warning-content: var(--cue-surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="cue-ledger"] {
+    color-scheme: dark;
+    --cue-shell: #9fc4e1;
+    --cue-canvas: #111f2c;
+    --cue-priority: #f2b544;
+    --cue-overdue: #f18b80;
+    --cue-overdue-ink: #290d0a;
+    --cue-ink: #edf4f7;
+    --cue-muted: #bdcdd6;
+    --cue-surface: #1c2d3b;
+    --cue-rule: #8298a5;
+    --cue-hover: #2b4150;
+    --cue-focus-halo: #111f2c;
+    --secondary-foreground: var(--cue-surface);
+    --color-secondary-content: var(--cue-surface);
+    --color-warning-content: var(--cue-surface);
+  }
+
+  :root[data-theme="cue-ledger"] .atom-field-error { color: var(--cue-overdue); }
 }
 body {
   min-width: 320px;
@@ -329,8 +377,8 @@ body {
 }
 
 .ui-toggle:focus-visible {
-  outline: 0.2rem solid #fff;
-  box-shadow: 0 0 0 0.4rem var(--ring);
+  outline: 0.2rem solid var(--focus-outline);
+  box-shadow: 0 0 0 0.4rem var(--focus-halo);
 }
 
 @media (max-width: 38rem) {
@@ -457,6 +505,7 @@ body {
 .atom-control:disabled { border-color: var(--cue-rule); background: var(--cue-hover); color: var(--cue-muted); }
 .atom-control--invalid { border-color: var(--cue-overdue); border-width: 2px; }
 .atom-field-error { margin: 0; color: #9b2018; font-size: 0.875rem; font-weight: 600; }
+:root[data-theme="dark"] .atom-field-error { color: var(--cue-overdue); }
 
 .atom-check {
   width: 1.2rem;
@@ -535,9 +584,9 @@ body {
 .atom-demo-icon { width: 1.35rem; height: 1.35rem; color: var(--cue-shell); }
 
 *:focus-visible {
-  outline: 2px solid var(--cue-surface);
+  outline: 2px solid var(--focus-outline);
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--ring);
+  box-shadow: 0 0 0 4px var(--focus-halo);
 }
 
 @media (max-width: 38rem) {

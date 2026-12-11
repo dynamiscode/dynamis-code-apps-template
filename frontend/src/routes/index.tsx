@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import type { ShellWorkspace } from '../server/private-ui-types'
@@ -131,13 +132,13 @@ function WorkspaceSelection() {
   const createForm = canCreate ? (
     <>
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
-        <label className="form-control w-full" htmlFor="workspace-name">
-          <span className="label-text pb-1 font-semibold">{labels.workspaceName}</span>
+        <label className="flex w-full flex-col" htmlFor="workspace-name">
+          <span className="pb-1 font-semibold">{labels.workspaceName}</span>
           <Input
             id="workspace-name" name="name" type="text" required maxLength={120}
             autoFocus={shell.workspaces.length === 0} value={name}
@@ -155,8 +156,8 @@ function WorkspaceSelection() {
   if (shell.workspaces.length > 1) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="workspace-picker-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="workspace-picker-heading" className="rounded-lg border border-input bg-background shadow-xl">
+          <div className="p-6 sm:p-8">
             <h1 id="workspace-picker-heading" className="text-2xl font-bold">
               {labels.chooseWorkspace}
             </h1>
@@ -165,7 +166,7 @@ function WorkspaceSelection() {
               role="listbox"
               aria-labelledby="workspace-picker-heading"
               aria-describedby="workspace-picker-hint"
-              className="menu mt-4 w-full rounded-box bg-base-200 p-2"
+              className="mt-4 w-full rounded-lg bg-muted p-2"
               onKeyDown={onListKeyDown}
             >
               {shell.workspaces.map((workspace, index) => (
@@ -176,7 +177,7 @@ function WorkspaceSelection() {
                     }}
                     href={`/workspaces/${workspace.id}`}
                     autoFocus={index === 0}
-                    className="min-h-11"
+                    className="flex min-h-11 items-center rounded-md px-3 py-2 hover:bg-muted"
                   >
                     <span className="min-w-0">
                       <strong className="block truncate">{workspace.name}</strong>
@@ -197,14 +198,14 @@ function WorkspaceSelection() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="workspace-empty-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="workspace-empty-heading" className="rounded-lg border border-input bg-background shadow-xl">
+        <div className="p-6 sm:p-8">
           <h1 id="workspace-empty-heading" className="text-2xl font-bold">
             {labels.noWorkspace}
           </h1>
           <p className="mt-1">{canCreate ? labels.noWorkspaceBody : labels.noWorkspaceNoCreate}</p>
           <p className="mt-1">
-            <a className="link" href="/workspaces/recoverable">{labels.recoverDeleted}</a>
+            <a className="underline underline-offset-4" href="/workspaces/recoverable">{labels.recoverDeleted}</a>
           </p>
 
           {createForm}

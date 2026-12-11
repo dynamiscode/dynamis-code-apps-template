@@ -92,7 +92,7 @@ function WebhookDeliveriesPage() {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
-        <p className="mt-2"><a className="link" href="/">{labels.home}</a></p>
+        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
       </main>
     )
   }
@@ -101,7 +101,7 @@ function WebhookDeliveriesPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
-        <p className="mt-2"><a className="link" href="/">{labels.home}</a></p>
+        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
       </main>
     )
   }
@@ -111,7 +111,7 @@ function WebhookDeliveriesPage() {
       <main>
         <h1 className="text-2xl font-bold">{notFound ? labels.notFound : labels.invalid}</h1>
         <p className="mt-2">{notFound ? labels.notFoundBody : labels.invalidBody}</p>
-        <p className="mt-2"><a className="link" href={backHref}>{labels.back}</a></p>
+        <p className="mt-2"><a className="cursor-pointer underline" href={backHref}>{labels.back}</a></p>
       </main>
     )
   }
@@ -121,28 +121,27 @@ function WebhookDeliveriesPage() {
   return (
     <main>
       <p className="eyebrow">{labels.eyebrow}</p>
-      <p><a className="link" href={backHref}>{labels.back}</a></p>
+      <p><a className="cursor-pointer underline" href={backHref}>{labels.back}</a></p>
       <h1 className="text-2xl font-bold wrap-anywhere">{context.webhookName}</h1>
       <h2 className="mt-4 text-xl font-bold">{labels.history}</h2>
       {context.deliveries.length > 0 ? (
         <>
           <p id="webhook-deliveries-scroll-help">{labels.scrollHelp}</p>
           <div
-            className="table-scroll"
+            className="max-w-full overflow-x-auto"
             role="region"
             tabIndex={0}
             aria-label={labels.history}
             aria-describedby="webhook-deliveries-scroll-help"
-            style={{ overflowX: 'auto' }}
           >
-            <table className="table">
+            <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
               <caption className="sr-only">{labels.history}</caption>
               <thead>
                 <tr>
                   <th scope="col">{labels.event}</th>
                   <th scope="col">{labels.status}</th>
-                  <th scope="col" className="num">{labels.attempts}</th>
-                  <th scope="col" className="num">{labels.httpStatus}</th>
+                  <th scope="col" className="text-right tabular-nums">{labels.attempts}</th>
+                  <th scope="col" className="text-right tabular-nums">{labels.httpStatus}</th>
                   <th scope="col">{labels.created}</th>
                   <th scope="col">{labels.delivered}</th>
                   <th scope="col">{labels.error}</th>

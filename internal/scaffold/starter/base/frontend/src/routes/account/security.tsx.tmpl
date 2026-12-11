@@ -1,3 +1,6 @@
+import { cardClass } from '../../components/ui/card'
+import { alertVariants } from '../../components/ui/alert'
+import { Checkbox } from '../../components/ui/checkbox'
 import { Input as ShadcnInput } from '../../components/ui/input'
 import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -320,8 +323,8 @@ function SecurityPage() {
   }
 
   const passwordField = (id: string) => (
-    <label className="form-control mt-2 w-full" htmlFor={id}>
-      <span className="label-text pb-1 font-semibold">{labels.passwordOptional}</span>
+    <label className="flex flex-col mt-2 w-full" htmlFor={id}>
+      <span className="text-sm pb-1 font-semibold">{labels.passwordOptional}</span>
       <ShadcnInput
         id={id}
         name="password"
@@ -335,7 +338,7 @@ function SecurityPage() {
 
   const confirmField = (id: string, text: string) => (
     <label className="mt-3 flex min-h-11 items-center gap-2" htmlFor={id}>
-      <input id={id} name="confirm" type="checkbox" value="yes" className="checkbox" disabled={busy !== null} />
+      <Checkbox id={id} name="confirm" value="yes" disabled={busy !== null} />
       <span>{text}</span>
     </label>
   )
@@ -349,13 +352,13 @@ function SecurityPage() {
       </header>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
 
-      <section aria-labelledby="security-mfa-heading" className="card bg-base-100 shadow-sm">
-        <div className="card-body p-5 sm:p-6">
+      <section aria-labelledby="security-mfa-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-5 sm:p-6">
           <h2 id="security-mfa-heading" className="text-xl font-semibold">
             {labels.mfaTitle}
           </h2>
@@ -409,8 +412,8 @@ function SecurityPage() {
                     <input type="hidden" name="action" value="totp-complete" />
                     <input type="hidden" name="csrf" value={csrf} />
                     <input type="hidden" name="challenge" value={enrollment.challenge} />
-                    <label className="form-control w-full" htmlFor="totp-enrollment-code">
-                      <span className="label-text pb-1 font-semibold">{labels.authenticatorCode}</span>
+                    <label className="flex flex-col w-full" htmlFor="totp-enrollment-code">
+                      <span className="text-sm pb-1 font-semibold">{labels.authenticatorCode}</span>
                       <ShadcnInput
                         id="totp-enrollment-code"
                         name="code"
@@ -458,7 +461,7 @@ function SecurityPage() {
                   key={passkey.id}
                   method="post"
                   action="/account/security"
-                  className="mt-6 border-t border-base-200 pt-4"
+                  className="mt-6 border-t border-border pt-4"
                   onSubmit={onRemove('passkey', passkey.id)}
                   aria-busy={busy === 'passkey-remove'}
                 >
@@ -491,7 +494,7 @@ function SecurityPage() {
                   <ul className="mt-3 grid gap-2">
                     {recoveryCodes.map((code) => (
                       <li key={code}>
-                        <code className="block rounded bg-base-200 px-3 py-2 break-all">{code}</code>
+                        <code className="block rounded bg-muted px-3 py-2 break-all">{code}</code>
                       </li>
                     ))}
                   </ul>

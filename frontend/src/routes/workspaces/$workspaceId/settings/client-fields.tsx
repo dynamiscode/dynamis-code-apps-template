@@ -1,3 +1,6 @@
+import { Alert } from '../../../../components/ui/alert'
+import { NativeSelect } from '../../../../components/ui/native-select'
+import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -193,25 +196,25 @@ function ClientFieldsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="link w-fit" href={clientsHref}>{labels.back}</a>
+      <a className="cursor-pointer underline w-fit" href={clientsHref}>{labels.back}</a>
       <header>
         <p className="text-sm opacity-80">{labels.setup}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
       </header>
-      <section className="settings-panel card min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="client-fields-heading">
+      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="client-fields-heading">
         <h2 id="client-fields-heading" className="text-xl font-bold">{labels.title}</h2>
         <p className="mt-2">{labels.help}</p>
 
         {saved ? (
-          <div role="status" className="alert alert-success mt-4">
+          <Alert variant="success" role="status" className="mt-4">
             <span>{labels.saved}</span>
-          </div>
+          </Alert>
         ) : null}
 
         {error ? (
-          <div ref={errorRef} id="client-fields-error" tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+          <Alert variant="destructive" ref={errorRef} id="client-fields-error" tabIndex={-1} role="alert" className="mt-4 outline-none">
             <span>{error}</span>
-          </div>
+          </Alert>
         ) : null}
 
         {readOnly ? <p className="mt-4 text-sm opacity-80">{labels.readOnly}</p> : null}
@@ -231,16 +234,16 @@ function ClientFieldsPage() {
             </div>
             <div>
               <label htmlFor="client-field-new-type" className="block font-medium">{labels.type}</label>
-              <select
+              <NativeSelect
                 id="client-field-new-type" name="type"
                 value={newType}
                 onChange={(event) => setNewType(event.target.value)}
-                className="select select-bordered mt-1 min-h-11 w-full"
+                className="mt-1 min-h-11 w-full"
               >
                 {Object.keys(TYPE_LABELS).map((type) => (
                   <option key={type} value={type}>{typeLabel(type)}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <Button type="submit" className="min-h-11" disabled={busy !== null}>
@@ -259,11 +262,11 @@ function ClientFieldsPage() {
                 const failed = error !== null && errorTarget === field.id
                 const isChoice = field.type === 'single_choice'
                 return (
-                  <li key={field.id} className="settings-record card card-compact bg-base-200 px-4 py-3">
+                  <li key={field.id} className="settings-record flex flex-col rounded-2xl  bg-muted px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{field.label}</span>
                       <span className="text-sm opacity-80">{typeLabel(field.type)}</span>
-                      <span className="badge badge-ghost">{field.archived ? labels.archived : labels.active}</span>
+                      <Badge variant="secondary" >{field.archived ? labels.archived : labels.active}</Badge>
                     </div>
 
                     {isChoice ? (
@@ -281,7 +284,7 @@ function ClientFieldsPage() {
                                   {context.canDelete ? (
                                     <>
                                       <Button
-                                        type="button" variant="outline" className="min-h-11 border-error text-error hover:text-error" disabled={busy !== null}
+                                        type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null}
                                         aria-label={`${labels.deleteOption}: ${option.label}`}
                                         aria-expanded={confirmOptionKey === optionKey}
                                         onClick={() => setConfirmOptionKey(confirmOptionKey === optionKey ? '' : optionKey)}
@@ -289,7 +292,7 @@ function ClientFieldsPage() {
                                         {labels.deleteOption}
                                       </Button>
                                       {confirmOptionKey === optionKey ? (
-                                        <span role="alert" className="alert alert-warning outline-none">
+                                        <Alert variant="warning" role="alert" className="outline-none">
                                           <span>{labels.optionDeleteConfirm}</span>
                                           <Button
                                             type="button" variant="destructive" className="min-h-11" disabled={busy !== null}
@@ -302,7 +305,7 @@ function ClientFieldsPage() {
                                           <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmOptionKey('')}>
                                             {labels.cancel}
                                           </Button>
-                                        </span>
+                                        </Alert>
                                       ) : null}
                                     </>
                                   ) : null}
@@ -353,7 +356,7 @@ function ClientFieldsPage() {
                       ) : null}
                       {context.canDelete ? (
                         <Button
-                          type="button" variant="outline" className="min-h-11 border-error text-error hover:text-error" disabled={busy !== null}
+                          type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null}
                           aria-label={`${labels.deleteField}: ${field.label}`}
                           aria-expanded={confirmDeleteId === field.id}
                           onClick={() => setConfirmDeleteId(confirmDeleteId === field.id ? '' : field.id)}
@@ -363,7 +366,7 @@ function ClientFieldsPage() {
                       ) : null}
                     </div>
                     {confirmDeleteId === field.id && context.canDelete ? (
-                      <div role="alert" className="alert alert-warning mt-2 outline-none">
+                      <Alert variant="warning" role="alert" className="mt-2 outline-none">
                         <span>{labels.deleteConfirm}</span>
                         <Button
                           type="button" variant="destructive" className="min-h-11" disabled={busy !== null}
@@ -374,7 +377,7 @@ function ClientFieldsPage() {
                         <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDeleteId('')}>
                           {labels.cancel}
                         </Button>
-                      </div>
+                      </Alert>
                     ) : null}
                   </li>
                 )

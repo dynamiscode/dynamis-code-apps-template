@@ -1,3 +1,5 @@
+import { Alert } from '../../../../../../components/ui/alert'
+import { Checkbox } from '../../../../../../components/ui/checkbox'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -174,7 +176,7 @@ function ManagedGrantsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -186,7 +188,7 @@ function ManagedGrantsPage() {
         <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
         <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
       </main>
     )
@@ -272,21 +274,21 @@ function ManagedGrantsPage() {
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
         <p className="mt-2">{labels.workspace.replace('{{workspace}}', context.targetName)}</p>
         <p className="mt-1">{labels.manager.replace('{{workspace}}', context.managingWorkspaceName)}</p>
       </header>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {notice ? (
-        <p role="status" className="alert alert-success">
+        <Alert variant="success" role="status" >
           <span>{notice}</span>
-        </p>
+        </Alert>
       ) : null}
 
       <section aria-labelledby="grants-direct-title">
@@ -402,17 +404,16 @@ function ManagedGrantsPage() {
           </section>
         ) : (
           <form onSubmit={(event) => void submitReview(event)} className="flex flex-col gap-4" aria-busy={busy}>
-            <fieldset className="fieldset">
-              <legend className="fieldset-legend font-semibold">{labels.grants}</legend>
+            <fieldset className="grid gap-1">
+              <legend className="py-2 text-sm font-semibold">{labels.grants}</legend>
               <p className="text-sm opacity-80">{labels.explanation}</p>
               {CATEGORIES.map((category) => (
-                <fieldset key={category} className="fieldset">
-                  <legend className="fieldset-legend font-semibold">{labels[category]}</legend>
+                <fieldset key={category} className="grid gap-1">
+                  <legend className="py-2 text-sm font-semibold">{labels[category]}</legend>
                   <label className="flex min-h-11 items-center gap-2" htmlFor={`grants-${category}-exercise`}>
-                    <input
+                    <Checkbox
                       id={`grants-${category}-exercise`}
-                      type="checkbox"
-                      className="checkbox"
+                      
                       checked={currentDraft[category].exercise}
                       disabled={busy}
                       onChange={(event) =>
@@ -425,10 +426,9 @@ function ManagedGrantsPage() {
                     <span>{labels.exercise}</span>
                   </label>
                   <label className="flex min-h-11 items-center gap-2" htmlFor={`grants-${category}-delegate`}>
-                    <input
+                    <Checkbox
                       id={`grants-${category}-delegate`}
-                      type="checkbox"
-                      className="checkbox"
+                      
                       checked={currentDraft[category].delegate}
                       disabled={busy}
                       onChange={(event) =>

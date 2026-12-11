@@ -34,8 +34,8 @@ export const Route = createRootRoute({
   loader: ({ deps, location }) => loadShellContext({ data: { workspaceId: workspaceIdFrom(location.pathname, deps.search as Record<string, unknown>) } }),
   pendingComponent: () => (
     <main id="main-content" aria-busy="true" className="mx-auto max-w-xl p-6">
-      <div className="skeleton h-8 w-48" aria-hidden="true" />
-      <div className="skeleton mt-4 h-24 w-full" aria-hidden="true" />
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
       <span className="sr-only">Loading…</span>
     </main>
   ),
@@ -44,7 +44,7 @@ export const Route = createRootRoute({
     <main id="main-content" className="mx-auto max-w-xl p-6">
       <h1>Page not found</h1>
       <p>The requested page is not available in this shell yet.</p>
-      <a className="link" href="/">Go to home</a>
+      <a className="underline underline-offset-4" href="/">Go to home</a>
     </main>
   ),
   component: Root,

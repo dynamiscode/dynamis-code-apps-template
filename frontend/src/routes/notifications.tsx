@@ -3,6 +3,8 @@ import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tansta
 import { loadNotifications, markNotificationRead } from '../server/notifications'
 import type { NotificationFilter } from '../server/notifications'
 import type { Notification } from '../server/private-ui-types'
+import { Alert } from '../components/ui/alert'
+import { Badge } from '../components/ui/badge'
 import { Button, buttonVariants } from '../components/ui/button'
 
 type Locale = 'en' | 'es'
@@ -139,31 +141,31 @@ function NotificationsPage() {
         <p className="mt-1">{labels.description}</p>
       </header>
 
-      <p className="alert w-fit gap-3 py-2 px-3" role="status">
+      <p className="flex w-fit items-center gap-3 rounded-lg border border-input bg-background px-3 py-2 text-sm" role="status">
         <span>{labels.unread}</span>
-        <span className="badge badge-primary">{unreadCount}</span>
+        <Badge>{unreadCount}</Badge>
       </p>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {markedRead && !error ? (
-        <div ref={successRef} tabIndex={-1} role="status" className="alert alert-success outline-none">
+        <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
           <span>{labels.markedRead}</span>
-        </div>
+        </Alert>
       ) : null}
 
       <nav aria-label={labels.notificationsNav}>
-        <div className="join" role="group">
+        <div className="flex flex-wrap gap-1" role="group">
           {filters.map((item) => (
             <Link
               key={item.value}
               to="/notifications"
               search={{ filter: item.value, page: 1 }}
               aria-current={filter === item.value ? 'page' : undefined}
-              className={buttonVariants({ variant: filter === item.value ? 'secondary' : 'outline', size: 'sm', className: 'join-item' })}
+              className={buttonVariants({ variant: filter === item.value ? 'secondary' : 'outline', size: 'sm' })}
             >
               {item.label}
             </Link>
@@ -172,7 +174,7 @@ function NotificationsPage() {
       </nav>
 
       {notifications.length === 0 ? (
-        <section aria-labelledby="notifications-empty-title" className="card bg-base-100 shadow-xl border-l-4 border-primary p-5">
+        <section aria-labelledby="notifications-empty-title" className="rounded-lg border border-input border-l-4 border-l-primary bg-background p-5 shadow-xl">
           <h2 id="notifications-empty-title" className="text-lg font-semibold">{emptyTitle}</h2>
           <p className="mt-1">{labels.emptyDescription}</p>
           <p className="mt-3">
@@ -182,15 +184,15 @@ function NotificationsPage() {
       ) : (
         <ul className="flex flex-col gap-4">
           {notifications.map((notification) => (
-            <li key={notification.id} className="card bg-base-100 shadow-xl p-5">
+            <li key={notification.id} className="rounded-lg border border-input bg-background p-5 shadow-xl">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-3">
                     <h2 className="text-lg font-semibold break-words">{notification.title}</h2>
                     {notification.read ? (
-                      <span className="badge badge-ghost badge-sm">{labels.read}</span>
+                      <Badge variant="outline">{labels.read}</Badge>
                     ) : (
-                      <span className="badge badge-primary badge-sm">{labels.unread}</span>
+                      <Badge>{labels.unread}</Badge>
                     )}
                   </div>
                   {notification.notificationType === 'public_intake' && notification.body.startsWith('/') && !notification.body.startsWith('//') && !notification.body.includes('\\') ? (

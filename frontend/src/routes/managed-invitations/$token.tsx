@@ -23,14 +23,14 @@ function ManagedInvitationStartPage() {
   if (!valid) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="managed-invitation-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="managed-invitation-heading" className="rounded-2xl bg-background shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h1 id="managed-invitation-heading" ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">
               Workspace creation invitation
             </h1>
             <p className="mt-2">{unavailableMessage}</p>
             <p className="mt-4">
-              <a className="link" href="/">
+              <a className="underline" href="/">
                 Home
               </a>
             </p>
@@ -42,8 +42,8 @@ function ManagedInvitationStartPage() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="managed-invitation-heading" className="rounded-2xl bg-background shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="managed-invitation-heading" ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">
             Workspace creation invitation
           </h1>

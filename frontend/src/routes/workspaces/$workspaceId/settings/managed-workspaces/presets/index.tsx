@@ -1,3 +1,5 @@
+import { Alert } from '../../../../../../components/ui/alert'
+import { Badge } from '../../../../../../components/ui/badge'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
 import { loadManagementPresets } from '../../../../../../server/management-presets'
@@ -135,7 +137,7 @@ function ManagementPresetsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -158,9 +160,9 @@ function ManagementPresetsPage() {
     <div className="flex flex-col gap-6">
       <header>
         <p className="text-sm">
-          <a className="link" href={`/workspaces/${context.workspaceId}/settings`}>{labels.settings}</a>
+          <a className="cursor-pointer underline" href={`/workspaces/${context.workspaceId}/settings`}>{labels.settings}</a>
           {' · '}
-          <a className="link" href={base}>{labels.managedWorkspaces}</a>
+          <a className="cursor-pointer underline" href={base}>{labels.managedWorkspaces}</a>
         </p>
         <h1 className="mt-1 text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">
@@ -171,14 +173,14 @@ function ManagementPresetsPage() {
       </header>
 
       {context.presetUnavailable ? (
-        <section aria-labelledby="preset-unavailable-title" className="alert alert-warning">
-          <div>
+        <section aria-labelledby="preset-unavailable-title">
+          <Alert role="none" variant="warning">
             <h2 id="preset-unavailable-title" className="font-semibold">{labels.unavailableTitle}</h2>
             <p>{labels.unavailableBody}</p>
             <p className="mt-1">
-              <a className="link" href={listHref}>{labels.viewPresets}</a>
+              <a className="cursor-pointer underline" href={listHref}>{labels.viewPresets}</a>
             </p>
-          </div>
+          </Alert>
         </section>
       ) : null}
 
@@ -192,12 +194,12 @@ function ManagementPresetsPage() {
               const summary = presetSummary(preset, labels)
               const selected = context.selectedPresetKey === preset.key
               return (
-                <li key={preset.key} className="rounded-box bg-base-100 p-3">
+                <li key={preset.key} className="rounded-2xl bg-background p-3">
                   <h3 className="font-semibold">
-                    <a className="link" href={`${listHref}?preset=${encodeURIComponent(preset.key)}`} aria-current={selected ? 'true' : undefined}>
+                    <a className="cursor-pointer underline" href={`${listHref}?preset=${encodeURIComponent(preset.key)}`} aria-current={selected ? 'true' : undefined}>
                       {preset.name}
                     </a>
-                    {selected ? <span className="badge badge-ghost ml-2">{labels.selected}</span> : null}
+                    {selected ? <Badge variant="secondary" className="ml-2">{labels.selected}</Badge> : null}
                   </h3>
                   {preset.description ? <p className="mt-1 text-sm">{preset.description}</p> : null}
                   {summary.length > 0 ? (
@@ -208,7 +210,7 @@ function ManagementPresetsPage() {
                     </ul>
                   ) : null}
                   <p className="mt-2">
-                    <a className="link" href={`${listHref}/invitations/new?preset=${encodeURIComponent(preset.key)}`}>
+                    <a className="cursor-pointer underline" href={`${listHref}/invitations/new?preset=${encodeURIComponent(preset.key)}`}>
                       {labels.newInvite}
                     </a>
                   </p>
@@ -218,8 +220,8 @@ function ManagementPresetsPage() {
           </ul>
         )}
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
-          <a className="link" href={`${listHref}/invitations/new`}>{labels.newInvite}</a>
-          <a className="link" href={base}>{labels.applyLink}</a>
+          <a className="cursor-pointer underline" href={`${listHref}/invitations/new`}>{labels.newInvite}</a>
+          <a className="cursor-pointer underline" href={base}>{labels.applyLink}</a>
         </p>
       </section>
     </div>
