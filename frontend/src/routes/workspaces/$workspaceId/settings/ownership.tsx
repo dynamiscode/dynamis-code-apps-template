@@ -1,3 +1,6 @@
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { Alert } from '../../../../components/ui/alert'
+import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
@@ -302,12 +305,11 @@ function OwnershipPage() {
   function confirmField(id: string, text: string) {
     return (
       <label htmlFor={id} className="flex min-w-0 items-start gap-2">
-        <input
+        <Checkbox
           id={id}
           name="confirm"
           value="yes"
-          type="checkbox"
-          className="checkbox mt-0.5 shrink-0"
+          className="mt-0.5 shrink-0"
           required
           checked={confirmChecked}
           onChange={(event) => setConfirmChecked(event.target.checked)}
@@ -325,9 +327,9 @@ function OwnershipPage() {
         <a href="/?workspaces=1">{labels.back}</a>
       </p>
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-4 outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {notificationFailed ? (
         <p role="status" className="mt-4">{labels.notificationFailed}</p>
@@ -337,7 +339,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'propose' && selectedMember ? (
-        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.propose}>
+        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.propose}>
           <p>{labels.proposeExplanation.replace('{{.email}}', selectedMember.email)}</p>
           <form
             method="post"
@@ -349,17 +351,17 @@ function OwnershipPage() {
             <input type="hidden" name="action" value="propose" />
             <div className="flex flex-col gap-1">
               <label htmlFor="ownership-member" className="font-medium">{labels.member}</label>
-              <select
+              <NativeSelect
                 id="ownership-member"
                 name="memberId"
-                className="select select-bordered max-w-full"
+                className="max-w-full"
                 value={selectedMember.memberId}
                 onChange={(event) => setMemberId(Number(event.target.value))}
               >
                 {context.members.map((member) => (
                   <option key={member.memberId} value={member.memberId}>{member.email}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             {freshAuth('propose')}
             {confirmField('confirm-ownership-propose', labels.proposeConfirm)}
@@ -371,7 +373,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'pending' && pending ? (
-        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.cancel}>
+        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.cancel}>
           {pending.targetEmail === '' ? (
             <p>{labels.unavailable}</p>
           ) : (
@@ -397,7 +399,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'accept' && pending ? (
-        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.accept}>
+        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.accept}>
           <p>{labels.acceptExplanation}</p>
           <p className="mt-2">
             {labels.expires.replace('{{.time}}', formatTime(locale, pending.expiresAt))}
@@ -420,7 +422,7 @@ function OwnershipPage() {
       ) : null}
 
       {mode === 'leave' ? (
-        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.leave}>
+        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.leave}>
           <p>{labels.leaveExplanation}</p>
           <form
             method="post"

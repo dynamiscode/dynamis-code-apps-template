@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { Alert } from '../components/ui/alert'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { NativeSelect } from '../components/ui/native-select'
 import { createFirstOwner, handleSetupForm, loadSetupStatus } from '../server/setup'
 
 type FieldErrors = {
@@ -33,7 +37,7 @@ function SetupPage() {
         <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
         <p className="mt-4">Setup is already complete. The first owner account exists, so this page is no longer available.</p>
         <p className="mt-4">
-          <a className="link" href="/login">Sign in</a>
+          <a className="underline underline-offset-4" href="/login">Sign in</a>
         </p>
       </div>
     )
@@ -176,7 +180,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
         <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
         <p className="mt-4">Setup is already complete. The first owner account exists, so this page is no longer available.</p>
         <p className="mt-4">
-          <a className="link" href="/login">Sign in</a>
+          <a className="underline underline-offset-4" href="/login">Sign in</a>
         </p>
       </div>
     )
@@ -199,9 +203,9 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
       <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
       <p className="mt-2">Create the first owner account and workspace.</p>
       {formError ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4">
           <span>{formError}</span>
-        </div>
+        </Alert>
       ) : null}
       <form method="post" action="/setup" onSubmit={onSubmit} aria-busy={submitting} noValidate={hydrated}>
         <input type="hidden" name="csrf" value={csrf ?? ''} />
@@ -211,27 +215,27 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
             <>
               <div className="mt-4">
                 <label htmlFor="setup-token-format" className="mb-1 block font-medium">Setup token format</label>
-                <select
+                <NativeSelect
                   id="setup-token-format"
                   name="setupTokenFormat"
-                  className="select select-bordered w-full"
+                  className="w-full"
                   ref={(el) => { fieldRefs.current.setupTokenFormat = el }}
                   defaultValue="plain"
                 >
                   <option value="plain">Plain text</option>
                   <option value="base64">Base64 (for exact bytes, including line breaks)</option>
-                </select>
+                </NativeSelect>
               </div>
               <div className="mt-4">
                 <label htmlFor="setup-token" className="mb-1 block font-medium">Setup token</label>
-                <input
+                <Input
                   id="setup-token"
                   name="setupToken"
                   type="password"
                   required
                   maxLength={4096}
                   autoComplete="off"
-                  className="input input-bordered w-full"
+                  className="w-full"
                   aria-invalid={tokenError.message ? true : undefined}
                   aria-describedby={tokenError.describedBy}
                   ref={(el) => { fieldRefs.current.setupToken = el }}
@@ -242,14 +246,14 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           ) : null}
           <div className="mt-4">
             <label htmlFor="email" className="mb-1 block font-medium">Email</label>
-            <input
+            <Input
               id="email"
               name="email"
               type="email"
               required
               maxLength={320}
               autoComplete="username"
-              className="input input-bordered w-full"
+              className="w-full"
               aria-invalid={emailError.message ? true : undefined}
               aria-describedby={emailError.describedBy}
               ref={(el) => { fieldRefs.current.email = el }}
@@ -258,14 +262,14 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           </div>
           <div className="mt-4">
             <label htmlFor="password" className="mb-1 block font-medium">Password</label>
-            <input
+            <Input
               id="password"
               name="password"
               type="password"
               required
               maxLength={1024}
               autoComplete="new-password"
-              className="input input-bordered w-full"
+              className="w-full"
               aria-invalid={passwordError.message ? true : undefined}
               aria-describedby={passwordError.describedBy}
               ref={(el) => { fieldRefs.current.password = el }}
@@ -275,14 +279,14 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           </div>
           <div className="mt-4">
             <label htmlFor="password-confirmation" className="mb-1 block font-medium">Confirm password</label>
-            <input
+            <Input
               id="password-confirmation"
               name="passwordConfirmation"
               type="password"
               required
               maxLength={1024}
               autoComplete="new-password"
-              className="input input-bordered w-full"
+              className="w-full"
               aria-invalid={confirmationError.message ? true : undefined}
               aria-describedby={confirmationError.describedBy}
               ref={(el) => { fieldRefs.current.passwordConfirmation = el }}
@@ -294,14 +298,14 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           <legend ref={workspaceLegend} tabIndex={-1} className="text-lg font-semibold">Your first workspace</legend>
           <div className="mt-4">
             <label htmlFor="workspace-name" className="mb-1 block font-medium">Workspace name</label>
-            <input
+            <Input
               id="workspace-name"
               name="workspaceName"
               type="text"
               required
               maxLength={120}
               autoComplete="organization"
-              className="input input-bordered w-full"
+              className="w-full"
               aria-invalid={workspaceError.message ? true : undefined}
               aria-describedby={workspaceError.describedBy}
               ref={(el) => { fieldRefs.current.workspaceName = el }}
@@ -310,22 +314,22 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           </div>
           <div className="mt-4">
             <label htmlFor="workspace-locale" className="mb-1 block font-medium">Workspace language</label>
-            <select id="workspace-locale" name="workspaceLocale" className="select select-bordered w-full" defaultValue="en">
+            <NativeSelect id="workspace-locale" name="workspaceLocale" className="w-full" defaultValue="en">
               <option value="en">English</option>
               <option value="es">Spanish</option>
-            </select>
+            </NativeSelect>
             <p className="mt-1 text-sm">The workspace language preference is optional and can be changed later.</p>
           </div>
         </fieldset>
         {hydrated && step === 2 ? (
-          <button type="button" className="btn mt-6" onClick={() => moveToStep(1)} disabled={submitting}>Back</button>
+          <Button type="button" variant="outline" className="mt-6" onClick={() => moveToStep(1)} disabled={submitting}>Back</Button>
         ) : null}
         {hydrated && step === 1 ? (
-          <button type="submit" className="btn btn-primary mt-6 w-full">Next</button>
+          <Button type="submit" className="mt-6 w-full">Next</Button>
         ) : (
-          <button type="submit" className="btn btn-primary mt-6 w-full" disabled={submitting}>
+          <Button type="submit" className="mt-6 w-full" disabled={submitting}>
             {submitting ? 'Creating owner account…' : 'Create owner account'}
-          </button>
+          </Button>
         )}
       </form>
     </div>

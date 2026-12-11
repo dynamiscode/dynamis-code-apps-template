@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { completeEmailVerification, loadEmailVerificationToken } from '../../../server/email-verification'
 import { Button } from '../../../components/ui/button'
+import { Alert } from '../../../components/ui/alert'
 
 const unavailableMessage = 'The email verification link is invalid or expired. It may already have been used.'
 
@@ -22,19 +23,19 @@ function EmailVerificationPage() {
 function Unavailable() {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="verify-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="verify-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+        <div className="flex flex-col p-6 sm:p-8">
           <h1 id="verify-heading" className="text-2xl font-bold">
             Verification link unavailable
           </h1>
           <p className="mt-2">{unavailableMessage}</p>
           <p className="mt-4">
-            <a className="link" href="/account">
+            <a className="underline underline-offset-2" href="/account">
               Return to account
             </a>
           </p>
           <p className="mt-4">
-            <a className="link" href="/login">
+            <a className="underline underline-offset-2" href="/login">
               Back to sign in
             </a>
           </p>
@@ -95,21 +96,21 @@ function ConfirmForm() {
   if (verified) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="verify-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="verify-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+          <div className="flex flex-col p-6 sm:p-8">
             <h1 id="verify-heading" className="text-2xl font-bold">
               Email verification
             </h1>
-            <div ref={successRef} tabIndex={-1} role="status" className="alert alert-success mt-4 outline-none">
+            <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="mt-4 outline-none">
               <span>Email verified.</span>
-            </div>
+            </Alert>
             <p className="mt-4">
-              <a className="link" href="/account">
+              <a className="underline underline-offset-2" href="/account">
                 Return to account
               </a>
             </p>
             <p className="mt-4">
-              <a className="link" href="/login">
+              <a className="underline underline-offset-2" href="/login">
                 Back to sign in
               </a>
             </p>
@@ -121,17 +122,17 @@ function ConfirmForm() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="verify-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="verify-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+        <div className="flex flex-col p-6 sm:p-8">
           <h1 id="verify-heading" className="text-2xl font-bold">
             Email verification
           </h1>
           <p className="mt-1">Confirm this email address to finish verifying your account.</p>
 
           {formError ? (
-            <div ref={formErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <Alert ref={formErrorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
               <span>{formError}</span>
-            </div>
+            </Alert>
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>

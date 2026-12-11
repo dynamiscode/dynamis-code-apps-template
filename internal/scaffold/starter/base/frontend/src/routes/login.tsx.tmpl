@@ -126,7 +126,7 @@ function SignIn() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="sign-in-heading" className="rounded-sm border border-border bg-white shadow-xl">
+      <section aria-labelledby="sign-in-heading" className="rounded-sm border border-border bg-surface shadow-xl">
         <div className="p-6 sm:p-8">
           <h1 id="sign-in-heading" className="text-2xl font-bold">
             Sign in
@@ -134,7 +134,7 @@ function SignIn() {
           <p className="mt-1">Sign in to continue to your workspace.</p>
 
           {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="mt-4 rounded-sm border border-destructive bg-red-50 p-4 text-destructive outline-none">
+            <div ref={errorRef} tabIndex={-1} role="alert" className="mt-4 rounded-sm border border-destructive bg-destructive/10 p-4 text-destructive outline-none">
               <span>{error}</span>
             </div>
           ) : null}

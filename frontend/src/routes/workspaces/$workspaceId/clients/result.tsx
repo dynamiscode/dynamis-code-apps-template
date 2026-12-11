@@ -58,7 +58,7 @@ function ClientWriteResultPage() {
     <div>
       <h1 className="text-2xl font-bold">{labels.processed}</h1>
       <p className="mt-4">
-        <a className="link" href="/">
+        <a className="underline underline-offset-2" href="/">
           {labels.home}
         </a>
       </p>

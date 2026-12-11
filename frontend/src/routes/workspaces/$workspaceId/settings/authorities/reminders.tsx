@@ -1,3 +1,5 @@
+import { Alert } from '../../../../../components/ui/alert'
+import { NativeSelect } from '../../../../../components/ui/native-select'
 import { Button } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -75,7 +77,7 @@ function ReminderAuthorityPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -95,7 +97,7 @@ function ReminderAuthorityPage() {
           <h1 className="text-2xl font-bold">{labels.title}</h1>
           <p className="mt-1 text-sm opacity-80">{labels.settings}</p>
         </header>
-        <div role="alert" className="alert alert-warning"><span>{labels.unavailable}</span></div>
+        <Alert variant="warning" role="alert" ><span>{labels.unavailable}</span></Alert>
       </div>
     )
   }
@@ -149,22 +151,22 @@ function ReminderAuthorityPage() {
       <p>{statusText}</p>
 
       {authority.failedDeliveries ? (
-        <div role="alert" className="alert alert-error"><span>{labels.statusFailed}</span></div>
+        <Alert variant="destructive" role="alert" ><span>{labels.statusFailed}</span></Alert>
       ) : null}
       {saved ? (
-        <div role="status" className="alert alert-success"><span>{labels.saved}</span></div>
+        <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
       ) : null}
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none"><span>{error}</span></div>
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none"><span>{error}</span></Alert>
       ) : null}
 
       <p>{labels.scopes}</p>
 
-      <section aria-label={labels.title} className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <form method="post" onSubmit={(event) => submit('save', event)} aria-busy={busy}>
             <label htmlFor="authority-token" className="block font-medium">{labels.token}</label>
-            <select
+            <NativeSelect
               id="authority-token"
               name="token_id"
               required
@@ -173,13 +175,13 @@ function ReminderAuthorityPage() {
               onChange={(event) => setTokenId(event.target.value)}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? 'authority-token-error' : undefined}
-              className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+              className="mt-1 min-h-11 w-full max-w-md"
             >
               <option value="">{labels.choose}</option>
               {authority.tokens.map((token) => (
                 <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
               ))}
-            </select>
+            </NativeSelect>
             {error ? <p id="authority-token-error" className="mt-1 text-sm">{error}</p> : null}
             <div>
               <Button type="submit" disabled={busy || tokenId === ''} className="mt-6 min-h-11 w-full sm:w-auto">

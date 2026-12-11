@@ -1,3 +1,5 @@
+import { cardClass } from '../../../../components/ui/card'
+import { alertVariants } from '../../../../components/ui/alert'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
@@ -171,11 +173,11 @@ function DueActionsPage() {
   if (data.status === 'denied') {
     return (
       <div className="flex flex-col gap-4">
-        <a className="link w-fit" href={engagementsHref}>
+        <a className="underline underline-offset-4 w-fit" href={engagementsHref}>
           {labels.back}
         </a>
         <section
-          className="card min-w-0 bg-base-100 p-5 shadow-xl"
+          className={`${cardClass} min-w-0 p-5`}
           aria-labelledby="due-actions-denied-heading"
         >
           <h1 id="due-actions-denied-heading" className="text-2xl font-bold">
@@ -190,7 +192,7 @@ function DueActionsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="link w-fit" href={engagementsHref}>
+      <a className="underline underline-offset-4 w-fit" href={engagementsHref}>
         {labels.back}
       </a>
       <header>
@@ -238,13 +240,13 @@ function DueActionsPage() {
         </button>
       </form>
       {search.status ? (
-        <div role="status" className="alert alert-success">
+        <div role="status" className={alertVariants({ variant: 'success' })}>
           <span>{search.status === 'complete' ? labels.savedCompleted : search.status === 'reopen' ? labels.savedReopened : labels.savedRescheduled}</span>
         </div>
       ) : null}
 
 
-      <section className="card min-w-0 bg-base-100 p-5 shadow-xl" aria-label={labels.title}>
+      <section className={`${cardClass} min-w-0 p-5`} aria-label={labels.title}>
         {!queue || queue.entries.length === 0 ? (
           <div className="flex flex-col gap-3">
             {search.filter === '' && search.owner === '' ? (
@@ -252,7 +254,7 @@ function DueActionsPage() {
             ) : (
               <>
                 <p>{labels.empty}</p>
-                <a className="link w-fit" href={basePath}>
+                <a className="underline underline-offset-4 w-fit" href={basePath}>
                   {labels.clearFilters}
                 </a>
               </>
@@ -272,7 +274,7 @@ function DueActionsPage() {
               const detailHref = `${engagementsHref}/${encodeURIComponent(entry.engagementId)}`
               const isCompleted = entry.historyId !== 0
               return (
-                <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-base-300 py-4">
+                <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-border py-4">
                   <a className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 whitespace-normal' })} href={detailHref}>
                     {entry.actionText}
                   </a>
