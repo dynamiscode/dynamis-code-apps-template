@@ -8,7 +8,7 @@ import { Input } from '../../../../../components/ui/input'
 import { withCommonLabels, useLocale, useLabels } from '../../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { throwSignedOut } from '../../../../../lib/auth-redirects'
+import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acknowledgeFileUpload,
@@ -216,7 +216,7 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
       formData.set('file', file)
       const outcome = await uploadFileVersion({ data: formData })
       if (outcome.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(selfPath)}`
+        goToLogin(selfPath)
         return
       }
       if (outcome.status === 200 && outcome.result) {
@@ -242,7 +242,7 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
         ? await cancelFileUpload({ data: { workspaceId, fileId: recovery.fileId, csrf } })
         : await acknowledgeFileUpload({ data: { workspaceId, fileId: recovery.fileId, csrf } })
       if (outcome.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(selfPath)}`
+        goToLogin(selfPath)
         return
       }
       if (outcome.status !== 200) {

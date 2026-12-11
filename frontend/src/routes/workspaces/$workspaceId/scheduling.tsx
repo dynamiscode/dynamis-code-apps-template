@@ -1,12 +1,12 @@
 import { alertVariants } from '../../../components/ui/alert'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import { useSelector } from '@tanstack/react-form'
 import { z } from 'zod'
 import { Button, buttonVariants } from '../../../components/ui/button'
-import { useAppForm } from '../../../lib/app-form'
+import { applyProblem, useAppForm } from '../../../lib/app-form'
 import {
   bookWorkspaceScheduling,
   createWorkspaceSchedulingResource,
@@ -34,7 +34,7 @@ import type {
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
 import { withCommonLabels, useLabels } from '../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
-import { throwSignedOut } from '../../../lib/auth-redirects'
+import { goToLogin, throwSignedOut } from '../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 
 
@@ -184,7 +184,6 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   // /the loader await. Search params stay the source of truth above.
   const { data } = useSuspenseQuery(workspaceSchedulingOptions({ workspaceId: workspaceIdNum }))
   const labels = useLabels(LABELS)
-  const router = useRouter()
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
@@ -213,28 +212,36 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const setBookingStatusFn = useServerFn(setWorkspaceSchedulingBookingStatus)
   const setBookingEngagementFn = useServerFn(setWorkspaceSchedulingBookingEngagement)
 
-  function showProblem(code: string | undefined, status: number) {
-    if (code === 'booking-overlap') { setError(labels.overlap); return }
-    if (code === 'booking-outside-hours') { setError(labels.outsideHours); return }
-    if (code === 'booking-no-duration') { setError(labels.noDuration); return }
-    if (code === 'booking-invalid') { setError(labels.invalidBooking); return }
-    if (code === 'booking-invalid-transition') { setError(labels.invalidTransition); void queryClient.invalidateQueries({ queryKey: ['workspace-scheduling', { workspaceId }] }); return }
-    if (code === 'scheduling-invalid-zone') { setError(labels.invalidZone); return }
-    if (code === 'scheduling-invalid-hours') { setError(labels.invalidHours); return }
-    if (code === 'scheduling-invalid') { setError(labels.invalid); return }
-    if (code === 'scheduling-not-found') { setError(labels.notFound); void queryClient.invalidateQueries({ queryKey: ['workspace-scheduling', { workspaceId }] }); return }
-    if (code === 'forbidden' || code === 'workspace-forbidden' || status === 403) { setError(labels.forbidden); return }
-    if (status === 401) { void router.invalidate(); return }
-    setError(labels.failure)
-  }
-
   function settleOutcome(outcome: { status: number; problem: { code?: string } | null }) {
     if (outcome.status >= 200 && outcome.status < 300) {
       setNotice(labels.saved)
       void queryClient.invalidateQueries({ queryKey: ['workspace-scheduling', { workspaceId }] })
     } else {
       setNotice(null)
-      showProblem(outcome.problem?.code, outcome.status)
+      applyProblem({
+        problem: outcome.problem, status: outcome.status,
+        codeMap: {
+          'booking-overlap': labels.overlap,
+          'booking-outside-hours': labels.outsideHours,
+          'booking-no-duration': labels.noDuration,
+          'booking-invalid': labels.invalidBooking,
+          'booking-invalid-transition': labels.invalidTransition,
+          'scheduling-invalid-zone': labels.invalidZone,
+          'scheduling-invalid-hours': labels.invalidHours,
+          'scheduling-invalid': labels.invalid,
+          'scheduling-not-found': labels.notFound,
+          forbidden: labels.forbidden,
+          'workspace-forbidden': labels.forbidden,
+        },
+        statusMap: { 403: labels.forbidden },
+        fallback: labels.failure, setError,
+        on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`),
+        onMatch: ({ code }) => {
+          if (code === 'booking-invalid-transition' || code === 'scheduling-not-found') {
+            void queryClient.invalidateQueries({ queryKey: ['workspace-scheduling', { workspaceId }] })
+          }
+        },
+      })
     }
   }
 

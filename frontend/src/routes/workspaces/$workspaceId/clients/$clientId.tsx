@@ -1,9 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
-import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
-import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
@@ -500,13 +497,11 @@ function CommonField(props: {
             <input type="hidden" name="field" value={props.field} />
             <input type="hidden" name="version" value={props.native.version} />
             <div className="min-w-0 flex-1">
-              <label htmlFor={inputId} className="sr-only">{props.label}</label>
               <form.AppField name="value">
                 {(field) => (
-                  <Input
-                    id={inputId} name="value" type={props.inputType} required={props.required} maxLength={props.maxLength} autoComplete="off"
-                    value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur}
-                    className="min-h-11 w-full"
+                  <field.TextField
+                    id={inputId} name="value" label={props.label} labelClassName="sr-only" type={props.inputType} required={props.required} maxLength={props.maxLength} autoComplete="off"
+                    disabled={props.busy} className="min-h-11 w-full"
                   />
                 )}
               </form.AppField>
@@ -588,12 +583,10 @@ function NotesField(props: {
       <input type="hidden" name="operation" value="field" />
       <input type="hidden" name="field" value="notes" />
       <input type="hidden" name="version" value={props.native.version} />
-      <label htmlFor="inline-notes" className="sr-only">{labels.notes}</label>
       <form.AppField name="value">
         {(field) => (
-          <Textarea
-            id="inline-notes" name="value" maxLength={5000} value={field.state.value} disabled={props.busy}
-            onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="min-h-24 w-full"
+          <field.TextareaField
+            id="inline-notes" name="value" label={labels.notes} labelClassName="sr-only" maxLength={5000} disabled={props.busy} className="min-h-24 w-full"
           />
         )}
       </form.AppField>
@@ -695,26 +688,24 @@ function CustomValueField(props: {
             <input type="hidden" name="fieldId" value={row.fieldId} />
             <input type="hidden" name="version" value={props.native.version} />
             <div className="min-w-0 flex-1">
-              <label htmlFor={inputId} className="sr-only">{row.label}</label>
               <form.AppField name="value">
                 {(field) => row.type === 'yes_no' ? (
-                  <NativeSelect id={inputId} name="value" value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="min-h-11 w-full">
+                  <field.NativeSelectField id={inputId} name="value" label={row.label} labelClassName="sr-only" disabled={props.busy} className="min-h-11 w-full">
                     <option value="" disabled>{labels.chooseValue}</option>
                     <option value="true">{labels.yes}</option>
                     <option value="false">{labels.no}</option>
-                  </NativeSelect>
+                  </field.NativeSelectField>
                 ) : row.type === 'single_choice' ? (
-                  <NativeSelect id={inputId} name="value" value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="min-h-11 w-full">
+                  <field.NativeSelectField id={inputId} name="value" label={row.label} labelClassName="sr-only" disabled={props.busy} className="min-h-11 w-full">
                     <option value="" disabled>{labels.chooseValue}</option>
                     {row.choices.map((choice) => (
                       <option key={choice.value} value={choice.value}>{choice.label}</option>
                     ))}
-                  </NativeSelect>
+                  </field.NativeSelectField>
                 ) : (
-                  <Input
-                    id={inputId} name="value" type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}
-                    value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur}
-                    className="min-h-11 w-full"
+                  <field.TextField
+                    id={inputId} name="value" label={row.label} labelClassName="sr-only" type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}
+                    disabled={props.busy} className="min-h-11 w-full"
                   />
                 )}
               </form.AppField>
@@ -767,41 +758,35 @@ function TimelineForm(props: {
       <input type="hidden" name="operation" value="timeline" />
       <h3 className={headingSectionClass}>{labels.timelineAdd}</h3>
       <div className="mt-3">
-        <label htmlFor="timeline-text" className="block font-medium">{labels.timelineText}</label>
         <form.AppField name="text">
           {(field) => (
-            <Textarea
-              id="timeline-text" name="text" required maxLength={2000} value={field.state.value} disabled={props.busy}
-              aria-invalid={fieldError ? true : undefined}
-              aria-describedby={fieldError ? 'timeline-text-error' : undefined}
-              onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="mt-1 min-h-32 w-full"
+            <field.TextareaField
+              id="timeline-text" name="text" label={labels.timelineText} labelClassName="block font-medium" required maxLength={2000} disabled={props.busy}
+              error={fieldError} className="mt-1 min-h-32 w-full"
             />
           )}
         </form.AppField>
-        {fieldError ? <p id="timeline-text-error" className="mt-1 text-sm text-destructive">{fieldError}</p> : null}
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <label htmlFor="timeline-type" className="block font-medium">{labels.timelineType}</label>
           <form.AppField name="type">
             {(field) => (
-              <NativeSelect id="timeline-type" name="type" value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="mt-1 min-h-11 w-full">
+              <field.NativeSelectField id="timeline-type" name="type" label={labels.timelineType} labelClassName="block font-medium" disabled={props.busy} className="mt-1 min-h-11 w-full">
                 {Object.entries(TYPE_LABELS[locale]).map(([value, label]) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
-              </NativeSelect>
+              </field.NativeSelectField>
             )}
           </form.AppField>
         </div>
         <div>
-          <label htmlFor="timeline-channel" className="block font-medium">{labels.timelineChannel} {labels.optional}</label>
           <form.AppField name="channel">
             {(field) => (
-              <NativeSelect id="timeline-channel" name="channel" value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="mt-1 min-h-11 w-full">
+              <field.NativeSelectField id="timeline-channel" name="channel" label={<>{labels.timelineChannel} {labels.optional}</>} labelClassName="block font-medium" disabled={props.busy} className="mt-1 min-h-11 w-full">
                 {Object.entries(CHANNEL_LABELS[locale]).map(([value, label]) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
-              </NativeSelect>
+              </field.NativeSelectField>
             )}
           </form.AppField>
         </div>
@@ -809,15 +794,14 @@ function TimelineForm(props: {
       <details className="mt-3">
         <summary className="cursor-pointer font-medium">{labels.timelineCorrects} {labels.optional}</summary>
         <div className="mt-2">
-          <label htmlFor="timeline-corrects" className="block font-medium">{labels.timelineCorrects} {labels.optional}</label>
           <form.AppField name="correctsId">
             {(field) => (
-              <NativeSelect id="timeline-corrects" name="correctsId" value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="mt-1 min-h-11 w-full">
+              <field.NativeSelectField id="timeline-corrects" name="correctsId" label={<>{labels.timelineCorrects} {labels.optional}</>} labelClassName="block font-medium" disabled={props.busy} className="mt-1 min-h-11 w-full">
                 <option value="">{labels.timelineNone}</option>
                 {props.correctionOptions.map((entry) => (
                   <option key={entry.id} value={entry.id}>{entry.id} — {entry.text}</option>
                 ))}
-              </NativeSelect>
+              </field.NativeSelectField>
             )}
           </form.AppField>
         </div>

@@ -9,7 +9,7 @@ import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { withCommonLabels, useLabels } from '../../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { throwSignedOut } from '../../../../../lib/auth-redirects'
+import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
 
 
 // Legacy file-copy strings, kept word for word in both locales.
@@ -152,7 +152,7 @@ function FileCopyContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numbe
         data: { workspaceId, fileId: params.fileId, operationId: data.context.operationId, csrf },
       })
       if (outcome.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(selfPath)}`
+        goToLogin(selfPath)
         return
       }
       if (outcome.status === 200 && outcome.result) {

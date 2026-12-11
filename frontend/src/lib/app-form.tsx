@@ -269,6 +269,80 @@ export function showProblem(
   return (code ? labelsByCode[code] : undefined) ?? fallback
 }
 
+export interface ProblemRule {
+  code?: string
+  status?: number
+  message: string
+}
+
+/**
+ * Side-effecting sibling of showProblem for route-local showProblem(code,
+ * status[, fields]) chains: resolves the display text (code map, then
+ * status map, then fallback; or the first matching ordered rule when
+ * rules are given, for sites whose branches interleave code and status),
+ * calls setError with it, builds field errors from fieldMap and hands
+ * them to setFieldErrors, fires onMatch for the matched entry, and —
+ * when on401 is given and nothing matched a 401 — runs it instead of
+ * setError (silent signed-out handling) and returns null. A matched
+ * fieldErrorCodes code resolves to the first field error present, else
+ * its mapped message. Returns the message shown, or null on the 401 path.
+ */
+export function applyProblem<F extends Record<string, string>>(args: {
+  problem: { code?: string; fields?: Record<string, string> } | null | undefined
+  status: number
+  codeMap?: Record<string, string>
+  statusMap?: Record<number, string>
+  rules?: ProblemRule[]
+  fieldErrorCodes?: string[]
+  fieldMap?: Record<string, string>
+  setFieldErrors?: (errors: F) => void
+  fallback: string
+  setError: (message: string) => void
+  on401?: () => void
+  onMatch?: (match: { code?: string; status: number; message: string }) => void
+}): string | null {
+  const code = args.problem?.code
+  const fieldErrors: Record<string, string> = {}
+  if (args.fieldMap) {
+    for (const [field, label] of Object.entries(args.fieldMap)) {
+      if (args.problem?.fields?.[field]) fieldErrors[field] = label
+    }
+  }
+  args.setFieldErrors?.(fieldErrors as F)
+  const firstFieldError = Object.values(fieldErrors)[0]
+
+  let message: string | undefined
+  if (args.rules) {
+    const rule = args.rules.find(
+      (entry) =>
+        (entry.code === undefined || entry.code === code) &&
+        (entry.status === undefined || entry.status === args.status),
+    )
+    if (rule) {
+      message =
+        rule.code !== undefined && args.fieldErrorCodes?.includes(rule.code)
+          ? (firstFieldError ?? rule.message)
+          : rule.message
+    }
+  } else if (code && args.fieldErrorCodes?.includes(code)) {
+    message = firstFieldError ?? args.codeMap?.[code] ?? args.fallback
+  } else if (code && args.codeMap?.[code]) {
+    message = args.codeMap[code]
+  } else if (args.statusMap?.[args.status]) {
+    message = args.statusMap[args.status]
+  }
+
+  if (message === undefined && args.status === 401 && args.on401) {
+    args.on401()
+    return null
+  }
+  const matched = message !== undefined
+  message ??= args.fallback
+  if (matched) args.onMatch?.({ code, status: args.status, message })
+  args.setError(message)
+  return message
+}
+
 export interface MutationOutcomeLike<T, P> {
   status: number
   result: T | null

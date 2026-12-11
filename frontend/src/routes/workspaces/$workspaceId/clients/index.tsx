@@ -25,6 +25,10 @@ import { useAppForm } from '../../../../lib/app-form'
 import { withCommonLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
+import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
+import { throwRedirectQuery } from '../../../../lib/auth-redirects'
+import { SortHeaderCell } from '../../../../lib/sort-header'
+import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { tableClassName, headingPageClass } from '../../../../lib/table-classes'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
@@ -259,7 +263,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
     }
     const saved = page.status === 'ok' ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
-    if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/clients?${resolved.redirectQuery}` })
+    throwRedirectQuery({ baseHref: `/workspaces/${workspaceId}/clients`, redirectQuery: resolved.redirectQuery })
     return { page, saved: resolved.result, builderError }
   },
   pendingComponent: RoutePending,
@@ -282,9 +286,10 @@ function opsForKind(kind: string): string[] {
   return ops
 }
 
-function buildParams(search: ClientsSearch, overrides: Partial<ClientsSearch>): URLSearchParams {
-  const merged = { ...search, ...overrides }
-  const params = new URLSearchParams()
+// Clients serialization divergence (kept per-route): param order
+// q/sort/order/archived/match, repeatable `filter`, `archived=active` and
+// `match=all` elided, `page` only when > 1.
+const serializeClients: SearchParamsSerializer<ClientsSearch> = (merged, params) => {
   if (merged.q) params.set('q', merged.q)
   if (merged.sort) params.set('sort', merged.sort)
   if (merged.order) params.set('order', merged.order)
@@ -293,13 +298,14 @@ function buildParams(search: ClientsSearch, overrides: Partial<ClientsSearch>): 
   for (const filter of merged.filter ?? []) params.append('filter', filter)
   if (merged.page && merged.page > 1) params.set('page', String(merged.page))
   if (merged.limit) params.set('limit', String(merged.limit))
-  return params
+}
+
+function buildParams(search: ClientsSearch, overrides: Partial<ClientsSearch>): URLSearchParams {
+  return buildSearchParams(search, overrides, serializeClients)
 }
 
 function hrefFor(path: string, search: ClientsSearch, overrides: Partial<ClientsSearch>): string {
-  const params = buildParams(search, overrides)
-  const suffix = params.toString() ? `?${params.toString()}` : ''
-  return `${path}${suffix}`
+  return buildHref(path, search, overrides, serializeClients)
 }
 
 function sortHref(path: string, search: ClientsSearch, key: string): string {
@@ -973,16 +979,16 @@ function WorkspaceClientsPage() {
                       const direction = active ? (search.order === 'desc' ? 'descending' : 'ascending') : undefined
                       const label = String(header.column.columnDef.header ?? header.column.id)
                       return (
-                        <th key={header.id} aria-sort={direction}>
-                          {header.column.id === 'id' ? (
-                            <table.FlexRender header={header} />
-                          ) : (
-                            <a href={sortHref(pagePath, search, header.column.id)} aria-label={labels.sortBy.replace('{name}', label)}>
-                              <table.FlexRender header={header} />
-                              {active ? (search.order === 'desc' ? ' ↓' : ' ↑') : ''}
-                            </a>
-                          )}
-                        </th>
+                        <SortHeaderCell
+                          key={header.id}
+                          active={active}
+                          descending={search.order === 'desc'}
+                          sortable={header.column.id !== 'id'}
+                          href={header.column.id === 'id' ? undefined : sortHref(pagePath, search, header.column.id)}
+                          ariaLabel={header.column.id === 'id' ? undefined : labels.sortBy.replace('{name}', label)}
+                        >
+                          <table.FlexRender header={header} />
+                        </SortHeaderCell>
                       )
                     })}
                   </tr>
@@ -1015,28 +1021,13 @@ function WorkspaceClientsPage() {
           )}
 
           {context.total > 0 ? (
-            <nav className="flex flex-wrap items-center gap-3" aria-label={labels.title}>
-              {page > 1 ? (
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor(pagePath, search, { page: page - 1 })}>
-                  {labels.previous}
-                </a>
-              ) : (
-                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 pointer-events-none opacity-50' })} aria-disabled="true">
-                  {labels.previous}
-                </span>
-              )}
-              <span role="status" className="text-sm">
-                {labels.pageOf.replace('{page}', String(page)).replace('{pages}', String(pageCount))}
-              </span>
-              {page < pageCount ? (
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor(pagePath, search, { page: page + 1 })}>
-                  {labels.next}
-                </a>
-              ) : (
-                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 pointer-events-none opacity-50' })} aria-disabled="true">
-                  {labels.next}
-                </span>
-              )}
+            <PaginationFooter
+              page={page}
+              pageCount={pageCount}
+              hrefFor={(nextPage) => hrefFor(pagePath, search, { page: nextPage })}
+              labels={labels}
+              navLabel={labels.title}
+            >
               <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
                 <div>
                   <label htmlFor="client-limit" className="block text-sm font-medium">
@@ -1055,7 +1046,7 @@ function WorkspaceClientsPage() {
                   {labels.search}
                 </button>
               </form>
-            </nav>
+            </PaginationFooter>
           ) : null}
         </>
       )}

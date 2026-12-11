@@ -206,9 +206,8 @@ function AccountPage() {
           <form method="post" onSubmit={(event) => { event.preventDefault(); void profileForm.handleSubmit() }} aria-busy={savingProfile}>
             <input type="hidden" name="csrf" value={csrf} />
             <div className="mt-4">
-              <label htmlFor="display-name" className="mb-1 block font-medium">{labels.displayName} <span className="font-normal">{labels.optional}</span></label>
               <profileForm.AppField name="displayName">
-                {(field) => <Input id="display-name" name="displayName" type="text" autoComplete="name" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="min-h-11 w-full" />}
+                {(field) => <field.TextField id="display-name" name="displayName" label={<>{labels.displayName} <span className="font-normal">{labels.optional}</span></>} labelClassName="mb-1 block font-medium" type="text" autoComplete="name" className="min-h-11 w-full" />}
               </profileForm.AppField>
             </div>
             <div className="mt-4">

@@ -21,7 +21,10 @@ import { Input } from '../../../../components/ui/input'
 import { withCommonLabels, useLocale, formatDateMedium, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { throwSignedOut, throwRedirectQuery } from '../../../../lib/auth-redirects'
+import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
+import { SortHeaderCell } from '../../../../lib/sort-header'
+import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
@@ -200,7 +203,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
     }
     const saved = page.status === 'ok' && page.context.canRead ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
-    if (resolved.redirectQuery) throw redirect({ href: `${returnTo}?${resolved.redirectQuery}` })
+    throwRedirectQuery({ baseHref: returnTo, redirectQuery: resolved.redirectQuery })
     return { page, saved: resolved.result }
   },
   pendingComponent: RoutePending,
@@ -208,9 +211,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
   component: FilesPage,
 })
 
-function buildParams(search: FilesSearch, overrides: Partial<FilesSearch>): URLSearchParams {
-  const merged = { ...search, ...overrides }
-  const params = new URLSearchParams()
+// Files serialization divergence (kept per-route): param order
+// q/mime/min_size/max_size/sort/match, `match=all` elided, `page` only > 1.
+const serializeFiles: SearchParamsSerializer<FilesSearch> = (merged, params) => {
   if (merged.q) params.set('q', merged.q)
   if (merged.mime) params.set('mime', merged.mime)
   if (merged.min_size !== undefined) params.set('min_size', String(merged.min_size))
@@ -219,13 +222,14 @@ function buildParams(search: FilesSearch, overrides: Partial<FilesSearch>): URLS
   if (merged.match && merged.match !== 'all') params.set('match', merged.match)
   if (merged.page && merged.page > 1) params.set('page', String(merged.page))
   if (merged.limit) params.set('limit', String(merged.limit))
-  return params
+}
+
+function buildParams(search: FilesSearch, overrides: Partial<FilesSearch>): URLSearchParams {
+  return buildSearchParams(search, overrides, serializeFiles)
 }
 
 function hrefFor(path: string, search: FilesSearch, overrides: Partial<FilesSearch>): string {
-  const params = buildParams(search, overrides)
-  const suffix = params.toString() ? `?${params.toString()}` : ''
-  return `${path}${suffix}`
+  return buildHref(path, search, overrides, serializeFiles)
 }
 // Table features/setup shared via lib/server-table (useServerTable).
 
@@ -686,17 +690,18 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                       const key = header.column.id
                       const label = String(header.column.columnDef.header ?? key)
                       const nonSortable = key === 'detected_mime' || key === 'id'
+                      const sortDir = sortState(key)
                       return (
-                        <th key={header.id} aria-sort={nonSortable ? undefined : sortState(key)}>
-                          {nonSortable ? (
-                            <table.FlexRender header={header} />
-                          ) : (
-                            <a href={sortHref(key)} aria-label={labels.sortBy.replace('{name}', label)}>
-                              <table.FlexRender header={header} />
-                              {sortState(key) === 'ascending' ? ' ↑' : sortState(key) === 'descending' ? ' ↓' : ''}
-                            </a>
-                          )}
-                        </th>
+                        <SortHeaderCell
+                          key={header.id}
+                          active={sortDir !== undefined}
+                          descending={sortDir === 'descending'}
+                          sortable={!nonSortable}
+                          href={nonSortable ? undefined : sortHref(key)}
+                          ariaLabel={nonSortable ? undefined : labels.sortBy.replace('{name}', label)}
+                        >
+                          <table.FlexRender header={header} />
+                        </SortHeaderCell>
                       )
                     })}
                     <th>{labels.actions}</th>
@@ -736,20 +741,15 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           )}
 
           {context.total > 0 ? (
-            <nav className="flex flex-wrap items-center gap-3" aria-label={labels.recent}>
-              {page > 1 ? (
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { page: page - 1 })}>{labels.previous}</a>
-              ) : (
-                <span className={buttonVariants({ variant: 'outline', className: 'pointer-events-none min-h-11 opacity-50' })} aria-disabled="true">{labels.previous}</span>
-              )}
-              <span role="status" className="text-sm">
-                {labels.pageOf.replace('{page}', String(page)).replace('{pages}', String(pageCount))}
-              </span>
-              {page < pageCount ? (
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { page: page + 1 })}>{labels.next}</a>
-              ) : (
-                <span className={buttonVariants({ variant: 'outline', className: 'pointer-events-none min-h-11 opacity-50' })} aria-disabled="true">{labels.next}</span>
-              )}
+            <PaginationFooter
+              page={page}
+              pageCount={pageCount}
+              hrefFor={(nextPage) => hrefFor(pagePath, search, { page: nextPage })}
+              labels={labels}
+              navLabel={labels.recent}
+              linkClassName="min-h-11 content-center"
+              disabledClassName="pointer-events-none min-h-11 opacity-50"
+            >
               <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
                 <div>
                   <label htmlFor="file-limit" className="block text-sm font-medium">{labels.pageSize}</label>
@@ -763,7 +763,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
                 <Button type="submit" variant="outline" className="min-h-11">{labels.apply}</Button>
               </form>
-            </nav>
+            </PaginationFooter>
           ) : null}
         </section>
       ) : null}

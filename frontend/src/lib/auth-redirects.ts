@@ -36,3 +36,20 @@ export function loginReturnTo(returnTo: string): string {
 export function throwSignedOut({ returnTo }: { returnTo: string }): never {
   throw redirect({ href: loginReturnTo(returnTo) })
 }
+
+export function throwRedirectQuery({
+  baseHref,
+  redirectQuery,
+}: {
+  baseHref: string
+  redirectQuery: string | null | undefined
+}): void {
+  if (!redirectQuery) return
+  throw redirect({ href: `${baseHref}?${redirectQuery}` })
+}
+
+// Hard navigation to login with an encoded return target (client-side 401
+// policy shared by mutation handlers that cannot use the router redirect).
+export function goToLogin(returnTo: string): void {
+  window.location.href = loginReturnTo(returnTo)
+}

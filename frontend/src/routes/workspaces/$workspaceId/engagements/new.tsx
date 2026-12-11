@@ -8,7 +8,7 @@ import { createFileRoute, useBlocker, useNavigate } from '@tanstack/react-router
 import { useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useAsyncDebouncer } from '@tanstack/react-pacer'
-import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { applyProblem, busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { createNewEngagement, handleNewEngagementPost, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 import { withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
@@ -184,8 +184,24 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
             : { to: '/workspaces/$workspaceId', params: { workspaceId: params.workspaceId } })
           return
         }
-        if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
-        else setError(labels.failure)
+        if (outcome.problem) {
+          applyProblem({
+            problem: outcome.problem, status: outcome.status,
+            codeMap: {
+              'engagement-no-open-stage': labels.noOpenStage,
+              'new-engagement-denied': labels.forbidden,
+              'engagement-invalid': labels.invalid,
+            },
+            statusMap: { 403: labels.forbidden },
+            fieldMap: {
+              name: labels.invalidName, client: labels.invalidClient,
+              stage: labels.invalidStage, notes: labels.invalidNotes,
+            },
+            setFieldErrors,
+            fieldErrorCodes: ['engagement-invalid'],
+            fallback: labels.failure, setError,
+          })
+        } else setError(labels.failure)
       } catch {
         setError(labels.failure)
       }
@@ -325,24 +341,6 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
     pickerSearch.cancel()
     pickerSearch.abort()
     commitPicker(search, page)
-  }
-
-  function showProblem(code: string | undefined, status: number, fields: Record<string, string> | undefined) {
-    const next: FieldErrors = {}
-    if (fields?.name) next.name = labels.invalidName
-    if (fields?.client) next.client = labels.invalidClient
-    if (fields?.stage) next.stage = labels.invalidStage
-    if (fields?.notes) next.notes = labels.invalidNotes
-    setFieldErrors(next)
-    if (code === 'engagement-no-open-stage') {
-      setError(labels.noOpenStage)
-    } else if (code === 'new-engagement-denied' || status === 403) {
-      setError(labels.forbidden)
-    } else if (code === 'engagement-invalid') {
-      setError(next.name || next.client || next.stage || next.notes || labels.invalid)
-    } else {
-      setError(labels.failure)
-    }
   }
 
   const stages = data.status === 'ok' ? data.stages : []

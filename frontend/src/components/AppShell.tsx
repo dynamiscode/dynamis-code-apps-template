@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useMatch, useMatchRoute, useNavigate } from '@tanstack/react-router'
 import { useIsMutating } from '@tanstack/react-query'
 import { buttonVariants } from './ui/button'
@@ -30,13 +30,11 @@ const LABELS = createLabels({
     navShortcuts: 'Atajos de teclado de navegación del espacio de trabajo',
   })
 
+// Segment -> label key, derived from the en label keys (URL segments are
+// single lowercase words); `managed-workspaces` is the only alias.
 const SEGMENT_LABEL: Record<string, string> = {
-  settings: 'settings', members: 'members', audit: 'audit', export: 'export', account: 'account',
-  notifications: 'notifications', language: 'language', security: 'security', sessions: 'sessions',
-  catalog: 'catalog', clients: 'clients', engagements: 'engagements', files: 'files',
-  scheduling: 'scheduling', transactions: 'transactions', webhooks: 'webhooks', tokens: 'tokens',
-  provisioning: 'provisioning', invitations: 'invitations', roles: 'roles', general: 'general',
-  email: 'email', currencies: 'currencies', intake: 'intake', managed: 'managed', 'managed-workspaces': 'managed',
+  ...Object.fromEntries(Object.keys(LABELS.en).filter((key) => /^[a-z]+$/.test(key)).map((key) => [key, key])),
+  'managed-workspaces': 'managed',
 }
 
 function initials(name: string): string {
@@ -49,30 +47,81 @@ function workspacePath(id: number, suffix = ''): string {
   return `/workspaces/${id}${suffix}`
 }
 
+/**
+ * Active-link test shared by workspace and account nav.
+ * `exactRoot`: pathname must equal href (fuzzy would mark the root section
+ * active on every subpage). `excludeSiblings`: settings precedence — active
+ * on an exact match, or under href/ only when no sibling href prefixes the
+ * pathname; useMatchRoute fuzzy matching cannot express that precedence.
+ * Otherwise `link.matches()` supplies the per-link fuzzy route match.
+ */
+function isLinkActive(
+  link: { href: string; matches: () => boolean },
+  pathname: string,
+  { exactRoot = false, excludeSiblings }: { exactRoot?: boolean; excludeSiblings?: readonly { href: string }[] } = {},
+): boolean {
+  if (exactRoot) return pathname === link.href
+  if (excludeSiblings) {
+    return pathname === link.href || (pathname.startsWith(`${link.href}/`) && !excludeSiblings.some((sibling) => pathname.startsWith(sibling.href)))
+  }
+  return link.matches()
+}
+
+/**
+ * Dismissal for disclosure widgets. `outside` (pointerdown outside rootRef)
+ * closes without focus restore; Escape and the returned `dismiss`/`onKeyDown`
+ * handlers close and restore focus to `restoreRef`. Per-widget key handling
+ * (menu arrows, sidebar-local Escape scope) stays at the call site.
+ */
+function useDismiss({
+  open,
+  onClose,
+  rootRef,
+  restoreRef,
+  outside = false,
+  documentEscape = false,
+}: {
+  open: boolean
+  onClose: () => void
+  rootRef?: { readonly current: HTMLElement | null }
+  restoreRef?: { readonly current: HTMLElement | null }
+  outside?: boolean
+  documentEscape?: boolean
+}) {
+  const dismiss = useCallback(() => {
+    onClose()
+    restoreRef?.current?.focus()
+  }, [onClose, restoreRef])
+
+  useEffect(() => {
+    if (!open || (!outside && !documentEscape)) return
+    const onPointer = (event: PointerEvent) => {
+      if (rootRef?.current && !rootRef.current.contains(event.target as Node)) onClose()
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') dismiss()
+    }
+    if (outside) document.addEventListener('pointerdown', onPointer)
+    if (documentEscape) document.addEventListener('keydown', onKey)
+    return () => {
+      if (outside) document.removeEventListener('pointerdown', onPointer)
+      if (documentEscape) document.removeEventListener('keydown', onKey)
+    }
+  }, [open, outside, documentEscape, onClose, rootRef, dismiss])
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape' && open) dismiss()
+  }
+  return { dismiss, onKeyDown }
+}
+
 /** Button-triggered menu: Escape/outside close restores focus to the trigger; arrows move between items. */
 function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactNode; children: ReactNode; alignEnd?: boolean }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (event: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false)
-        buttonRef.current?.focus()
-      }
-    }
-    document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onPointer)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  const closeMenu = useCallback(() => setOpen(false), [])
+  useDismiss({ open, onClose: closeMenu, rootRef, restoreRef: buttonRef, outside: true, documentEscape: true })
 
   const onItemKeyDown = (event: React.KeyboardEvent) => {
     const items = [...(rootRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
@@ -196,18 +245,19 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
 
   const visibleWorkspaceLinks = current
     ? [
-        { href: workspacePath(current.id), to: '/workspaces/$workspaceId' as const, label: labels.home!, visible: can('workspace:read') },
-        { href: workspacePath(current.id, '/clients'), to: '/workspaces/$workspaceId/clients' as const, label: labels.clients!, visible: features.has('clients') && can('clients:read') },
-        { href: workspacePath(current.id, '/engagements'), to: '/workspaces/$workspaceId/engagements' as const, label: labels.engagements!, visible: features.has('clients') && can('engagements:read') },
-        { href: workspacePath(current.id, '/files'), to: '/workspaces/$workspaceId/files' as const, label: labels.files!, visible: features.has('files') && (can('files:read') || can('files:create')) },
-        { href: workspacePath(current.id, '/catalog'), to: '/workspaces/$workspaceId/catalog' as const, label: labels.catalog!, visible: features.has('catalog') && (can('catalog_entries:read') || (can('catalog_entries:create') && can('prices:create') && can('currencies:read'))) },
-        { href: workspacePath(current.id, '/transactions'), to: '/workspaces/$workspaceId/transactions' as const, label: labels.transactions!, visible: features.has('transactions') && (can('transactions:read') || can('transactions:create')) },
-        { href: workspacePath(current.id, '/scheduling'), to: '/workspaces/$workspaceId/scheduling' as const, label: labels.scheduling!, visible: features.has('catalog') && (can('scheduling_resources:read') || can('scheduling_resources:create') || can('working_hours:update') || (can('scheduling_resources:update') && can('members:read'))) },
-        { href: workspacePath(current.id, '/settings/members'), to: '/workspaces/$workspaceId/settings/members' as const, label: labels.members!, visible: can('members:read') },
-        { href: workspacePath(current.id, '/settings'), to: '/workspaces/$workspaceId/settings' as const, label: labels.settings!, visible: can('workspace:read') },
-        { href: workspacePath(current.id, '/settings/audit'), to: '/workspaces/$workspaceId/settings/audit' as const, label: labels.audit!, visible: can('audit:read') },
-        { href: workspacePath(current.id, '/settings/export'), to: '/workspaces/$workspaceId/settings/export' as const, label: labels.export!, visible: can('workspace:export') },
-      ].filter((link) => link.visible)
+        { to: '/workspaces/$workspaceId' as const, label: labels.home!, visible: can('workspace:read') },
+        { to: '/workspaces/$workspaceId/clients' as const, label: labels.clients!, visible: features.has('clients') && can('clients:read') },
+        { to: '/workspaces/$workspaceId/engagements' as const, label: labels.engagements!, visible: features.has('clients') && can('engagements:read') },
+        { to: '/workspaces/$workspaceId/files' as const, label: labels.files!, visible: features.has('files') && (can('files:read') || can('files:create')) },
+        { to: '/workspaces/$workspaceId/catalog' as const, label: labels.catalog!, visible: features.has('catalog') && (can('catalog_entries:read') || (can('catalog_entries:create') && can('prices:create') && can('currencies:read'))) },
+        { to: '/workspaces/$workspaceId/transactions' as const, label: labels.transactions!, visible: features.has('transactions') && (can('transactions:read') || can('transactions:create')) },
+        { to: '/workspaces/$workspaceId/scheduling' as const, label: labels.scheduling!, visible: features.has('catalog') && (can('scheduling_resources:read') || can('scheduling_resources:create') || can('working_hours:update') || (can('scheduling_resources:update') && can('members:read'))) },
+        { to: '/workspaces/$workspaceId/settings/members' as const, label: labels.members!, visible: can('members:read') },
+        { to: '/workspaces/$workspaceId/settings' as const, label: labels.settings!, visible: can('workspace:read') },
+        { to: '/workspaces/$workspaceId/settings/audit' as const, label: labels.audit!, visible: can('audit:read') },
+        { to: '/workspaces/$workspaceId/settings/export' as const, label: labels.export!, visible: can('workspace:export') },
+        // href is derived from the typed `to` template below (single source).
+      ].filter((link) => link.visible).map((link) => ({ ...link, href: link.to.replace('$workspaceId', String(current.id)) }))
     : []
   const workspaceId = current ? String(current.id) : ''
   const workspaceLinks = visibleWorkspaceLinks.map((link) => ({
@@ -215,12 +265,15 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     // Root links match exactly (fuzzy would mark Home on every subpage);
     // section links match fuzzily so subpages keep their section active.
     // Settings keeps the manual rule (exact, or under /settings/ unless a sibling link matches): useMatchRoute fuzzy matching cannot express that precedence.
-    active:
-      current !== null && link.href === workspacePath(current.id)
-        ? pathname === link.href
+    active: isLinkActive(
+      { href: link.href, matches: () => Boolean(matchRoute({ to: link.to, params: { workspaceId }, includeSearch: false, caseSensitive: true })) },
+      pathname,
+      link.to === '/workspaces/$workspaceId'
+        ? { exactRoot: true }
         : link.to === '/workspaces/$workspaceId/settings'
-          ? pathname === link.href || (pathname.startsWith(`${link.href}/`) && !visibleWorkspaceLinks.some((other) => other.to !== link.to && pathname.startsWith(other.href)))
-          : Boolean(matchRoute({ to: link.to, params: { workspaceId }, includeSearch: false, caseSensitive: true })),
+          ? { excludeSiblings: visibleWorkspaceLinks.filter((other) => other.to !== link.to) }
+          : {},
+    ),
   }))
 
   // Alt+1..5 pilot: first five visible workspace links only. event.code (not
@@ -248,29 +301,28 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   }, [shortcutHrefs, navigate])
 
   const accountLinks = [
-    { href: '/account', to: '/account' as const, label: labels.account! },
-    { href: '/notifications', to: '/notifications' as const, label: labels.notifications! },
-    { href: '/account/language', to: '/account/language' as const, label: labels.language! },
-    { href: '/account/security', to: '/account/security' as const, label: labels.security! },
-    { href: '/account/sessions', to: '/account/sessions' as const, label: labels.sessions! },
+    { to: '/account' as const, label: labels.account! },
+    { to: '/notifications' as const, label: labels.notifications! },
+    { to: '/account/language' as const, label: labels.language! },
+    { to: '/account/security' as const, label: labels.security! },
+    { to: '/account/sessions' as const, label: labels.sessions! },
   ].map((link) => ({
     ...link,
+    href: link.to.replace('$workspaceId', workspaceId),
     // /account root matches exactly; fuzzy would duplicate aria-current
     // with /account/* links on every account subpage.
-    active: link.href === '/account'
-      ? pathname === link.href
-      : Boolean(matchRoute({ to: link.to, includeSearch: false, caseSensitive: true })),
+    active: isLinkActive(
+      { href: link.to, matches: () => Boolean(matchRoute({ to: link.to, includeSearch: false, caseSensitive: true })) },
+      pathname,
+      link.to === '/account' ? { exactRoot: true } : {},
+    ),
   }))
 
-  const closeSidebarOnEscape = (event: React.KeyboardEvent) => {
-    if (event.key === 'Escape' && sidebarOpen) {
-      setSidebarOpen(false)
-      toggleRef.current?.focus()
-    }
-  }
+  const closeSidebar = useCallback(() => setSidebarOpen(false), [])
+  const sidebarDismiss = useDismiss({ open: sidebarOpen, onClose: closeSidebar, restoreRef: toggleRef })
 
   return (
-    <div className="min-h-screen bg-muted text-foreground" onKeyDown={closeSidebarOnEscape}>
+    <div className="min-h-screen bg-muted text-foreground" onKeyDown={sidebarDismiss.onKeyDown}>
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
       </a>
@@ -370,10 +422,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             type="button"
             aria-label={labels.closeMenu}
             className="fixed inset-0 z-30 bg-black/40 lg:hidden"
-            onClick={() => {
-              setSidebarOpen(false)
-              toggleRef.current?.focus()
-            }}
+            onClick={sidebarDismiss.dismiss}
           />
         ) : null}
 

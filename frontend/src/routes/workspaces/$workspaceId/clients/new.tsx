@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { useSelector } from '@tanstack/react-form'
 import { createFileRoute, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
-import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { applyProblem, busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { getCookies } from '@tanstack/react-start/server'
 import { createNewClient, newClientOptions, type NewClientOutcome, type NewClientView } from '../../../../server/client-new'
 import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
@@ -172,8 +172,22 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
           })
           return
         }
-        if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
-        else setError(labels.failure)
+        if (outcome.problem) {
+          applyProblem({
+            problem: outcome.problem, status: outcome.status,
+            codeMap: {
+              'client-capacity': labels.capacity,
+              'client-capacity-uncertain': labels.capacityUncertain,
+              'new-client-denied': labels.forbidden,
+              'client-invalid': labels.invalid,
+            },
+            statusMap: { 403: labels.forbidden },
+            fieldMap: { displayName: labels.nameRequired, email: labels.emailInvalid },
+            setFieldErrors,
+            fieldErrorCodes: ['client-invalid'],
+            fallback: labels.failure, setError,
+          })
+        } else setError(labels.failure)
       } catch {
         setError(labels.failure)
       }
@@ -250,19 +264,6 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
     setConfirmDiscard(false)
     if (blocker.status === 'blocked') blocker.reset()
     nameRef.current?.focus()
-  }
-
-  function showProblem(code: string | undefined, status: number, fields: Record<string, string> | undefined) {
-    const next: FieldErrors = {}
-    if (fields?.displayName) next.displayName = labels.nameRequired
-    if (fields?.email) next.email = labels.emailInvalid
-    setFieldErrors(next)
-    if (code === 'client-capacity') setError(labels.capacity)
-    else if (code === 'client-capacity-uncertain') setError(labels.capacityUncertain)
-    else if (code === 'new-client-denied' || status === 403) setError(labels.forbidden)
-    else if (code === 'client-invalid') setError(next.displayName || next.email || labels.invalid)
-    else if (status === 401) setError(labels.failure)
-    else setError(labels.failure)
   }
 
   const advancedOpen = Boolean(error || advancedFilled)

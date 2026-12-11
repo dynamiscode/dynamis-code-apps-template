@@ -36,6 +36,8 @@ import { resolveUpdater } from '../../../lib/server-table'
 import { withCommonLabels, useLocale, type Locale, useLabels } from '../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { useWindowVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
+import { buildHref } from '../../../lib/search-params'
+import { SortHeaderCell } from '../../../lib/sort-header'
 
 // Catalog is the only client-processed list (TABLE-02): the loader returns
 // every entry, so filtering (status) and sorting (name/duration) run in the
@@ -1047,13 +1049,20 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     ? allEntries.find((e) => e.id === search.entry)
     : undefined
 
+  // Catalog sort-toggle divergence (kept per-route): includeArchived rides
+  // along first (only when set), then sort + direction always both present.
   function sortHref(key: string): string {
-    const query = new URLSearchParams()
-    if (includeArchived) query.set('includeArchived', 'true')
     const active = search.sort === key
-    query.set('sort', key)
-    query.set('direction', active && search.direction !== 'desc' ? 'desc' : 'asc')
-    return `${basePath}?${query.toString()}`
+    return buildHref(
+      basePath,
+      search,
+      { sort: key, direction: active && search.direction !== 'desc' ? 'desc' : 'asc' },
+      (merged, params) => {
+        if (includeArchived) params.set('includeArchived', 'true')
+        if (merged.sort) params.set('sort', merged.sort)
+        if (merged.direction) params.set('direction', merged.direction)
+      },
+    )
   }
 
   function onCreate(value: CreateEntryValues) {
@@ -1338,22 +1347,16 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                   {table.getHeaderGroups()[0]?.headers
                     .filter((header) => header.column.id !== 'status' && header.column.id !== 'actions')
                     .map((header) => (
-                      <th
+                      <SortHeaderCell
                         key={header.id}
-                        aria-sort={
-                          header.column.id === search.sort
-                            ? (search.direction === 'desc' ? 'descending' : 'ascending')
-                            : undefined
-                        }
+                        active={header.column.id === search.sort}
+                        descending={search.direction === 'desc'}
+                        showIndicator={false}
+                        href={header.column.id === 'name' || header.column.id === 'duration' ? sortHref(header.column.id) : undefined}
+                        linkClassName="text-primary underline underline-offset-4 hover:text-primary/80"
                       >
-                        {header.column.id === 'name' || header.column.id === 'duration' ? (
-                          <a href={sortHref(header.column.id)} className="text-primary underline underline-offset-4 hover:text-primary/80">
-                            <table.FlexRender header={header} />
-                          </a>
-                        ) : (
-                          <table.FlexRender header={header} />
-                        )}
-                      </th>
+                        <table.FlexRender header={header} />
+                      </SortHeaderCell>
                     ))}
                   <th>{labels.actions}</th>
                 </tr>

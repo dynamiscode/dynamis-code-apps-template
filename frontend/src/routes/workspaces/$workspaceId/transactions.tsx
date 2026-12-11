@@ -36,14 +36,13 @@ import {
   rowPaginationFeature,
   rowSortingFeature,
   tableFeatures,
-  useTable,
   type ColumnDef,
   type ColumnFilter,
   type ColumnPinningState,
   type ColumnSizingState,
   type PaginationState,
 } from '@tanstack/react-table'
-import { resolveUpdater } from '../../../lib/server-table'
+import { useServerTable } from '../../../lib/server-table'
 import { buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { handleTransactionForm } from '../../../server/transaction-form'
@@ -524,9 +523,9 @@ function EditTransactionFieldForm({
 }
 
 // Manual/server-mode table (TABLE-02) plus TABLE-12/13/14 pilot: pinning +
-// sizing + resizing registered locally (lib/server-table stays
-// registration-shared for the other lists). Module-scope features are plain
-// descriptors (SSR-safe). columnResizingFeature requires columnSizingFeature
+// sizing + resizing registered locally and handed to the shared
+// useServerTable, which owns the manual-mode wiring. Module-scope features
+// are plain descriptors (SSR-safe). columnResizingFeature requires columnSizingFeature
 // (installed v9 FeatureSlotPrereqs): it owns the transient drag state and
 // commits columnSizing via header.getResizeHandler() (mouse + touch).
 // Persistence gap: Go list-view prefs store only visible/order — no width
@@ -761,28 +760,20 @@ function WorkspaceTransactionsPage() {
   const syncSearch = (patch: Partial<TransactionsSearch>) => {
     void navigate({ replace: true, search: (prev: TransactionsSearch) => ({ ...prev, ...patch }) })
   }
-  const table = useTable({
+  const table = useServerTable({
     features: transactionsTableFeatures,
     columns: tableColumns,
     data: data.status === 'ok' ? data.entries : [],
     rowCount: data.status === 'ok' ? data.total : 0,
-    // TABLE-02 manual mode: Go returns one page + total; never sort,
-    // filter, or paginate client-side (same contract as useServerTable).
-    manualSorting: true,
-    manualFiltering: true,
-    manualPagination: true,
-    state: {
-      sorting: sortingFromSearch(search, SORTABLE_TRANSACTION_KEYS, { descUnlessAsc: true }),
-      columnFilters: columnFiltersFromSearch(search),
-      globalFilter: search.q || undefined,
-      pagination: seededPagination,
-      columnPinning,
-      columnSizing,
-    },
-    onColumnPinningChange: (updater) => setColumnPinning(resolveUpdater(updater, columnPinning)),
-    onColumnSizingChange: (updater) => setColumnSizing(resolveUpdater(updater, columnSizing)),
-    onSortingChange: (updater) => {
-      const next = resolveUpdater(updater, sortingFromSearch(search, SORTABLE_TRANSACTION_KEYS, { descUnlessAsc: true }))
+    sorting: sortingFromSearch(search, SORTABLE_TRANSACTION_KEYS, { descUnlessAsc: true }),
+    columnFilters: columnFiltersFromSearch(search),
+    globalFilter: search.q || undefined,
+    pagination: seededPagination,
+    columnPinning,
+    columnSizing,
+    onColumnPinningChange: setColumnPinning,
+    onColumnSizingChange: setColumnSizing,
+    onSortingChange: (next) => {
       const first = next[0]
       syncSearch({
         // Separate `sort`/`order` params (not a `-key` prefix); clearing
@@ -792,8 +783,7 @@ function WorkspaceTransactionsPage() {
         page: undefined,
       })
     },
-    onColumnFiltersChange: (updater) => {
-      const next = resolveUpdater(updater, columnFiltersFromSearch(search))
+    onColumnFiltersChange: (next) => {
       const valueOf = (id: string) => {
         const value = next.find((filter) => filter.id === id)?.value
         return typeof value === 'string' && value !== '' ? value : undefined
@@ -812,12 +802,10 @@ function WorkspaceTransactionsPage() {
         page: undefined,
       })
     },
-    onGlobalFilterChange: (updater) => {
-      const next = resolveUpdater(updater, search.q || undefined)
+    onGlobalFilterChange: (next) => {
       syncSearch({ q: typeof next === 'string' && next !== '' ? next : undefined, page: undefined })
     },
-    onPaginationChange: (updater) => {
-      const next = resolveUpdater(updater, seededPagination)
+    onPaginationChange: (next) => {
       syncSearch({
         // Search encoding keeps any set page, incl. 1; keep that encoding.
         page: next.pageIndex + 1,

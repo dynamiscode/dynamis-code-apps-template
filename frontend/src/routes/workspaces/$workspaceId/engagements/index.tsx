@@ -15,13 +15,12 @@ import {
   rowSelectionFeature,
   rowSortingFeature,
   tableFeatures,
-  useTable,
   type ColumnDef,
   type ColumnFilter,
   type PaginationState,
   type RowSelectionState,
 } from '@tanstack/react-table'
-import { resolveUpdater } from '../../../../lib/server-table'
+import { useServerTable } from '../../../../lib/server-table'
 import { withCommonLabels, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
@@ -217,9 +216,9 @@ function columnFiltersFromSearch(search: EngagementsSearch): ColumnFilter[] {
   return filters
 }
 
-// lib/server-table's manual feature set plus row selection: TABLE-08 exists
-// only on this route, so the selection feature is registered locally rather
-// than widening the shared lib used by members/clients/files/transactions.
+// lib/server-table's manual feature set plus row selection (TABLE-08 exists
+// only on this route): features are registered locally and handed to the
+// shared useServerTable, which owns the manual-mode wiring.
 const engagementsTableFeatures = tableFeatures({
   rowSortingFeature,
   rowPaginationFeature,
@@ -313,53 +312,45 @@ function WorkspaceEngagementsPage() {
   const syncSearch = (patch: Partial<EngagementsSearch>) => {
     void navigate({ replace: true, search: (prev: EngagementsSearch) => ({ ...prev, ...patch }) })
   }
-  const table = useTable({
+  const table = useServerTable({
     features: engagementsTableFeatures,
     columns: tableColumns,
     data: okContext ? okContext.engagements : [],
     rowCount: okContext ? okContext.total : 0,
-    manualSorting: true,
-    manualFiltering: true,
-    manualPagination: true,
+    sorting: seededSorting,
+    columnFilters: seededColumnFilters,
+    globalFilter: search.q || undefined,
+    pagination: seededPagination,
+    rowSelection,
     // Row ids are engagement ids so selection keys survive paging exactly
     // like the hand-rolled id list did; only canUpdate rows can be selected,
     // which keeps select-all over movable rows only by construction.
     getRowId: (engagement) => engagement.id,
     enableRowSelection: (row) => row.original.canUpdate,
-    state: {
-      sorting: seededSorting,
-      columnFilters: seededColumnFilters,
-      globalFilter: search.q || undefined,
-      pagination: seededPagination,
-      rowSelection,
-    },
-    onSortingChange: (updater) => {
-      const first = resolveUpdater(updater, seededSorting)[0]
+    onSortingChange: (next) => {
+      const first = next[0]
       syncSearch({
         sort: first?.id,
         direction: first ? (first.desc ? 'desc' : 'asc') : undefined,
         page: undefined,
       })
     },
-    onColumnFiltersChange: (updater) => {
-      const next = resolveUpdater(updater, seededColumnFilters)
+    onColumnFiltersChange: (next) => {
       const valueOf = (id: string) => {
         const value = next.find((filter) => filter.id === id)?.value
         return typeof value === 'string' && value !== '' ? value : undefined
       }
       syncSearch({ stage: valueOf('stage'), assignee: valueOf('assignee'), page: undefined })
     },
-    onGlobalFilterChange: (updater) => {
-      const next = resolveUpdater(updater, search.q || undefined)
+    onGlobalFilterChange: (next) => {
       syncSearch({ q: typeof next === 'string' && next !== '' ? next : undefined, page: undefined })
     },
-    onPaginationChange: (updater) => {
-      const next = resolveUpdater(updater, seededPagination)
+    onPaginationChange: (next) => {
       // searchFor/buildParams omit page ≤ 1 natively; keep that byte-encoding.
       // No `limit` sync: this route has no limit param to write.
       syncSearch({ page: next.pageIndex > 0 ? next.pageIndex + 1 : undefined })
     },
-    onRowSelectionChange: (updater) => setRowSelection(resolveUpdater(updater, rowSelection)),
+    onRowSelectionChange: setRowSelection,
   })
   const selectedIds = Object.keys(rowSelection)
 

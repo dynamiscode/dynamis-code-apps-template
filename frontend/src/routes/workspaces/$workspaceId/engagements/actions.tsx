@@ -12,6 +12,8 @@ import { createLabels, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { buildHref, type SearchParamsSerializer } from '../../../../lib/search-params'
+import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { headingPageClass } from '../../../../lib/table-classes'
 import { EmptyState } from '../../../../lib/empty-state'
 
@@ -86,6 +88,14 @@ const actionsSearchSchema = z.object({
 
 type ActionsSearch = z.infer<typeof actionsSearchSchema>
 
+// Actions serialization divergence (kept per-route): filter/owner when
+// non-empty, `page` only when > 1; `status` banner never serialized.
+const serializeActions: SearchParamsSerializer<ActionsSearch> = (merged, params) => {
+  if (merged.filter) params.set('filter', merged.filter)
+  if (merged.owner) params.set('owner', merged.owner)
+  if (merged.page > 1) params.set('page', String(merged.page))
+}
+
 // List identity for the query key: validated search fields only. `status`
 // is a post-save banner, not data identity, so it stays out of the key.
 function dueActionsQueryFor(workspaceId: number, search: ActionsSearch): WorkspaceDueActionsQuery {
@@ -116,12 +126,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actio
   loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: ActionsSearch; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
-    const query = new URLSearchParams()
-    if (deps.filter) query.set('filter', deps.filter)
-    if (deps.owner) query.set('owner', deps.owner)
-    if (deps.page > 1) query.set('page', String(deps.page))
-    const suffix = query.toString() ? `?${query}` : ''
-    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/actions${suffix}`
+    const returnTo = buildHref(`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/actions`, deps, {}, serializeActions)
     // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
     // the queue is critical page data and a failed load propagates to
     // the error boundary as before. The suspense read in the component
@@ -270,13 +275,7 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const engagementsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`
 
   function hrefFor(overrides: Partial<ActionsSearch>): string {
-    const merged = { ...search, ...overrides }
-    const query = new URLSearchParams()
-    if (merged.filter) query.set('filter', merged.filter)
-    if (merged.owner) query.set('owner', merged.owner)
-    if (merged.page > 1) query.set('page', String(merged.page))
-    const suffix = query.toString() ? `?${query}` : ''
-    return `${basePath}${suffix}`
+    return buildHref(basePath, search, overrides, serializeActions)
   }
 
 
@@ -465,18 +464,15 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         )}
       </section>
 
-      <nav aria-label={labels.pagination} className="flex flex-wrap gap-2">
-        {search.page > 1 ? (
-          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ page: search.page - 1 })}>
-            {labels.previous}
-          </a>
-        ) : null}
-        {queue?.hasMore ? (
-          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ page: search.page + 1 })}>
-            {labels.next}
-          </a>
-        ) : null}
-      </nav>
+      <PaginationFooter
+        page={search.page}
+        hasMore={Boolean(queue?.hasMore)}
+        hrefFor={(nextPage) => hrefFor({ page: nextPage })}
+        labels={labels}
+        navLabel={labels.pagination}
+        navClassName="flex flex-wrap gap-2"
+        showDisabled={false}
+      />
     </div>
   )
 }

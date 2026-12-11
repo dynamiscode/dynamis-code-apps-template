@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
-import { useAppForm } from '../../../../lib/app-form'
+import { applyProblem, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
@@ -185,14 +185,6 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
 
   const engagementsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`
 
-  function showProblem(code: string | undefined, status: number) {
-    if (status === 409 || code === 'engagement-board-stale') { setError(labels.stale); void queryClient.invalidateQueries({ queryKey: boardOptions.queryKey }); return }
-    if (status === 422 || code === 'engagement-board-invalid') { setError(labels.invalidMove); return }
-    if (status === 403 || code === 'engagement-board-denied') { setError(labels.deniedMove); return }
-    if (status === 404 || code === 'engagement-board-not-found') { setError(labels.notAvailable); void queryClient.invalidateQueries({ queryKey: boardOptions.queryKey }); return }
-    setError(labels.failure)
-  }
-
   function onPick(item: EngagementBoardItem, stageId: string) {
     // One move at a time: a second pick/mutation would let the first
     // rollback overwrite it with a stale whole-cache snapshot.
@@ -271,7 +263,25 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
         await queryClient.invalidateQueries({ queryKey: boardOptions.queryKey })
       } else if (outcome.problem) {
         setPending(null)
-        showProblem(outcome.problem.code, outcome.status)
+        applyProblem({
+          problem: outcome.problem, status: outcome.status,
+          rules: [
+            { status: 409, message: labels.stale },
+            { code: 'engagement-board-stale', message: labels.stale },
+            { status: 422, message: labels.invalidMove },
+            { code: 'engagement-board-invalid', message: labels.invalidMove },
+            { status: 403, message: labels.deniedMove },
+            { code: 'engagement-board-denied', message: labels.deniedMove },
+            { status: 404, message: labels.notAvailable },
+            { code: 'engagement-board-not-found', message: labels.notAvailable },
+          ],
+          fallback: labels.failure, setError,
+          onMatch: ({ message }) => {
+            if (message === labels.stale || message === labels.notAvailable) {
+              void queryClient.invalidateQueries({ queryKey: boardOptions.queryKey })
+            }
+          },
+        })
       } else {
         setPending(null)
         setError(labels.failure)
