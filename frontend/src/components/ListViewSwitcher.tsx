@@ -8,11 +8,9 @@ import { Input } from './ui/input'
 import { Badge } from './ui/badge'
 import { Checkbox } from './ui/checkbox'
 import { cn } from '../lib/utils'
+import { createLabels, type Locale } from '../lib/locale'
 
-type Locale = 'en' | 'es'
-
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Saved views',
     intro: 'Apply a saved view, or save the current filters as a new one.',
     all: 'All',
@@ -37,8 +35,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     columns: 'Columns',
     moveUp: 'Move up',
     moveDown: 'Move down',
-  },
-  es: {
+  }, {
     title: 'Vistas guardadas',
     intro: 'Aplica una vista guardada o guarda los filtros actuales como una nueva.',
     all: 'Todas',
@@ -63,8 +60,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     columns: 'Columnas',
     moveUp: 'Subir',
     moveDown: 'Bajar',
-  },
-}
+  })
 
 type ListViewSwitcherProps = {
   workspaceId: number

@@ -6,6 +6,31 @@ import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { canAttemptVisual } from './notes-source'
 import { useAppForm } from '../lib/app-form'
+import { createLabels, type Locale } from '../lib/locale'
+
+const LABELS = createLabels({
+  formatting: 'Formatting',
+  undo: 'Undo',
+  redo: 'Redo',
+  bold: 'Bold',
+  italic: 'Italic',
+  underline: 'Underline',
+  lists: 'Lists',
+  visualEditing: 'Visual editing',
+  unsupported: 'This Markdown contains content that cannot be preserved visually. Continue editing it in source mode.',
+  loadingEditor: 'Loading editor…',
+}, {
+  formatting: 'Formato',
+  undo: 'Deshacer',
+  redo: 'Rehacer',
+  bold: 'Negrita',
+  italic: 'Cursiva',
+  underline: 'Subrayado',
+  lists: 'Listas',
+  visualEditing: 'Edición visual',
+  unsupported: 'Este Markdown contiene contenido que no se puede conservar visualmente. Sigue editándolo en modo de código fuente.',
+  loadingEditor: 'Cargando editor…',
+})
 
 const loadRichNotesEditor = createClientOnlyFn(() => import('./rich-notes-editor'))
 const RichNotesEditor = lazy(loadRichNotesEditor)
@@ -15,6 +40,8 @@ export function EngagementNotesDisplay({ notes }: { notes: string }) {
 }
 
 export function EngagementNotesInput({ initial, label, spanish }: { initial: string; label: string; spanish: boolean }) {
+  const locale: Locale = spanish ? 'es' : 'en'
+  const labels = LABELS[locale]
   const [notes, setNotes] = useState(initial)
   const hydrated = useHydrated()
   const [sourceOnly, setSourceOnly] = useState(() => !canAttemptVisual(initial))
@@ -25,15 +52,15 @@ export function EngagementNotesInput({ initial, label, spanish }: { initial: str
   const onRichChange = (value: string) => { setNotes(value); form.setFieldValue('notes', value) }
   return <div>
     {hydrated && sourceOnly && <>
-      <fieldset disabled aria-label={spanish ? 'Formato' : 'Formatting'}>
-        <button type="button">{spanish ? 'Deshacer' : 'Undo'}</button><button type="button">{spanish ? 'Rehacer' : 'Redo'}</button><button type="button">{spanish ? 'Negrita' : 'Bold'}</button><button type="button">{spanish ? 'Cursiva' : 'Italic'}</button><button type="button">{spanish ? 'Subrayado' : 'Underline'}</button><button type="button">{spanish ? 'Listas' : 'Lists'}</button>
+      <fieldset disabled aria-label={labels.formatting}>
+        <button type="button">{labels.undo}</button><button type="button">{labels.redo}</button><button type="button">{labels.bold}</button><button type="button">{labels.italic}</button><button type="button">{labels.underline}</button><button type="button">{labels.lists}</button>
       </fieldset>
-      <button type="button" onClick={() => { if (canAttemptVisual(notes)) { setUnsupported(false); setSourceOnly(false) } else setUnsupported(true) }}>{spanish ? 'Edición visual' : 'Visual editing'}</button>
-      {unsupported && <p role="status">{spanish ? 'Este Markdown contiene contenido que no se puede conservar visualmente. Sigue editándolo en modo de código fuente.' : 'This Markdown contains content that cannot be preserved visually. Continue editing it in source mode.'}</p>}
+      <button type="button" onClick={() => { if (canAttemptVisual(notes)) { setUnsupported(false); setSourceOnly(false) } else setUnsupported(true) }}>{labels.visualEditing}</button>
+      {unsupported && <p role="status">{labels.unsupported}</p>}
     </>}
     <form.AppField name="notes">
       {(field) => <field.TextareaField label={label} labelClassName="" name="notes" maxLength={5000} hidden={hydrated && !sourceOnly} onInput={(event) => setNotes(event.currentTarget.value)} />}
     </form.AppField>
-    {hydrated && !sourceOnly && <Suspense fallback={<p>{spanish ? 'Cargando editor…' : 'Loading editor…'}</p>}><RichNotesEditor initial={notes} label={label} spanish={spanish} onChange={onRichChange} onSource={() => { setUnsupported(false); setSourceOnly(true) }} onUnsupported={() => { setUnsupported(true); setSourceOnly(true) }} /></Suspense>}
+    {hydrated && !sourceOnly && <Suspense fallback={<p>{labels.loadingEditor}</p>}><RichNotesEditor initial={notes} label={label} spanish={spanish} onChange={onRichChange} onSource={() => { setUnsupported(false); setSourceOnly(true) }} onUnsupported={() => { setUnsupported(true); setSourceOnly(true) }} /></Suspense>}
   </div>
 }

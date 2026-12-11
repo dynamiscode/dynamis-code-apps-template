@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import {
   clearIntakeEmailAuthority,
@@ -18,12 +18,11 @@ import { headingPageClass, headingSectionClass } from '../../../../../lib/table-
 import type { IntakeEmailAuthorityContext } from '../../../../../server/private-ui-types'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Intake email delivery', subtitle: 'Workspace setup',
     signedOut: 'Sign in to view intake email delivery settings.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     unavailable: 'Intake email delivery is not available.',
-    home: 'Home', intro: 'Choose an API token for intake email delivery.',
+intro: 'Choose an API token for intake email delivery.',
     scopes: 'The token needs clients:read.',
     token: 'API token', choose: 'Select a token',
     current: 'Current token', none: 'None',
@@ -40,9 +39,8 @@ const LABELS = createLabels({
 }, {
     title: 'Envío de correos de admisión', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de correos de admisión.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     unavailable: 'El envío de correos de admisión no está disponible.',
-    home: 'Inicio', intro: 'Elige un token de API para enviar correos de admisión.',
+intro: 'Elige un token de API para enviar correos de admisión.',
     scopes: 'El token necesita clients:read.',
     token: 'Token de API', choose: 'Selecciona un token',
     current: 'Token actual', none: 'Ninguno',

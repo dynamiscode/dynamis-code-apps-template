@@ -5,7 +5,8 @@ import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
+import { useErrorNotice } from '../../../../lib/use-error-notice'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cancelWorkspaceDeletion,
@@ -20,10 +21,8 @@ import type { WorkspaceDeletionControl, WorkspaceDeletionPreview } from '../../.
 
 
 // Legacy lifecycle strings, kept word for word in both locales.
-const LABELS = createLabels({
-    title: 'Delete workspace', home: 'Home',
-    signedOut: 'Sign in to delete this workspace.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+const LABELS = withCommonLabels({
+    title: 'Delete workspace',    signedOut: 'Sign in to delete this workspace.',
     preview: 'Review deletion', manager: 'Manager', children: 'Direct children moving to the new manager',
     noChildren: 'No direct children will be moved.', controls: 'Affected controls and connections',
     controlDetails: 'Details of affected controls', affectedWorkspace: 'Workspace', resource: 'Control',
@@ -49,9 +48,7 @@ const LABELS = createLabels({
     instanceDefault: 'Instance default connection',
     right_none: 'None', right_exercise: 'Manage', right_exercise_delegate: 'Manage and delegate',
 }, {
-    title: 'Eliminar espacio de trabajo', home: 'Inicio',
-    signedOut: 'Inicia sesión para eliminar este espacio de trabajo.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    title: 'Eliminar espacio de trabajo',    signedOut: 'Inicia sesión para eliminar este espacio de trabajo.',
     preview: 'Revisar eliminación', manager: 'Gestor', children: 'Espacios secundarios directos que pasarán al nuevo gestor',
     noChildren: 'No se trasladarán espacios secundarios directos.', controls: 'Controles y conexiones afectados',
     controlDetails: 'Detalles de los controles afectados', affectedWorkspace: 'Espacio de trabajo', resource: 'Control',
@@ -157,16 +154,10 @@ function WorkspaceDeletionContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const errorRef = useRef<HTMLDivElement>(null)
-  const successRef = useRef<HTMLDivElement>(null)
   const confirmRef = useRef<HTMLInputElement>(null)
 
   const [busy, setBusy] = useState<'delete' | 'schedule' | 'cancel' | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
-  useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
+  const { error, notice, setError, setNotice, errorRef, noticeRef: successRef } = useErrorNotice()
 
   if (data.status === 'denied') {
     return <DeniedScreen title={labels.denied} body={labels.deniedBody} />

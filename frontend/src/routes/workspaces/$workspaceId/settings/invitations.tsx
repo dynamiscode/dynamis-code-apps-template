@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import {
@@ -32,10 +32,8 @@ type InvitationTableFeatures = typeof invitationTableFeatures
 
 
 // Legacy invitation strings, kept word for word in both locales.
-const LABELS = createLabels({
-    title: 'Invitations', home: 'Home',
-    signedOut: 'Sign in to manage invitations.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+const LABELS = withCommonLabels({
+    title: 'Invitations',    signedOut: 'Sign in to manage invitations.',
     create: 'Create invitation', creating: 'Creating…', email: 'Email',
     membershipStatus: 'Owner or admin status', member: 'Member', admin: 'Admin', role: 'Role',
     roles: 'Workspace roles', rolesHelp: 'Select at least one role for a non-admin. An admin can have roles for use after demotion.',
@@ -56,9 +54,7 @@ const LABELS = createLabels({
     checkFields: 'Check the highlighted fields, then try again.',
     restored: 'Your unsent invitation was restored.', discardDraft: 'Discard changes',
 }, {
-    title: 'Invitaciones', home: 'Inicio',
-    signedOut: 'Inicia sesión para gestionar las invitaciones.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    title: 'Invitaciones',    signedOut: 'Inicia sesión para gestionar las invitaciones.',
     create: 'Crear invitación', creating: 'Creando…', email: 'Correo electrónico',
     membershipStatus: 'Condición de propietario o administrador', member: 'Miembro', admin: 'Administrador', role: 'Rol',
     roles: 'Roles del espacio de trabajo', rolesHelp: 'Selecciona al menos un rol para quien no sea administrador. Un administrador puede tener roles para usarlos después de una degradación.',

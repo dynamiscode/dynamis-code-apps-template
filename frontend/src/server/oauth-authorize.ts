@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { OAuthAuthorizeContext, OAuthAuthorizeDecisionRequest, OAuthAuthorizeDecisionResult, Problem } from './private-ui-types'
-import { fetchAuthed, privateMutation, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadPrivateGet, privateMutation, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OAuthAuthorizeSearch = {
@@ -35,26 +35,33 @@ export const loadOAuthAuthorize = createServerFn({ method: 'GET' })
       if (value !== undefined) query.set(key, value)
     }
     const cookies = getCookies()
-    const response = await fetchAuthed(
-      { session: cookies[sessionCookieName], origin: undefined, requestId: getRequestHeader('x-request-id') },
-      { path: `/_internal/ui/v1/oauth/authorize${query.size > 0 ? `?${query.toString()}` : ''}`, method: 'GET' },
+    const result = await loadPrivateGet<
+      OAuthAuthorizeContext,
+      false,
+      { status: 'unavailable' } | { status: 'invalid' } | { status: 'forbidden' }
+    >(
+      () =>
+        fetchAuthed(
+          { session: cookies[sessionCookieName], origin: undefined, requestId: getRequestHeader('x-request-id') },
+          { path: `/_internal/ui/v1/oauth/authorize${query.size > 0 ? `?${query.toString()}` : ''}`, method: 'GET' },
+        ),
+      {
+        onUnauthorized: () => clearSessionCookies(),
+        mapStatus: (status) =>
+          status === 404
+            ? { status: 'unavailable' }
+            : status === 400
+              ? { status: 'invalid' }
+              : status === 403
+                ? { status: 'forbidden' }
+                : null,
+        errorMessage: 'Unable to load authorization request',
+      },
     )
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 404) return { status: 'unavailable' }
-    if (response.status === 400) return { status: 'invalid' }
-    if (response.status === 403) return { status: 'forbidden' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load authorization request')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as OAuthAuthorizeContext,
-      csrf: cookies[csrfCookieName] ?? null,
-    }
+    // denied is unreachable: 403 maps to forbidden above, other non-OK throws.
+    if (result.status === 'denied') throw new Error('Unable to load authorization request')
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
   })
 
 // QUERY-07/14: shared key+fn for loader prefetch and component useQuery.

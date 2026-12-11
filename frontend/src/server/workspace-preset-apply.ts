@@ -8,7 +8,7 @@ import type {
   PresetPreviewResult,
   Problem,
 } from './private-ui-types'
-import { fetchAuthed, mutateAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type PresetApplyLoadResult =
@@ -30,28 +30,22 @@ export const loadPresetApply = createServerFn({ method: 'GET' })
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
     }
-    const response = await fetchAuthed(context, {
-      path: applyPath(data.workspaceId, data.targetId),
-      method: 'GET',
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) {
-      const problem = await readProblem(response)
-      return { status: problem?.code === 'target-invalid' ? 'invalid-target' : 'denied' }
-    }
-    if (response.status === 400) return { status: 'invalid-target' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load the preset editor')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as PresetApplyContext,
-      csrf: cookies[csrfCookieName] ?? null,
-    }
+    const result = await loadAuthedGet<PresetApplyContext, false, { status: 'invalid-target' } | { status: 'denied' }>(
+      context,
+      {
+        path: applyPath(data.workspaceId, data.targetId),
+        mapStatus: (status, problem) =>
+          status === 403
+            ? { status: problem?.code === 'target-invalid' ? 'invalid-target' : 'denied' }
+            : status === 400
+              ? { status: 'invalid-target' }
+              : null,
+        errorMessage: 'Unable to load the preset editor',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw

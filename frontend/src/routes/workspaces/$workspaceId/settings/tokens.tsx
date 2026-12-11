@@ -1,18 +1,19 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
   createWorkspaceAPIToken,
   revokeWorkspaceAPIToken,
   workspaceAPITokensOptions,
+  type WorkspaceAPITokenProblem,
   type WorkspaceAPITokensView,
 } from '../../../../server/workspace-tokens'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
@@ -23,11 +24,10 @@ import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-for
 
 
 // Legacy token strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'API tokens', settingsAccess: 'Access & integrations',
     description: 'Create limited credentials for integrations. Copy each secret when it appears; it cannot be viewed again.',
     signedOut: 'Sign in to manage API tokens.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     secretWarning: 'Copy this token now. It will not be shown again. To replace it, create a new token, update your integration, then revoke this token.',
     copySecret: 'Copy this token now', copy: 'Copy', copied: 'Copied',
     create: 'Create token', creating: 'Creating…', name: 'Name', scopes: 'Scopes', expiration: 'Expiration', optional: '(optional)',
@@ -48,7 +48,6 @@ const LABELS = createLabels({
     title: 'Tokens de API', settingsAccess: 'Acceso e integraciones',
     description: 'Crea credenciales limitadas para integraciones. Copia cada secreto cuando aparezca; no podrás volver a verlo.',
     signedOut: 'Inicia sesión para gestionar los tokens de API.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     secretWarning: 'Copia este token ahora. No se mostrará de nuevo. Para reemplazarlo, crea otro token, actualiza la integración y revoca este token.',
     copySecret: 'Copia este token ahora', copy: 'Copiar', copied: 'Copiado',
     create: 'Crear token', creating: 'Creando…', name: 'Nombre', scopes: 'Permisos', expiration: 'Vencimiento', optional: '(opcional)',
@@ -191,14 +190,27 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
         name: value.name.trim(), scopes: value.scopes,
       }
       if (value.expiresAt.trim() !== '') body.expiresAt = value.expiresAt.trim()
-      await applyOutcome(createWorkspaceAPIToken({ data: { workspaceId, body, csrf } }), async (result) => {
-        setSecret(result.secret ?? '')
-        setCopied(false)
-        createForm.setFieldValue('name', '')
-        createForm.setFieldValue('scopes', [])
-        createForm.setFieldValue('expiresAt', defaultExpiry())
-        await queryClient.invalidateQueries({ queryKey: ['workspace-api-tokens', { workspaceId: routeWorkspaceId }] })
-      }, 'create')
+      await submitMutation({
+        fn: () => createWorkspaceAPIToken({ data: { workspaceId, body, csrf } }),
+        setBusy, setError,
+        problemText: (problem) => tokenProblemText(problem, 'create'),
+        failureText: labels.createFailed,
+        loginReturnTo: `/workspaces/${workspaceId}/settings/tokens`,
+        isSuccess: (outcome) => outcome.status === 200 && outcome.result !== null,
+        onSuccess: async (result) => {
+          setError(null)
+          setFields({})
+          setSecret(result?.secret ?? '')
+          setCopied(false)
+          createForm.setFieldValue('name', '')
+          createForm.setFieldValue('scopes', [])
+          createForm.setFieldValue('expiresAt', defaultExpiry())
+          await queryClient.invalidateQueries({ queryKey: ['workspace-api-tokens', { workspaceId: routeWorkspaceId }] })
+        },
+        onProblem: async () => {
+          await queryClient.invalidateQueries({ queryKey: ['workspace-api-tokens', { workspaceId: routeWorkspaceId }] })
+        },
+      })
     },
   }))
 
@@ -217,53 +229,35 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
     return permission
   }
 
-  async function applyOutcome(
-    outcome: Promise<{ status: number; result: { secret?: string } | null; problem: { code?: string; fields?: Record<string, string> } | null }>,
-    onSuccess: (result: { secret?: string }) => Promise<void> | void,
-    kind: 'create' | 'revoke',
-  ): Promise<boolean> {
-    try {
-      const result = await outcome
-      if (result.status === 401) {
-        const returnTo = `/workspaces/${workspaceId}/settings/tokens`
-        window.location.href = `/login?return_to=${encodeURIComponent(returnTo)}`
-        return false
-      }
-      if (result.status === 200 && result.result) {
-        setError(null)
-        setFields({})
-        await onSuccess(result.result)
-        return true
-      }
-      const code = result.problem?.code
-      const resultFields = result.problem?.fields ?? {}
-      setFields(resultFields)
-      if (Object.keys(resultFields).length > 0) setError(labels.checkFields)
-      else if (code === 'confirmation-required') setError(labels.confirmRequired)
-      else if (code === 'token-not-found') setError(labels.stale)
-      else if (code === 'forbidden' && kind === 'create') setError(labels.scopeUnavailable)
-      else if (kind === 'create') setError(labels.createFailed)
-      else if (code === 'forbidden') setError(labels.failure)
-      else setError(labels.revokeFailed)
-      await queryClient.invalidateQueries({ queryKey: ['workspace-api-tokens', { workspaceId: routeWorkspaceId }] })
-      return false
-    } catch {
-      setError(kind === 'create' ? labels.createFailed : labels.failure)
-      return false
-    } finally {
-      setBusy(null)
-    }
+  function tokenProblemText(problem: WorkspaceAPITokenProblem | null, kind: 'create' | 'revoke'): string {
+    const resultFields = problem?.fields ?? {}
+    setFields(resultFields)
+    if (Object.keys(resultFields).length > 0) return labels.checkFields
+    return showProblem(problem, {
+      'confirmation-required': labels.confirmRequired,
+      'token-not-found': labels.stale,
+      forbidden: kind === 'create' ? labels.scopeUnavailable : labels.failure,
+    }, kind === 'create' ? labels.createFailed : labels.revokeFailed)
   }
 
   async function onRevoke(token: WorkspaceAPITokenItem, confirmed: boolean): Promise<boolean> {
     let succeeded = false
     await confirmedAction(busy === null && confirmed, async () => {
       setBusy(`revoke:${token.id}`)
-      succeeded = await applyOutcome(
-        revokeWorkspaceAPIToken({ data: { workspaceId, tokenId: token.id, confirm: true, csrf } }),
-        async () => { await queryClient.invalidateQueries({ queryKey: ['workspace-api-tokens', { workspaceId: routeWorkspaceId }] }) },
-        'revoke',
-      )
+      succeeded = await submitMutation({
+        fn: () => revokeWorkspaceAPIToken({ data: { workspaceId, tokenId: token.id, confirm: true, csrf } }),
+        setBusy, setError,
+        problemText: (problem) => tokenProblemText(problem, 'revoke'),
+        failureText: labels.failure,
+        loginReturnTo: `/workspaces/${workspaceId}/settings/tokens`,
+        isSuccess: (outcome) => outcome.status === 200 && outcome.result !== null,
+        onSuccess: async () => {
+          setError(null)
+          setFields({})
+          await queryClient.invalidateQueries({ queryKey: ['workspace-api-tokens', { workspaceId: routeWorkspaceId }] })
+        },
+        onProblem: async () => { await queryClient.invalidateQueries({ queryKey: ['workspace-api-tokens', { workspaceId: routeWorkspaceId }] }) },
+      })
     })
     return succeeded
   }

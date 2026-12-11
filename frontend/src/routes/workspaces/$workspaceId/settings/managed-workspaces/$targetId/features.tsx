@@ -1,11 +1,12 @@
 import { Alert, alertVariants } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
 import { CsrfHidden } from '../../../../../../lib/app-form'
-import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import type { ManagedFeaturesContext } from '../../../../../../server/private-ui-types'
@@ -14,11 +15,9 @@ import { headingPageClass, headingSectionClass } from '../../../../../../lib/tab
 
 type Labels = Record<string, string>
 
-const LABELS = createLabels({
-    title: 'Feature restrictions', managedTitle: 'Managed workspaces', home: 'Home',
-    signedOut: 'Sign in to view feature restrictions.',
+const LABELS = withCommonLabels({
+    title: 'Feature restrictions', managedTitle: 'Managed workspaces',    signedOut: 'Sign in to view feature restrictions.',
     denied: 'Feature restrictions not available',
-    deniedBody: 'This workspace is not available with your current permissions.',
     invalidTarget: 'Target workspace not available',
     invalidTargetBody: 'This workspace is not managed here. It may have been removed or transferred.',
     workspace: 'Workspace: {{workspace}}.',
@@ -32,10 +31,8 @@ const LABELS = createLabels({
     remove: 'Remove restriction on', restrict: 'Restrict',
     feature_clients: 'Clients', feature_catalog: 'Catalog', feature_transactions: 'Transactions', feature_files: 'Files',
 }, {
-    title: 'Restricciones de funciones', managedTitle: 'Espacios de trabajo gestionados', home: 'Inicio',
-    signedOut: 'Inicia sesión para ver las restricciones de funciones.',
+    title: 'Restricciones de funciones', managedTitle: 'Espacios de trabajo gestionados',    signedOut: 'Inicia sesión para ver las restricciones de funciones.',
     denied: 'Restricciones de funciones no disponibles',
-    deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     invalidTarget: 'Espacio de destino no disponible',
     invalidTargetBody: 'Este espacio no se gestiona aquí. Puede haberse eliminado o transferido.',
     workspace: 'Espacio de trabajo: {{workspace}}.',
@@ -120,13 +117,7 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
 
   const [context, setContext] = useState<ManagedFeaturesContext | null>(data.status === 'ok' ? data.context : null)
   const [pendingFeature, setPendingFeature] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const errorRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (error) errorRef.current?.focus()
-  }, [error])
+  const { error, notice, setError, setNotice, errorRef } = useErrorNotice()
 
   if (data.status === 'signed-out') {
     return (

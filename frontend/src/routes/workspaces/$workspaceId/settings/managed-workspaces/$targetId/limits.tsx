@@ -6,7 +6,8 @@ import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/a
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { loadManagedLimits, managedLimitsOptions, saveManagedLimits, type ManagedLimitsView } from '../../../../../../server/managed-limits'
@@ -19,9 +20,8 @@ const ALL_LIMITS: LimitName[] = ['descendants', 'memberships', 'clients', 'retai
 
 type Labels = Record<string, string>
 
-const LABELS = createLabels({
-    title: 'Limits', home: 'Home', signedOut: 'Sign in to view these limits.',
-    denied: 'Workspace not available',
+const LABELS = withCommonLabels({
+    title: 'Limits',signedOut: 'Sign in to view these limits.',
     deniedBody: 'These limits are not available with your current permissions.',
     invalidTarget: 'Target workspace not available',
     invalidTargetBody: 'This workspace is not managed here. It may have been removed or transferred.',
@@ -44,8 +44,7 @@ const LABELS = createLabels({
     failed: 'Limits could not be saved. Try again.',
     saving: 'Saving…',
 }, {
-    title: 'Límites', home: 'Inicio', signedOut: 'Inicia sesión para ver estos límites.',
-    denied: 'Espacio de trabajo no disponible',
+    title: 'Límites',signedOut: 'Inicia sesión para ver estos límites.',
     deniedBody: 'Estos límites no están disponibles con tus permisos actuales.',
     invalidTarget: 'Espacio de destino no disponible',
     invalidTargetBody: 'Este espacio no se gestiona aquí. Puede haberse eliminado o transferido.',
@@ -137,11 +136,9 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
   const [context, setContext] = useState<ManagedLimitsContext | null>(data.status === 'ok' ? data.context : null)
   const [review, setReview] = useState(false)
   const [fields, setFields] = useState<Record<string, string>>({})
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const { error, notice, setError, setNotice, errorRef } = useErrorNotice()
   const [staleCurrent, setStaleCurrent] = useState<ManagedLimits | null>(null)
   const [signedOut, setSignedOut] = useState(false)
-  const errorRef = useRef<HTMLDivElement>(null)
   const reviewRef = useRef<HTMLElement>(null)
 
   const reviewForm = useAppForm({
@@ -210,9 +207,6 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
   const busy = saveBusy !== null
   const draft = useSelector(reviewForm.store, (state) => state.values)
 
-  useEffect(() => {
-    if (error) errorRef.current?.focus()
-  }, [error])
   useEffect(() => {
     if (review) reviewRef.current?.focus()
   }, [review])

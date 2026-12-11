@@ -23,6 +23,36 @@ export function createLabels<En extends Record<string, string>>(
   return { en, es: { ...en, ...esPartial } }
 }
 
+// DC-X6: status strings verified byte-identical (en+es) across the files
+// adopting them (script-compare, settings + workspace index). Keys whose
+// wording is route-specific (invalid, failure, most signedOut values) stay
+// local in each LABELS dict and override these via the spread order below.
+export const COMMON_LABELS = {
+  en: {
+    denied: 'Workspace not available',
+    signedOut: 'You are signed out.',
+    deniedBody: 'This workspace is not available with your current permissions.',
+    home: 'Home',
+  },
+  es: {
+    denied: 'Espacio de trabajo no disponible',
+    signedOut: 'Has cerrado sesión.',
+    deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    home: 'Inicio',
+  },
+}
+
+export function withCommonLabels<En extends Record<string, string>>(
+  en: En,
+  esPartial?: Partial<En>,
+): Record<Locale, En & Record<string, string>> {
+  const mergedEn = { ...COMMON_LABELS.en, ...en }
+  return { en: mergedEn, es: { ...mergedEn, ...COMMON_LABELS.es, ...esPartial } } as Record<
+    Locale,
+    En & Record<string, string>
+  >
+}
+
 export function intlLocale(locale: Locale): string {
   return locale === 'es' ? 'es-ES' : 'en-US'
 }

@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Problem, RecoverableWorkspacesContext, RestoreRecoverableWorkspaceResult } from './private-ui-types'
-import { fetchAuthed, mutateAuthed, readProblem } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -12,25 +12,20 @@ export type RecoverableLoadResult =
   | { status: 'mfa-required' }
 
 export const loadRecoverableWorkspaces = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<RecoverableLoadResult> => {
-  const response = await fetchAuthed(context, { path: '/_internal/ui/v1/workspaces/recoverable', method: 'GET' })
-  if (response.status === 401) {
-    clearSessionCookies()
-    return { status: 'signed-out' }
-  }
-  if (response.status === 403) {
-    const problem = await readProblem(response)
-    if (problem?.code === 'mfa-required') return { status: 'mfa-required' }
-    throw new Error(problem?.detail ?? 'Unable to load recoverable workspaces')
-  }
-  if (!response.ok) {
-    const problem = await readProblem(response)
-    throw new Error(problem?.detail ?? 'Unable to load recoverable workspaces')
-  }
-  return {
-    status: 'ok',
-    context: (await response.json()) as RecoverableWorkspacesContext,
-    csrf: context.csrfCookie,
-  }
+  const result = await loadAuthedGet<RecoverableWorkspacesContext, false, { status: 'mfa-required' }>(
+    context,
+    {
+      path: '/_internal/ui/v1/workspaces/recoverable',
+      mapStatus: (status, problem) =>
+        status === 403 && problem?.code === 'mfa-required' ? { status: 'mfa-required' } : null,
+      errorMessage: 'Unable to load recoverable workspaces',
+    },
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  // denied is unreachable: 403 maps to mfa-required above or throws in the loader.
+  if (result.status === 'denied') throw new Error('Unable to load recoverable workspaces')
+  if (result.status !== 'ok') return result
+  return { status: 'ok', context: result.data, csrf: context.csrfCookie }
 })
 
 // QUERY-07/14: shared key+fn for loader prefetch and component useQuery.

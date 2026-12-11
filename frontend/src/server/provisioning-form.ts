@@ -1,5 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
-import { fetchAuthed, publicOrigin, readProblem, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, sessionCookieName } from './private-ui'
+import { checkOrigin, loginRedirect, parseWorkspaceParam, retryPage } from './native-form'
 import type { ShellContext, WorkspaceProvisioningContext } from './private-ui-types'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
@@ -10,11 +11,11 @@ const labels = {
 }
 
 export async function handleProvisioningForm(request: Request, workspaceId: string): Promise<Response> {
-  const id = Number(workspaceId)
+  const id = parseWorkspaceParam(workspaceId)
   const origin = request.headers.get('origin')
   const cookies = getCookies()
   const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'same-origin' }
-  if (!Number.isInteger(id) || id < 1 || !cookies[sessionCookieName] || !origin || origin !== publicOrigin) {
+  if (id === null || !cookies[sessionCookieName] || !checkOrigin(request)) {
     return new Response('Request not permitted.', { status: 403, headers })
   }
   const form = await request.formData()
@@ -32,9 +33,7 @@ export async function handleProvisioningForm(request: Request, workspaceId: stri
   const text = labels[locale]
   const body = operation === 'revoke' ? { confirm: field('confirm') === 'on' } : operation === 'default-role' ? { roleId: field('role_id') } : {}
   const response = await fetchAuthed({ session: cookies[sessionCookieName], origin: origin ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }, { path: `${path}/${operation}`, method: 'POST', csrf, body: JSON.stringify(body) })
-  if (response.status === 401) {
-    return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(returnTo)}` } })
-  }
+  if (response.status === 401) return loginRedirect(returnTo, headers)
   if (response.ok && operation !== 'create') {
     return new Response(null, { status: 303, headers: { ...headers, Location: returnTo } })
   }
@@ -61,5 +60,5 @@ export async function handleProvisioningForm(request: Request, workspaceId: stri
       content += `<form method="post" action="${returnTo}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="operation" value="revoke"><label><input type="checkbox" name="confirm" required${field('confirm') === 'on' ? ' checked' : ''}>${text.revoke}</label><button type="submit">${text.retry}</button></form>`
     }
   }
-  return new Response(`<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text.title}</title></head><body><main><a href="${returnTo}">${text.back}</a><h1>${text.title}</h1>${content}</main></body></html>`, { status: response.ok ? 200 : response.status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" } })
+  return retryPage({ lang: locale, title: text.title, content, backLink: { href: returnTo, label: text.back }, backLinkPosition: 'before-title', status: response.ok ? 200 : response.status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" } })
 }

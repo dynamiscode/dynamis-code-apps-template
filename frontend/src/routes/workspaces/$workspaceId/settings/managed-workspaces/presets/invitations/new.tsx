@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
@@ -20,11 +20,10 @@ type LimitKey = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
 const LIMIT_KEYS: LimitKey[] = ['descendants', 'memberships', 'clients', 'retainedBytes']
 const GRANT_CATEGORIES = ['limits', 'features', 'connections'] as const
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Send a preset invitation', subtitle: 'Customize the preset for this invitation, review it, then send it.',
-    signedOut: 'Sign in to send a preset invitation.', denied: 'Workspace not available',
-    deniedBody: 'Only a managing owner or administrator can send preset invitations.',
-    home: 'Home', email: 'Email', choosePreset: 'Saved preset', choosePrompt: 'Choose a preset',
+    signedOut: 'Sign in to send a preset invitation.',    deniedBody: 'Only a managing owner or administrator can send preset invitations.',
+email: 'Email', choosePreset: 'Saved preset', choosePrompt: 'Choose a preset',
     load: 'Load preset', replaceConfirm: 'Replace the current customization with this preset',
     choosePresetFirst: 'Choose a preset to load.', confirmReplaceFirst: 'Confirm replacing the current customization first.',
     detach: 'Detach preset', detachHelp: 'This invitation is based on the loaded preset. Detach to customize without naming it.',
@@ -45,9 +44,8 @@ const LABELS = createLabels({
     checkFields: 'Check the highlighted fields, then try again.',
 }, {
     title: 'Enviar una invitación con preajuste', subtitle: 'Personaliza el preajuste para esta invitación, revísalo y envíalo.',
-    signedOut: 'Inicia sesión para enviar una invitación con preajuste.', denied: 'Espacio de trabajo no disponible',
-    deniedBody: 'Solo un propietario o administrador gestor puede enviar invitaciones con preajuste.',
-    home: 'Inicio', email: 'Correo electrónico', choosePreset: 'Preajuste guardado', choosePrompt: 'Elige un preajuste',
+    signedOut: 'Inicia sesión para enviar una invitación con preajuste.',    deniedBody: 'Solo un propietario o administrador gestor puede enviar invitaciones con preajuste.',
+email: 'Correo electrónico', choosePreset: 'Preajuste guardado', choosePrompt: 'Elige un preajuste',
     load: 'Cargar preajuste', replaceConfirm: 'Reemplazar la personalización actual con este preajuste',
     choosePresetFirst: 'Elige un preajuste para cargarlo.', confirmReplaceFirst: 'Primero confirma que reemplazarás la personalización actual.',
     detach: 'Desvincular preajuste', detachHelp: 'Esta invitación se basa en el preajuste cargado. Desvincula para personalizar sin nombrarlo.',

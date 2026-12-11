@@ -5,14 +5,14 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
 import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions, type WorkspaceReminderAuthorityView } from '../../../../../server/reminder-authority'
 import { headingPageClass } from '../../../../../lib/table-classes'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Reminder delivery', settings: 'Settings',
     intro: 'Choose an API token for booking reminders.',
     statusDisabled: 'Disabled. Choose a token to enable reminders.',
@@ -26,9 +26,7 @@ const LABELS = createLabels({
     invalid: 'The token cannot be used for reminder delivery.',
     unable: 'Unable to save reminder delivery settings.',
     unavailable: 'Reminder delivery is not available in this workspace.',
-    signedOut: 'Sign in to view reminder delivery settings.', home: 'Home',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
-}, {
+    signedOut: 'Sign in to view reminder delivery settings.',}, {
     title: 'Entrega de recordatorios', settings: 'Configuración',
     intro: 'Elige un token de API para los recordatorios de reservas.',
     statusDisabled: 'Desactivado. Elige un token para activar los recordatorios.',
@@ -42,9 +40,7 @@ const LABELS = createLabels({
     invalid: 'El token no se puede usar para enviar recordatorios.',
     unable: 'No se pudo guardar la configuración de recordatorios.',
     unavailable: 'La entrega de recordatorios no está disponible en este espacio de trabajo.',
-    signedOut: 'Inicia sesión para ver la configuración de recordatorios.', home: 'Inicio',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-  })
+    signedOut: 'Inicia sesión para ver la configuración de recordatorios.',  })
 
 
 

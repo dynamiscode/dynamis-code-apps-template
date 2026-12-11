@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
   archiveEngagementStage,
@@ -27,11 +27,10 @@ type StageKind = 'open' | 'won' | 'lost'
 const KINDS: StageKind[] = ['open', 'won', 'lost']
 
 // Legacy engagement-stage strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Engagement stages', shortTitle: 'Stages', setup: 'Workspace setup', back: 'Back to engagements',
     help: 'Stages group engagements from open to won or lost. Reorder within a group or move a stage to another group.',
     signedOut: 'Sign in to manage engagement stages.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     label: 'Work item label (leave empty to reset)', saveLabel: 'Save label',
     name: 'Name', kind: 'Kind', add: 'Add stage', adding: 'Adding stage…',
     stageExamplesHint: 'Choose an example or enter your own stage name.',
@@ -58,7 +57,6 @@ const LABELS = createLabels({
     title: 'Etapas de gestión', shortTitle: 'Etapas', setup: 'Configuración del espacio de trabajo', back: 'Volver a gestiones',
     help: 'Las etapas agrupan las gestiones de abiertas a ganadas o perdidas. Reordena dentro de un grupo o mueve una etapa a otro grupo.',
     signedOut: 'Inicia sesión para administrar las etapas de gestión.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     label: 'Nombre del trabajo (dejar vacío para restablecer)', saveLabel: 'Guardar nombre',
     name: 'Nombre', kind: 'Tipo', add: 'Añadir etapa', adding: 'Añadiendo etapa…',
     stageExamplesHint: 'Elige un ejemplo o introduce tu propio nombre de etapa.',

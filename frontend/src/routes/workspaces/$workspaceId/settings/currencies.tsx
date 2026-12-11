@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { saveWorkspaceCurrencies, workspaceCurrenciesOptions, type WorkspaceCurrenciesView } from '../../../../server/workspace-currencies'
 import { submitWorkspaceCurrenciesForm } from '../../../../server/workspace-currencies-form'
@@ -16,12 +16,11 @@ import { headingPageClass } from '../../../../lib/table-classes'
 
 
 // Legacy currency.settings strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Currencies', subtitle: 'Workspace setup', back: 'Back to general settings',
     intro: 'Choose the currencies available across your workspace.',
     signedOut: 'Sign in to view currency settings.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
-    home: 'Home', saved: 'Workspace settings saved.',
+saved: 'Workspace settings saved.',
     defaultHelp: 'Choose one default currency. Existing amounts keep their currency and precision.',
     currentSaved: 'Current saved currencies', reloadNote: 'Note your changes before reloading, then review the saved settings and reapply your changes.',
     reload: 'Reload currency settings', decimals: 'Decimal places',
@@ -39,8 +38,7 @@ const LABELS = createLabels({
     title: 'Monedas', subtitle: 'Configuración del espacio de trabajo', back: 'Volver a configuración general',
     intro: 'Elige las monedas disponibles en tu espacio de trabajo.',
     signedOut: 'Inicia sesión para ver la configuración de monedas.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    home: 'Inicio', saved: 'Configuración del espacio de trabajo guardada.',
+saved: 'Configuración del espacio de trabajo guardada.',
     defaultHelp: 'Elige una moneda predeterminada. Los importes existentes conservan su moneda y precisión.',
     currentSaved: 'Monedas guardadas actualmente', reloadNote: 'Anota tus cambios antes de recargar, luego revisa la configuración guardada y vuelve a aplicar tus cambios.',
     reload: 'Recargar configuración de monedas', decimals: 'Decimales',

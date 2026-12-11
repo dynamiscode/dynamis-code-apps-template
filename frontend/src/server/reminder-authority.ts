@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Problem, ReminderAuthorityContext, UpdateReminderAuthorityRequest } from './private-ui-types'
-import { fetchAuthed, mutateAuthed, readProblem } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -18,25 +18,18 @@ const reminderPath = (workspaceId: number) =>
 export const loadWorkspaceReminderAuthority = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<ReminderAuthorityLoadResult> => {
-    const response = await fetchAuthed(context, {
-      path: reminderPath(data.workspaceId),
-      method: 'GET',
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 404) return { status: 'unavailable' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load reminder delivery settings')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as ReminderAuthorityContext,
-      csrf: context.csrfCookie,
-    }
+    const result = await loadAuthedGet<ReminderAuthorityContext, false, { status: 'unavailable' }>(
+      context,
+      {
+        path: reminderPath(data.workspaceId),
+        deniedStatuses: [403],
+        mapStatus: (status) => (status === 404 ? { status: 'unavailable' } : null),
+        errorMessage: 'Unable to load reminder delivery settings',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw

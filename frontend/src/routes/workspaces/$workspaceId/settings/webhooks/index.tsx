@@ -9,7 +9,7 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { createLabels, formatTime, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../../lib/locale'
 import { CsrfHidden } from '../../../../../lib/app-form'
 import {
   createWorkspaceWebhook,
@@ -24,11 +24,9 @@ import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-type
 
 
 // Legacy webhook strings, kept word for word in both locales.
-const LABELS = createLabels({
-    title: 'Webhooks', home: 'Home',
-    description: 'Send selected workspace events to an HTTPS endpoint you control.',
+const LABELS = withCommonLabels({
+    title: 'Webhooks',    description: 'Send selected workspace events to an HTTPS endpoint you control.',
     signedOut: 'Sign in to manage webhooks.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     newWebhook: 'New webhook', create: 'Create webhook', creating: 'Creating webhook…',
     name: 'Name', endpoint: 'HTTPS endpoint',
     endpointHelp: 'Use an HTTPS URL. HTTP is allowed only for localhost during local development.',
@@ -60,10 +58,8 @@ const LABELS = createLabels({
     checkFields: 'Check the highlighted fields, then try again.',
     tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
 }, {
-    title: 'Webhooks', home: 'Inicio',
-    description: 'Envía los eventos seleccionados del espacio de trabajo a un endpoint HTTPS que controles.',
+    title: 'Webhooks',    description: 'Envía los eventos seleccionados del espacio de trabajo a un endpoint HTTPS que controles.',
     signedOut: 'Inicia sesión para gestionar los webhooks.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     newWebhook: 'Nuevo webhook', create: 'Crear webhook', creating: 'Creando webhook…',
     name: 'Nombre', endpoint: 'Endpoint HTTPS',
     endpointHelp: 'Usa una URL HTTPS. HTTP solo se permite para localhost durante el desarrollo local.',

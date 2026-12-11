@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   checkWorkspacePaymentMethod,
@@ -19,7 +19,7 @@ import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-ty
 
 
 // Legacy payment-method strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Manage payment methods',
     help: 'Disabled methods remain on past entries but cannot be used for new entries.',
     name: 'Payment method name',
@@ -31,8 +31,6 @@ const LABELS = createLabels({
     saved: 'Payment method saved.',
     invalid: 'Enter a unique payment method name of at most 64 characters.',
     last: 'Enable another payment method before disabling this one.',
-    denied: 'Workspace not available',
-    deniedBody: 'This workspace is not available with your current permissions.',
     failure: 'Unable to save the payment method. Try again.',
     seed_check: 'Check',
     seed_transfer: 'Transfer',
@@ -50,8 +48,6 @@ const LABELS = createLabels({
     saved: 'Método de pago guardado.',
     invalid: 'Introduce un nombre único de hasta 64 caracteres para el método de pago.',
     last: 'Habilita otro método de pago antes de deshabilitar este.',
-    denied: 'Espacio de trabajo no disponible',
-    deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     failure: 'No se pudo guardar el método de pago. Inténtalo de nuevo.',
     seed_check: 'Cheque',
     seed_transfer: 'Transferencia',

@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { WorkspaceRolesContext, WorkspaceRoleSummary } from './private-ui-types'
-import { fetchAuthed, readProblem } from './private-ui'
+import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -15,21 +15,18 @@ export type WorkspaceRolesLoadResult =
 export const loadWorkspaceRoles = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceRolesLoadResult> => {
-    const response = await fetchAuthed(context, {
-      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/roles`,
-      method: 'GET',
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 404) return { status: 'unavailable' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load the roles list')
-    }
-    return { status: 'ok', roles: (await response.json()) as WorkspaceRolesContext }
+    const result = await loadAuthedGet<WorkspaceRolesContext, false, { status: 'unavailable' }>(
+      context,
+      {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/roles`,
+        deniedStatuses: [403],
+        mapStatus: (status) => (status === 404 ? { status: 'unavailable' } : null),
+        errorMessage: 'Unable to load the roles list',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', roles: result.data }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw

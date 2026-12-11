@@ -3,12 +3,10 @@ import { Link, useLocation, useMatch, useMatchRoute, useNavigate } from '@tansta
 import { useIsMutating } from '@tanstack/react-query'
 import { buttonVariants } from './ui/button'
 import { cn } from '../lib/utils'
+import { createLabels, type Locale } from '../lib/locale'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 
-type Locale = 'en' | 'es'
-
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     skip: 'Skip to content', menu: 'Menu', closeMenu: 'Close menu', workspaceNav: 'Workspace navigation',
     accountNav: 'Account navigation', account: 'Account', workspace: 'Workspace', home: 'Home',
     members: 'Members & invitations', settings: 'Settings', audit: 'Audit history', export: 'Export',
@@ -19,8 +17,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
     navShortcuts: 'Workspace navigation keyboard shortcuts',
-  },
-  es: {
+  }, {
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
     accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
     members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
@@ -31,8 +28,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
     navShortcuts: 'Atajos de teclado de navegación del espacio de trabajo',
-  },
-}
+  })
 
 const SEGMENT_LABEL: Record<string, string> = {
   settings: 'settings', members: 'members', audit: 'audit', export: 'export', account: 'account',

@@ -1,15 +1,15 @@
 import { buttonVariants } from '../../../../../components/ui/button'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
-import { createLabels, useLocale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale } from '../../../../../lib/locale'
 import { z } from 'zod'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { filesExportOptions, type FilesExportView } from '../../../../../server/files-export'
 import { headingPageClass } from '../../../../../lib/table-classes'
 
-const labels = createLabels(
-  { title: 'Export files', help: 'Download each retained file version separately.', empty: 'No files to export.', version: 'Version', previous: 'Previous', next: 'Next', paging: 'File export pages', denied: 'File export is not available with your current permissions.', signedOut: 'Sign in to export files.', invalid: 'This page number is invalid.', unavailable: 'File export is unavailable. Try again later.', home: 'Home', first: 'First page' },
-  { title: 'Exportar archivos', help: 'Descarga cada versión conservada por separado.', empty: 'No hay archivos para exportar.', version: 'Versión', previous: 'Anterior', next: 'Siguiente', paging: 'Páginas de exportación de archivos', denied: 'La exportación de archivos no está disponible con tus permisos actuales.', signedOut: 'Inicia sesión para exportar archivos.', invalid: 'El número de página no es válido.', unavailable: 'La exportación de archivos no está disponible. Inténtalo más tarde.', home: 'Inicio', first: 'Primera página' },
+const labels = withCommonLabels(
+  { title: 'Export files', help: 'Download each retained file version separately.', empty: 'No files to export.', version: 'Version', previous: 'Previous', next: 'Next', paging: 'File export pages', denied: 'File export is not available with your current permissions.', signedOut: 'Sign in to export files.', invalid: 'This page number is invalid.', unavailable: 'File export is unavailable. Try again later.',first: 'First page' },
+  { title: 'Exportar archivos', help: 'Descarga cada versión conservada por separado.', empty: 'No hay archivos para exportar.', version: 'Versión', previous: 'Anterior', next: 'Siguiente', paging: 'Páginas de exportación de archivos', denied: 'La exportación de archivos no está disponible con tus permisos actuales.', signedOut: 'Inicia sesión para exportar archivos.', invalid: 'El número de página no es válido.', unavailable: 'La exportación de archivos no está disponible. Inténtalo más tarde.',first: 'Primera página' },
 )
 
 // catch+prefault: missing -> '1' (key always present, as manual validator).

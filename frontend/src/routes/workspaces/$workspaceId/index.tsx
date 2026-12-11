@@ -3,24 +3,21 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-types'
 import { workspaceHomeOptions, type WorkspaceHomeView } from '../../../server/workspace-home'
-import { createLabels, useLocale } from '../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale } from '../../../lib/locale'
 import { RoutePending } from '../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../lib/status-screen'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 import { cn } from '../../../lib/utils'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
   dueTitle: 'Due actions', dueToday: 'Due today', overdue: 'Overdue',
   noDue: 'No due or overdue actions.', actionsUnavailable: 'Actions are not available with your permissions.',
   stagesTitle: 'Open stages', noStages: 'No open engagements.', stagesUnavailable: 'Stage counts are not available with your permissions.',
   activityTitle: 'Recent activity', noActivity: 'No recent activity.',
   activityUnavailable: 'Recent activity is not available with your permissions.',
   shortcuts: 'Shortcuts', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue',
-  highestPriority: 'Highest priority', denied: 'Workspace not available',
-  deniedBody: 'This workspace is not available with your current permissions.',
-  signedOut: 'Sign in to view this workspace.', home: 'Home',
-  moved: 'moved to', engagementsCount: 'open engagements',
+  highestPriority: 'Highest priority',  signedOut: 'Sign in to view this workspace.',  moved: 'moved to', engagementsCount: 'open engagements',
 }, {
   dueTitle: 'Acciones por vencer', dueToday: 'Por vencer hoy', overdue: 'Vencida',
   noDue: 'No hay acciones por vencer.', actionsUnavailable: 'Las acciones no están disponibles con tus permisos.',
@@ -28,10 +25,7 @@ const LABELS = createLabels({
   activityTitle: 'Actividad reciente', noActivity: 'Sin actividad reciente.',
   activityUnavailable: 'La actividad reciente no está disponible con tus permisos.',
   shortcuts: 'Accesos directos', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones',
-  highestPriority: 'Mayor prioridad', denied: 'Espacio de trabajo no disponible',
-  deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-  signedOut: 'Inicia sesión para ver este espacio de trabajo.', home: 'Inicio',
-  moved: 'se movió a', engagementsCount: 'compromisos abiertos',
+  highestPriority: 'Mayor prioridad',  signedOut: 'Inicia sesión para ver este espacio de trabajo.',  moved: 'se movió a', engagementsCount: 'compromisos abiertos',
 })
 
 

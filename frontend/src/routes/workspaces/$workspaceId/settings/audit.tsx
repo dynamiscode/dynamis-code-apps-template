@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { workspaceAuditHistoryOptions, type WorkspaceAuditHistoryView } from '../../../../server/audit-history'
@@ -15,7 +15,7 @@ const auditTableFeatures = tableFeatures({})
 type AuditTableFeatures = typeof auditTableFeatures
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     eyebrow: 'Data & activity',
     title: 'Audit history',
     description: 'Shows up to 100 recent workspace events. Payment method IDs are shown; other target IDs, metadata, request details, and source addresses are hidden.',
@@ -39,7 +39,6 @@ const LABELS = createLabels({
     deniedBody: 'Audit history is not available with your current permissions.',
     unavailable: 'Audit history not available',
     unavailableBody: 'This workspace is not available with your current permissions.',
-    home: 'Home',
 }, {
     eyebrow: 'Datos y actividad',
     title: 'Historial de auditoría',
@@ -64,7 +63,6 @@ const LABELS = createLabels({
     deniedBody: 'El historial de auditoría no está disponible con tus permisos actuales.',
     unavailable: 'Historial de auditoría no disponible',
     unavailableBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    home: 'Inicio',
   })
 
 

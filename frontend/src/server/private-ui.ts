@@ -183,28 +183,63 @@ export async function peekAvailable(
 // GET loader skeleton (DC-V2): 401 clears via callback and reports
 // signed-out; per-endpoint denied statuses (and files' 404 -> not-found)
 // map to bare discriminants; any other non-OK throws problem detail.
-export type PrivateLoadResult<T, M extends boolean = false> =
+// The opt-in mapStatus covers endpoints whose non-OK mapping diverges
+// (404 -> unavailable, 400 -> invalid, 409/code variants): it runs for
+// non-OK responses after the 401 branch, receives the parsed problem,
+// and returns its discriminant (bare string, or a status object when
+// the variant carries extra fields) or null to fall through to the
+// default denied/not-found table and then the problem-detail throw.
+export type PrivateLoadResult<T, M extends boolean = false, X extends { status: string } = never> =
   | { status: 'ok'; data: T }
   | { status: 'signed-out' }
   | { status: 'denied' }
   | (M extends true ? { status: 'not-found' } : never)
+  | X
 
-export async function loadPrivateGet<T, M extends boolean = false>(
+// X is explicit at call sites: TS does not infer it from the callback return.
+export type PrivateStatusMapper<X extends { status: string }> = (
+  status: number,
+  problem: Problem | undefined,
+) => X | X['status'] | null
+
+export async function loadPrivateGet<T, M extends boolean = false, X extends { status: string } = never>(
   fetchResponse: () => Promise<Response>,
   options: {
     onUnauthorized: () => void
     deniedStatuses?: readonly number[]
     mapNotFound?: M
+    mapStatus?: PrivateStatusMapper<X>
     errorMessage: string
   },
-): Promise<PrivateLoadResult<T, M>> {
+): Promise<PrivateLoadResult<T, M, X>> {
   const response = await fetchResponse()
   if (response.status === 401) {
     options.onUnauthorized()
     return { status: 'signed-out' }
   }
+  if (!response.ok && options.mapStatus) {
+    // Guarded so a mapped status still maps when the problem body is
+    // malformed (status-only maps never read it before); an unmapped
+    // fallthrough rethrows the parse error, as the throw branch did.
+    let problem: Problem | undefined
+    let parseError: unknown
+    try {
+      problem = await readProblem(response)
+    } catch (error) {
+      parseError = error
+    }
+    const mapped = options.mapStatus(response.status, problem)
+    if (mapped !== null) {
+      return (typeof mapped === 'string' ? { status: mapped } : mapped) as PrivateLoadResult<T, M, X>
+    }
+    if (options.deniedStatuses?.includes(response.status)) return { status: 'denied' }
+    if (options.mapNotFound && response.status === 404)
+      return { status: 'not-found' } as PrivateLoadResult<T, M, X>
+    if (parseError !== undefined) throw parseError
+    throw new Error(problem?.detail ?? options.errorMessage)
+  }
   if (options.deniedStatuses?.includes(response.status)) return { status: 'denied' }
-  if (options.mapNotFound && response.status === 404) return { status: 'not-found' } as PrivateLoadResult<T, M>
+  if (options.mapNotFound && response.status === 404) return { status: 'not-found' } as PrivateLoadResult<T, M, X>
   if (!response.ok) {
     const problem = await readProblem(response)
     throw new Error(problem?.detail ?? options.errorMessage)
@@ -287,20 +322,22 @@ export function fetchAuthed(context: PrivateUIContext, input: AuthedFetchInput):
   })
 }
 
-export async function loadAuthedGet<T, M extends boolean = false>(
+export async function loadAuthedGet<T, M extends boolean = false, X extends { status: string } = never>(
   context: PrivateUIContext,
   input: {
     path: string
     deniedStatuses?: readonly number[]
     mapNotFound?: M
+    mapStatus?: PrivateStatusMapper<X>
     errorMessage: string
   },
   options: { onUnauthorized: () => void },
-): Promise<PrivateLoadResult<T, M>> {
-  return loadPrivateGet<T, M>(() => fetchAuthed(context, { path: input.path, method: 'GET' }), {
+): Promise<PrivateLoadResult<T, M, X>> {
+  return loadPrivateGet<T, M, X>(() => fetchAuthed(context, { path: input.path, method: 'GET' }), {
     onUnauthorized: options.onUnauthorized,
     deniedStatuses: input.deniedStatuses,
     mapNotFound: input.mapNotFound,
+    mapStatus: input.mapStatus,
     errorMessage: input.errorMessage,
   })
 }

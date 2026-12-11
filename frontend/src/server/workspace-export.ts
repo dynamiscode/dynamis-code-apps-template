@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { WorkspaceExportSettingsContext } from './private-ui-types'
-import { fetchAuthed, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { loadAuthedGet, privateUIFetch, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceExportLoadResult =
@@ -20,21 +20,18 @@ export const loadWorkspaceExportSettings = createServerFn({ method: 'GET' })
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
     }
-    const response = await fetchAuthed(context, {
-      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/export`,
-      method: 'GET',
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 404) return { status: 'unavailable' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load workspace export settings')
-    }
-    return { status: 'ok', export: (await response.json()) as WorkspaceExportSettingsContext }
+    const result = await loadAuthedGet<WorkspaceExportSettingsContext, false, { status: 'unavailable' }>(
+      context,
+      {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/export`,
+        deniedStatuses: [403],
+        mapStatus: (status) => (status === 404 ? { status: 'unavailable' } : null),
+        errorMessage: 'Unable to load workspace export settings',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', export: result.data }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw

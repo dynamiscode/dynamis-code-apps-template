@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createProvisioningCredential,
@@ -22,10 +22,9 @@ import { handleProvisioningForm } from '../../../../server/provisioning-form'
 
 
 // Legacy SCIM strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'SCIM provisioning', settingsAccess: 'Access & integrations',
     description: 'Connect your identity provider to provision users and role groups in this workspace.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     saved: 'Workspace settings saved.',
     endpoint: 'SCIM endpoint',
     endpointDescription: 'Use this URL as your SCIM 2.0 base URL in your identity provider, then configure the credential below as its bearer token.',
@@ -54,7 +53,6 @@ const LABELS = createLabels({
 }, {
     title: 'Aprovisionamiento SCIM', settingsAccess: 'Acceso e integraciones',
     description: 'Conecta tu proveedor de identidad para aprovisionar usuarios y grupos de roles en este espacio de trabajo.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     saved: 'Configuración del espacio de trabajo guardada.',
     endpoint: 'Punto final SCIM',
     endpointDescription: 'Usa esta URL como base SCIM 2.0 en tu proveedor de identidad y configura la credencial siguiente como su token bearer.',

@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { WebhookDeliveriesContext } from './private-ui-types'
-import { fetchAuthed, readProblem } from './private-ui'
+import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -47,23 +47,21 @@ export function webhookDeliveriesOptions(query: WebhookDeliveriesQuery) {
 export const loadWebhookDeliveries = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: WebhookDeliveriesQuery) => input)
   .handler(async ({ data, context }): Promise<WebhookDeliveriesLoadResult> => {
-    const response = await fetchAuthed(context, {
-      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/webhooks/${encodeURIComponent(data.webhookId)}/deliveries`,
-      method: 'GET',
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 404) return { status: 'not-found' }
-    if (response.status === 400) return { status: 'invalid' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load webhook deliveries')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as WebhookDeliveriesContext,
-    }
+    const result = await loadAuthedGet<
+      WebhookDeliveriesContext,
+      false,
+      { status: 'not-found' } | { status: 'invalid' }
+    >(
+      context,
+      {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/webhooks/${encodeURIComponent(data.webhookId)}/deliveries`,
+        deniedStatuses: [403],
+        mapStatus: (status) =>
+          status === 404 ? { status: 'not-found' } : status === 400 ? { status: 'invalid' } : null,
+        errorMessage: 'Unable to load webhook deliveries',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data }
   })

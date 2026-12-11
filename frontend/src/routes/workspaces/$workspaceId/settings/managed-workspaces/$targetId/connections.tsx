@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import { useSelector } from '@tanstack/react-form'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
@@ -22,10 +23,8 @@ import { headingPageClass, headingSectionClass } from '../../../../../../lib/tab
 type Review = '' | 'apply' | 'remove'
 type Labels = Record<string, string>
 
-const LABELS = createLabels({
-    title: 'Connections', managedTitle: 'Managed workspaces', home: 'Home',
-    signedOut: 'Sign in to view managed connections.', denied: 'Workspace not available',
-    deniedBody: 'Only a managing owner or admin with the connections grant can manage this connection.',
+const LABELS = withCommonLabels({
+    title: 'Connections', managedTitle: 'Managed workspaces',    signedOut: 'Sign in to view managed connections.',    deniedBody: 'Only a managing owner or admin with the connections grant can manage this connection.',
     invalidTarget: 'Target workspace not available',
     invalidTargetBody: 'This workspace is not managed here. It may have been removed or transferred, so nothing was changed.',
     target: 'Target workspace: {{workspace}}',
@@ -45,9 +44,7 @@ const LABELS = createLabels({
     unavailable: 'No valid source or fallback connection is available. Configure one and try again.',
     failed: 'The connection could not be updated. Check the source configuration and try again. Nothing was changed.',
 }, {
-    title: 'Conexiones', managedTitle: 'Espacios de trabajo gestionados', home: 'Inicio',
-    signedOut: 'Inicia sesión para ver las conexiones gestionadas.', denied: 'Espacio de trabajo no disponible',
-    deniedBody: 'Solo un propietario o administrador gestor con el derecho de conexiones puede gestionar esta conexión.',
+    title: 'Conexiones', managedTitle: 'Espacios de trabajo gestionados',    signedOut: 'Inicia sesión para ver las conexiones gestionadas.',    deniedBody: 'Solo un propietario o administrador gestor con el derecho de conexiones puede gestionar esta conexión.',
     invalidTarget: 'Espacio de destino no disponible',
     invalidTargetBody: 'Este espacio no se gestiona aquí. Puede haberse eliminado o transferido, así que no se cambió nada.',
     target: 'Espacio de destino: {{workspace}}',
@@ -154,15 +151,10 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
 
   const [view, setView] = useState(data.status === 'ok' ? data.context : null)
   const [review, setReview] = useState<Review>('')
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const errorRef = useRef<HTMLDivElement>(null)
+  const { error, notice, setError, setNotice, errorRef } = useErrorNotice()
   const reviewRef = useRef<HTMLElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
 
-  useEffect(() => {
-    if (error) errorRef.current?.focus()
-  }, [error])
   useEffect(() => {
     if (review) reviewRef.current?.focus()
   }, [review])

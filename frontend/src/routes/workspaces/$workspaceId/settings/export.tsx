@@ -4,13 +4,13 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceExportSettingsOptions, type WorkspaceExportSettingsView } from '../../../../server/workspace-export'
 import { headingPageClass } from '../../../../lib/table-classes'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Export', subtitle: 'Data & activity',
     description: 'Download a bounded JSON copy of this workspace, including its members, items, and audit events.',
     slowGuidance: 'Large exports may take a while. Keep this page open until the download starts; if it fails, try again.',
@@ -18,9 +18,7 @@ const LABELS = createLabels({
     downloadFailed: 'The export could not be downloaded. Please try again.',
     sessionEnded: 'Your session has ended. Sign in again to download the export.',
     signedOut: 'Sign in to view workspace export settings.',
-    denied: 'Export not available', deniedBody: 'This workspace is not available with your current permissions.',
-    unavailable: 'Export unavailable', unavailableBody: 'Workspace export is not available.',
-    home: 'Home',
+    denied: 'Export not available',    unavailable: 'Export unavailable', unavailableBody: 'Workspace export is not available.',
 }, {
     title: 'Exportar', subtitle: 'Datos y actividad',
     description: 'Descarga una copia JSON limitada de este espacio de trabajo, incluidos sus miembros, elementos y eventos de auditoría.',
@@ -29,9 +27,7 @@ const LABELS = createLabels({
     downloadFailed: 'No se pudo descargar la exportación. Inténtalo de nuevo.',
     sessionEnded: 'Tu sesión terminó. Inicia sesión de nuevo para descargar la exportación.',
     signedOut: 'Inicia sesión para ver los ajustes de exportación del espacio de trabajo.',
-    denied: 'Exportación no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    unavailable: 'Exportación no disponible', unavailableBody: 'La exportación del espacio de trabajo no está disponible.',
-    home: 'Inicio',
+    denied: 'Exportación no disponible',    unavailable: 'Exportación no disponible', unavailableBody: 'La exportación del espacio de trabajo no está disponible.',
   })
 
 

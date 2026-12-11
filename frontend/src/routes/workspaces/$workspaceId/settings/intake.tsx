@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import {
   intakeSettingsOptions,
@@ -20,13 +20,11 @@ import { handleIntakeSettingsForm } from '../../../../server/intake-settings-for
 import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../server/private-ui-types'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Client request form', subtitle: 'Workspace setup',
     description: 'Share a form to receive new client requests.',
     signedOut: 'Sign in to view client request form settings.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     unavailable: 'Client request form settings are not available.',
-    home: 'Home',
     readiness: 'Form readiness', share: 'Share the form', consent: 'Consent text',
     delivery: 'Notifications and follow-up',
     saved: 'Consent text saved.',
@@ -58,9 +56,7 @@ const LABELS = createLabels({
     title: 'Formulario de solicitud de clientes', subtitle: 'Configuración del espacio de trabajo',
     description: 'Comparte un formulario para recibir solicitudes de nuevos clientes.',
     signedOut: 'Inicia sesión para ver la configuración del formulario de solicitud.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     unavailable: 'La configuración del formulario de solicitud no está disponible.',
-    home: 'Inicio',
     readiness: 'Estado del formulario', share: 'Compartir el formulario', consent: 'Texto de consentimiento',
     delivery: 'Notificaciones y seguimiento',
     saved: 'Texto de consentimiento guardado.',

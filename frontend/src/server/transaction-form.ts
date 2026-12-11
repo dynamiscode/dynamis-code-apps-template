@@ -1,21 +1,23 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { TransactionsContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 
 export const handleTransactionForm = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
-  const workspaceId = Number(workspace)
+  const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const base = `/workspaces/${encodeURIComponent(workspace)}/transactions`
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin' }
   const fail = (status: number, message: string) => new Response(escape(message), { status, headers })
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
-  if (!session) return redirect(`/login?return_to=${encodeURIComponent(base)}`)
-  if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !publicOrigin || request.headers.get('origin') !== publicOrigin) return fail(403, 'Request denied.')
+  const signedOutRedirect = requireSessionRedirect({ session, returnTo: base, headers: { 'Cache-Control': 'private, no-store' } })
+  if (signedOutRedirect) return signedOutRedirect
+  if (workspaceId === null || !checkOrigin(request)) return fail(403, 'Request denied.')
   let form: FormData
   try { form = await request.formData() } catch { return fail(400, 'Invalid request.') }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
@@ -35,7 +37,7 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
   let context: TransactionsContext
   try {
     const response = await fetchAuthed({ session, origin: undefined, requestId }, { path: query.size ? `${path}?${query}` : path, method: 'GET' })
-    if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
+    if (response.status === 401) { clearSessionCookies(); return loginRedirect(base, { 'Cache-Control': 'private, no-store' }) }
     if (!response.ok) return fail(response.status, 'Transactions are unavailable.')
     context = await response.json() as TransactionsContext
   } catch { return fail(502, 'Transactions are unavailable. Try again.') }
@@ -63,17 +65,17 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
       const fields = action === 'edit'
         ? `${hidden('field', field)}${hidden('version', String(current?.revision ?? version))}<label>${escape(field)} <input name="value" value="${escape(value('value'))}"></label>`
         : `<label>${escape(t('Reason', 'Motivo'))} <input name="reason" value="${escape(value('reason'))}"></label><label><input type="checkbox" name="confirm_void" value="yes" required${value('confirm_void') === 'yes' ? ' checked' : ''}> ${escape(t('Confirm void', 'Confirmar anulación'))}</label>`
-      return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><title>${escape(t('Edit entry', 'Editar movimiento'))}</title></head><body><main><h1>${escape(t('Edit entry', 'Editar movimiento'))}</h1><p role="alert">${escape(message)}</p>${review}<form method="post" action="${escape(base)}">${hidden('csrf', csrf)}${hidden('action', action)}${hidden('entryId', entryId)}${fields}<button type="submit">${escape(current ? t('Save draft after review', 'Guardar borrador después de revisar') : t('Try again', 'Intentar de nuevo'))}</button></form><a href="${escape(`${base}?details=${encodeURIComponent(entryId)}`)}">${escape(t('View current entry', 'Ver movimiento actual'))}</a></main></body></html>`, { status, headers })
+      return retryPage({ lang: spanish ? 'es' : 'en', title: escape(t('Edit entry', 'Editar movimiento')), message: escape(message), content: `${review}<form method="post" action="${escape(base)}">${hidden('csrf', csrf)}${hidden('action', action)}${hidden('entryId', entryId)}${fields}<button type="submit">${escape(current ? t('Save draft after review', 'Guardar borrador después de revisar') : t('Try again', 'Intentar de nuevo'))}</button></form>`, backLink: { href: escape(`${base}?details=${encodeURIComponent(entryId)}`), label: escape(t('View current entry', 'Ver movimiento actual')) }, backLinkWrapped: false, viewport: null, status, headers })
     }
     if (action === 'void' && value('confirm_void') !== 'yes') return retryAction(400, t('Confirm the void before continuing.', 'Confirma la anulación antes de continuar.'))
     try {
       const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: `${path}/${encodeURIComponent(entryId)}/${action === 'edit' ? 'update-field' : 'void'}`, method: 'POST', csrf, body: JSON.stringify(body) })
-      if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
+      if (response.status === 401) { clearSessionCookies(); return loginRedirect(base, { 'Cache-Control': 'private, no-store' }) }
       if (response.ok) return redirect(`${base}?details=${encodeURIComponent(entryId)}&${action === 'void' ? 'voided' : 'saved'}=1`)
       const problem = await readProblem(response)
       if (action === 'edit' && problem?.code === 'edit-conflict') {
         const latestResponse = await fetchAuthed({ session, origin: undefined, requestId }, { path: `${path}?${query}`, method: 'GET' })
-        if (latestResponse.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
+        if (latestResponse.status === 401) { clearSessionCookies(); return loginRedirect(base, { 'Cache-Control': 'private, no-store' }) }
         if (!latestResponse.ok) return retryAction(response.status, t('Could not load the current entry. Your draft is retained; try again.', 'No se pudo cargar el movimiento actual. Se conservó tu borrador; inténtalo de nuevo.'))
         const latest = await latestResponse.json() as TransactionsContext
         const current = latest.detail?.id === entryId && latest.detail.canUpdate && !latest.detail.voidedAt ? latest.detail : null
@@ -117,13 +119,13 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
       (context.clientPage * 25 < context.clientTotal ? `<button name="action" value="search:${context.clientPage + 1}" formnovalidate>${escape(t('Next', 'Siguiente'))}</button>` : '') + input('note', t('Note', 'Nota')) +
       `<input type="hidden" name="replacesEntryId" value="${escape(draft.replacesEntryId)}"><input type="hidden" name="refundOfEntryId" value="${escape(draft.refundOfEntryId)}">` +
       (draft.replacesEntryId || draft.refundOfEntryId ? `<p>${escape(t('Correction of', 'Corrección de'))}: ${escape(draft.replacesEntryId || draft.refundOfEntryId)} <button name="action" value="clear-correction" formnovalidate>${escape(t('Clear correction', 'Quitar corrección'))}</button></p>` : '')
-    return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(t('Record entry', 'Registrar movimiento'))}</title></head><body><main><h1>${escape(t('Record entry', 'Registrar movimiento'))}</h1><p role="alert">${escape(message)}</p><form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}">${body}<button type="submit">${escape(t('Record entry', 'Registrar movimiento'))}</button></form><p><a href="${escape(base)}">${escape(t('Back to transactions', 'Volver a movimientos'))}</a></p></main></body></html>`, { status, headers })
+    return retryPage({ lang: spanish ? 'es' : 'en', title: escape(t('Record entry', 'Registrar movimiento')), message: escape(message), content: `<form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}">${body}<button type="submit">${escape(t('Record entry', 'Registrar movimiento'))}</button></form>`, backLink: { href: escape(base), label: escape(t('Back to transactions', 'Volver a movimientos')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
   }
   if (action === 'refund' || action === 'replace' || action === 'clear-correction' || action.startsWith('search')) return retry(200, t('Review the entry before recording it.', 'Revisa el movimiento antes de registrarlo.'))
   if (!['in', 'out'].includes(draft.direction) || !['decimal', 'minor'].includes(draft.amountMode)) return retry(400, t('Review the entry and try again.', 'Revisa el movimiento e inténtalo de nuevo.'))
   try {
     const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path, method: 'POST', csrf, body: JSON.stringify({ ...draft, amountLocale: context.locale, clientId: draft.clientId || undefined, categoryId: draft.categoryId || undefined, replacesEntryId: draft.replacesEntryId || undefined, refundOfEntryId: draft.refundOfEntryId || undefined }) })
-    if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
+    if (response.status === 401) { clearSessionCookies(); return loginRedirect(base, { 'Cache-Control': 'private, no-store' }) }
     if (response.ok) return redirect(`${base}?saved=1`)
     const problem = await readProblem(response)
     return retry(response.status, problem?.detail || t('Review the entry and try again.', 'Revisa el movimiento e inténtalo de nuevo.'))

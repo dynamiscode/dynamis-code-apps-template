@@ -3,12 +3,12 @@ import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createWorkspaceMemberToken,
@@ -23,11 +23,10 @@ import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-for
 import { z } from 'zod'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Member API tokens',
     subtitle: 'Access & integrations',
     tokensLink: 'API tokens',
-    signedOut: 'You are signed out.',
     home: 'Go home',
     denied: 'Member tokens are not available.',
     deniedBody: 'You do not have permission to manage member tokens in this workspace.',
@@ -63,7 +62,6 @@ const LABELS = createLabels({
     title: 'Tokens API de miembros',
     subtitle: 'Acceso e integraciones',
     tokensLink: 'Tokens de API',
-    signedOut: 'Has cerrado sesión.',
     home: 'Ir al inicio',
     denied: 'Los tokens de miembros no están disponibles.',
     deniedBody:
@@ -162,24 +160,15 @@ function MemberTokensContent() {
   const actionErrorText = (action: MemberTokenAction) =>
     action === 'create' ? labels.createError : action === 'update' ? labels.updateError : labels.revokeError
 
-  const problemText = (problem: { code?: string; detail?: string } | null, action: MemberTokenAction) => {
-    switch (problem?.code) {
-      case 'member-token-create-failed':
-        return labels.createError
-      case 'member-token-update-failed':
-        return labels.updateError
-      case 'member-token-revoke-failed':
-        return labels.revokeError
-      case 'member-token-not-found':
-        return labels.notFound
-      case 'member-tokens-denied':
-        return labels.deniedBody
-      case 'member-token-invalid':
-        return actionErrorText(action)
-      default:
-        return problem?.detail ?? actionErrorText(action)
-    }
-  }
+  const problemText = (problem: { code?: string; detail?: string } | null, action: MemberTokenAction) =>
+    showProblem(problem, {
+      'member-token-create-failed': labels.createError,
+      'member-token-update-failed': labels.updateError,
+      'member-token-revoke-failed': labels.revokeError,
+      'member-token-not-found': labels.notFound,
+      'member-tokens-denied': labels.deniedBody,
+      'member-token-invalid': actionErrorText(action),
+    }, problem?.detail ?? actionErrorText(action))
 
   const showError = (action: MemberTokenAction, text: string) => {
     setSavedKind(null)
@@ -188,23 +177,19 @@ function MemberTokensContent() {
   }
 
   async function runAction(action: MemberTokenAction, call: () => Promise<WorkspaceMemberTokenActionOutcome>) {
-    try {
-      const result = await call()
-      if (result.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(pagePath)}`
-        return
-      }
-      if (result.problem) {
-        showError(action, problemText(result.problem, action))
-        return
-      }
-      setActionError(null)
-      if (result.result?.secret) setSecret(result.result.secret)
-      setSavedKind(ctx?.blind ? 'processed' : 'saved')
-      await queryClient.invalidateQueries({ queryKey: ['workspace-member-tokens', { workspaceId: Number(params.workspaceId), memberId: search.member_id }] })
-    } catch {
-      showError(action, actionErrorText(action))
-    }
+    await submitMutation({
+      fn: call,
+      setError: (text) => showError(action, text),
+      problemText: (problem) => problemText(problem, action),
+      failureText: actionErrorText(action),
+      loginReturnTo: pagePath,
+      onSuccess: async (result) => {
+        setActionError(null)
+        if (result?.secret) setSecret(result.secret)
+        setSavedKind(ctx?.blind ? 'processed' : 'saved')
+        await queryClient.invalidateQueries({ queryKey: ['workspace-member-tokens', { workspaceId: Number(params.workspaceId), memberId: search.member_id }] })
+      },
+    })
   }
 
   const createForm = useAppForm({

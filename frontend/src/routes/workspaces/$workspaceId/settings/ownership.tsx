@@ -6,7 +6,7 @@ import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acceptOwnership,
@@ -22,9 +22,8 @@ import { z } from 'zod'
 
 
 // Legacy ownership strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Ownership and membership', back: 'Back to workspaces',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     unavailable: "This transfer is no longer available. Contact the current owner to confirm the workspace's ownership.",
     notificationFailed: 'The change completed, but a notification could not be delivered.',
     proposeExplanation: 'Offer ownership to {{.email}}. Ownership changes only after they reauthenticate and accept. You will become an admin.',
@@ -52,7 +51,6 @@ const LABELS = createLabels({
     working: 'Working…',
 }, {
     title: 'Propiedad y membresía', back: 'Volver a espacios de trabajo',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     unavailable: 'Esta transferencia ya no está disponible. Contacta al propietario actual para confirmar la propiedad del espacio de trabajo.',
     notificationFailed: 'El cambio se completó, pero no se pudo enviar una notificación.',
     proposeExplanation: 'Ofrece la propiedad a {{.email}}. La propiedad cambia solo después de que esta persona vuelva a autenticarse y acepte. Tú pasarás a ser administrador.',

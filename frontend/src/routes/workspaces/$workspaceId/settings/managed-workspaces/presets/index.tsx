@@ -3,7 +3,7 @@ import { Badge } from '../../../../../../components/ui/badge'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
 import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
@@ -11,11 +11,10 @@ import { managementPresetsOptions, type ManagementPresetsView } from '../../../.
 import { headingPageClass, headingSectionClass } from '../../../../../../lib/table-classes'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Management presets',
     settings: 'Settings',
     managedWorkspaces: 'Managed workspaces',
-    home: 'Home',
     signedOut: 'Sign in to view management presets.',
     denied: 'Presets not available',
     deniedBody: 'These presets are not available with your current permissions.',
@@ -52,7 +51,6 @@ const LABELS = createLabels({
     title: 'Preajustes de administración',
     settings: 'Configuración',
     managedWorkspaces: 'Espacios administrados',
-    home: 'Inicio',
     signedOut: 'Inicia sesión para ver los preajustes de administración.',
     denied: 'Preajustes no disponibles',
     deniedBody: 'Estos preajustes no están disponibles con tus permisos actuales.',

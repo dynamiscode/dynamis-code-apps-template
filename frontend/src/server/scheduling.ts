@@ -16,7 +16,7 @@ import type {
   UpdateSchedulingTimeZoneRequest,
   WorkspaceSchedulingContext,
 } from './private-ui-types'
-import { fetchAuthed, mutateAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
@@ -39,22 +39,18 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' })
       origin: undefined,
       requestId: getRequestHeader('x-request-id'),
     }
-    const response = await fetchAuthed(context, { path: schedulingPath(data.workspaceId), method: 'GET' })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 404) return { status: 'unavailable' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load scheduling')
-    }
-    return {
-      status: 'ok',
-      context: (await response.json()) as WorkspaceSchedulingContext,
-      csrf: cookies[csrfCookieName] ?? null,
-    }
+    const result = await loadAuthedGet<WorkspaceSchedulingContext, false, { status: 'unavailable' }>(
+      context,
+      {
+        path: schedulingPath(data.workspaceId),
+        deniedStatuses: [403],
+        mapStatus: (status) => (status === 404 ? { status: 'unavailable' } : null),
+        errorMessage: 'Unable to load scheduling',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw

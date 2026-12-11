@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
@@ -18,7 +18,7 @@ const deliveriesTableFeatures = tableFeatures({})
 type DeliveriesTableFeatures = typeof deliveriesTableFeatures
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     eyebrow: 'Access & integrations',
     back: 'Back to webhooks',
     history: 'Delivery history',
@@ -42,13 +42,11 @@ const LABELS = createLabels({
     'error-worker-exhausted': 'Delivery retries were exhausted. Check the endpoint and delivery settings.',
     'error-unknown': 'Delivery failed. Check the endpoint and delivery settings.',
     signedOut: 'Sign in to view delivery history.',
-    denied: 'Workspace not available',
     deniedBody: 'Delivery history is not available with your current permissions.',
     notFound: 'Webhook not available',
     notFoundBody: 'This webhook was not found. It may have been deleted.',
     invalid: 'Webhook not available',
     invalidBody: 'This webhook selection is invalid.',
-    home: 'Home',
 }, {
     eyebrow: 'Acceso e integraciones',
     back: 'Volver a webhooks',
@@ -73,13 +71,11 @@ const LABELS = createLabels({
     'error-worker-exhausted': 'Se agotaron los reintentos de entrega. Comprueba el endpoint y la configuración de entrega.',
     'error-unknown': 'Falló la entrega. Comprueba el endpoint y la configuración de entrega.',
     signedOut: 'Inicia sesión para ver el historial de entregas.',
-    denied: 'Espacio de trabajo no disponible',
     deniedBody: 'El historial de entregas no está disponible con tus permisos actuales.',
     notFound: 'Webhook no disponible',
     notFoundBody: 'Este webhook no se encontró. Es posible que se haya eliminado.',
     invalid: 'Webhook no disponible',
     invalidBody: 'Esta selección de webhook no es válida.',
-    home: 'Inicio',
   })
 
 

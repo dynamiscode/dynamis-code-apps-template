@@ -254,6 +254,74 @@ export function busyFormOptions<TFormData>(args: {
   })
 }
 
+/**
+ * Map a mutation problem to display text: the label for its code when the
+ * caller's map has one, else the caller's fallback (problem detail or a
+ * generic failure label). Status needs no branch here: 401 is redirected
+ * by submitMutation before any problem text is shown.
+ */
+export function showProblem(
+  problem: { code?: string } | null | undefined,
+  labelsByCode: Record<string, string>,
+  fallback: string,
+): string {
+  const code = problem?.code
+  return (code ? labelsByCode[code] : undefined) ?? fallback
+}
+
+export interface MutationOutcomeLike<T, P> {
+  status: number
+  result: T | null
+  problem: P | null
+}
+
+/**
+ * Shared mutation-submit skeleton: await the server fn (callers close over
+ * their csrf and body), redirect to login on 401, show mapped problem text,
+ * run the caller's success side effects, and show failureText on throw.
+ * Success means "no problem" unless isSuccess says otherwise (tokens also
+ * require status 200 with a result). When setBusy is passed it is cleared
+ * unconditionally in finally, matching the per-file busy flags it replaces;
+ * busyKey only sets it up front (row forms set their own key before calling).
+ * Returns whether the success branch ran.
+ */
+export async function submitMutation<T, P extends { code?: string; detail?: string; fields?: Record<string, string> }>(args: {
+  fn: () => Promise<MutationOutcomeLike<T, P>>
+  busyKey?: string
+  setBusy?: (key: string | null) => void
+  setError: (message: string) => void
+  problemText: (problem: P | null, status: number) => string
+  failureText: string
+  loginReturnTo?: string
+  isSuccess?: (outcome: MutationOutcomeLike<T, P>) => boolean
+  onSuccess?: (result: T | null, outcome: MutationOutcomeLike<T, P>) => Promise<void> | void
+  onProblem?: (problem: P | null, status: number) => Promise<void> | void
+}): Promise<boolean> {
+  if (args.setBusy && args.busyKey !== undefined) args.setBusy(args.busyKey)
+  try {
+    const outcome = await args.fn()
+    if (outcome.status === 401) {
+      if (args.loginReturnTo !== undefined) {
+        window.location.href = `/login?return_to=${encodeURIComponent(args.loginReturnTo)}`
+      }
+      return false
+    }
+    const success = args.isSuccess ? args.isSuccess(outcome) : !outcome.problem
+    if (success) {
+      await args.onSuccess?.(outcome.result, outcome)
+      return true
+    }
+    args.setError(args.problemText(outcome.problem, outcome.status))
+    await args.onProblem?.(outcome.problem, outcome.status)
+    return false
+  } catch {
+    args.setError(args.failureText)
+    return false
+  } finally {
+    args.setBusy?.(null)
+  }
+}
+
 export const { useAppForm } = createFormHook({
   fieldContext,
   formContext,

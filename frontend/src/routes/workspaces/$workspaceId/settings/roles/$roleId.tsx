@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { CsrfHidden, useAppForm } from '../../../../../lib/app-form'
@@ -24,13 +24,12 @@ type ChangeKind = RoleChangeRequest['kind']
 type ErrorKind = 'invalid' | 'stale' | 'denied' | 'confirm-required' | 'not-found' | 'failure'
 
 // Legacy roles.* strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Roles', subtitle: 'Access & integrations', back: 'Back to roles',
     intro: 'Manage workspace roles and their access.',
     signedOut: 'Sign in to view this role.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     notFound: 'Role not found', notFoundBody: 'This role is not available.',
-    home: 'Home', saved: 'Role saved.',
+saved: 'Role saved.',
     name: 'Role name', parents: 'Inherited roles',
     parentsHelp: 'Access from selected roles is added to this role.',
     grants: 'Grants', grantsHelp: 'Select alternatives for each action. Conditions joined by + must all match.',
@@ -55,9 +54,8 @@ const LABELS = createLabels({
     title: 'Roles', subtitle: 'Acceso e integraciones', back: 'Volver a roles',
     intro: 'Administra los roles del espacio de trabajo y sus accesos.',
     signedOut: 'Inicia sesión para ver este rol.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     notFound: 'Rol no encontrado', notFoundBody: 'Este rol no está disponible.',
-    home: 'Inicio', saved: 'Rol guardado.',
+saved: 'Rol guardado.',
     name: 'Nombre del rol', parents: 'Roles heredados',
     parentsHelp: 'El acceso de los roles seleccionados se añade a este rol.',
     grants: 'Permisos', grantsHelp: 'Selecciona alternativas para cada acción. Las condiciones unidas por + deben cumplirse todas.',

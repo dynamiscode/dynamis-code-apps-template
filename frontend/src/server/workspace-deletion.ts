@@ -8,7 +8,7 @@ import type {
   ScheduleWorkspaceDeletionResult,
   WorkspaceDeletionPreview,
 } from './private-ui-types'
-import { fetchAuthed, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceDeletionLoadResult =
@@ -27,29 +27,19 @@ export const loadWorkspaceDeletion = createServerFn({ method: 'GET' })
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
     }
-    const response = await fetchAuthed(context, {
-      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/deletion`,
-      method: 'GET',
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 409) {
-      const problem = await readProblem(response)
-      if (problem?.code === 'workspace-deletion-root') return { status: 'blocked' }
-      throw new Error(problem?.detail ?? 'Unable to load workspace deletion')
-    }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load workspace deletion')
-    }
-    return {
-      status: 'ok',
-      preview: (await response.json()) as WorkspaceDeletionPreview,
-      csrf: cookies[csrfCookieName] ?? null,
-    }
+    const result = await loadAuthedGet<WorkspaceDeletionPreview, false, { status: 'blocked' }>(
+      context,
+      {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/deletion`,
+        deniedStatuses: [403],
+        mapStatus: (status, problem) =>
+          status === 409 && problem?.code === 'workspace-deletion-root' ? { status: 'blocked' } : null,
+        errorMessage: 'Unable to load workspace deletion',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', preview: result.data, csrf: cookies[csrfCookieName] ?? null }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw

@@ -8,7 +8,7 @@ import { useRef, useState } from 'react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -30,13 +30,12 @@ import {
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
-import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Members',
     subtitle: 'People with access to this workspace.',
-    signedOut: 'You are signed out.',
     home: 'Go home',
     denied: 'Members are not available.',
     deniedBody: 'You do not have permission to view members of this workspace.',
@@ -87,7 +86,6 @@ const LABELS = createLabels({
 }, {
     title: 'Miembros',
     subtitle: 'Personas con acceso a este espacio de trabajo.',
-    signedOut: 'Has cerrado sesión.',
     home: 'Ir al inicio',
     denied: 'Los miembros no están disponibles.',
     deniedBody: 'No tienes permiso para ver los miembros de este espacio de trabajo.',
@@ -506,21 +504,14 @@ function WorkspaceMembersPage() {
   const limit = members.limit
   const pageCount = limit > 0 ? Math.max(1, Math.ceil(members.total / limit)) : 1
 
-  const problemText = (problem: { code?: string; detail?: string } | null) => {
-    switch (problem?.code) {
-      case 'last-owner':
-        return labels.lastOwner
-      case 'member-not-found':
-        return labels.notFound
-      case 'member-invalid':
-      case 'member-role-invalid':
-        return labels.invalidAction
-      case 'members-denied':
-        return labels.deniedBody
-      default:
-        return problem?.detail ?? labels.invalidAction
-    }
-  }
+  const problemText = (problem: { code?: string; detail?: string } | null) =>
+    showProblem(problem, {
+      'last-owner': labels.lastOwner,
+      'member-not-found': labels.notFound,
+      'member-invalid': labels.invalidAction,
+      'member-role-invalid': labels.invalidAction,
+      'members-denied': labels.deniedBody,
+    }, problem?.detail ?? labels.invalidAction)
 
   const showError = (message: string) => {
     setActionError(message)
@@ -529,58 +520,50 @@ function WorkspaceMembersPage() {
   }
 
   async function submitRoleChange(member: WorkspaceMember, role: 'admin' | 'member', confirm: boolean) {
-    try {
-      const result = await changeWorkspaceMemberRole({
+    await submitMutation({
+      fn: () => changeWorkspaceMemberRole({
         data: {
           workspaceId,
           body: { memberId: member.id, role, confirm },
           csrf: csrfToken,
         },
-      })
-      if (result.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(pagePath)}`
-        return
-      }
-      if (result.problem) {
-        showError(problemText(result.problem))
-        return
-      }
-      setActionError(null)
-      setActionWarning(Boolean(result.result?.notificationWarning))
-      await queryClient.invalidateQueries({ queryKey: ['workspace-members', { workspaceId }] })
-    } catch {
-      showError(labels.invalidAction)
-    }
+      }),
+      setError: showError,
+      problemText: (problem) => problemText(problem),
+      failureText: labels.invalidAction,
+      loginReturnTo: pagePath,
+      onSuccess: async (result) => {
+        setActionError(null)
+        setActionWarning(Boolean(result?.notificationWarning))
+        await queryClient.invalidateQueries({ queryKey: ['workspace-members', { workspaceId }] })
+      },
+    })
   }
 
   async function submitRemove(memberId: number, confirm: boolean, blind: boolean) {
-    try {
-      const result = await removeWorkspaceMember({
+    await submitMutation({
+      fn: () => removeWorkspaceMember({
         data: {
           workspaceId,
           body: { memberId, confirm },
           csrf: csrfToken,
         },
-      })
-      if (result.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(pagePath)}`
-        return
-      }
-      if (result.problem) {
-        showError(problemText(result.problem))
-        return
-      }
-      if (result.result?.removedSelf && !blind) {
-        window.location.href = '/?membership=left'
-        return
-      }
-      setActionError(null)
-      setActionWarning(Boolean(result.result?.notificationWarning))
-      if (blind) setBlindProcessed(true)
-      await queryClient.invalidateQueries({ queryKey: ['workspace-members', { workspaceId }] })
-    } catch {
-      showError(labels.invalidAction)
-    }
+      }),
+      setError: showError,
+      problemText: (problem) => problemText(problem),
+      failureText: labels.invalidAction,
+      loginReturnTo: pagePath,
+      onSuccess: async (result) => {
+        if (result?.removedSelf && !blind) {
+          window.location.href = '/?membership=left'
+          return
+        }
+        setActionError(null)
+        setActionWarning(Boolean(result?.notificationWarning))
+        if (blind) setBlindProcessed(true)
+        await queryClient.invalidateQueries({ queryKey: ['workspace-members', { workspaceId }] })
+      },
+    })
   }
 
 

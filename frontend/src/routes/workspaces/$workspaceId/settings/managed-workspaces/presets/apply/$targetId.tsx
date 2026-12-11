@@ -8,7 +8,8 @@ import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../li
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../../lib/locale'
+import { useErrorNotice } from '../../../../../../../lib/use-error-notice'
 import type { ManagementPresetControls, PresetPreviewResult } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { applyPreset, presetApplyOptions, previewPresetApply, type PresetApplyView } from '../../../../../../../server/workspace-preset-apply'
@@ -99,10 +100,8 @@ const controlsFromDraft = (draft: Draft): ManagementPresetControls | null => {
 
 type Labels = Record<string, string>
 
-const LABELS = createLabels({
-    title: 'Apply a preset', managedTitle: 'Managed workspaces', home: 'Home',
-    signedOut: 'Sign in to apply a preset.', denied: 'Workspace not available',
-    deniedBody: 'Only a managing owner or admin can apply a preset to a managed workspace.',
+const LABELS = withCommonLabels({
+    title: 'Apply a preset', managedTitle: 'Managed workspaces',    signedOut: 'Sign in to apply a preset.',    deniedBody: 'Only a managing owner or admin can apply a preset to a managed workspace.',
     invalidTarget: 'Target workspace not available',
     invalidTargetBody: 'This workspace is not managed here. It may have been removed or transferred, so nothing was applied.',
     target: 'Target workspace: {{workspace}}',
@@ -134,9 +133,7 @@ const LABELS = createLabels({
     unavailable: 'A control in this request is unavailable. Remove it from this snapshot or install the required feature, then review again.',
     failed: 'The update could not be reviewed or applied. Check the controls and your authority, confirm before loading a preset, then review again.',
 }, {
-    title: 'Aplicar un preajuste', managedTitle: 'Espacios de trabajo gestionados', home: 'Inicio',
-    signedOut: 'Inicia sesión para aplicar un preajuste.', denied: 'Espacio de trabajo no disponible',
-    deniedBody: 'Solo un propietario o administrador gestor puede aplicar un preajuste a un espacio gestionado.',
+    title: 'Aplicar un preajuste', managedTitle: 'Espacios de trabajo gestionados',    signedOut: 'Inicia sesión para aplicar un preajuste.',    deniedBody: 'Solo un propietario o administrador gestor puede aplicar un preajuste a un espacio gestionado.',
     invalidTarget: 'Espacio de destino no disponible',
     invalidTargetBody: 'Este espacio no se gestiona aquí. Puede haberse eliminado o transferido, así que no se aplicó nada.',
     target: 'Espacio de destino: {{workspace}}',
@@ -247,8 +244,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
   const [review, setReview] = useState<PresetPreviewResult | null>(null)
   const [confirmApply, setConfirmApply] = useState(false)
   const [applyBusy, setApplyBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const { error, notice, setError, setNotice, errorRef } = useErrorNotice()
   const ready = data.status === 'ok' ? data : null
   const [submitBusy, setSubmitBusy] = useState<string | null>(null)
   const form = useAppForm(busyFormOptions({
@@ -280,12 +276,8 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
   const submitting = submitBusy !== null
   const busy = submitting || applyBusy
   const presetAttached = useSelector(form.store, (state) => Boolean(state.values.presetId))
-  const errorRef = useRef<HTMLDivElement>(null)
   const reviewRef = useRef<HTMLElement>(null)
 
-  useEffect(() => {
-    if (error) errorRef.current?.focus()
-  }, [error])
   useEffect(() => {
     if (review) reviewRef.current?.focus()
   }, [review])

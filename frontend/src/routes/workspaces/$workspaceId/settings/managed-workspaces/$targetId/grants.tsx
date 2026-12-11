@@ -6,7 +6,8 @@ import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/a
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import type { ManagementGrants, ManagementRight } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { applyManagedGrants, managedGrantsOptions, previewManagedGrants, type ManagedGrantsView } from '../../../../../../server/managed-grants'
@@ -19,10 +20,9 @@ const CATEGORIES: GrantCategory[] = ['limits', 'features', 'connections']
 
 type Labels = Record<string, string>
 
-const LABELS = createLabels({
-    title: 'Management grants', home: 'Home', managedTitle: 'Managed workspaces',
-    signedOut: 'Sign in to view management grants.', denied: 'Workspace not available',
-    deniedBody: 'These grants are not available with your current permissions.',
+const LABELS = withCommonLabels({
+    title: 'Management grants',managedTitle: 'Managed workspaces',
+    signedOut: 'Sign in to view management grants.',    deniedBody: 'These grants are not available with your current permissions.',
     invalidTarget: 'Target workspace not available',
     invalidTargetBody: 'This workspace is not managed here. It may have been removed or transferred.',
     workspace: 'Workspace: {{workspace}}', manager: 'Managed by {{workspace}}.',
@@ -52,9 +52,8 @@ const LABELS = createLabels({
     stale: 'This request or your authority changed, or the request predates the current review. Review the current grants and submit a new request.',
     failed: 'The change could not be made. Check your authority and try again.',
 }, {
-    title: 'Derechos de gestión', home: 'Inicio', managedTitle: 'Espacios de trabajo gestionados',
-    signedOut: 'Inicia sesión para ver los derechos de gestión.', denied: 'Espacio de trabajo no disponible',
-    deniedBody: 'Estos derechos no están disponibles con tus permisos actuales.',
+    title: 'Derechos de gestión',managedTitle: 'Espacios de trabajo gestionados',
+    signedOut: 'Inicia sesión para ver los derechos de gestión.',    deniedBody: 'Estos derechos no están disponibles con tus permisos actuales.',
     invalidTarget: 'Espacio de destino no disponible',
     invalidTargetBody: 'Este espacio no se gestiona aquí. Puede haberse eliminado o transferido.',
     workspace: 'Espacio de trabajo: {{workspace}}', manager: 'Gestionado por {{workspace}}.',
@@ -197,14 +196,9 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
 
   const [reviewToken, setReviewToken] = useState<string | null>(null)
   const [impact, setImpact] = useState<ManagementGrants | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const errorRef = useRef<HTMLDivElement>(null)
+  const { error, notice, setError, setNotice, errorRef } = useErrorNotice()
   const reviewRef = useRef<HTMLElement>(null)
 
-  useEffect(() => {
-    if (error) errorRef.current?.focus()
-  }, [error])
   useEffect(() => {
     if (reviewToken) reviewRef.current?.focus()
   }, [reviewToken])

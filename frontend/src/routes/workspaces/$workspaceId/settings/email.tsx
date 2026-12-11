@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions, type WorkspaceEmailSettingsView } from '../../../../server/workspace-email'
@@ -16,10 +16,9 @@ type Provider = 'smtp' | 'resend' | 'postmark'
 
 const PROVIDERS: Provider[] = ['smtp', 'resend', 'postmark']
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Email delivery', subtitle: 'Workspace setup',
-    signedOut: 'Sign in to view email settings.', denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
-    home: 'Home', saved: 'Email settings saved.', save: 'Check and save', saving: 'Saving…',
+    signedOut: 'Sign in to view email settings.',saved: 'Email settings saved.', save: 'Check and save', saving: 'Saving…',
     unable: 'Unable to load workspace email settings.', unableSave: 'The email settings could not be saved.',
     intro: 'Invitations for this workspace are sent through the provider you choose here. Settings are checked before they are saved, and nothing is saved if the check fails. Account email, such as verification and password reset, always uses the instance settings.',
     effectiveTitle: 'Effective connection', provider: 'Provider', providerSmtp: 'SMTP', providerResend: 'Resend', providerPostmark: 'Postmark',
@@ -56,8 +55,7 @@ const LABELS = createLabels({
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
 }, {
     title: 'Entrega de correo', subtitle: 'Configuración del espacio de trabajo',
-    signedOut: 'Inicia sesión para ver la configuración de correo.', denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    home: 'Inicio', saved: 'Configuración de correo guardada.', save: 'Comprobar y guardar', saving: 'Guardando…',
+    signedOut: 'Inicia sesión para ver la configuración de correo.',saved: 'Configuración de correo guardada.', save: 'Comprobar y guardar', saving: 'Guardando…',
     unable: 'No se pudo cargar la configuración de correo del espacio de trabajo.', unableSave: 'No se pudo guardar la configuración de correo.',
     intro: 'Las invitaciones de este espacio se envían con el proveedor que elijas aquí. La configuración se comprueba antes de guardarla y no se guarda nada si la comprobación falla. El correo de la cuenta, como la verificación y el restablecimiento de contraseña, siempre usa la configuración de la instancia.',
     effectiveTitle: 'Conexión activa', provider: 'Proveedor', providerSmtp: 'SMTP', providerResend: 'Resend', providerPostmark: 'Postmark',

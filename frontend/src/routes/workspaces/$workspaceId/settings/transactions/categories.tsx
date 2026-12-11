@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   archiveExpenseCategory,
@@ -22,11 +22,10 @@ import type { ExpenseCategoryItem } from '../../../../../server/private-ui-types
 
 
 // Legacy transaction category strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Manage expense categories', setup: 'Workspace setup', back: 'Back to transactions',
     help: 'Archived categories remain on past entries but cannot be used for new entries.',
     signedOut: 'Sign in to manage expense categories.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     name: 'Category name', create: 'Create category', creating: 'Creating category…',
     rename: 'Rename category', renaming: 'Renaming…',
     archive: 'Archive category', archiveConfirm: 'Archive this category? It will remain visible in history.',
@@ -41,7 +40,6 @@ const LABELS = createLabels({
     title: 'Administrar categorías de gastos', setup: 'Configuración del espacio de trabajo', back: 'Volver a transacciones',
     help: 'Las categorías archivadas se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
     signedOut: 'Inicia sesión para administrar las categorías de gastos.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     name: 'Nombre de categoría', create: 'Crear categoría', creating: 'Creando categoría…',
     rename: 'Renombrar categoría', renaming: 'Renombrando…',
     archive: 'Archivar categoría', archiveConfirm: '¿Archivar esta categoría? Seguirá visible en el historial.',

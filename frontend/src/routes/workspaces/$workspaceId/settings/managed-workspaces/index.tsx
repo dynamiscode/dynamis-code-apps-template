@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
@@ -16,11 +16,9 @@ const managedInvitationsTableFeatures = tableFeatures({})
 type ManagedInvitationsTableFeatures = typeof managedInvitationsTableFeatures
 
 
-const LABELS = createLabels({
-    title: 'Managed workspaces', home: 'Home',
-    signedOut: 'Sign in to view managed workspaces.',
-    denied: 'Managed workspaces not available', deniedBody: 'This workspace is not available with your current permissions.',
-    workspaces: 'Managed workspaces', emptyWorkspaces: 'No managed workspaces yet.',
+const LABELS = withCommonLabels({
+    title: 'Managed workspaces',    signedOut: 'Sign in to view managed workspaces.',
+    denied: 'Managed workspaces not available',    workspaces: 'Managed workspaces', emptyWorkspaces: 'No managed workspaces yet.',
     descendants: 'Other managed descendants (read only)',
     invitations: 'Workspace creation invitations', emptyInvitations: 'No creation invitations yet.',
     invitationsScroll: 'Scroll horizontally to see all invitation details.',
@@ -35,10 +33,8 @@ const LABELS = createLabels({
     connections: 'Connections', limits: 'Limits', features: 'Feature restrictions',
     presets: 'Management presets', presetInvite: 'Create an invitation using a preset', presetApply: 'Apply a preset',
 }, {
-    title: 'Espacios de trabajo gestionados', home: 'Inicio',
-    signedOut: 'Inicia sesión para ver los espacios de trabajo gestionados.',
-    denied: 'Espacios de trabajo gestionados no disponibles', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    workspaces: 'Espacios de trabajo gestionados', emptyWorkspaces: 'Todavía no hay espacios de trabajo gestionados.',
+    title: 'Espacios de trabajo gestionados',    signedOut: 'Inicia sesión para ver los espacios de trabajo gestionados.',
+    denied: 'Espacios de trabajo gestionados no disponibles',    workspaces: 'Espacios de trabajo gestionados', emptyWorkspaces: 'Todavía no hay espacios de trabajo gestionados.',
     descendants: 'Otros descendientes gestionados (solo lectura)',
     invitations: 'Invitaciones para crear espacios de trabajo', emptyInvitations: 'Todavía no hay invitaciones de creación.',
     invitationsScroll: 'Desplázate horizontalmente para ver todos los detalles de las invitaciones.',

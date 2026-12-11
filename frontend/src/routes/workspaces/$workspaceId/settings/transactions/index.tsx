@@ -1,13 +1,13 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { transactionSettingsOptions, type TransactionSettingsView } from '../../../../../server/transaction-settings'
 import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Manage transactions', subtitle: 'Workspace setup',
     back: 'Back to transactions',
     methods: 'Manage payment methods',
@@ -23,10 +23,8 @@ const LABELS = createLabels({
     disabledBody: 'Transactions are not enabled for this workspace.',
     signedOut: 'Sign in to view transaction settings.',
     denied: 'Transaction settings not available',
-    deniedBody: 'This workspace is not available with your current permissions.',
     unavailable: 'Transaction settings unavailable',
     unavailableBody: 'Transaction settings are not available.',
-    home: 'Home',
 }, {
     title: 'Administrar transacciones', subtitle: 'Configuración del espacio de trabajo',
     back: 'Volver a transacciones',
@@ -43,10 +41,8 @@ const LABELS = createLabels({
     disabledBody: 'Las transacciones no están habilitadas para este espacio de trabajo.',
     signedOut: 'Inicia sesión para ver los ajustes de transacciones.',
     denied: 'Ajustes de transacciones no disponibles',
-    deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     unavailable: 'Ajustes de transacciones no disponibles',
     unavailableBody: 'Los ajustes de transacciones no están disponibles.',
-    home: 'Inicio',
   })
 
 

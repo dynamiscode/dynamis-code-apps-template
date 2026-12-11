@@ -1,17 +1,18 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { CurrencySettingsContext, ShellContext } from './private-ui-types'
-import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { checkOrigin, parseWorkspaceParam, retryPage } from './native-form'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
 
 export async function submitWorkspaceCurrenciesForm(request: Request, workspaceId: string): Promise<Response> {
-  const id = Number(workspaceId)
+  const id = parseWorkspaceParam(workspaceId)
   const origin = request.headers.get('origin')
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
   const authContext = { session, origin: origin ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
   const headers = { 'Cache-Control': 'private, no-store' }
-  if (!Number.isInteger(id) || id < 1 || origin !== publicOrigin) return new Response('Request not permitted.', { status: 403, headers })
+  if (id === null || !checkOrigin(request)) return new Response('Request not permitted.', { status: 403, headers })
   const form = await request.formData()
   const field = (name: string) => typeof form.get(name) === 'string' ? String(form.get(name)) : ''
   let parsed: unknown
@@ -77,6 +78,5 @@ export async function submitWorkspaceCurrenciesForm(request: Request, workspaceI
       : response.status === 409 ? text.stale : problem?.code === 'currency-invalid' ? text.invalid : problem?.code === 'currency-in-use' ? text.inUse : response.status === 403 ? text.denied : text.failure
   const login = response.status === 401 ? `<p><a href="/login?return_to=${encodeURIComponent(page)}" target="_blank" rel="noopener noreferrer">${locale === 'es' ? 'Iniciar sesión' : 'Sign in'}</a></p>` : ''
   const submitted = response.status === 409 ? `<p>${text.submittedDefault}: ${escapeHTML(field('default') || '—')}; ${text.submittedAdd}: ${escapeHTML(field('new_code') || '—')}; ${text.submittedRemove}: ${escapeHTML(removeCodes.join(', ') || '—')}</p>` : ''
-  const html = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text.title}</title></head><body><main><h1>${text.title}</h1><p role="alert">${message}</p>${login}${submitted}${retry}<p><a href="${page}">${text.back}</a></p></main></body></html>`
-  return new Response(html, { status: response.status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
+  return retryPage({ lang: locale, title: text.title, message, content: `${login}${submitted}${retry}`, backLink: { href: page, label: text.back }, status: response.status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
 }

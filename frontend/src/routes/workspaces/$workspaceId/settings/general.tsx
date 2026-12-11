@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, workspaceGeneralSettingsOptions, type WorkspaceGeneralSettingsView } from '../../../../server/workspace-general'
 import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
@@ -17,11 +17,10 @@ type NotificationKind = 'security' | 'workspace' | 'system'
 const LOCALES: WorkspaceLocale[] = ['', 'en', 'es']
 const NOTIFICATION_KINDS: NotificationKind[] = ['security', 'workspace', 'system']
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'General workspace settings', subtitle: 'Workspace setup',
     signedOut: 'Sign in to view workspace settings.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
-    home: 'Home', saved: 'Workspace settings saved.',
+saved: 'Workspace settings saved.',
     languageFallback: 'Workspace language fallback',
     languageFallbackDescription: 'Used for workspace emails and when no personal language is selected.',
     language: 'Language', chooseLanguage: 'Choose a language', english: 'English', spanish: 'Español',
@@ -39,8 +38,7 @@ const LABELS = createLabels({
 }, {
     title: 'Configuración general del espacio de trabajo', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración del espacio de trabajo.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    home: 'Inicio', saved: 'Configuración del espacio de trabajo guardada.',
+saved: 'Configuración del espacio de trabajo guardada.',
     languageFallback: 'Idioma alternativo del espacio de trabajo',
     languageFallbackDescription: 'Se usa para los correos del espacio de trabajo y cuando no hay un idioma personal seleccionado.',
     language: 'Idioma', chooseLanguage: 'Elige un idioma', english: 'English', spanish: 'Español',

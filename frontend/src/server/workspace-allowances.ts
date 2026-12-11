@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { AttestWorkspaceCreatorRequest, Problem, SetWorkspaceAllowanceRequest, WorkspaceAllowanceContext, WorkspaceAllowanceResult } from './private-ui-types'
-import { fetchAuthed, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceAllowancesLoadResult =
@@ -18,27 +18,26 @@ export const loadWorkspaceAllowances = createServerFn({ method: 'GET' }).handler
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
   }
-  const response = await fetchAuthed(context, {
-    path: '/_internal/ui/v1/admin/workspace-allowances',
-    method: 'GET',
-  })
-  if (response.status === 401) {
-    clearSessionCookies()
-    return { status: 'signed-out' }
-  }
-  if (response.status === 403) {
-    const problem = await readProblem(response)
-    return { status: 'denied', reason: problem?.code === 'mfa-required' ? 'mfa-required' : 'forbidden' }
-  }
-  if (!response.ok) {
-    const problem = await readProblem(response)
-    throw new Error(problem?.detail ?? 'Unable to load workspace allowances')
-  }
-  return {
-    status: 'ok',
-    allowances: (await response.json()) as WorkspaceAllowanceContext,
-    csrf: cookies[csrfCookieName] ?? null,
-  }
+  const result = await loadAuthedGet<
+    WorkspaceAllowanceContext,
+    false,
+    { status: 'denied'; reason: 'mfa-required' | 'forbidden' }
+  >(
+    context,
+    {
+      path: '/_internal/ui/v1/admin/workspace-allowances',
+      mapStatus: (status, problem) =>
+        status === 403
+          ? { status: 'denied', reason: problem?.code === 'mfa-required' ? 'mfa-required' : 'forbidden' }
+          : null,
+      errorMessage: 'Unable to load workspace allowances',
+    },
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  if (result.status === 'signed-out') return result
+  if (result.status === 'denied')
+    return { status: 'denied', reason: 'reason' in result ? result.reason : 'forbidden' }
+  return { status: 'ok', allowances: result.data, csrf: cookies[csrfCookieName] ?? null }
 })
 // QUERY-11: component-facing shape after select. Cache stores raw load
 // result; select derives this on every read (loader query() and

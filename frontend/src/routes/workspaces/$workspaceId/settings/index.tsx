@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useRouterState } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceSettingsOptions, type WorkspaceSettingsView } from '../../../../server/workspace-settings'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
@@ -102,10 +102,8 @@ const GROUPS: { key: string; sections: Section[] }[] = [
   },
 ]
 
-const LABELS = createLabels({
-    title: 'Workspace settings', settings: 'Settings', home: 'Home',
-    signedOut: 'Sign in to view workspace settings.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+const LABELS = withCommonLabels({
+    title: 'Workspace settings', settings: 'Settings',    signedOut: 'Sign in to view workspace settings.',
     empty: 'No settings sections are available with your current permissions.',
     workspace: 'Workspace', people: 'People', integrations: 'Integrations', transactions: 'Transactions', data: 'Data', advanced: 'Advanced',
     general: 'General', currencies: 'Currencies', engagementStages: 'Engagement stages', clientFields: 'Client fields', intake: 'Intake',
@@ -116,9 +114,7 @@ const LABELS = createLabels({
     ownership: 'Ownership transfer', managedWorkspaces: 'Managed workspaces', deletion: 'Delete workspace',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
 }, {
-    title: 'Configuración del espacio de trabajo', settings: 'Configuración', home: 'Inicio',
-    signedOut: 'Inicia sesión para ver la configuración del espacio de trabajo.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    title: 'Configuración del espacio de trabajo', settings: 'Configuración',    signedOut: 'Inicia sesión para ver la configuración del espacio de trabajo.',
     empty: 'No hay secciones de configuración disponibles con tus permisos actuales.',
     workspace: 'Espacio de trabajo', people: 'Personas', integrations: 'Integraciones', transactions: 'Transacciones', data: 'Datos', advanced: 'Avanzado',
     general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de compromiso', clientFields: 'Campos de cliente', intake: 'Admisión',

@@ -2,14 +2,14 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { Link, Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { workspaceRolesOptions, type WorkspaceRolesView } from '../../../../server/workspace-roles'
 import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
 import { headingPageClass } from '../../../../lib/table-classes'
 
 
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     eyebrow: 'Access & integrations',
     title: 'Roles',
     description: 'Manage workspace roles and their access.',
@@ -23,7 +23,6 @@ const LABELS = createLabels({
     deniedBody: 'Roles are not available with your current permissions.',
     unavailable: 'Roles not available',
     unavailableBody: 'This workspace is not available with your current permissions.',
-    home: 'Home',
 }, {
     eyebrow: 'Acceso e integraciones',
     title: 'Roles',
@@ -38,7 +37,6 @@ const LABELS = createLabels({
     deniedBody: 'Los roles no están disponibles con tus permisos actuales.',
     unavailable: 'Roles no disponibles',
     unavailableBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    home: 'Inicio',
   })
 
 

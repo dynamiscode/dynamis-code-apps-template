@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
@@ -15,11 +15,10 @@ import { headingPageClass } from '../../../../lib/table-classes'
 
 
 // Legacy client-field strings, kept word for word in both locales.
-const LABELS = createLabels({
+const LABELS = withCommonLabels({
     title: 'Custom fields', setup: 'Workspace setup', back: 'Back to clients',
     help: 'Custom fields add your own information to every client. Archived fields leave forms and keep their values.',
     signedOut: 'Sign in to manage custom fields.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     readOnly: 'You can view custom fields. Owners and admins can change them.',
     newField: 'New custom field', label: 'Field label', type: 'Type', addField: 'Add field', creating: 'Adding field…',
     typeText: 'Text', typeNumber: 'Number', typeDate: 'Date', typeYesNo: 'Yes/no', typeSingleChoice: 'Single choice',
@@ -43,7 +42,6 @@ const LABELS = createLabels({
     title: 'Campos personalizados', setup: 'Configuración del espacio de trabajo', back: 'Volver a clientes',
     help: 'Los campos personalizados agregan tu propia información a cada cliente. Los campos archivados salen de los formularios y conservan sus valores.',
     signedOut: 'Inicia sesión para administrar los campos personalizados.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     readOnly: 'Puedes ver los campos personalizados. Los propietarios y administradores pueden cambiarlos.',
     newField: 'Nuevo campo personalizado', label: 'Etiqueta del campo', type: 'Tipo', addField: 'Agregar campo', creating: 'Agregando campo…',
     typeText: 'Texto', typeNumber: 'Número', typeDate: 'Fecha', typeYesNo: 'Sí/no', typeSingleChoice: 'Opción única',
