@@ -1,3 +1,5 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceGeneralSettings, updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings } from '../../../../server/workspace-general'
@@ -191,10 +193,10 @@ function WorkspaceGeneralSettingsPage() {
 
       <div className="flex flex-wrap gap-2">
         {general.canManage ? (
-          <a className="btn btn-outline min-h-11" href={`${base}/settings/authorities/reminders`}>{labels.reminderDelivery}</a>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/authorities/reminders`}>{labels.reminderDelivery}</a>
         ) : null}
         {general.role === 'owner' ? (
-          <a className="btn btn-outline min-h-11" href={`${base}/settings/deletion`}>{labels.deleteWorkspace}</a>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/deletion`}>{labels.deleteWorkspace}</a>
         ) : null}
       </div>
 
@@ -204,7 +206,7 @@ function WorkspaceGeneralSettingsPage() {
             <h2 id="currency-settings-title" className="text-lg font-semibold">{labels.currencies}</h2>
             <p className="mt-1">{labels.currenciesIntro}</p>
             <div className="mt-4">
-              <a className="btn btn-outline min-h-11" href={`${base}/settings/currencies`}>{labels.manageCurrencies}</a>
+              <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/currencies`}>{labels.manageCurrencies}</a>
             </div>
           </div>
         </section>
@@ -221,7 +223,7 @@ function WorkspaceGeneralSettingsPage() {
 
           <form method="post" onSubmit={onLocaleSubmit} aria-busy={savingLocale}>
             <label htmlFor="workspace-locale" className="mt-4 block font-medium">{labels.language}</label>
-            <select
+            <ShadcnNativeSelect
               id="workspace-locale"
               name="locale"
               value={choice}
@@ -229,15 +231,15 @@ function WorkspaceGeneralSettingsPage() {
               onChange={(event) => setChoice(event.target.value as WorkspaceLocale)}
               aria-describedby={localeError ? 'workspace-locale-help workspace-locale-error' : 'workspace-locale-help'}
               aria-invalid={localeError ? true : undefined}
-              className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+              className="mt-1 min-h-11 w-full max-w-md"
             >
               {LOCALES.map((value) => (
                 <option key={value || 'choose'} value={value}>{localeOptionLabel(value)}</option>
               ))}
-            </select>
+            </ShadcnNativeSelect>
             {localeError ? <p id="workspace-locale-error" className="mt-1 text-sm">{localeError}</p> : null}
             {general.canManage ? (
-              <button type="submit" disabled={savingLocale || choice === savedChoice} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">{savingLocale ? labels.saving : labels.save}</button>
+              <button type="submit" disabled={savingLocale || choice === savedChoice} className={buttonVariants({ variant: 'default', className: 'mt-6 min-h-11 w-full sm:w-auto' })}>{savingLocale ? labels.saving : labels.save}</button>
             ) : null}
           </form>
         </div>
@@ -269,34 +271,34 @@ function WorkspaceGeneralSettingsPage() {
               <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
                 <div>
                   <label htmlFor="workspace-notification-type" className="block font-medium">{labels.notificationType}</label>
-                  <select
+                  <ShadcnNativeSelect
                     id="workspace-notification-type"
                     name="notification_type"
                     value={notificationKind}
                     onChange={(event) => setNotificationKind(event.target.value as NotificationKind)}
-                    className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                    className="mt-1 min-h-11 w-full sm:w-auto"
                   >
                     {NOTIFICATION_KINDS.map((kind) => (
                       <option key={kind} value={kind}>{notificationLabel(kind)}</option>
                     ))}
-                  </select>
+                  </ShadcnNativeSelect>
                 </div>
                 <div>
                   <label htmlFor="workspace-notification-enabled" className="block font-medium">{labels.notificationDelivery}</label>
-                  <select
+                  <ShadcnNativeSelect
                     id="workspace-notification-enabled"
                     name="enabled"
                     value={notificationEnabled ? 'true' : 'false'}
                     onChange={(event) => setNotificationEnabled(event.target.value === 'true')}
-                    className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                    className="mt-1 min-h-11 w-full sm:w-auto"
                   >
                     <option value="true">{labels.enabled}</option>
                     <option value="false">{labels.disabled}</option>
-                  </select>
+                  </ShadcnNativeSelect>
                 </div>
               </div>
               {notificationError ? <p id="workspace-notification-error" className="mt-1 text-sm">{notificationError}</p> : null}
-              <button type="submit" disabled={savingNotification} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">{savingNotification ? labels.saving : labels.save}</button>
+              <button type="submit" disabled={savingNotification} className={buttonVariants({ variant: 'default', className: 'mt-6 min-h-11 w-full sm:w-auto' })}>{savingNotification ? labels.saving : labels.save}</button>
             </form>
           </div>
         </section>

@@ -1,3 +1,5 @@
+import { Button } from '../../../../../../components/ui/button'
+import { Input } from '../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -247,8 +249,8 @@ function ManagedLimitsPage() {
             </ul>
             <p role="alert">{labels.warning}</p>
             <div className="flex flex-wrap gap-3">
-              <button type="button" className="btn btn-outline" disabled={busy} onClick={() => setReview(false)}>{labels.edit}</button>
-              <button type="button" className="btn" disabled={busy} onClick={() => void submitSave()}>{busy ? labels.saving : labels.save}</button>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setReview(false)}>{labels.edit}</Button>
+              <Button type="button" disabled={busy} onClick={() => void submitSave()}>{busy ? labels.saving : labels.save}</Button>
             </div>
           </section>
         ) : (
@@ -257,10 +259,10 @@ function ManagedLimitsPage() {
             {names.map((name) => (
               <div key={name} className="flex flex-col gap-1">
                 <label htmlFor={`limits-${name}`}>{labels[name]}</label>
-                <input
+                <Input
                   id={`limits-${name}`}
                   type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
-                  className="input w-full max-w-xl"
+                  className="w-full max-w-xl"
                   value={draft[name]}
                   aria-invalid={fields[name] ? true : undefined}
                   aria-describedby={fields[name] ? `limits-${name}-error` : name === 'retainedBytes' ? 'limits-retained-help' : undefined}
@@ -271,7 +273,7 @@ function ManagedLimitsPage() {
               </div>
             ))}
             <div>
-              <button type="submit" className="btn">{labels.review}</button>
+              <Button type="submit">{labels.review}</Button>
             </div>
           </form>
         )

@@ -1,3 +1,4 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceGeneralSettings, updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings } from '../../../../server/workspace-general'
@@ -191,10 +192,10 @@ function WorkspaceGeneralSettingsPage() {
 
       <div className="flex flex-wrap gap-2">
         {general.canManage ? (
-          <a className="btn btn-outline min-h-11" href={`${base}/settings/authorities/reminders`}>{labels.reminderDelivery}</a>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/authorities/reminders`}>{labels.reminderDelivery}</a>
         ) : null}
         {general.role === 'owner' ? (
-          <a className="btn btn-outline min-h-11" href={`${base}/settings/deletion`}>{labels.deleteWorkspace}</a>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/deletion`}>{labels.deleteWorkspace}</a>
         ) : null}
       </div>
 
@@ -204,7 +205,7 @@ function WorkspaceGeneralSettingsPage() {
             <h2 id="currency-settings-title" className="text-lg font-semibold">{labels.currencies}</h2>
             <p className="mt-1">{labels.currenciesIntro}</p>
             <div className="mt-4">
-              <a className="btn btn-outline min-h-11" href={`${base}/settings/currencies`}>{labels.manageCurrencies}</a>
+              <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/currencies`}>{labels.manageCurrencies}</a>
             </div>
           </div>
         </section>
@@ -237,7 +238,7 @@ function WorkspaceGeneralSettingsPage() {
             </select>
             {localeError ? <p id="workspace-locale-error" className="mt-1 text-sm">{localeError}</p> : null}
             {general.canManage ? (
-              <button type="submit" disabled={savingLocale || choice === savedChoice} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">{savingLocale ? labels.saving : labels.save}</button>
+              <Button type="submit" disabled={savingLocale || choice === savedChoice} className="mt-6 min-h-11 w-full sm:w-auto">{savingLocale ? labels.saving : labels.save}</Button>
             ) : null}
           </form>
         </div>
@@ -296,7 +297,7 @@ function WorkspaceGeneralSettingsPage() {
                 </div>
               </div>
               {notificationError ? <p id="workspace-notification-error" className="mt-1 text-sm">{notificationError}</p> : null}
-              <button type="submit" disabled={savingNotification} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">{savingNotification ? labels.saving : labels.save}</button>
+              <Button type="submit" disabled={savingNotification} className="mt-6 min-h-11 w-full sm:w-auto">{savingNotification ? labels.saving : labels.save}</Button>
             </form>
           </div>
         </section>

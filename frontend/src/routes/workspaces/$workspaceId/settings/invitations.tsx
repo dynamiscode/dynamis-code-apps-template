@@ -1,3 +1,5 @@
+import { Button } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -325,13 +327,13 @@ function WorkspaceInvitationsPage() {
         <div className="flex flex-col gap-2">
           <label htmlFor="invitation-link" role="status">{labels.copyLink}</label>
           <div className="flex flex-wrap gap-2">
-            <input
+            <Input
               id="invitation-link" ref={linkRef} type="text" readOnly value={link}
-              aria-label={labels.copyLink} className="input input-bordered min-h-11 w-full max-w-xl"
+              aria-label={labels.copyLink} className="min-h-11 w-full max-w-xl"
             />
-            <button type="button" className="btn btn-outline min-h-11" onClick={() => void copyLink()}>
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => void copyLink()}>
               {copied ? labels.copied : labels.copy}
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -348,12 +350,12 @@ function WorkspaceInvitationsPage() {
               <fieldset disabled={busy === 'create'} className="flex flex-col gap-4">
               <div>
                 <label htmlFor="invite-email" className="mt-1 block font-medium">{labels.email}</label>
-                <input
+                <Input
                   id="invite-email" name="email" type="email" required maxLength={320} autoComplete="off"
                   value={email} onChange={(event) => setEmail(event.target.value)}
                   aria-invalid={fields.email ? true : undefined}
                   aria-describedby={fields.email ? 'invite-email-error' : undefined}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
                 {fields.email ? <p id="invite-email-error" className="text-error mt-1 text-sm">{fields.email}</p> : null}
               </div>
@@ -413,25 +415,25 @@ function WorkspaceInvitationsPage() {
                 <label htmlFor="invite-life" className="mt-1 block font-medium">
                   {labels.lifetime} {labels.optional}
                 </label>
-                <input
+                <Input
                   id="invite-life" name="lifetime" type="number" min={1} max={43200}
                   value={lifetime} onChange={(event) => setLifetime(event.target.value)}
                   aria-invalid={fields.lifetime ? true : undefined}
                   aria-describedby={fields.lifetime ? 'invite-life-error' : undefined}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
                 {fields.lifetime ? <p id="invite-life-error" className="text-error mt-1 text-sm">{fields.lifetime}</p> : null}
               </div>
               <div>
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>
                   {busy === 'create' ? labels.creating : labels.create}
-                </button>
+                </Button>
               </div>
               {dirty ? (
-                <button type="button" className="btn btn-outline min-h-11" onClick={() => {
+                <Button type="button" variant="outline" className="min-h-11" onClick={() => {
                   setEmail(''); setRole('member'); setRoleIds([]); setReplaceId(''); setLifetime('10080')
                   setRestored(false)
-                }}>{labels.discardDraft}</button>
+                }}>{labels.discardDraft}</Button>
               ) : null}
               </fieldset>
             </form>
@@ -483,14 +485,14 @@ function WorkspaceInvitationsPage() {
                               data-webmcp-tool={context.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
                               data-webmcp-id={context.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
                               {context.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
-                                <button
-                                  type="button" className="btn btn-outline min-h-11"
+                                <Button
+                                  type="button" variant="outline" className="min-h-11"
                                   disabled={busy !== null}
                                   aria-label={`${labels.resend}: ${invitation.email}`}
                                   onClick={() => void onResend(invitation)}
                                 >
                                   {labels.resend}
-                                </button>
+                                </Button>
                               ) : null}
                               {context.canDelete && invitation.status === 'pending' ? (
                                 <>
@@ -504,17 +506,17 @@ function WorkspaceInvitationsPage() {
                                     />
                                     <span>{labels.revokeConfirm}</span>
                                   </label>
-                                  <button
+                                  <Button
                                     data-webmcp-control=""
                                     data-webmcp-focus-disabled=""
-                                    type="button" className="btn btn-outline min-h-11"
+                                    type="button" variant="outline" className="min-h-11"
                                     disabled={busy !== null}
                                     aria-disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
                                     aria-label={`${labels.revoke}: ${invitation.email}`}
                                     onClick={() => void onRevoke(invitation)}
                                   >
                                     {labels.revoke}
-                                  </button>
+                                  </Button>
                                 </>
                               ) : null}
                             </div>

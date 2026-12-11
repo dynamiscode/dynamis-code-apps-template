@@ -3,6 +3,7 @@ import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tansta
 import { loadNotifications, markNotificationRead } from '../server/notifications'
 import type { NotificationFilter } from '../server/notifications'
 import type { Notification } from '../server/private-ui-types'
+import { Button, buttonVariants } from '../components/ui/button'
 
 type Locale = 'en' | 'es'
 
@@ -162,7 +163,7 @@ function NotificationsPage() {
               to="/notifications"
               search={{ filter: item.value, page: 1 }}
               aria-current={filter === item.value ? 'page' : undefined}
-              className={filter === item.value ? 'btn btn-sm join-item btn-active' : 'btn btn-sm join-item'}
+              className={buttonVariants({ variant: filter === item.value ? 'secondary' : 'outline', size: 'sm', className: 'join-item' })}
             >
               {item.label}
             </Link>
@@ -175,7 +176,7 @@ function NotificationsPage() {
           <h2 id="notifications-empty-title" className="text-lg font-semibold">{emptyTitle}</h2>
           <p className="mt-1">{labels.emptyDescription}</p>
           <p className="mt-3">
-            <Link to="/account" className="btn btn-outline btn-sm">{labels.managePreferences}</Link>
+            <Link to="/account" className={buttonVariants({ variant: 'outline', size: 'sm' })}>{labels.managePreferences}</Link>
           </p>
         </section>
       ) : (
@@ -194,7 +195,7 @@ function NotificationsPage() {
                   </div>
                   {notification.notificationType === 'public_intake' && notification.body.startsWith('/') && !notification.body.startsWith('//') && !notification.body.includes('\\') ? (
                     <p className="mt-2">
-                      <Link to={notification.body} className="btn btn-outline btn-sm">{labels.viewClient}</Link>
+                      <Link to={notification.body} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{labels.viewClient}</Link>
                     </p>
                   ) : notification.body ? (
                     <p className="mt-2 break-words">{notification.body}</p>
@@ -204,15 +205,17 @@ function NotificationsPage() {
                   </p>
                 </div>
                 {!notification.read ? (
-                  <button
+                  <Button
                     type="button"
-                    className="btn btn-outline btn-sm shrink-0"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
                     onClick={() => void onMarkRead(notification)}
                     disabled={markingID !== null}
                     aria-label={`${labels.markRead}: ${notification.title}`}
                   >
                     {markingID === notification.id ? labels.markingRead : labels.markRead}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             </li>
@@ -223,21 +226,21 @@ function NotificationsPage() {
       {totalPages > 1 ? (
         <nav aria-label={labels.paginationNav} className="flex flex-wrap items-center gap-4">
           {page > 1 ? (
-            <Link to="/notifications" search={{ filter: search.filter, page: page - 1 }} className="btn btn-outline btn-sm">
+            <Link to="/notifications" search={{ filter: search.filter, page: page - 1 }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               {labels.previous}
             </Link>
           ) : (
-            <span className="btn btn-outline btn-sm btn-disabled" aria-disabled="true">{labels.previous}</span>
+            <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none opacity-50' })} aria-disabled="true">{labels.previous}</span>
           )}
           <span aria-current="page">
             {labels.page} {page} {labels.of} {totalPages}
           </span>
           {page < totalPages ? (
-            <Link to="/notifications" search={{ filter: search.filter, page: page + 1 }} className="btn btn-outline btn-sm">
+            <Link to="/notifications" search={{ filter: search.filter, page: page + 1 }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               {labels.next}
             </Link>
           ) : (
-            <span className="btn btn-outline btn-sm btn-disabled" aria-disabled="true">{labels.next}</span>
+            <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none opacity-50' })} aria-disabled="true">{labels.next}</span>
           )}
           <span className="text-sm opacity-70">({total})</span>
         </nav>

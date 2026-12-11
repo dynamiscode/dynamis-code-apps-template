@@ -3,6 +3,19 @@
   themes: light --default, dark --prefersdark;
 }
 
+@theme inline {
+  --color-background: var(--color-base-100);
+  --color-foreground: var(--color-base-content);
+  --color-primary-foreground: var(--color-primary-content);
+  --color-secondary-foreground: var(--color-secondary-content);
+  --color-destructive: var(--color-error);
+  --color-destructive-foreground: var(--color-error-content);
+  --color-muted-foreground: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+  --color-accent-foreground: var(--color-accent-content);
+  --color-input: color-mix(in oklab, var(--color-base-content) 60%, var(--color-base-100));
+  --color-ring: var(--color-primary);
+}
+
 /* Skip link: visually hidden until focused, then first in tab order. */
 .skip-link {
   position: absolute;

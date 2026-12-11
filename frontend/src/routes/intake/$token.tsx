@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Textarea } from '../../components/ui/textarea'
 import { loadPublicIntake, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
 
 type FieldName = 'name' | 'phone' | 'email' | 'notes' | 'consent'
@@ -142,7 +145,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
   const emailError = fieldProps('email', 'intake-contact-help')
   const notesError = fieldProps('notes')
   const consentError = fieldProps('consent')
-  const inputClass = 'input input-bordered min-h-11 w-full'
+  const inputClass = 'min-h-11 w-full'
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
@@ -166,7 +169,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
             <label className="form-control mt-4 w-full" htmlFor="name">
               <span className="label-text pb-1 font-semibold">Name</span>
-              <input
+              <Input
                 ref={(el) => {
                   fieldRefs.current.name = el
                 }}
@@ -189,7 +192,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
             <label className="form-control mt-4 w-full" htmlFor="phone">
               <span className="label-text pb-1 font-semibold">Phone</span>
-              <input
+              <Input
                 ref={(el) => {
                   fieldRefs.current.phone = el
                 }}
@@ -211,7 +214,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
             <label className="form-control mt-4 w-full" htmlFor="email">
               <span className="label-text pb-1 font-semibold">Email</span>
-              <input
+              <Input
                 ref={(el) => {
                   fieldRefs.current.email = el
                 }}
@@ -233,7 +236,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
             <label className="form-control mt-4 w-full" htmlFor="notes">
               <span className="label-text pb-1 font-semibold">Notes (optional)</span>
-              <textarea
+              <Textarea
                 ref={(el) => {
                   fieldRefs.current.notes = el
                 }}
@@ -241,7 +244,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
                 name="notes"
                 maxLength={2000}
                 rows={4}
-                className="textarea textarea-bordered w-full"
+                className="w-full"
                 aria-invalid={notesError.invalid}
                 aria-describedby={notesError.describedBy}
               />
@@ -275,9 +278,9 @@ function IntakeForm({ consentText }: { consentText: string }) {
               ) : null}
             </div>
 
-            <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
+            <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
               {submitting ? 'Sending…' : 'Send'}
-            </button>
+            </Button>
           </form>
         </div>
       </section>

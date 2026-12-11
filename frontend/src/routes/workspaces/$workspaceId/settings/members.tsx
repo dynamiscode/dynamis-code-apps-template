@@ -1,3 +1,5 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -359,22 +361,22 @@ function WorkspaceMembersPage() {
               <label htmlFor="blind-member-id" className="block font-medium">
                 {labels.memberId}
               </label>
-              <input
+              <Input
                 id="blind-member-id"
                 name="member_id"
                 type="number"
                 min={1}
                 required
-                className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                className="mt-1 min-h-11 w-full max-w-md"
               />
               <p className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
               <label className="mt-4 flex min-h-11 items-center gap-2">
                 <input type="checkbox" name="confirm_remove" value="yes" required className="checkbox" />
                 <span>{labels.removeConfirm}</span>
               </label>
-              <button type="submit" className="btn btn-error mt-4 min-h-11 w-full sm:w-auto">
+              <Button type="submit" variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">
                 {labels.remove}
-              </button>
+              </Button>
             </form>
           </div>
         </section>
@@ -439,13 +441,13 @@ function WorkspaceMembersPage() {
           <label htmlFor="member-search" className="block font-medium">
             {labels.search}
           </label>
-          <input
+          <Input
             id="member-search"
             name="q"
             type="search"
             defaultValue={search.q ?? ''}
             placeholder={labels.searchPlaceholder}
-            className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+            className="mt-1 min-h-11 w-full sm:w-auto"
           />
         </div>
         <div>
@@ -466,9 +468,9 @@ function WorkspaceMembersPage() {
         </div>
         {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
         {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
-        <button type="submit" className="btn btn-outline min-h-11 w-full sm:w-auto">
+        <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
           {labels.search}
-        </button>
+        </Button>
         {search.q || search.role || search.email ? (
           <a className="link min-h-11 content-center" href={`${pagePath}${search.sort ? `?sort=${search.sort}` : ''}`}>
             {labels.clearFilters}
@@ -557,9 +559,9 @@ function WorkspaceMembersPage() {
                                 <input type="checkbox" name="confirm_role" value="yes" required className="checkbox" />
                                 <span>{labels.adminChangeConfirm}</span>
                               </label>
-                              <button type="submit" data-webmcp-control="" className="btn btn-primary mt-2 min-h-11 w-full sm:w-auto">
+                              <Button type="submit" data-webmcp-control="" className="mt-2 min-h-11 w-full sm:w-auto">
                                 {labels.changeRole}
-                              </button>
+                              </Button>
                             </fieldset>
                           </form>
                         ) : null}
@@ -585,15 +587,15 @@ function WorkspaceMembersPage() {
                               />
                               <span>{labels.removeConfirm}</span>
                             </label>
-                            <button type="submit" data-webmcp-control="" className="btn btn-error mt-2 min-h-11 w-full sm:w-auto">
+                            <Button type="submit" data-webmcp-control="" variant="destructive" className="mt-2 min-h-11 w-full sm:w-auto">
                               {labels.remove}
-                            </button>
+                            </Button>
                           </form>
                         ) : null}
                         {members.canTransfer && member.role !== 'owner' && !isSelf ? (
                           <a
                             href={`${base}/settings/ownership?memberId=${member.id}`}
-                            className="btn btn-outline min-h-11 w-full sm:w-auto"
+                            className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
                             data-webmcp-tool="ownership-transfer-v1"
                             data-webmcp-id={member.shortId}
                           >
@@ -613,7 +615,7 @@ function WorkspaceMembersPage() {
       {pageCount > 1 ? (
         <nav aria-label={labels.title} className="flex flex-wrap items-center gap-4">
           {page > 1 ? (
-            <a className="btn btn-outline min-h-11" href={pageHref(pagePath, search, page - 1)}>
+            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={pageHref(pagePath, search, page - 1)}>
               {labels.previous}
             </a>
           ) : null}
@@ -621,7 +623,7 @@ function WorkspaceMembersPage() {
             {page} / {pageCount}
           </span>
           {page < pageCount ? (
-            <a className="btn btn-outline min-h-11" href={pageHref(pagePath, search, page + 1)}>
+            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={pageHref(pagePath, search, page + 1)}>
               {labels.next}
             </a>
           ) : null}

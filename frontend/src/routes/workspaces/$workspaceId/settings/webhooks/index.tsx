@@ -1,3 +1,5 @@
+import { Button, buttonVariants } from '../../../../../components/ui/button'
+import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -273,13 +275,13 @@ function WorkspaceWebhooksPage() {
           <p className="alert alert-warning outline-none"><span>{labels.secretWarning}</span></p>
           <label htmlFor="webhook-secret">{labels.secretLabel}</label>
           <div className="flex flex-wrap gap-2">
-            <input
+            <Input
               id="webhook-secret" ref={secretRef} type="text" readOnly value={secret}
-              aria-label={labels.copySecret} className="input input-bordered min-h-11 w-full max-w-xl"
+              aria-label={labels.copySecret} className="min-h-11 w-full max-w-xl"
             />
-            <button type="button" className="btn btn-outline min-h-11" onClick={() => void copySecret()}>
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => void copySecret()}>
               {copied ? labels.copied : labels.copy}
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -291,24 +293,24 @@ function WorkspaceWebhooksPage() {
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
               <div>
                 <label htmlFor="webhook-name" className="mt-1 block font-medium">{labels.name}</label>
-                <input
+                <Input
                   id="webhook-name" name="name" type="text" maxLength={100} autoComplete="off"
                   value={name} onChange={(event) => setName(event.target.value)}
                   aria-invalid={fields.name ? true : undefined}
                   aria-describedby={fields.name ? 'webhook-name-error' : undefined}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
                 {fields.name ? <p id="webhook-name-error" className="text-error mt-1 text-sm">{fields.name}</p> : null}
               </div>
               <div>
                 <label htmlFor="webhook-url" className="mt-1 block font-medium">{labels.endpoint}</label>
-                <input
+                <Input
                   id="webhook-url" name="url" type="text" inputMode="url" autoComplete="off"
                   value={url} onChange={(event) => setUrl(event.target.value)}
                   aria-invalid={fields.url ? true : undefined}
                   aria-describedby={fields.url ? 'webhook-url-error' : 'webhook-url-help'}
                   placeholder="https://example.com/hook"
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
                 <p id="webhook-url-help" className="mt-1 text-sm opacity-80">{labels.endpointHelp}</p>
                 {fields.url ? <p id="webhook-url-error" className="text-error mt-1 text-sm">{fields.url}</p> : null}
@@ -352,9 +354,9 @@ function WorkspaceWebhooksPage() {
                 {fields.events ? <p id="webhook-events-error" className="text-error mt-1 text-sm">{fields.events}</p> : null}
               </fieldset>
               <div>
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>
                   {busy === 'create' ? labels.creating : labels.create}
-                </button>
+                </Button>
               </div>
             </form>
           </div>
@@ -383,46 +385,46 @@ function WorkspaceWebhooksPage() {
                       {labels.created} {formatTime(locale, item.createdAt)}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <a className="btn btn-outline min-h-11" href={deliveriesHref(item.id)}>{labels.viewDeliveries}</a>
+                      <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={deliveriesHref(item.id)}>{labels.viewDeliveries}</a>
                       {context.canRotate ? (
-                        <button
-                          type="button" className="btn btn-outline min-h-11" disabled={busy !== null}
+                        <Button
+                          type="button" variant="outline" className="min-h-11" disabled={busy !== null}
                           aria-expanded={confirmRotateId === item.id}
                           onClick={() => { setConfirmRotateId(confirmRotateId === item.id ? '' : item.id); setConfirmDeleteId('') }}
                         >
                           {labels.rotate}
-                        </button>
+                        </Button>
                       ) : null}
                       {context.canDelete ? (
-                        <button
-                          type="button" className="btn btn-outline min-h-11" disabled={busy !== null}
+                        <Button
+                          type="button" variant="outline" className="min-h-11" disabled={busy !== null}
                           aria-expanded={confirmDeleteId === item.id}
                           onClick={() => { setConfirmDeleteId(confirmDeleteId === item.id ? '' : item.id); setConfirmRotateId('') }}
                         >
                           {labels.delete}
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                     {confirmRotateId === item.id ? (
                       <div role="alert" className="alert alert-warning mt-3 outline-none">
                         <span>{labels.rotateConfirm}</span>
-                        <button type="button" className="btn btn-warning min-h-11" disabled={busy !== null} onClick={() => void onRotate(item)}>
+                        <Button type="button" className="min-h-11 bg-warning text-warning-content hover:bg-warning/90" disabled={busy !== null} onClick={() => void onRotate(item)}>
                           {labels.confirm}
-                        </button>
-                        <button type="button" className="btn btn-outline min-h-11" onClick={() => setConfirmRotateId('')}>
+                        </Button>
+                        <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmRotateId('')}>
                           {labels.cancel}
-                        </button>
+                        </Button>
                       </div>
                     ) : null}
                     {confirmDeleteId === item.id ? (
                       <div role="alert" className="alert alert-warning mt-3 outline-none">
                         <span>{labels.deleteConfirm}</span>
-                        <button type="button" className="btn btn-error min-h-11" disabled={busy !== null} onClick={() => void onDelete(item)}>
+                        <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onDelete(item)}>
                           {labels.confirm}
-                        </button>
-                        <button type="button" className="btn btn-outline min-h-11" onClick={() => setConfirmDeleteId('')}>
+                        </Button>
+                        <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDeleteId('')}>
                           {labels.cancel}
-                        </button>
+                        </Button>
                       </div>
                     ) : null}
                   </div>

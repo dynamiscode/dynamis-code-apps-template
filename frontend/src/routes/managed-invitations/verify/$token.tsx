@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { Button } from '../../../components/ui/button'
+import { Input } from '../../../components/ui/input'
 import { completeManagedInvitationProof, loadManagedInvitationProof } from '../../../server/managed-invitation-proof'
 
 const unavailableMessage =
@@ -120,7 +122,7 @@ function ProofForm({ email }: { email: string }) {
           <form className="mt-4" method="post" action={`/managed-invitations/verify/${encodeURIComponent(token)}`} onSubmit={onSubmit} aria-busy={submitting}>
             <label className="form-control mt-4 w-full" htmlFor="password">
               <span className="label-text pb-1 font-semibold">Password</span>
-              <input
+              <Input
                 id="password"
                 name="password"
                 type="password"
@@ -128,7 +130,7 @@ function ProofForm({ email }: { email: string }) {
                 minLength={12}
                 maxLength={1024}
                 autoComplete="new-password"
-                className="input input-bordered min-h-11 w-full"
+                className="min-h-11 w-full"
                 aria-invalid={passwordError ? true : undefined}
                 aria-describedby={passwordError ? 'password-hint password-error' : 'password-hint'}
                 ref={passwordRef}
@@ -143,9 +145,9 @@ function ProofForm({ email }: { email: string }) {
               ) : null}
             </label>
 
-            <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
+            <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
               {submitting ? 'Creating account…' : 'Create account'}
-            </button>
+            </Button>
           </form>
         </div>
       </section>

@@ -562,7 +562,7 @@ body {
   background: var(--cue-surface);
 }
 
-.composed-field-group .fieldset-legend {
+.composed-field-group__legend {
   padding-inline: 0.35rem;
   color: var(--cue-ink);
   font-size: 1rem;
@@ -647,7 +647,7 @@ body {
   background: var(--cue-surface);
 }
 
-.composed-data-table .table {
+.composed-data-table table {
   width: 100%;
 }
 
@@ -787,7 +787,7 @@ body {
   }
 
   .composed-form-action-bar > *,
-  .composed-pagination .join {
+  .composed-pagination__controls {
     width: 100%;
   }
 
