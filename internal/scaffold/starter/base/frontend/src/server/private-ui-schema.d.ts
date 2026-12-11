@@ -3285,6 +3285,7 @@ export interface components {
             role: string;
             locale: string;
             permissions: string[];
+            features: string[];
         };
         ShellUser: {
             id: number;

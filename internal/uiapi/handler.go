@@ -560,6 +560,7 @@ type shellWorkspace struct {
 	Role        identity.Role `json:"role"`
 	Locale      string        `json:"locale"`
 	Permissions []string      `json:"permissions"`
+	Features    []string      `json:"features"`
 }
 
 // shellContext is the Go-owned read the authenticated shell needs: profile,
@@ -588,6 +589,11 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusInternalServerError, "shell-context-failed", "Unable to load shell context.", requestID(r))
 		return
 	}
+	installed, err := h.identity.InstalledManagedFeatures(ctx)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "shell-context-failed", "Unable to load shell context.", requestID(r))
+		return
+	}
 	workspaces := make([]shellWorkspace, 0, len(summaries))
 	for _, summary := range summaries {
 		principal, err := h.identity.Authorize(ctx, session.UserID, summary.ID, identity.WorkspaceRead)
@@ -601,7 +607,18 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		slices.Sort(permissions)
-		workspaces = append(workspaces, shellWorkspace{int64(summary.ID), summary.Name, summary.Role, summary.Locale, permissions})
+		features := make([]string, 0, len(installed))
+		for _, feature := range installed {
+			available, err := h.identity.FeatureAvailable(ctx, summary.ID, feature)
+			if err != nil {
+				writeProblem(w, http.StatusInternalServerError, "shell-context-failed", "Unable to load shell context.", requestID(r))
+				return
+			}
+			if available {
+				features = append(features, feature)
+			}
+		}
+		workspaces = append(workspaces, shellWorkspace{int64(summary.ID), summary.Name, summary.Role, summary.Locale, permissions, features})
 	}
 	var currentID *int64
 	if raw := r.URL.Query().Get("workspaceId"); raw != "" {

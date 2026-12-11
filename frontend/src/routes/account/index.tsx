@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadAccount, updateAccountProfile, updateNotificationPreference } from '../../server/account'
+import { getCookies } from '@tanstack/react-start/server'
+import { privateUIFetch, publicOrigin, readProblem } from '../../server/private-ui'
+import { clearSessionCookies } from '../../server/session'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
 
 type Locale = 'en' | 'es'
 type NotificationType = 'security' | 'workspace' | 'system'
@@ -43,6 +48,27 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/account/')({
+  server: { handlers: { POST: async ({ request }) => {
+    const cookies = getCookies()
+    if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403 })
+    const form = await request.formData()
+    const csrf = String(form.get('csrf') ?? '')
+    if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403 })
+    const response = await privateUIFetch({
+      path: '/_internal/ui/v1/account', method: 'PATCH', session: cookies['__Host-session'], csrf,
+      origin: request.headers.get('origin') ?? undefined,
+      body: JSON.stringify({ displayName: String(form.get('displayName') ?? ''), timezone: String(form.get('timezone') ?? ''), locale: String(form.get('locale') ?? ''), theme: String(form.get('theme') ?? '') }),
+    })
+    if (response.status === 401) {
+      clearSessionCookies()
+      return new Response(null, { status: 303, headers: { Location: '/login?return_to=%2Faccount', 'Cache-Control': 'private, no-store' } })
+    }
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      return new Response(problem?.detail ?? 'Unable to save account settings.', { status: response.status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' } })
+    }
+    return new Response(null, { status: 303, headers: { Location: '/account', 'Cache-Control': 'private, no-store' } })
+  } } },
   head: () => ({ meta: [{ title: 'Account' }] }),
   loader: async () => {
     const result = await loadAccount()
@@ -158,36 +184,37 @@ function AccountPage() {
         <p className="mt-1">{labels.pageDescription}</p>
       </header>
 
-      <section aria-labelledby="account-profile-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="account-profile-heading" className="rounded-md border border-input bg-background">
+        <div className="p-6 sm:p-8">
           <h2 id="account-profile-heading" className="text-lg font-semibold">{labels.profile}</h2>
           <p className="mt-1">{labels.profileDescription}</p>
 
           {saved ? (
-            <div role="status" className="alert alert-success mt-4"><span>{labels.saved}</span></div>
+            <div role="status" className="mt-4 rounded-md border border-input p-3"><span>{labels.saved}</span></div>
           ) : null}
           {profileError ? (
-            <div ref={profileErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{profileError}</span></div>
+            <div ref={profileErrorRef} tabIndex={-1} role="alert" className="mt-4 rounded-md border border-destructive p-3 text-destructive outline-none"><span>{profileError}</span></div>
           ) : null}
 
           <form method="post" onSubmit={onProfileSubmit} aria-busy={savingProfile}>
+            <input type="hidden" name="csrf" value={csrf} />
             <div className="mt-4">
               <label htmlFor="display-name" className="mb-1 block font-medium">{labels.displayName} <span className="font-normal">{labels.optional}</span></label>
-              <input id="account-email" type="email" readOnly value={user.email} className="input input-bordered min-h-11 w-full" />
+              <Input id="display-name" name="displayName" type="text" autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="min-h-11 w-full" />
             </div>
             <div className="mt-4">
               <label htmlFor="account-email" className="mb-1 block font-medium">{labels.email}</label>
-              <input id="account-email" type="email" readOnly value={user.email} className="input input-bordered min-h-11 w-full" aria-describedby={undefined} />
+              <Input id="account-email" type="email" readOnly value={user.email} className="min-h-11 w-full" aria-describedby={undefined} />
             </div>
             <div className="mt-4">
               <label htmlFor="account-timezone" className="mb-1 block font-medium">{labels.timezone}</label>
-              <input id="account-timezone" name="timezone" type="text" required maxLength={128} autoComplete="off" value={timezone} onChange={(e) => setTimezone(e.target.value)} ref={timezoneRef} aria-invalid={timezoneError ? true : undefined} aria-describedby={timezoneDescribedBy} className="input input-bordered min-h-11 w-full" />
+              <Input id="account-timezone" name="timezone" type="text" required maxLength={128} autoComplete="off" value={timezone} onChange={(e) => setTimezone(e.target.value)} ref={timezoneRef} aria-invalid={timezoneError ? true : undefined} aria-describedby={timezoneDescribedBy} className="min-h-11 w-full" />
               <p id="timezone-hint" className="mt-1 text-sm">{labels.timezoneHint}</p>
               {timezoneError ? <p id="timezone-error" className="mt-1 text-sm">{timezoneError}</p> : null}
             </div>
             <div className="mt-4">
               <label htmlFor="account-theme" className="mb-1 block font-medium">{labels.theme}</label>
-              <select id="account-theme" name="theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)} className="select select-bordered min-h-11 w-full">
+              <select id="account-theme" name="theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
                 <option value="system">{labels.themeSystem}</option>
                 <option value="light">{labels.themeLight}</option>
                 <option value="dark">{labels.themeDark}</option>
@@ -195,28 +222,28 @@ function AccountPage() {
             </div>
             <div className="mt-4">
               <label htmlFor="account-locale" className="mb-1 block font-medium">{labels.language}</label>
-              <select id="account-locale" name="locale" value={accountLocale} onChange={(e) => setAccountLocale(e.target.value as AccountLocale)} ref={localeRef} aria-invalid={localeError ? true : undefined} aria-describedby={localeDescribedBy} className="select select-bordered min-h-11 w-full">
+              <select id="account-locale" name="locale" value={accountLocale} onChange={(e) => setAccountLocale(e.target.value as AccountLocale)} ref={localeRef} aria-invalid={localeError ? true : undefined} aria-describedby={localeDescribedBy} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
                 <option value="">{labels.automatic}</option>
                 <option value="en">{labels.english}</option>
                 <option value="es">{labels.spanish}</option>
               </select>
               {localeError ? <p id="locale-error" className="mt-1 text-sm">{localeError}</p> : null}
             </div>
-            <button type="submit" disabled={savingProfile} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">{savingProfile ? labels.saving : labels.save}</button>
+            <Button type="submit" disabled={savingProfile} className="mt-6 min-h-11 w-full sm:w-auto">{savingProfile ? labels.saving : labels.save}</Button>
           </form>
         </div>
       </section>
 
-      <section aria-labelledby="account-notifications-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="account-notifications-heading" className="rounded-md border border-input bg-background">
+        <div className="p-6 sm:p-8">
           <h2 id="account-notifications-heading" className="text-lg font-semibold">{labels.notifications}</h2>
           <p className="mt-1">{labels.notificationsDescription}</p>
 
           {notifSaved ? (
-            <div role="status" className="alert alert-success mt-4"><span>{labels.saved}</span></div>
+            <div role="status" className="mt-4 rounded-md border border-input p-3"><span>{labels.saved}</span></div>
           ) : null}
           {notifError ? (
-            <div ref={notifErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{notifError}</span></div>
+            <div ref={notifErrorRef} tabIndex={-1} role="alert" className="mt-4 rounded-md border border-destructive p-3 text-destructive outline-none"><span>{notifError}</span></div>
           ) : null}
 
           <form method="post" onSubmit={onNotificationsSubmit} aria-busy={savingNotifs}>
@@ -225,19 +252,19 @@ function AccountPage() {
                 const labelKey = type === 'security' ? 'notificationSecurity' : type === 'workspace' ? 'notificationWorkspace' : 'notificationSystem'
                 const enabled = prefs[type]
                 return (
-                  <li key={type} className="card card-compact bg-base-200">
+                  <li key={type} className="rounded-md bg-muted">
                     <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
                       <label htmlFor={`notification-${type}`} className="font-medium">{labels[labelKey]}</label>
                       <span className="flex items-center gap-3">
                         <span aria-hidden="true">{enabled ? labels.enabled : labels.disabled}</span>
-                        <input id={`notification-${type}`} name={type} type="checkbox" role="switch" aria-checked={enabled} checked={enabled} onChange={(e) => setPrefs((prev) => ({ ...prev, [type]: e.target.checked }))} className="toggle toggle-primary min-h-11" />
+                        <input id={`notification-${type}`} name={type} type="checkbox" role="switch" aria-checked={enabled} checked={enabled} onChange={(e) => setPrefs((prev) => ({ ...prev, [type]: e.target.checked }))} className="size-5 accent-primary" />
                       </span>
                     </div>
                   </li>
                 )
               })}
             </ul>
-            <button type="submit" disabled={savingNotifs} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">{savingNotifs ? labels.saving : labels.save}</button>
+            <Button type="submit" disabled={savingNotifs} className="mt-6 min-h-11 w-full sm:w-auto">{savingNotifs ? labels.saving : labels.save}</Button>
           </form>
         </div>
       </section>
