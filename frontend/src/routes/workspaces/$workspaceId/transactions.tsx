@@ -1081,6 +1081,7 @@ function WorkspaceTransactionsPage() {
 
   const inputCls = 'mt-1 min-h-11 w-full'
   const selectCls = 'mt-1 min-h-11 w-full'
+  const flatHeaders = [...table.getStartFlatHeaders(), ...table.getCenterFlatHeaders(), ...table.getEndFlatHeaders()]
 
   return (
     <div className="flex flex-col gap-8">
@@ -1343,10 +1344,16 @@ function WorkspaceTransactionsPage() {
             </p>
           ) : (
             <div className="mt-3 overflow-x-auto rounded-lg">
-              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+              <table className="table-fixed w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+                <colgroup>
+                  {flatHeaders.map((header) => (
+                    <col key={header.id} style={{ width: header.getSize() }} />
+                  ))}
+                  <col style={{ width: 140 }} />
+                </colgroup>
                 <thead>
                   <tr>
-                    {[...table.getStartFlatHeaders(), ...table.getCenterFlatHeaders(), ...table.getEndFlatHeaders()].map((header) => (
+                    {flatHeaders.map((header) => (
                       <th
                         key={header.id}
                         className={header.column.getIsPinned() === 'start' ? 'sticky left-0 z-20 bg-background' : 'relative'}
@@ -1376,7 +1383,7 @@ function WorkspaceTransactionsPage() {
                             aria-valuetext={`${header.getSize()}px`}
                             tabIndex={0}
                             data-resizing={header.column.getIsResizing() || undefined}
-                            className={`absolute inset-y-0 right-0 z-30 w-2 cursor-col-resize touch-none select-none focus-visible:bg-primary/30 focus-visible:outline-2 focus-visible:outline-primary ${header.column.getIsResizing() ? 'bg-primary/50' : 'hover:bg-primary/30'}`}
+                            className="group absolute inset-y-0 right-0 z-30 flex w-6 cursor-col-resize touch-none justify-center select-none focus-visible:outline-2 focus-visible:outline-primary"
                             onMouseDown={header.getResizeHandler()}
                             onTouchStart={header.getResizeHandler()}
                             onKeyDown={(event) => {
@@ -1393,7 +1400,9 @@ function WorkspaceTransactionsPage() {
                               const clamped = Math.min(COLUMN_MAX_WIDTH, Math.max(COLUMN_MIN_WIDTH, next))
                               table.setColumnSizing((old) => ({ ...old, [header.column.id]: clamped }))
                             }}
-                          />
+                          >
+                            <span aria-hidden="true" className={`w-0.5 ${header.column.getIsResizing() ? 'bg-primary' : 'bg-transparent group-hover:bg-primary/50 group-focus-visible:bg-primary'}`} />
+                          </span>
                         ) : null}
                       </th>
                     ))}

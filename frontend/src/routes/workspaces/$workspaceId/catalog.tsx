@@ -678,6 +678,91 @@ function CatalogDeniedView() {
 type CatalogVirtualSnapshot = { key: string; measurements: VirtualItem[]; offset: number }
 let catalogVirtualSnapshot: CatalogVirtualSnapshot | null = null
 
+type VirtualBodyArgs = {
+  virtualItems: VirtualItem[]
+  paddingStart: number
+  paddingEnd: number
+  measureElement: (node: Element | null) => void
+}
+
+// VIRTUAL-17 consumer: keyed by entryKey at the call site, so a key change
+// remounts this component and its virtualizer — stale measurements from
+// the old ordering can never be read under the new key, and the fresh
+// virtualizer applies only the exact-key restored snapshot (or estimates).
+// Capture is debounced (~250ms after the last onChange, i.e. idle) instead
+// of copying every measurement on each scroll frame, plus an unmount flush
+// tagged with this mount's fixed entryKey.
+function VirtualizedDesktopBody(props: {
+  count: number
+  scrollMargin: number
+  enabled: boolean
+  entryKey: string
+  initialMeasurements: VirtualItem[]
+  initialOffset: number
+  entryId: string | undefined
+  entryIndex: number
+  children: (args: VirtualBodyArgs) => ReactNode
+}) {
+  const { count, scrollMargin, enabled, entryKey, entryId, entryIndex, children } = props
+  const [initial] = useState(() => ({ measurements: props.initialMeasurements, offset: props.initialOffset }))
+  const captureTimerRef = useRef<number | undefined>(undefined)
+  const rowVirtualizer = useWindowVirtualizer({
+    count,
+    estimateSize: () => 68,
+    overscan: 10,
+    scrollMargin,
+    enabled,
+    useFlushSync: false,
+    initialMeasurementsCache: initial.measurements,
+    initialOffset: initial.offset,
+    onChange: (instance) => {
+      clearTimeout(captureTimerRef.current)
+      captureTimerRef.current = window.setTimeout(() => {
+        captureTimerRef.current = undefined
+        const measurements = instance.takeSnapshot()
+        if (measurements.length > 0) {
+          catalogVirtualSnapshot = { key: entryKey, measurements, offset: instance.scrollOffset ?? 0 }
+        }
+      }, 250)
+    },
+  })
+  useEffect(() => {
+    return () => {
+      clearTimeout(captureTimerRef.current)
+      const measurements = rowVirtualizer.takeSnapshot()
+      if (measurements.length > 0) {
+        catalogVirtualSnapshot = { key: entryKey, measurements, offset: rowVirtualizer.scrollOffset ?? 0 }
+      }
+    }
+  }, [rowVirtualizer, entryKey])
+  // UNBLOCK-R207: ?entry= deep link — jump to that entry once, client-only.
+  // The rAF lets the parent's scrollMargin measurement apply first.
+  const scrolledEntryRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!entryId) {
+      scrolledEntryRef.current = null
+      return
+    }
+    if (!enabled || entryIndex < 0 || scrolledEntryRef.current === entryId) return
+    scrolledEntryRef.current = entryId
+    const frame = requestAnimationFrame(() => {
+      rowVirtualizer.scrollToIndex(entryIndex, { align: 'start' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [enabled, entryId, entryIndex, rowVirtualizer])
+  const virtualItems = enabled ? rowVirtualizer.getVirtualItems() : []
+  const paddingStart = virtualItems.length > 0 ? Math.max(0, virtualItems[0]!.start - scrollMargin) : 0
+  const paddingEnd =
+    virtualItems.length > 0
+      ? Math.max(0, rowVirtualizer.getTotalSize() - (virtualItems[virtualItems.length - 1]!.start + virtualItems[virtualItems.length - 1]!.size - scrollMargin))
+      : 0
+  return (
+    <>
+      {children({ virtualItems, paddingStart, paddingEnd, measureElement: rowVirtualizer.measureElement })}
+    </>
+  )
+}
+
 function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const params = Route.useParams()
   const search = Route.useSearch()
@@ -864,39 +949,9 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     virtualEntryKey !== null && catalogVirtualSnapshot?.key === virtualEntryKey
       ? catalogVirtualSnapshot
       : null
-  const virtualKeyRef = useRef<string | null>(null)
-  virtualKeyRef.current = virtualEntryKey
-  const rowVirtualizer = useWindowVirtualizer({
-    count: visible.length,
-    estimateSize: () => 68,
-    overscan: 10,
-    scrollMargin,
-    enabled: virtualActive,
-    useFlushSync: false,
-    initialMeasurementsCache: restoredSnapshot?.measurements ?? [],
-    initialOffset: restoredSnapshot?.offset ?? 0,
-    onChange: (instance) => {
-      const key = virtualKeyRef.current
-      if (!key) return
-      const measurements = instance.takeSnapshot()
-      if (measurements.length > 0) {
-        catalogVirtualSnapshot = { key, measurements, offset: instance.scrollOffset ?? 0 }
-      }
-    },
-  })
-  // VIRTUAL-17: final capture on unmount. Keychange snapshots come from
-  // the onChange capture above, tagged with the key current at capture
-  // time (a cleanup-time capture would already see the new count).
-  useEffect(() => {
-    return () => {
-      const key = virtualKeyRef.current
-      if (!key) return
-      const measurements = rowVirtualizer.takeSnapshot()
-      if (measurements.length > 0) {
-        catalogVirtualSnapshot = { key, measurements, offset: rowVirtualizer.scrollOffset ?? 0 }
-      }
-    }
-  }, [rowVirtualizer])
+  // VIRTUAL-17: the virtualizer itself lives in VirtualizedDesktopBody,
+  // remounted per virtualEntryKey below (key on the consumer). No
+  // per-onChange snapshot here — that component captures debounced + flush.
   useEffect(() => {
     if (!virtualActive) return
     const measure = () => {
@@ -908,26 +963,9 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     return () => window.removeEventListener('resize', measure)
   }, [virtualActive])
 
-  // UNBLOCK-R207: on a ?entry= deep link, once the post-hydration swap
-  // activates the >500 virtualized gate, jump the window virtualizer to
-  // that entry's index. Client-effect only, so SSR/no-JS never see it and
-  // non-virtualized catalogs keep the existing detail behavior untouched.
-  // The rAF lets the scrollMargin measurement above apply before jumping;
-  // the ref keeps it to once per entry (reset when ?entry= clears).
+  // UNBLOCK-R207: entry index for the deep-link jump, consumed by
+  // VirtualizedDesktopBody (client-effect only there).
   const entryIndex = search.entry ? visible.findIndex((entry) => entry.id === search.entry) : -1
-  const scrolledEntryRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (!search.entry) {
-      scrolledEntryRef.current = null
-      return
-    }
-    if (!virtualActive || entryIndex < 0 || scrolledEntryRef.current === search.entry) return
-    scrolledEntryRef.current = search.entry
-    const frame = requestAnimationFrame(() => {
-      rowVirtualizer.scrollToIndex(entryIndex, { align: 'start' })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [virtualActive, search.entry, entryIndex, rowVirtualizer])
 
   // QUERY-21/23 + START-06: JS mutations over the catalog server fns via
   // useServerFn (same {data} call shape as the direct calls they replace);
@@ -1162,20 +1200,13 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const desktopRows = table.getRowModel().rows
   const desktopColumnCount =
     (table.getHeaderGroups()[0]?.headers.filter((header) => header.column.id !== 'status' && header.column.id !== 'actions').length ?? 0) + 1
-  const virtualItems = virtualActive ? rowVirtualizer.getVirtualItems() : []
-  const virtualPaddingStart =
-    virtualItems.length > 0 ? Math.max(0, virtualItems[0]!.start - scrollMargin) : 0
-  const virtualPaddingEnd =
-    virtualItems.length > 0
-      ? Math.max(0, rowVirtualizer.getTotalSize() - (virtualItems[virtualItems.length - 1]!.start + virtualItems[virtualItems.length - 1]!.size - scrollMargin))
-      : 0
-
   // Shared by the full (SSR/pre-hydration/≤500) and virtual tbody branches;
-  // `virtualIndex` only adds the dynamic-size measure ref (R206).
-  const renderDesktopRow = (row: (typeof desktopRows)[number], virtualIndex?: number) => {
+  // `virtualIndex` only adds the dynamic-size measure ref (R206), supplied
+  // by VirtualizedDesktopBody's virtualizer.
+  const renderDesktopRow = (row: (typeof desktopRows)[number], virtualIndex?: number, measureElement?: (node: Element | null) => void) => {
     const entry = row.original
     return (
-      <tr key={entry.id} ref={virtualIndex === undefined ? undefined : rowVirtualizer.measureElement} data-index={virtualIndex}>
+      <tr key={entry.id} ref={virtualIndex === undefined || !measureElement ? undefined : measureElement} data-index={virtualIndex}>
         {row.getAllCells()
           .filter((cell) => cell.column.id !== 'status' && cell.column.id !== 'actions')
           .map((cell) => (
@@ -1378,14 +1409,28 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               </thead>
               <tbody>
                 {virtualActive ? (
-                  <>
-                    <tr aria-hidden="true"><td colSpan={desktopColumnCount} style={{ height: virtualPaddingStart, padding: 0 }} /></tr>
-                    {virtualItems.map((virtualItem) => {
-                      const row = desktopRows[virtualItem.index]
-                      return row ? renderDesktopRow(row, virtualItem.index) : null
-                    })}
-                    <tr aria-hidden="true"><td colSpan={desktopColumnCount} style={{ height: virtualPaddingEnd, padding: 0 }} /></tr>
-                  </>
+                  <VirtualizedDesktopBody
+                    key={virtualEntryKey ?? 'virtual-off'}
+                    count={visible.length}
+                    scrollMargin={scrollMargin}
+                    enabled={virtualActive}
+                    entryKey={virtualEntryKey ?? ''}
+                    initialMeasurements={restoredSnapshot?.measurements ?? []}
+                    initialOffset={restoredSnapshot?.offset ?? 0}
+                    entryId={search.entry}
+                    entryIndex={entryIndex}
+                  >
+                    {({ virtualItems, paddingStart, paddingEnd, measureElement }) => (
+                      <>
+                        <tr aria-hidden="true"><td colSpan={desktopColumnCount} style={{ height: paddingStart, padding: 0 }} /></tr>
+                        {virtualItems.map((virtualItem) => {
+                          const row = desktopRows[virtualItem.index]
+                          return row ? renderDesktopRow(row, virtualItem.index, measureElement) : null
+                        })}
+                        <tr aria-hidden="true"><td colSpan={desktopColumnCount} style={{ height: paddingEnd, padding: 0 }} /></tr>
+                      </>
+                    )}
+                  </VirtualizedDesktopBody>
                 ) : (
                   desktopRows.map((row) => renderDesktopRow(row))
                 )}

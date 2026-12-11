@@ -232,6 +232,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       if (!match) return
       const target = event.target instanceof HTMLElement ? event.target : null
       if (target?.isContentEditable || target?.closest('input, textarea, select, [contenteditable]')) return
+      if (target?.closest('[role="dialog"], [role="menu"]')) return
       const href = hrefs[Number(match[1]) - 1]
       if (!href) return
       event.preventDefault()
@@ -360,11 +361,6 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                 <NavLink key={link.href} href={link.href} onClick={() => setSidebarOpen(false)} active={link.active} shortcut={index < 5 ? index + 1 : undefined}>
                   {link.label}
                 </NavLink>
-              ))}
-            </ul>
-            <ul className="sr-only" aria-label={labels.navShortcuts}>
-              {workspaceLinks.slice(0, 5).map((link, index) => (
-                <li key={link.href}>Alt+{index + 1}: {link.label}</li>
               ))}
             </ul>
           </nav>
