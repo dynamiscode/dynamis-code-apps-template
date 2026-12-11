@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { CreateFirstOwnerRequest, CreateFirstOwnerResponse, Problem, SetupStatus } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, secureCookies, sessionCookieName, setupCsrfCookieName } from './private-ui'
+import { plantSessionCookies, privateUIFetch, publicOrigin, readProblem, secureCookies, setupCsrfCookieName } from './private-ui'
 
 export type SetupLoadResult = { status: SetupStatus; csrf: string | null }
 
@@ -54,15 +54,7 @@ const submitFirstOwner = createServerOnlyFn(async (data: CreateFirstOwnerInput):
       // Go returns the raw session/CSRF secrets only to this service. They
       // become host-only browser cookies here and never reach page data.
       const created = (await response.json()) as CreateFirstOwnerResponse
-      const options = {
-        path: '/',
-        secure: secureCookies,
-        httpOnly: true,
-        sameSite: 'lax' as const,
-        expires: new Date(created.expiresAt),
-      }
-      setCookie(sessionCookieName, created.sessionSecret, options)
-      setCookie(csrfCookieName, created.csrfSecret, options)
+      plantSessionCookies(setCookie, { sessionSecret: created.sessionSecret, csrfSecret: created.csrfSecret, expiresAt: created.expiresAt })
       deleteCookie(setupCsrfCookieName, { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' })
       return { status: response.status, problem: null }
     }

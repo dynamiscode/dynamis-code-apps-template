@@ -6,7 +6,7 @@ import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/a
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import type { ManagementGrants, ManagementRight } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
@@ -157,8 +157,7 @@ function ManagedGrantsPage() {
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided invalid-target view here instead of querying. Valid

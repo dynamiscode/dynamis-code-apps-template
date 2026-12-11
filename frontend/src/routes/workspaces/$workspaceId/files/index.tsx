@@ -18,7 +18,7 @@ import { useServerTable, type ServerTableFeatures } from '../../../../lib/server
 import type { FileItem, ListViewsContext } from '../../../../server/private-ui-types'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { withCommonLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
+import { withCommonLabels, useLocale, formatDateMedium, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -250,8 +250,7 @@ function columnFiltersFromSearch(search: FilesSearch): ColumnFilter[] {
 
 
 function FilesStatusView({ data }: { data: FilesView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const notFound = data.status === 'not-found'
   return <DeniedScreen title={notFound ? labels.notFound : labels.denied} body={notFound ? labels.notFoundBody : labels.deniedBody} />
 }
@@ -259,8 +258,7 @@ function FilesStatusView({ data }: { data: FilesView }) {
 function FilesPage() {
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same

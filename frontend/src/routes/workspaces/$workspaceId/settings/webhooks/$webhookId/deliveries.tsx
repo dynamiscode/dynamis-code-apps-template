@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
@@ -117,8 +117,7 @@ function WebhookDeliveriesPage() {
 }
 
 function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: WebhookDeliveriesView; workspaceIdParam: string }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   if (data.status === 'signed-out') {
     return (
       <main>

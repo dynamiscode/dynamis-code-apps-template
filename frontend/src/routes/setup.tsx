@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { Alert } from '../components/ui/alert'
+import { mismatchError, PasswordConfirmField, PasswordField, passwordMismatchMessage } from '../components/password-fields'
 import { Button } from '../components/ui/button'
 import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { createFirstOwner, handleSetupForm, loadSetupStatus } from '../server/setup'
@@ -19,7 +20,6 @@ type FieldErrors = {
 
 type Step1Field = 'setupToken' | 'email' | 'password' | 'passwordConfirmation'
 
-const passwordMismatchMessage = 'The passwords do not match.'
 const passwordLengthMessage = 'The password must be 12 to 1024 UTF-8 bytes.'
 const setupExpiredMessage = 'The setup form expired. Reload and try again.'
 // HTML5 type=email validity, plus the maxLength=320 constraint (tooLong).
@@ -29,10 +29,6 @@ const EMAIL_RE = /^[a-zA-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{
 function validatePasswordBytes(value: string): string | undefined {
   const bytes = new TextEncoder().encode(value).length
   return bytes < 12 || bytes > 1024 ? passwordLengthMessage : undefined
-}
-
-function mismatchError(password: string, confirmation: string): string | undefined {
-  return password && confirmation && password !== confirmation ? passwordMismatchMessage : undefined
 }
 
 function validateEmail(value: string): string | undefined {
@@ -338,13 +334,10 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
                 }}
                 listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, password: undefined })) }}
               >
-                {(field) => (
-                  <field.TextField
+                {() => (
+                  <PasswordField
                     id="password"
-                    type="password"
-                    required
                     maxLength={1024}
-                    autoComplete="new-password"
                     label="Password"
                     labelClassName="mb-1 block font-medium"
                     help={passwordLengthMessage}
@@ -369,13 +362,10 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
                 }}
                 listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, passwordConfirmation: undefined })) }}
               >
-                {(field) => (
-                  <field.TextField
+                {() => (
+                  <PasswordConfirmField
                     id="password-confirmation"
-                    type="password"
-                    required
                     maxLength={1024}
-                    autoComplete="new-password"
                     label="Confirm password"
                     labelClassName="mb-1 block font-medium"
                     error={fieldErrors.passwordConfirmation ?? null}

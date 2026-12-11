@@ -9,6 +9,10 @@ export function useLocale(): Locale {
   return rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
 }
 
+export function useLabels<T>(dict: Record<Locale, T>): T {
+  return dict[useLocale()]
+}
+
 // DC-X3 pilot: `en` is the key/type source; `esPartial` may omit keys,
 // which fall back to the `en` strings. Index signature keeps dynamic
 // lookups (e.g. `labels[\`reason_\${code}\`]`) typed as `string`.

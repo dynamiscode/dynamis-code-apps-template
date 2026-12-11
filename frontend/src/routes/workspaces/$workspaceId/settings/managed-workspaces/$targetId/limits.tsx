@@ -6,7 +6,7 @@ import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/a
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
@@ -98,8 +98,7 @@ function ManagedLimitsPage() {
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided invalid-target view here instead of querying. Valid
@@ -124,8 +123,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
   // signed-out/denied/invalid-target arrive as resolved values, not
   // throws, so the branches below render them unchanged.
   const { data } = useSuspenseQuery(managedLimitsOptions({ workspaceId, targetId }))
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
 
   const [context, setContext] = useState<ManagedLimitsContext | null>(data.status === 'ok' ? data.context : null)
   const [review, setReview] = useState(false)

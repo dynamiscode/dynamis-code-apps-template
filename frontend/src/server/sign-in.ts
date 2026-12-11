@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { SignInContext, SignInResult } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, mfaChallengeCookieName, secureCookies, sessionCookieName } from './private-ui'
+import { plantSessionCookies, privateUIFetch, readProblem, mfaChallengeCookieName, secureCookies } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type SignInOutcome =
@@ -66,9 +66,6 @@ export const signIn = createServerFn({ method: 'POST' })
     if (!result.sessionSecret || !result.csrfSecret || !result.expiresAt) {
       throw new Error('Sign-in response is incomplete')
     }
-    const expires = new Date(result.expiresAt)
-    const options = { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' as const, expires }
-    setCookie(sessionCookieName, result.sessionSecret, options)
-    setCookie(csrfCookieName, result.csrfSecret, options)
+    plantSessionCookies(setCookie, { sessionSecret: result.sessionSecret, csrfSecret: result.csrfSecret, expiresAt: result.expiresAt })
     return { outcome: 'signed_in', returnTo: result.returnTo }
   })

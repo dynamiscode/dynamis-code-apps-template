@@ -2,10 +2,10 @@ import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import type { WorkspaceAPITokensContext } from './private-ui-types'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 
 export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Request, workspaceId: number, kind: 'tokens' | 'member-tokens'): Promise<Response> => {
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' }
+  const headers = { ...SECURITY_HEADERS }
   const base = `/workspaces/${workspaceId}/settings/${kind}`
   const page = (content: string, status = 200) => retryPage({ lang: 'en', title: 'API tokens', content, backLink: { href: base, label: 'Back to tokens' }, viewport: 'width=device-width,initial-scale=1', status, headers })
   const cookies = getCookies()

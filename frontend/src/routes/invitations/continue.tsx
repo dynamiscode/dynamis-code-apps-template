@@ -5,9 +5,10 @@ import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
 import { acceptInvitationContinuation, invitationContinuationOptions } from '../../server/invitation-continuation'
 import { RoutePending } from '../../lib/route-boundaries'
-import { createLabels, useLocale, type Locale } from '../../lib/locale'
-import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { CardShell, StatePage } from '../../lib/state-page'
+import { createLabels, useLabels } from '../../lib/locale'
+import { throwSignedOut } from '../../lib/auth-redirects'
+import { CardShell } from '../../lib/state-page'
+import { ContinueUnavailable, handleContinueOutcome, refusalMessage } from '../../components/continue-page'
 
 
 // Legacy continuation strings, kept word for word in both locales.
@@ -68,6 +69,12 @@ const LABELS = createLabels({
   })
 
 
+const REFUSAL_LABELS: Record<string, string> = {
+  'invitation-capacity-reached': 'capacityReached',
+  'invitation-capacity-unknown': 'capacityUnknown',
+  'invitation-admission-retry': 'admissionRetry',
+}
+
 export const Route = createFileRoute('/invitations/continue')({
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
@@ -91,7 +98,7 @@ function InvitationContinuationPage() {
   // values unchanged: refetch signed-out keeps loader data, as before.
   const { data: queryData } = useSuspenseQuery(invitationContinuationOptions())
   const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
-  const labels = LABELS[useLocale()]
+  const labels = useLabels(LABELS)
   const [unavailable, setUnavailable] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -104,7 +111,7 @@ function InvitationContinuationPage() {
   }, [error])
 
   if (data.status === 'unavailable' || unavailable) {
-    return <StatePage headingId="invitation-heading" title={labels.unavailable} text={labels.unavailableHelp}><p className="mt-4"><Link className={buttonVariants({ variant: 'outline', size: 'sm' })} to="/">{labels.home}</Link></p></StatePage>
+    return <ContinueUnavailable headingId="invitation-heading" title={labels.unavailable} text={labels.unavailableHelp} homeLabel={labels.home} />
   }
 
   if (notice) {
@@ -131,24 +138,18 @@ function InvitationContinuationPage() {
     setError(null)
     try {
       const result = await acceptInvitationContinuation({ data: { csrf } })
-      switch (result.outcome) {
-        case 'accepted':
-          if (result.notificationFailed) {
-            setNotice(String(result.workspaceId))
+      handleContinueOutcome(result, {
+        returnTo: '/invitations/continue',
+        onSuccess: (accepted) => {
+          if (accepted.notificationFailed) {
+            setNotice(String(accepted.workspaceId))
             return
           }
-          window.location.href = `/workspaces/${encodeURIComponent(result.workspaceId)}`
-          return
-        case 'unavailable':
-          setUnavailable(true)
-          return
-        case 'signed-out':
-          window.location.href = loginReturnTo('/invitations/continue')
-          return
-        case 'refused':
-          setError(refusalMessage(labels, result.code))
-          return
-      }
+          window.location.href = `/workspaces/${encodeURIComponent(accepted.workspaceId)}`
+        },
+        onUnavailable: () => setUnavailable(true),
+        onRefused: (code, detail) => setError(refusalMessage(labels, code, detail, REFUSAL_LABELS)),
+      })
     } catch {
       setError(labels.acceptFailed)
     } finally {
@@ -188,17 +189,5 @@ function InvitationContinuationPage() {
   )
 }
 
-function refusalMessage(labels: Record<string, string>, code: string): string {
-  switch (code) {
-    case 'invitation-capacity-reached':
-      return labels.capacityReached
-    case 'invitation-capacity-unknown':
-      return labels.capacityUnknown
-    case 'invitation-admission-retry':
-      return labels.admissionRetry
-    default:
-      return labels.acceptFailed
-  }
-}
 
 

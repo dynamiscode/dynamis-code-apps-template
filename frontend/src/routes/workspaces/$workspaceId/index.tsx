@@ -3,7 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-types'
 import { workspaceHomeOptions, type WorkspaceHomeView } from '../../../server/workspace-home'
-import { createLabels, withCommonLabels, useLocale } from '../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 import { cn } from '../../../lib/utils'
@@ -53,8 +53,7 @@ function activityText(event: HomeActivity, labels: Record<string, string>): stri
 function WorkspaceHomePage() {
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10: useSuspenseQuery has no `enabled`, so the invalid-id guard
   // renders here, before any loader-dependent render, instead of querying.
   // The loader still early-returns the same 'denied' for invalid ids
@@ -81,8 +80,7 @@ function WorkspaceHomeSuspense({ workspaceId }: { workspaceId: number }) {
 }
 
 function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
 
   if (data.status === 'signed-out') {
     return (

@@ -3,7 +3,7 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceExportSettingsOptions, type WorkspaceExportSettingsView } from '../../../../server/workspace-export'
 import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
@@ -45,8 +45,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/export')
 function WorkspaceExportSettingsPage() {
   const { workspaceId: workspaceIdParam } = Route.useParams()
   const routeWorkspaceId = Number(workspaceIdParam)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same
@@ -66,8 +65,7 @@ function WorkspaceExportSettingsPage() {
 
 function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const { data } = useSuspenseQuery(workspaceExportSettingsOptions({ workspaceId: routeWorkspaceId }))
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)

@@ -6,7 +6,7 @@ import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, type Locale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
@@ -100,8 +100,7 @@ function ClientFieldsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same
@@ -125,8 +124,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   // the route pendingComponent inside the shell.
   const { data: queryData } = useSuspenseQuery(clientFieldsOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const router = useRouter()
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)

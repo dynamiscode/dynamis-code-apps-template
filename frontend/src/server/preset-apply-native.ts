@@ -1,7 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect } from './native-form'
+import { checkOrigin, escapeHTML, hiddenField, localeFromForm, parseWorkspaceParam, requireSessionRedirect } from './native-form'
 import type { ManagementPresetControls, PresetApplyContext, PresetPreviewResult } from './private-ui-types'
 
 const limits = ['descendants', 'memberships', 'clients', 'retainedBytes'] as const
@@ -32,7 +32,7 @@ export const handleNativePresetApply = createServerOnlyFn(async (request: Reques
   if (!contextResponse.ok) return new Response('Unable to access the preset editor.', { status: contextResponse.status, headers })
   const context: PresetApplyContext = await contextResponse.json()
   const intent = value('intent')
-  const es = value('locale') === 'es'
+  const es = localeFromForm(form) === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const draft = new Map<string, string>()
   for (const [key, item] of form.entries()) if (typeof item === 'string') draft.set(key, item)

@@ -32,7 +32,7 @@ import type {
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
-import { withCommonLabels, useLocale } from '../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
@@ -138,8 +138,7 @@ type HoursRow = { weekday: string; start: string; end: string }
 function SchedulingPage() {
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same
@@ -154,8 +153,7 @@ function SchedulingPage() {
 }
 
 function SchedulingStatusView({ data }: { data: WorkspaceSchedulingView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   if (data.status === 'unavailable') {
     return (
       <main>
@@ -185,8 +183,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   // below render them unchanged; only a failed load throws, to RouteError
   // /the loader await. Search params stay the source of truth above.
   const { data } = useSuspenseQuery(workspaceSchedulingOptions({ workspaceId: workspaceIdNum }))
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const router = useRouter()
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)

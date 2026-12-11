@@ -2,7 +2,7 @@ import { Alert } from '../../../../../../components/ui/alert'
 import { Badge } from '../../../../../../components/ui/badge'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib/locale'
 import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
@@ -135,8 +135,7 @@ function ManagementPresetsPage() {
   const routeParams = Route.useParams()
   const search = Route.useSearch()
   const routeWorkspaceId = Number(routeParams.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same
@@ -157,8 +156,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
   // unchanged; only a failed load throws, to the same boundary as the
   // loader await.
   const { data } = useSuspenseQuery(managementPresetsOptions({ workspaceId: routeWorkspaceId, preset }))
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
 
   if (data.status === 'signed-out') {
     return (

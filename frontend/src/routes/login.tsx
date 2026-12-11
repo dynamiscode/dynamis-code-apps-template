@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { Alert } from '../components/ui/alert'
+import { FocusAlert } from '../lib/focus-alert'
 import { Button, buttonVariants } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { loadShellContext } from '../server/shell'
@@ -79,7 +79,6 @@ function SignIn() {
   const [error, setError] = useState<string | null>(
     mfaEnded ? MFA_ENDED_ERROR : oidcFailed ? OIDC_ERROR : signInError === 'invalid' ? GENERIC_ERROR : signInError === 'unavailable' ? 'Unable to sign in. Please try again.' : null,
   )
-  const errorRef = useRef<HTMLDivElement>(null)
   const submittingRef = useRef(false)
   const queryClient = useQueryClient()
   // Loader supplies no email/password prefill (SignInContext = oidcProviders/
@@ -114,10 +113,6 @@ function SignIn() {
   })
   const submitting = useSelector(form.store, (state) => state.isSubmitting)
 
-  useEffect(() => {
-    if (error && !mfaEnded && !oidcFailed) errorRef.current?.focus()
-  }, [error, mfaEnded, oidcFailed])
-
   const oidcHref = (providerId: string) =>
     `/auth/oidc/${encodeURIComponent(providerId)}${returnTo !== '/' ? `?return_to=${encodeURIComponent(returnTo)}` : ''}`
 
@@ -126,9 +121,9 @@ function SignIn() {
           <p className="mt-1">Sign in to continue to your workspace.</p>
 
           {error ? (
-            <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
+            <FocusAlert signal={error && !mfaEnded && !oidcFailed ? error : null} role="alert" variant="destructive" className="mt-4">
               <span>{error}</span>
-            </Alert>
+            </FocusAlert>
           ) : null}
 
           <form

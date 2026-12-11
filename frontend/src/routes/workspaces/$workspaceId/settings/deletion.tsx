@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, formatTime, useLocale, type Locale, useLabels } from '../../../../lib/locale'
 import { useErrorNotice } from '../../../../lib/use-error-notice'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -114,8 +114,7 @@ function controlValue(labels: Record<string, string>, detail: WorkspaceDeletionC
 function WorkspaceDeletionPage() {
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same

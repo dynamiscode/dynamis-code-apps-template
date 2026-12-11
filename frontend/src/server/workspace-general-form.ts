@@ -1,7 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
-import type { ShellContext } from './private-ui-types'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, hiddenField, parseWorkspaceParam, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, getShellOrNull, hiddenField, localeFromShell, parseWorkspaceParam, retryPage } from './native-form'
 
 export async function submitWorkspaceGeneralForm(request: Request, workspaceId: string): Promise<Response> {
   const id = parseWorkspaceParam(workspaceId)
@@ -9,7 +8,7 @@ export async function submitWorkspaceGeneralForm(request: Request, workspaceId: 
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
   const context = { session, origin: origin ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
-  const headers = { 'Cache-Control': 'private, no-store' }
+  const headers = { ...SECURITY_HEADERS }
   if (id === null || !checkOrigin(request)) return new Response('Request not permitted.', { status: 403, headers })
   const form = await request.formData()
   const field = (name: string) => typeof form.get(name) === 'string' ? String(form.get(name)) : ''
@@ -34,11 +33,7 @@ export async function submitWorkspaceGeneralForm(request: Request, workspaceId: 
   const problem = await readProblem(response)
   let locale: 'en' | 'es' = 'en'
   try {
-    const shellResponse = await fetchAuthed(context, { path: `/_internal/ui/v1/shell-context?workspaceId=${id}`, method: 'GET' })
-    if (shellResponse.ok) {
-      const shell: ShellContext = await shellResponse.json()
-      if (shell.user.locale === 'es') locale = 'es'
-    }
+    locale = localeFromShell(await getShellOrNull(context, id))
   } catch {
     // The form remains usable when the shell is unavailable.
   }

@@ -15,6 +15,7 @@ import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrig
 import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
+import { SECURITY_HEADERS, jsonOrNull, localeFromForm } from './native-form'
 
 export type EngagementStagesLoadResult = PostSelectView<{ context: EngagementStagesContext; csrf: string | null }>
 
@@ -143,7 +144,7 @@ const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => (
 // preserved; permission comes from a fresh context read, and Go rechecks
 // canManageLabel/canCreate on the mutation itself.
 export const handleEngagementStagesNative = createServerOnlyFn(async (request: Request, rawWorkspaceId: string): Promise<Response> => {
-  const headers = { 'Cache-Control': 'private, no-store' }
+  const headers = { ...SECURITY_HEADERS }
   const workspaceId = Number(rawWorkspaceId)
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
   const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/settings/engagement-stages`
@@ -156,7 +157,7 @@ export const handleEngagementStagesNative = createServerOnlyFn(async (request: R
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const csrf = text('csrf')
   if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
-  const spanish = text('locale') === 'es'
+  const spanish = localeFromForm(form) === 'es'
   const labels = spanish
     ? { title: 'Etapas de gestión', label: 'Nombre del trabajo (dejar vacío para restablecer)', saveLabel: 'Guardar nombre', name: 'Nombre', kind: 'Tipo', add: 'Añadir etapa', invalid: 'Introduce un nombre y tipo válidos.', invalidLabel: 'Introduce un nombre de hasta 100 caracteres.', failure: 'Las etapas de gestión no se pudieron guardar. Revisa las etapas actuales e inténtalo de nuevo.', forbidden: 'Este espacio de trabajo no está disponible con tus permisos actuales.', back: 'Volver a las etapas', stale: 'Las etapas o el número de gestiones afectadas cambiaron. Revisa las etapas actuales y vuelve a intentarlo.', invalidMove: 'Este movimiento de etapa no es válido. Revisa las etapas y vuelve a intentarlo.', archiveConfirmationRequired: 'Confirma las consecuencias antes de archivar esta etapa.', confirmMoveTitle: 'Confirmar cambio de grupo de etapa', stage: 'Etapa', oldKind: 'Grupo actual', newKind: 'Nuevo grupo', affectedCount: 'Gestiones afectadas', moveConsequence: 'Esto cambia la clasificación de estas gestiones en el panel y la cola. Las gestiones y su historial se conservan.', confirmMoveCheckbox: 'Confirmo este cambio de grupo.', confirmMove: 'Confirmar cambio de grupo de etapa', archiveNoRestore: 'Actualmente no se pueden restaurar las etapas archivadas. Las gestiones todavía se pueden mover fuera de ellas.', archiveConsequence: 'Entiendo que las gestiones permanecen en esta etapa, pero no se pueden mover gestiones a ella:', archiveConfirm: 'Confirmar archivo', retry: 'Confirmar' }
     : { title: 'Engagement stages', label: 'Work item label (leave empty to reset)', saveLabel: 'Save label', name: 'Name', kind: 'Kind', add: 'Add stage', invalid: 'Enter a valid name and kind.', invalidLabel: 'Enter a label of at most 100 characters.', failure: 'The engagement stages could not be saved. Review the current stages and try again.', forbidden: 'This workspace is not available with your current permissions.', back: 'Back to engagement stages', stale: 'Stages or the number of affected engagements changed. Review the current stages and try again.', invalidMove: 'This stage move is not valid. Review the stages and try again.', archiveConfirmationRequired: 'Confirm the consequences before archiving this stage.', confirmMoveTitle: 'Confirm stage group change', stage: 'Stage', oldKind: 'Current group', newKind: 'New group', affectedCount: 'Affected engagements', moveConsequence: 'This changes how these engagements are classified on the dashboard and in the queue. Engagements and their history are preserved.', confirmMoveCheckbox: 'I confirm this group change.', confirmMove: 'Confirm stage group change', archiveNoRestore: 'Archived stages cannot currently be restored. Work can still be moved out.', archiveConsequence: 'I understand work stays in this stage, but no work can be moved into it:', archiveConfirm: 'Confirm archive', retry: 'Confirm' }
@@ -211,7 +212,7 @@ export const handleEngagementStagesNative = createServerOnlyFn(async (request: R
   const status = response?.status ?? (valid ? 503 : 422)
   if (operation === 'reorder' || operation === 'archive') {
     const contextResponse = await fetchAuthed(auth, { path: stagesPath(workspaceId), method: 'GET' }).catch(() => undefined)
-    const context = contextResponse?.ok ? (await contextResponse.json().catch(() => null)) as EngagementStagesContext | null : null
+    const context = await jsonOrNull<EngagementStagesContext>(contextResponse)
     const hidden = (n: string, v: string) => `<input type="hidden" name="${n}" value="${escapeHTML(v)}">`
     const head = hidden('csrf', csrf) + hidden('locale', spanish ? 'es' : 'en')
     if (operation === 'archive') {
@@ -234,7 +235,7 @@ export const handleEngagementStagesNative = createServerOnlyFn(async (request: R
   }
   if (operation === 'label') {
     const contextResponse = await fetchAuthed(auth, { path: stagesPath(workspaceId), method: 'GET' }).catch(() => undefined)
-    const context = contextResponse?.ok ? (await contextResponse.json().catch(() => null)) as EngagementStagesContext | null : null
+    const context = await jsonOrNull<EngagementStagesContext>(contextResponse)
     if (!context?.canManageLabel) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
     return shell(`<p role="alert">${message}</p><form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="locale" value="${spanish ? 'es' : 'en'}"><input type="hidden" name="operation" value="label"><p><label>${labels.label} <input name="label" maxlength="100" value="${escapeHTML(label)}"></label></p><p><button type="submit">${labels.saveLabel}</button></p></form>`, status)
   }

@@ -1,10 +1,10 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, fetchRetryContext, hiddenField, localeFromForm, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { WorkspaceCatalogContext } from './private-ui-types'
 
 export async function handleCatalogCreate(request: Request, rawWorkspaceId: string): Promise<Response> {
-  const headers = { 'Cache-Control': 'private, no-store' }
+  const headers = { ...SECURITY_HEADERS }
   const workspaceId = parseWorkspaceParam(rawWorkspaceId, { safe: true })
   if (workspaceId === null) return new Response('Invalid workspace', { status: 400, headers })
   const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/catalog`
@@ -21,7 +21,7 @@ export async function handleCatalogCreate(request: Request, rawWorkspaceId: stri
   const duration = text('duration_minutes')
   const amount = text('amount')
   const currency = text('currency')
-  const spanish = text('locale') === 'es'
+  const spanish = localeFromForm(form) === 'es'
   const parsedDuration = duration.trim() === '' ? null : Number(duration)
   const validDuration = parsedDuration === null || (Number.isSafeInteger(parsedDuration) && parsedDuration > 0)
   let response: Response | undefined
@@ -36,12 +36,10 @@ export async function handleCatalogCreate(request: Request, rawWorkspaceId: stri
     if (response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: `${page}?created=1` } })
   }
   const problem = response ? await readProblem(response).catch(() => undefined) : undefined
-  const contextResponse = await fetchAuthed(
+  const context = await fetchRetryContext<WorkspaceCatalogContext>(fetchAuthed(
     { session: cookies[sessionCookieName], origin: undefined, requestId: request.headers.get('x-request-id') ?? undefined },
     { path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET' },
-  ).catch(() => undefined)
-  const context: WorkspaceCatalogContext | null = contextResponse?.ok
-    ? await contextResponse.json().catch(() => null) : null
+  ))
   const currencies = context?.catalogEnabled && context.canCreate ? context.currencies : []
   const options = currencies.map((item) =>
     `<option value="${escapeHTML(item.code)}"${item.code === currency ? ' selected' : ''}>${escapeHTML(item.code)} — ${item.decimals}</option>`,
@@ -56,7 +54,7 @@ export async function handleCatalogCreate(request: Request, rawWorkspaceId: stri
 }
 
 export async function handleCatalogMutation(request: Request, rawWorkspaceId: string): Promise<Response> {
-  const headers = { 'Cache-Control': 'private, no-store' }
+  const headers = { ...SECURITY_HEADERS }
   const workspaceId = parseWorkspaceParam(rawWorkspaceId, { safe: true })
   if (workspaceId === null) return new Response('Invalid workspace', { status: 400, headers })
   const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/catalog`
@@ -124,7 +122,7 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
           : action === 'add-price' ? context?.catalogEnabled && context.canPriceCreate && !entry?.archived
             : action === 'edit-price' ? context?.catalogEnabled && context.canPriceUpdate
               : context?.catalogEnabled && context.canPriceDelete
-  const spanish = text('locale') === 'es'
+  const spanish = localeFromForm(form) === 'es'
   const labels = spanish
     ? { title: 'Revisar cambio', invalid: 'Revisa los campos y vuelve a intentarlo.', conflict: 'Los datos cambiaron. Revisa los valores actuales antes de volver a intentarlo.', last: 'Una entrada debe tener al menos un precio.', inUse: 'Esta entrada está en uso. Archívala en lugar de eliminarla.', forbidden: 'No tienes permiso para hacer este cambio.', failure: 'No se pudo completar la solicitud.', retry: 'Confirmar', back: 'Volver al catálogo', name: 'Nombre', duration: 'Duración en minutos', mode: 'Tipo de precio', manual: 'Precio manual', fixed: 'Precio fijo', amount: 'Importe', currency: 'Moneda', variant: 'Variante', eligibility: 'Elegibilidad', current: 'Valor actual', confirmEntry: '¿Eliminar esta entrada permanentemente?', confirmPrice: '¿Eliminar este precio permanentemente?' }
     : { title: 'Review change', invalid: 'Check the fields and try again.', conflict: 'The data changed. Review the current values before retrying.', last: 'An entry must have at least one price.', inUse: 'This entry is in use. Archive it instead of deleting it.', forbidden: 'You do not have permission to make this change.', failure: 'The request could not be completed.', retry: 'Confirm', back: 'Back to catalog', name: 'Name', duration: 'Duration in minutes', mode: 'Pricing mode', manual: 'Manual price', fixed: 'Fixed price', amount: 'Amount', currency: 'Currency', variant: 'Variant', eligibility: 'Eligibility', current: 'Current value', confirmEntry: 'Delete this entry permanently?', confirmPrice: 'Delete this price permanently?' }

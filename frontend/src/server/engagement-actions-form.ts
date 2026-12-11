@@ -1,7 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
-import type { ShellContext } from './private-ui-types'
 import { fetchAuthed, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam } from './native-form'
+import { checkOrigin, escapeHTML, getShellOrNull, hiddenField, localeFromShell, parseWorkspaceParam } from './native-form'
 
 const labels = {
   en: {
@@ -68,12 +67,8 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
     return new Response(null, { status: 303, headers: { Location: `${queue}?${query}`, 'Cache-Control': 'private, no-store' } })
   }
 
-  const shellResponse = await fetchAuthed(
-    { session: cookies[sessionCookieName], origin: undefined, requestId: undefined },
-    { path: `/_internal/ui/v1/shell-context?workspaceId=${id}`, method: 'GET' },
-  )
-  const shell: ShellContext | null = shellResponse.ok ? await shellResponse.json() : null
-  const locale = shell?.user.locale === 'es' ? 'es' : 'en'
+  const shell = await getShellOrNull({ session: cookies[sessionCookieName], origin: undefined, requestId: undefined }, id)
+  const locale = localeFromShell(shell)
   const text = labels[locale]
   const theme = shell?.user.theme === 'light' || shell?.user.theme === 'dark' ? ` data-theme="${shell.user.theme}"` : ''
   const workspaceName = shell?.currentWorkspace?.name ?? ''

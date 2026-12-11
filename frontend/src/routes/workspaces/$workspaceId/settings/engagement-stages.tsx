@@ -7,7 +7,7 @@ import { Toggle } from '@ui-sdk/react/toggle'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
   archiveEngagementStage,
@@ -122,8 +122,7 @@ function EngagementStagesPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same

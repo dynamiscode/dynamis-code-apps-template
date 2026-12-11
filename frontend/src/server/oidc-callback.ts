@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { OIDCCallbackRequest, OIDCOwnershipCallbackResult, SignInResult } from './private-ui-types'
-import { privateUIFetch, publicOrigin, csrfCookieName, mfaChallengeCookieName, oidcBrowserCookieName, oidcFlowCookieName, oidcFlowCookieNames, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, ownershipReauthCookieName, secureCookies, sessionCookieName } from './private-ui'
+import { plantSessionCookies, privateUIFetch, publicOrigin, mfaChallengeCookieName, oidcBrowserCookieName, oidcFlowCookieName, oidcFlowCookieNames, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, ownershipReauthCookieName, secureCookies, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OIDCCallbackOutcome =
@@ -92,8 +92,6 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
     if (!result.sessionSecret || !result.csrfSecret || !result.expiresAt) {
       throw new Error('OIDC callback response is incomplete')
     }
-    const options = { ...flowCookieOptions, expires: new Date(result.expiresAt) }
-    setCookie(sessionCookieName, result.sessionSecret, options)
-    setCookie(csrfCookieName, result.csrfSecret, options)
+    plantSessionCookies(setCookie, { sessionSecret: result.sessionSecret, csrfSecret: result.csrfSecret, expiresAt: result.expiresAt })
     return { outcome: 'signed_in', returnTo: result.returnTo }
   })

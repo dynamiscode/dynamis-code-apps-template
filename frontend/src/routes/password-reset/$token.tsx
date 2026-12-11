@@ -3,6 +3,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 import { Alert } from '../../components/ui/alert'
+import { mismatchError, PasswordConfirmField, PasswordField, passwordMismatchMessage } from '../../components/password-fields'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { completePasswordReset, handlePasswordResetTokenForm, passwordResetTokenOptions } from '../../server/password-reset-token'
 import { RoutePending } from '../../lib/route-boundaries'
@@ -13,17 +14,12 @@ type FieldErrors = {
   passwordConfirmation?: string
 }
 
-const passwordMismatchMessage = 'The passwords do not match.'
 const unavailableMessage = 'This password reset link is invalid or has expired.'
 const passwordLengthMessage = 'The password must be 12 to 1024 characters.'
 
 // required + minLength=12 + maxLength=1024 (HTML attrs stay for the no-JS path)
 function validatePasswordLength(value: string): string | undefined {
   return value.length < 12 || value.length > 1024 ? passwordLengthMessage : undefined
-}
-
-function mismatchError(password: string, confirmation: string): string | undefined {
-  return password && confirmation && password !== confirmation ? passwordMismatchMessage : undefined
 }
 
 // catch+prefault: missing/invalid -> '' (key always present, as manual validator)
@@ -175,13 +171,10 @@ function ResetForm() {
                 }}
                 listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, password: undefined })) }}
               >
-                {(field) => (
-                  <field.TextField
-                    type="password"
-                    required
+                {() => (
+                  <PasswordField
                     minLength={12}
                     maxLength={1024}
-                    autoComplete="new-password"
                     label="New password"
                     labelClassName="mt-4 block pb-1 font-semibold"
                     help={passwordLengthMessage}
@@ -205,13 +198,10 @@ function ResetForm() {
                 }}
                 listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, passwordConfirmation: undefined })) }}
               >
-                {(field) => (
-                  <field.TextField
+                {() => (
+                  <PasswordConfirmField
                     id="password-confirmation"
-                    type="password"
-                    required
                     maxLength={1024}
-                    autoComplete="new-password"
                     label="Confirm new password"
                     labelClassName="mt-4 block pb-1 font-semibold"
                     error={fieldErrors.passwordConfirmation ?? null}

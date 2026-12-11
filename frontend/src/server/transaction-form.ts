@@ -1,14 +1,14 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { TransactionsContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
 export const handleTransactionForm = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const base = `/workspaces/${encodeURIComponent(workspace)}/transactions`
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin' }
+  const headers = { ...SECURITY_HEADERS }
   const fail = (status: number, message: string) => new Response(escapeHTML(message), { status, headers })
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   const cookies = getCookies()

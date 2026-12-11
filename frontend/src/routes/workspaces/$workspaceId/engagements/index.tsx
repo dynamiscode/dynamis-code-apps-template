@@ -22,7 +22,7 @@ import {
   type RowSelectionState,
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../../lib/server-table'
-import { withCommonLabels, useLocale } from '../../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
 import { headingPageClass } from '../../../../lib/table-classes'
@@ -245,8 +245,7 @@ function WorkspaceEngagementsPage() {
     workspaceEngagementsOptions(engagementsQueryFor(Number(routeWorkspaceId), search)),
   )
   const queryClient = useQueryClient()
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [moveError, setMoveError] = useState<string | null>(null)
   const navigate = Route.useNavigate()

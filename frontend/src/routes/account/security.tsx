@@ -14,9 +14,10 @@ import {
 import type { Problem, SecurityPasskey, TOTPEnrollment } from '../../server/private-ui-types'
 import { handleSecurityForm } from '../../server/security-form'
 import { Button } from '../../components/ui/button'
-import { Alert } from '../../components/ui/alert'
+import { FocusAlert } from '../../lib/focus-alert'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
-import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRouteQuery } from '../../lib/use-route-query'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
@@ -130,15 +131,7 @@ type BusyAction = 'totp-start' | 'totp-complete' | 'totp-remove' | 'passkey-star
 
 function SecurityPage() {
   const loaderData = Route.useLoaderData()
-  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
-  // via queryClient.query (mandatory, awaited). Hydration-safe: SSR
-  // dehydrated entry / client-nav loader await resolve synchronously at
-  // commit; any cold suspend is covered by pendingComponent inside the
-  // shell. Signed-out cannot arrive from the loader (it redirects), so a
-  // refetch returning it keeps the loader-provided ok view, as before.
-  // FORM migrations below (TOTP/passkey/password forms) untouched.
-  const { data: queryData } = useSuspenseQuery(securityOptions())
-  const data = queryData.status === 'ok' ? queryData : loaderData
+  const data = useRouteQuery(securityOptions(), loaderData)
   const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
@@ -151,7 +144,6 @@ function SecurityPage() {
   const [enrollment, setEnrollment] = useState<TOTPEnrollment | null>(null)
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
   const [passkeySupported, setPasskeySupported] = useState(false)
-  const errorRef = useRef<HTMLDivElement>(null)
   const busyRef = useRef(false)
 
   useEffect(() => {
@@ -159,10 +151,6 @@ function SecurityPage() {
       typeof window !== 'undefined' && !!window.PublicKeyCredential && !!navigator.credentials?.create,
     )
   }, [])
-  useEffect(() => {
-    if (error) errorRef.current?.focus()
-  }, [error])
-
   function problemText(problem: Problem | null | undefined, fallback: string): string {
     switch (problem?.code) {
       case 'reauthentication-failed':
@@ -367,9 +355,9 @@ function SecurityPage() {
       </header>
 
       {error ? (
-        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
+        <FocusAlert signal={error} role="alert" variant="destructive">
           <span>{error}</span>
-        </Alert>
+        </FocusAlert>
       ) : null}
 
       <section aria-labelledby="security-mfa-heading" className="rounded-lg border bg-card text-card-foreground shadow-sm">

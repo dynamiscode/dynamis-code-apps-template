@@ -2,7 +2,7 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { Link, Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { workspaceRolesOptions, type WorkspaceRolesView } from '../../../../server/workspace-roles'
 import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
@@ -89,8 +89,7 @@ function WorkspaceRolesPage() {
 }
 
 function WorkspaceRolesStatusView({ data }: { data: WorkspaceRolesView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   return <DeniedScreen as="div" title={labels.denied} body={labels.deniedBody} />
 }
 
@@ -103,8 +102,7 @@ function WorkspaceRolesContent({ workspaceId: routeWorkspaceId }: { workspaceId:
   // signed-out/denied/unavailable arrive as resolved values, not throws,
   // so the branches below render them unchanged.
   const { data } = useSuspenseQuery(workspaceRolesOptions({ workspaceId: routeWorkspaceId }))
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
 
   if (data.status === 'signed-out') {
     return (

@@ -4,7 +4,7 @@ import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
 import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions, type WorkspaceReminderAuthorityView } from '../../../../../server/reminder-authority'
@@ -60,8 +60,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorit
 function ReminderAuthorityPage() {
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same
@@ -81,8 +80,7 @@ function ReminderAuthorityPage() {
 
 function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const { data } = useSuspenseQuery(workspaceReminderAuthorityOptions({ workspaceId: routeWorkspaceId }))
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
 
   const initial: ReminderAuthorityContext | null = data.status === 'ok' ? data.context : null
   const workspaceId = initial?.workspaceId ?? 0

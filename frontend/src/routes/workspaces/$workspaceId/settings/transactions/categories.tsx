@@ -5,7 +5,7 @@ import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, type Locale, useLabels } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   archiveExpenseCategory,
@@ -78,8 +78,7 @@ function ExpenseCategoriesPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same
@@ -103,8 +102,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   // it keeps the loader-provided view, as before.
   const { data: queryData } = useSuspenseQuery(expenseCategoriesOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const router = useRouter()
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)

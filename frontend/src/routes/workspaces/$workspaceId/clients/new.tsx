@@ -11,7 +11,7 @@ import { getCookies } from '@tanstack/react-start/server'
 import { createNewClient, newClientOptions, type NewClientOutcome, type NewClientView } from '../../../../server/client-new'
 import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
 import { loadShellContext } from '../../../../server/shell'
-import { withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { withCommonLabels, type Locale, useLabels } from '../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
@@ -109,8 +109,7 @@ function NewClientPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same
@@ -134,8 +133,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
   // cold suspend is covered by the route pendingComponent inside the shell.
   const { data: queryData } = useSuspenseQuery(newClientOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const errorRef = useRef<HTMLDivElement>(null)
   const keepRef = useRef<HTMLButtonElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)

@@ -21,7 +21,7 @@ import {
 } from '../../../../server/client-detail'
 import type { ClientDetailOutcome } from '../../../../server/client-detail'
 import type { ClientDetailValue } from '../../../../server/private-ui-types'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale, useLabels } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -123,8 +123,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
   component: ClientDetailPage,
   notFoundComponent: () => {
     const params = Route.useParams()
-    const locale = useLocale()
-    const labels = LABELS[locale]
+    const labels = useLabels(LABELS)
     return (
       <DeniedScreen title={labels.notFound} body={labels.notFoundBody}>
         <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/clients" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>

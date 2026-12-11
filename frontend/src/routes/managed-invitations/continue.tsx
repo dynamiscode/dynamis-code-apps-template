@@ -11,9 +11,10 @@ import {
 } from '../../server/managed-invitation-continuation'
 import type { ManagedContinuationOffer } from '../../server/private-ui-types'
 import { RoutePending } from '../../lib/route-boundaries'
-import { createLabels, useLocale, type Locale } from '../../lib/locale'
-import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { CardShell, StatePage } from '../../lib/state-page'
+import { createLabels, useLabels, useLocale } from '../../lib/locale'
+import { throwSignedOut } from '../../lib/auth-redirects'
+import { CardShell } from '../../lib/state-page'
+import { ContinueUnavailable, handleContinueOutcome, refusalMessage } from '../../components/continue-page'
 import { headingSectionClass } from '../../lib/table-classes'
 
 type PresetLimit = { action: string; value?: number }
@@ -132,6 +133,18 @@ const LABELS = createLabels({
   })
 
 
+const REFUSAL_LABELS: Record<string, string> = {
+  'managed-allowance-reached': 'allowanceReached',
+  'managed-attribution-unknown': 'attributionUnknown',
+  'managed-workspace-capacity-reached': 'workspaceCapacityReached',
+  'managed-membership-capacity-reached': 'membershipCapacityReached',
+  'managed-capacity-unknown': 'capacityUnknown',
+  'managed-admission-retry': 'admissionRetry',
+  'managed-authority-changed': 'authorityChanged',
+  'managed-single-mode': 'singleMode',
+  'mfa-required': 'acceptFailed',
+}
+
 export const Route = createFileRoute('/managed-invitations/continue')({
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
@@ -147,11 +160,6 @@ export const Route = createFileRoute('/managed-invitations/continue')({
   component: ManagedInvitationContinuationPage,
 })
 
-function useLabels() {
-  const locale = useLocale()
-  return { labels: LABELS[locale], locale }
-}
-
 function ManagedInvitationContinuationPage() {
   const loaderData = Route.useLoaderData()
   // QUERY-10: useSuspenseQuery over same options loader prefetched via
@@ -159,7 +167,8 @@ function ManagedInvitationContinuationPage() {
   // values unchanged: refetch signed-out keeps loader data, as before.
   const { data: queryData } = useSuspenseQuery(managedInvitationContinuationOptions())
   const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
-  const { labels, locale } = useLabels()
+  const locale = useLocale()
+  const labels = useLabels(LABELS)
   const [unavailable, setUnavailable] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -177,20 +186,14 @@ function ManagedInvitationContinuationPage() {
         const result = await acceptManagedInvitationContinuation({
           data: { csrf: csrfValue, name: value.name, locale: value.locale === 'es' ? 'es' : 'en' },
         })
-        switch (result.outcome) {
-          case 'accepted':
-            window.location.href = `/workspaces/${encodeURIComponent(result.workspaceId)}`
-            return
-          case 'unavailable':
-            setUnavailable(true)
-            return
-          case 'signed-out':
-            window.location.href = loginReturnTo('/managed-invitations/continue')
-            return
-          case 'refused':
-            setError(refusalMessage(labels, result.code, result.detail))
-            return
-        }
+        handleContinueOutcome(result, {
+          returnTo: '/managed-invitations/continue',
+          onSuccess: (accepted) => {
+            window.location.href = `/workspaces/${encodeURIComponent(accepted.workspaceId)}`
+          },
+          onUnavailable: () => setUnavailable(true),
+          onRefused: (code, detail) => setError(refusalMessage(labels, code, detail, REFUSAL_LABELS)),
+        })
       } catch {
         setError(labels.acceptFailed)
       } finally {
@@ -205,7 +208,7 @@ function ManagedInvitationContinuationPage() {
   }, [error])
 
   if (data.status === 'unavailable' || unavailable) {
-    return <StatePage headingId="managed-heading" title={labels.title} text={labels.unavailable}><p className="mt-4"><Link className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} to="/">{labels.home}</Link></p></StatePage>
+    return <ContinueUnavailable headingId="managed-heading" title={labels.title} text={labels.unavailable} homeLabel={labels.home} homeClassName={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} />
   }
 
   if (data.status === 'identity-required') {
@@ -230,20 +233,14 @@ function ManagedInvitationContinuationPage() {
     setError(null)
     try {
       const result = await declineManagedInvitationContinuation({ data: { csrf } })
-      switch (result.outcome) {
-        case 'declined':
+      handleContinueOutcome(result, {
+        returnTo: '/managed-invitations/continue',
+        onSuccess: () => {
           window.location.href = '/'
-          return
-        case 'unavailable':
-          setUnavailable(true)
-          return
-        case 'signed-out':
-          window.location.href = loginReturnTo('/managed-invitations/continue')
-          return
-        case 'refused':
-          setError(labels.actionFailed)
-          return
-      }
+        },
+        onUnavailable: () => setUnavailable(true),
+        onRefused: () => setError(labels.actionFailed),
+      })
     } catch {
       setError(labels.actionFailed)
     } finally {
@@ -407,33 +404,5 @@ function PresetSummary({ offer, labels }: { offer: ManagedContinuationOffer; lab
   )
 }
 
-function refusalMessage(labels: Record<string, string>, code: string, detail: string | undefined): string {
-  switch (code) {
-    case 'managed-allowance-reached': {
-      const match = detail?.match(/created (\d+) of (\d+)/)
-      return labels.allowanceReached
-        .replace('{count}', match?.[1] ?? '')
-        .replace('{limit}', match?.[2] ?? '')
-    }
-    case 'managed-attribution-unknown':
-      return labels.attributionUnknown
-    case 'managed-workspace-capacity-reached':
-      return labels.workspaceCapacityReached
-    case 'managed-membership-capacity-reached':
-      return labels.membershipCapacityReached
-    case 'managed-capacity-unknown':
-      return labels.capacityUnknown
-    case 'managed-admission-retry':
-      return labels.admissionRetry
-    case 'managed-authority-changed':
-      return labels.authorityChanged
-    case 'managed-single-mode':
-      return labels.singleMode
-    case 'mfa-required':
-      return labels.acceptFailed
-    default:
-      return labels.acceptFailed
-  }
-}
 
 

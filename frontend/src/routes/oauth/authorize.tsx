@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useRouteQuery } from '../../lib/use-route-query'
 import { z } from 'zod'
 import { Alert } from '../../components/ui/alert'
 import { buttonVariants } from '../../components/ui/button'
@@ -122,12 +122,7 @@ export const Route = createFileRoute('/oauth/authorize')({
 function OAuthAuthorizePage() {
   const loaderData = Route.useLoaderData()
   const search = Route.useSearch()
-  // QUERY-10: useSuspenseQuery over same options loader prefetched via
-  // queryClient.query (mandatory, awaited; key carries search identity).
-  // Signed-out/invalid resolved values unchanged: refetch signed-out
-  // keeps loader data, as before.
-  const { data: queryData } = useSuspenseQuery(oauthAuthorizeOptions(search))
-  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
+  const data = useRouteQuery(oauthAuthorizeOptions(search), loaderData)
   const locale = useLocale()
   const labels = LABELS[locale]
 

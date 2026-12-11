@@ -43,16 +43,12 @@ function PasswordResetRequest() {
   const [submitted, setSubmitted] = useState(state === 'sent')
   const errorRef = useRef<HTMLDivElement>(null)
   const sentRef = useRef<HTMLDivElement>(null)
-  const submittingRef = useRef(false)
 
-  const [submitBusy, setSubmitBusyState] = useState<string | null>(null)
-  const setBusyKey = (key: string | null) => { if (!submittingRef.current) setSubmitBusyState(key) }
+  const [submitBusy, setSubmitBusy] = useState<string | null>(null)
   const form = useAppForm(busyFormOptions({
-    busyKey: 'submit', setBusy: setBusyKey,
+    busyKey: 'submit', setBusy: setSubmitBusy,
     defaultValues: { email: '' },
     onSubmit: async (value) => {
-      if (submittingRef.current) return
-      submittingRef.current = true
       setFieldErrors({})
       setError(null)
       try {
@@ -69,8 +65,6 @@ function PasswordResetRequest() {
         setError(GENERIC_ERROR)
       } catch {
         setError(GENERIC_ERROR)
-      } finally {
-        submittingRef.current = false
       }
     },
   }))

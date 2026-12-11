@@ -1,7 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, jsonOrNull, localeFromShell, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { PresetAction, PresetControls, PresetInvitationContext, PresetInvitationReviewResult, PresetInvitationSendResult, ShellContext } from './private-ui-types'
 
 const limits = ['descendants', 'memberships', 'clients', 'retainedBytes'] as const
@@ -10,7 +10,7 @@ const categories = ['limits', 'features', 'connections'] as const
 export const handlePresetInvitationForm = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const id = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/managed-workspaces/presets/invitations/new`
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
+  const headers = { ...SECURITY_HEADERS }
   let es = false
   const t = (en: string, spanish: string) => es ? spanish : en
   const render = (body: string, status = 200) => retryPage({ lang: es ? 'es' : 'en', title: t('Send a preset invitation', 'Enviar una invitación con preajuste'), content: body, backLink: { href: escapeHTML(page), label: t('Start again', 'Empezar de nuevo') }, viewport: 'width=device-width,initial-scale=1', status, headers })
@@ -33,10 +33,7 @@ export const handlePresetInvitationForm = createServerOnlyFn(async (request: Req
   const authContext = { session, origin: request.headers.get('origin') ?? undefined, requestId }
   const fetchRead = (path: string) => fetchAuthed(authContext, { path, method: 'GET' })
   const [contextResponse, shellResponse] = await Promise.all([fetchRead(base).catch(() => null), fetchRead('/_internal/ui/v1/shell-context').catch(() => null)])
-  if (shellResponse?.ok) {
-    const shell: ShellContext = await shellResponse.json()
-    es = shell.user.locale === 'es'
-  }
+  es = localeFromShell(await jsonOrNull<ShellContext>(shellResponse)) === 'es'
   if (contextResponse?.status === 401) return loginRedirect(page, { 'Cache-Control': 'private, no-store' })
   if (contextResponse?.status === 403 || contextResponse?.status === 404) return fail(contextResponse.status)
   if (!contextResponse?.ok) {

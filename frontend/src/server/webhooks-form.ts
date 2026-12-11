@@ -1,11 +1,11 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, localeFromShell, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import { createWorkspaceWebhook, deleteWorkspaceWebhook, loadWorkspaceWebhooks, rotateWorkspaceWebhookSecret } from './webhooks'
 import { loadShellContext } from './shell'
 
 export async function handleWebhookForm(request: Request, workspace: string): Promise<Response> {
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' }
+  const headers = { ...SECURITY_HEADERS }
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/webhooks/`
   const cookies = getCookies()
@@ -26,7 +26,7 @@ export async function handleWebhookForm(request: Request, workspace: string): Pr
   } catch { /* Preserve the submitted draft below. */ }
   if (outcome?.status === 401) return loginRedirect(page, headers)
   if (outcome?.result && (outcome.status === 200 || outcome.status === 201) && !('secret' in outcome.result)) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
-  const locale = (await loadShellContext({ data: { workspaceId } }).catch(() => null))?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = localeFromShell(await loadShellContext({ data: { workspaceId } }).catch(() => null))
   const t = locale === 'es'
     ? { title: 'Error del webhook', secretTitle: 'Secreto del webhook', secretHelp: 'Copia este secreto ahora. No volverá a mostrarse.', secret: 'Secreto', back: 'Volver a webhooks', retry: 'Volver a intentar', name: 'Nombre', endpoint: 'URL de destino', token: 'Token', tokenId: 'ID del token', select: 'Selecciona un token', events: 'Eventos', event: 'Evento', confirmRotate: 'Confirma que quieres rotar el secreto.', confirmDelete: 'Confirma que quieres eliminar este webhook.', failure: 'No se pudo completar la solicitud. Revisa la información actual antes de volver a intentarlo.', invalidName: 'Introduce un nombre válido.', invalidUrl: 'Introduce una URL de destino válida.', invalidEvents: 'Selecciona al menos un evento compatible.', invalidToken: 'Selecciona un token válido.', limit: 'Se alcanzó el límite de webhooks.', missingKey: 'El secreto de firma no está configurado.' }
     : { title: 'Webhook error', secretTitle: 'Webhook secret', secretHelp: 'Copy this secret now. It will not be shown again.', secret: 'Secret', back: 'Back to webhooks', retry: 'Retry', name: 'Name', endpoint: 'Endpoint', token: 'Token', tokenId: 'Token ID', select: 'Select a token', events: 'Events', event: 'Event', confirmRotate: 'Confirm that you want to rotate the secret.', confirmDelete: 'Confirm that you want to delete this webhook.', failure: 'The request could not be completed. Review the current information before retrying.', invalidName: 'Enter a valid name.', invalidUrl: 'Enter a valid endpoint URL.', invalidEvents: 'Select at least one supported event.', invalidToken: 'Select a valid token.', limit: 'The webhook limit has been reached.', missingKey: 'The signing secret is not configured.' }

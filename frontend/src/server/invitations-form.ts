@@ -1,14 +1,14 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
-import type { CreateWorkspaceInvitationRequest, ShellContext, WorkspaceInvitationResult, WorkspaceInvitationValidationProblem, WorkspaceInvitationsContext } from './private-ui-types'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, getShellOrNull, hiddenField, jsonOrNull, localeFromShell, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import type { CreateWorkspaceInvitationRequest, WorkspaceInvitationResult, WorkspaceInvitationValidationProblem, WorkspaceInvitationsContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
 export const handleInvitationsForm = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const id = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/invitations`
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
+  const headers = { ...SECURITY_HEADERS }
   const redirect = (location: string) => new Response(null, { status: 303, headers: { 'Cache-Control': 'private, no-store', Location: location } })
   const fail = (status: number) => new Response('Request not permitted.', { status, headers })
   if (id === null) return fail(400)
@@ -43,9 +43,8 @@ export const handleInvitationsForm = createServerOnlyFn(async (request: Request,
   if (response?.ok && action === 'revoke') return redirect(page)
   const result: WorkspaceInvitationResult | null = response?.ok ? await response.json() : null
   const problem = response && !response.ok ? await readProblem(response) as WorkspaceInvitationValidationProblem | undefined : undefined
-  const shellResponse = await fetchAuthed({ session, origin: undefined, requestId }, { path: '/_internal/ui/v1/shell-context', method: 'GET' }).catch(() => undefined)
-  const shell: ShellContext | null = shellResponse?.ok ? await shellResponse.json() : null
-  const es = shell?.user.locale === 'es'
+  const shell = await getShellOrNull({ session, origin: undefined, requestId })
+  const es = localeFromShell(shell) === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const title = t('Invitations', 'Invitaciones')
   let content = ''
@@ -57,8 +56,8 @@ export const handleInvitationsForm = createServerOnlyFn(async (request: Request,
     if (action === 'create') {
       const contextResponse = await fetchAuthed({ session, origin: undefined, requestId }, { path: base, method: 'GET' }).catch(() => undefined)
       if (contextResponse?.ok) {
-        const context: WorkspaceInvitationsContext = await contextResponse.json()
-        if (context.canCreate) {
+        const context = await jsonOrNull<WorkspaceInvitationsContext>(contextResponse)
+        if (context?.canCreate) {
           const fields = problem?.fields ?? {}
           const fieldError = (name: string) => fields[name] ? `<p role="alert">${escapeHTML(fields[name])}</p>` : ''
           const roles = context.roles.map((entry) => `<label><input type="checkbox" name="role_ids" value="${escapeHTML(entry.id)}"${roleIds.includes(entry.id) ? ' checked' : ''}> ${escapeHTML(entry.name)}</label>`).join(' ')

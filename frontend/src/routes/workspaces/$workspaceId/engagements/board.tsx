@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { engagementBoardOptions, moveEngagementBoardItem, type EngagementBoardKind, type EngagementBoardLoadResult } from '../../../../server/engagement-board'
 import type { EngagementBoardItem } from '../../../../server/private-ui-types'
-import { createLabels, useLocale } from '../../../../lib/locale'
+import { createLabels, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -132,8 +132,7 @@ function EngagementBoardPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided denied view here instead of querying. Valid ids
@@ -152,8 +151,7 @@ function EngagementBoardPage() {
 function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const search = Route.useSearch()
   const params = Route.useParams()
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const errorRef = useRef<HTMLDivElement>(null)
   const workspaceId = workspaceIdNum
   const kind = search.kind

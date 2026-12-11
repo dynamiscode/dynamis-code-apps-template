@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useRouterState } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceSettingsOptions, type WorkspaceSettingsView } from '../../../../server/workspace-settings'
 import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
@@ -141,8 +141,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/')({
 function WorkspaceSettingsPage() {
   const { workspaceId: workspaceIdParam } = Route.useParams()
   const routeWorkspaceId = Number(workspaceIdParam)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same
@@ -164,8 +163,7 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
   // signed-out arrives here as a resolved value (loader does not redirect
   // on this route) and keeps its render below, unchanged.
   const { data } = useSuspenseQuery(workspaceSettingsOptions({ workspaceId: workspaceIdNum }))
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
 
   if (data.status === 'signed-out') {

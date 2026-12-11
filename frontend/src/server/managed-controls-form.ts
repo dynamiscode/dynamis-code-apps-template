@@ -1,5 +1,5 @@
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, parseWorkspaceParam, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, jsonOrNull, localeFromShell, parseWorkspaceParam, retryPage } from './native-form'
 import type { ManagedGrantsContext, ManagedGrantsPreviewResult, ManagedLimitsContext, ManagementGrants, ShellContext } from './private-ui-types'
 
 type Kind = 'limits' | 'grants'
@@ -15,7 +15,7 @@ export async function handleManagedControlsForm(request: Request, workspaceParam
   const workspaceId = parseWorkspaceParam(workspaceParam, { safe: true })
   const targetId = parseWorkspaceParam(targetParam, { safe: true })
   let locale: Locale = 'en'
-  const page = (body: string, status = 200) => retryPage({ lang: locale, title: escapeHTML(text[locale][kind]), content: body, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
+  const page = (body: string, status = 200) => retryPage({ lang: locale, title: escapeHTML(text[locale][kind]), content: body, status, headers: { ...SECURITY_HEADERS } })
   const fail = (message: string, status: number) => page(`<p role="alert">${escapeHTML(message)}</p>`, status)
   if (workspaceId === null || targetId === null) return fail(text.en.invalid, 400)
   const cookies: Record<string, string> = {}
@@ -45,7 +45,7 @@ export async function handleManagedControlsForm(request: Request, workspaceParam
   const authContext = { session, origin: request.headers.get('origin') ?? undefined, requestId }
   const get = (url: string) => fetchAuthed(authContext, { path: url, method: 'GET' })
   const [response, shellResponse] = await Promise.all([get(path), get(`/_internal/ui/v1/shell-context?workspaceId=${workspaceId}`)])
-  if (shellResponse.ok && ((await shellResponse.json()) as ShellContext).user.locale === 'es') locale = 'es'
+  locale = localeFromShell(await jsonOrNull<ShellContext>(shellResponse))
   const t = text[locale]
   if (!response.ok) return fail(response.status === 401 ? t.signedOut : response.status === 403 ? t.denied : t.failed, response.status)
   const context = await response.json() as ManagedLimitsContext | ManagedGrantsContext

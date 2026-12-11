@@ -1,11 +1,11 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, localeFromShell, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import { archiveExpenseCategory, createExpenseCategory, renameExpenseCategory } from './expense-categories'
 import { loadShellContext } from './shell'
 
 export async function handleExpenseCategoryForm(request: Request, workspace: string): Promise<Response> {
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff' }
+  const headers = { ...SECURITY_HEADERS }
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/transactions/categories`
   const cookies = getCookies()
@@ -25,7 +25,7 @@ export async function handleExpenseCategoryForm(request: Request, workspace: str
   } catch { /* Preserve the submitted draft below. */ }
   if (outcome?.result && (outcome.status === 200 || outcome.status === 201)) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
   if (outcome?.status === 401) return loginRedirect(page, headers)
-  const locale = (await loadShellContext({ data: { workspaceId } }).catch(() => null))?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = localeFromShell(await loadShellContext({ data: { workspaceId } }).catch(() => null))
   const t = locale === 'es'
     ? { title: 'Error de categoría', duplicate: 'Ya existe una categoría con este nombre.', invalid: 'Introduce un nombre de categoría válido.', failure: 'No se pudo completar la solicitud. Revisa la información actual antes de volver a intentarlo.', confirm: 'Confirma que quieres archivar esta categoría.', name: 'Nombre', retry: 'Volver a intentar', back: 'Volver a categorías' }
     : { title: 'Category error', duplicate: 'A category with this name already exists.', invalid: 'Enter a valid category name.', failure: 'The request could not be completed. Review the current information before retrying.', confirm: 'Confirm that you want to archive this category.', name: 'Name', retry: 'Retry', back: 'Back to categories' }

@@ -1,10 +1,10 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, requireSessionRedirect } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, requireSessionRedirect } from './native-form'
 import { archiveClientField, createClientField, createClientFieldBatch, createClientFieldOption, deleteClientField, deleteClientFieldOption, restoreClientField } from './client-fields'
 
 export async function handleClientFieldsForm(request: Request, workspace: string): Promise<Response> {
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' }
+  const headers = { ...SECURITY_HEADERS }
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/client-fields`
   const cookies = getCookies()

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { Alert } from '../../components/ui/alert'
+import { FocusAlert, useFocusOnSignal } from '../../lib/focus-alert'
 import { Textarea } from '../../components/ui/textarea'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { handlePublicIntakeNative, publicIntakeOptions, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
@@ -47,18 +47,13 @@ function IntakeForm({ consentText }: { consentText: string }) {
   const [fieldErrors, setFieldErrors] = useState<IntakeFieldErrors>({})
   const [unavailable, setUnavailable] = useState(false)
   const [submitted, setSubmitted] = useState(false)
-  const submittingRef = useRef(false)
-  const formErrorRef = useRef<HTMLDivElement>(null)
   const thanksRef = useRef<HTMLDivElement>(null)
 
-  const [submitBusy, setSubmitBusyState] = useState<string | null>(null)
-  const setBusyKey = (key: string | null) => { if (!submittingRef.current) setSubmitBusyState(key) }
+  const [submitBusy, setSubmitBusy] = useState<string | null>(null)
   const form = useAppForm(busyFormOptions({
-    busyKey: 'submit', setBusy: setBusyKey,
+    busyKey: 'submit', setBusy: setSubmitBusy,
     defaultValues: { name: '', phone: '', email: '', notes: '', consent: false, website: '' },
     onSubmit: async (value) => {
-      if (submittingRef.current) return
-      submittingRef.current = true
       setFormError(null)
       setFieldErrors({})
       try {
@@ -88,20 +83,12 @@ function IntakeForm({ consentText }: { consentText: string }) {
         }
       } catch {
         setFormError(genericErrorMessage)
-      } finally {
-        submittingRef.current = false
       }
     },
   }))
   const submitting = submitBusy !== null
 
-  useEffect(() => {
-    if (formError) formErrorRef.current?.focus()
-  }, [formError])
-
-  useEffect(() => {
-    if (submitted) thanksRef.current?.focus()
-  }, [submitted])
+  useFocusOnSignal(thanksRef, submitted)
 
   if (unavailable) {
     return <StatePage headingId="intake-heading" title="Form unavailable" text={unavailableMessage} />
@@ -134,9 +121,9 @@ function IntakeForm({ consentText }: { consentText: string }) {
           </p>
 
           {formError ? (
-            <Alert ref={formErrorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
+            <FocusAlert signal={formError} role="alert" variant="destructive" className="mt-4">
               <span>{formError}</span>
-            </Alert>
+            </FocusAlert>
           ) : null}
 
           <form className="mt-4" method="post" action={`/intake/${encodeURIComponent(token)}`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} noValidate>

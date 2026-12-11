@@ -11,7 +11,7 @@ import { useAsyncDebouncer } from '@tanstack/react-pacer'
 import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { createNewEngagement, handleNewEngagementPost, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
-import { withCommonLabels, useLocale } from '../../../../lib/locale'
+import { withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
@@ -108,8 +108,7 @@ function NewEngagementPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same

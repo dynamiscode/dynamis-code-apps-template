@@ -5,7 +5,7 @@ import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Input } from '../../../../../components/ui/input'
-import { withCommonLabels, useLocale } from '../../../../../lib/locale'
+import { withCommonLabels, useLocale, useLabels } from '../../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
@@ -116,8 +116,7 @@ function FileVersionsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case branches to the loader-provided denied view here
   // instead of querying. Valid ids render via FileVersionsContent,
@@ -153,8 +152,7 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   // of widening past it, as before.
   const data = queryData.status !== 'signed-out' && queryData.status !== 'not-found' ? queryData : loaderData
   const queryClient = useQueryClient()
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
 
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)

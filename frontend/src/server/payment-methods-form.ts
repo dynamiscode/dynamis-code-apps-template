@@ -1,11 +1,11 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, localeFromShell, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import { saveWorkspacePaymentMethod } from './payment-methods'
 import { loadShellContext } from './shell'
 
 export async function handlePaymentMethodForm(request: Request, workspace: string): Promise<Response> {
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff' }
+  const headers = { ...SECURITY_HEADERS }
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/transactions/payment-methods`
   const cookies = getCookies()
@@ -24,7 +24,7 @@ export async function handlePaymentMethodForm(request: Request, workspace: strin
   try { outcome = await saveWorkspacePaymentMethod({ data: { workspaceId, csrf, body: { ...(action === 'save' ? { id } : {}), name, enabled } } }) } catch { /* Preserve the submitted draft below. */ }
   if (outcome?.result && (outcome.status === 200 || outcome.status === 201)) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
   if (outcome?.status === 401) return loginRedirect(page, headers)
-  const locale = (await loadShellContext({ data: { workspaceId } }).catch(() => null))?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const locale = localeFromShell(await loadShellContext({ data: { workspaceId } }).catch(() => null))
   const t = locale === 'es'
     ? { title: 'Error del método de pago', invalid: 'Introduce un nombre válido para el método de pago.', last: 'Debe quedar al menos un método de pago habilitado.', failure: 'No se pudo completar la solicitud. Revisa la información actual antes de volver a intentarlo.', name: 'Nombre', enabled: 'Habilitado', retry: 'Volver a intentar', back: 'Volver a métodos de pago' }
     : { title: 'Payment method error', invalid: 'Enter a valid payment method name.', last: 'At least one payment method must remain enabled.', failure: 'The request could not be completed. Review the current information before retrying.', name: 'Name', enabled: 'Enabled', retry: 'Retry', back: 'Back to payment methods' }

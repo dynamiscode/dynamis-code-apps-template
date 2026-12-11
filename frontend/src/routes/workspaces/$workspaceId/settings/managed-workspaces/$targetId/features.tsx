@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../../lib/route-boundaries'
 import { CsrfHidden } from '../../../../../../lib/app-form'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -79,8 +79,7 @@ function ManagedFeaturesPage() {
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided invalid-target view here instead of querying. Valid
@@ -102,8 +101,7 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
   // throws, so the branches below render them unchanged.
   const { data } = useSuspenseQuery(managedFeaturesOptions({ workspaceId, targetId }))
   const search = Route.useSearch()
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
 
   const [context, setContext] = useState<ManagedFeaturesContext | null>(data.status === 'ok' ? data.context : null)
   const [pendingFeature, setPendingFeature] = useState<string | null>(null)

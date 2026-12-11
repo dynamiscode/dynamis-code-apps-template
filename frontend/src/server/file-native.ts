@@ -1,11 +1,11 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { clearSessionOn401, fetchAuthed, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { clearSessionOn401, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, getShellOrNull, localeFromShell, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import { clearSessionCookies } from './session'
 
 export const handleFileNativePost = createServerOnlyFn(async (request: Request, workspace: string, fileId: string, kind: 'copy' | 'versions'): Promise<Response> => {
-  const headers = { 'Cache-Control': 'private, no-store' }
+  const headers = { ...SECURITY_HEADERS }
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/files/${encodeURIComponent(fileId)}/${kind}`
   const cookies = getCookies()
@@ -46,9 +46,8 @@ export const handleFileNativePost = createServerOnlyFn(async (request: Request, 
   if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(page, headers)
   if (kind === 'versions' && response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
 
-  const shellResponse = await fetchAuthed({ session: cookies[sessionCookieName], origin: undefined, requestId: request.headers.get('x-request-id') ?? undefined }, { path: '/_internal/ui/v1/shell-context', method: 'GET' }).catch(() => undefined)
-  const shell = shellResponse?.ok ? await shellResponse.json() : null
-  const es = shell?.user?.locale === 'es'
+  const shell = await getShellOrNull({ session: cookies[sessionCookieName], origin: undefined, requestId: request.headers.get('x-request-id') ?? undefined })
+  const es = localeFromShell(shell) === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const problem = response && !response.ok ? await readProblem(response) : undefined
   const result = kind === 'copy' && response?.ok ? await response.json() : null

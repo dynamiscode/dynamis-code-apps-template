@@ -6,7 +6,7 @@ import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import {
   intakeSettingsOptions,
@@ -103,8 +103,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/intake')
 function IntakeSettingsPage() {
   const { workspaceId: workspaceIdParam } = Route.useParams()
   const routeWorkspaceId = Number(workspaceIdParam)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same

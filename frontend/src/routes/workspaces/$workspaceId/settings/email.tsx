@@ -5,7 +5,7 @@ import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions, type WorkspaceEmailSettingsView } from '../../../../server/workspace-email'
@@ -116,8 +116,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')(
 function WorkspaceEmailSettingsPage() {
   const { workspaceId: workspaceIdParam } = Route.useParams()
   const routeWorkspaceId = Number(workspaceIdParam)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same
@@ -141,8 +140,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
   // loader await.
   const { data } = useSuspenseQuery(workspaceEmailSettingsOptions({ workspaceId: routeWorkspaceId }))
   const search = Route.useSearch()
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const queryClient = useQueryClient()
 
   const email = data.status === 'ok' ? data.email : null

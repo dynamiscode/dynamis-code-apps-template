@@ -7,7 +7,7 @@ import { CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../..
 import { useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createWorkspaceMemberToken,
@@ -147,8 +147,7 @@ function MemberTokensContent() {
     null,
   )
   const errorRef = useRef<HTMLDivElement>(null)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
 
   const ctx = data.status === 'ok' ? data.memberTokens : null
   const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''

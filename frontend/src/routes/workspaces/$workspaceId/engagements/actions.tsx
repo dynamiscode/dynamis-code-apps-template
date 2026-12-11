@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { mutateDueAction, workspaceDueActionsOptions, type DueActionsFilter, type WorkspaceDueActionsQuery } from '../../../../server/engagement-actions'
 import { submitDueActionForm } from '../../../../server/engagement-actions-form'
-import { createLabels, useLocale } from '../../../../lib/locale'
+import { createLabels, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -217,8 +217,7 @@ function DueActionsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) branches to the
   // loader-provided denied view here instead of querying. Valid ids
@@ -255,8 +254,7 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const { data } = useSuspenseQuery(
     workspaceDueActionsOptions(dueActionsQueryFor(routeWorkspaceId, search)),
   )
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const router = useRouter()
 
   const queue = data.status === 'ok' ? data.queue : null

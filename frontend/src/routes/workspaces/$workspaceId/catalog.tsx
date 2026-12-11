@@ -33,7 +33,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../lib/server-table'
-import { withCommonLabels, useLocale, type Locale } from '../../../lib/locale'
+import { withCommonLabels, useLocale, type Locale, useLabels } from '../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { useWindowVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 
@@ -611,8 +611,7 @@ function EditPriceForm({ labels, currencies, csrf, locale, basePath, entry, pric
 function CatalogPage() {
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id case (never prefetched by the loader) renders the denied
   // view here instead of querying. Valid ids render via CatalogContent,

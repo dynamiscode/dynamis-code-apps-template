@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { z } from 'zod'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import { Alert } from '../components/ui/alert'
+import { FocusAlert } from '../lib/focus-alert'
 import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { Input } from '../components/ui/input'
 import type { ShellWorkspace } from '../server/private-ui-types'
@@ -141,9 +141,9 @@ function WorkspaceSelection() {
   const createForm = canCreate ? (
     <>
       {error ? (
-        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
+        <FocusAlert ref={errorRef} role="alert" variant="destructive" className="mt-4">
           <span>{error}</span>
-        </Alert>
+        </FocusAlert>
       ) : null}
       <form className="mt-4" method="post" action="/" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
         <form.AppForm>

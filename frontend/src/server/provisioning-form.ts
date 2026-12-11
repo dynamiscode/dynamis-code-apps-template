@@ -1,7 +1,7 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { fetchAuthed, readProblem, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, loginRedirect, parseWorkspaceParam, retryPage } from './native-form'
-import type { ShellContext, WorkspaceProvisioningContext } from './private-ui-types'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, getShellOrNull, localeFromShell, loginRedirect, parseWorkspaceParam, retryPage } from './native-form'
+import type { WorkspaceProvisioningContext } from './private-ui-types'
 
 const labels = {
   en: { title: 'SCIM provisioning', back: 'Back to SCIM provisioning', failed: 'The request could not be processed. Review the current settings and try again.', confirm: 'Confirm credential revocation to continue.', revoke: 'Revoke the provisioning credential? Your identity provider stops syncing.', role: 'Default role for new users', choose: 'Choose a role', retry: 'Try again', warning: 'Copy this credential now. It will not be shown again.', credential: 'SCIM credential', unavailable: 'The available roles could not be loaded. Return to settings and try again.' },
@@ -12,7 +12,7 @@ export async function handleProvisioningForm(request: Request, workspaceId: stri
   const id = parseWorkspaceParam(workspaceId)
   const origin = request.headers.get('origin')
   const cookies = getCookies()
-  const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'same-origin' }
+  const headers = { ...SECURITY_HEADERS }
   if (id === null || !cookies[sessionCookieName] || !checkOrigin(request)) {
     return new Response('Request not permitted.', { status: 403, headers })
   }
@@ -25,9 +25,8 @@ export async function handleProvisioningForm(request: Request, workspaceId: stri
   }
   const path = `/_internal/ui/v1/workspaces/${id}/settings/provisioning`
   const returnTo = `/workspaces/${id}/settings/provisioning`
-  const shellResponse = await fetchAuthed({ session: cookies[sessionCookieName], origin: undefined, requestId: undefined }, { path: `/_internal/ui/v1/shell-context?workspaceId=${id}`, method: 'GET' })
-  const shell: ShellContext | null = shellResponse.ok ? await shellResponse.json() : null
-  const locale = shell?.user.locale === 'es' ? 'es' : 'en'
+  const shell = await getShellOrNull({ session: cookies[sessionCookieName], origin: undefined, requestId: undefined }, id)
+  const locale = localeFromShell(shell)
   const text = labels[locale]
   const body = operation === 'revoke' ? { confirm: field('confirm') === 'on' } : operation === 'default-role' ? { roleId: field('role_id') } : {}
   const response = await fetchAuthed({ session: cookies[sessionCookieName], origin: origin ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }, { path: `${path}/${operation}`, method: 'POST', csrf, body: JSON.stringify(body) })

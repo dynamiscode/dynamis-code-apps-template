@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { Alert } from './ui/alert'
 import { buttonVariants } from './ui/button'
 import { busyFormOptions, useAppForm } from '../lib/app-form'
+import { PasswordField } from './password-fields'
 import { CardShell, StatePage } from '../lib/state-page'
 
 // Normalized completion outcome shared by both verify flows. Per-flow
@@ -128,13 +129,10 @@ function VerifyTokenFormInner({ token, email, headingId, title, unavailableMessa
 
           <form className="mt-4" method="post" action={formAction} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting}>
             <form.AppField name="password" listeners={{ onChange: () => setPasswordError(null) }}>
-              {(field) => (
-                <field.TextField
-                  type="password"
-                  required
+              {() => (
+                <PasswordField
                   minLength={12}
                   maxLength={1024}
-                  autoComplete="new-password"
                   label="Password"
                   labelClassName="mt-4 block pb-1 text-sm font-semibold"
                   help="The password must be 12 to 1024 UTF-8 bytes."

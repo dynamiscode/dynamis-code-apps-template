@@ -8,7 +8,7 @@ import { useForm, useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../../lib/locale'
 import { CsrfHidden } from '../../../../../lib/app-form'
 import {
   createWorkspaceWebhook,
@@ -117,8 +117,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks
 function WorkspaceWebhooksPage() {
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRouteQuery } from '../../lib/use-route-query'
 import { accountOptions, updateAccountProfile, updateNotificationPreference } from '../../server/account'
 import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../server/private-ui'
@@ -8,9 +9,10 @@ import { clearSessionCookies } from '../../server/session'
 import { Input } from '../../components/ui/input'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { RoutePending } from '../../lib/route-boundaries'
-import { createLabels, useLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLabels } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../lib/table-classes'
+import { useFocusOnSignal } from '../../lib/focus-alert'
 
 type NotificationType = 'security' | 'workspace' | 'system'
 type Theme = 'system' | 'light' | 'dark'
@@ -84,17 +86,8 @@ export const Route = createFileRoute('/account/')({
 
 function AccountPage() {
   const loaderData = Route.useLoaderData()
-  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
-  // via queryClient.query (mandatory, awaited; shared key ['account'] with
-  // /account/language). Hydration-safe: SSR dehydrated entry / client-nav
-  // loader await resolve synchronously at commit; any cold suspend is
-  // covered by pendingComponent inside the shell. Signed-out cannot arrive
-  // from the loader (it redirects), so a refetch returning it keeps the
-  // loader-provided ok view, as before.
-  const { data: queryData } = useSuspenseQuery(accountOptions())
-  const data = queryData.status === 'ok' ? queryData : loaderData
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const data = useRouteQuery(accountOptions(), loaderData)
+  const labels = useLabels(LABELS)
   const router = useRouter()
   const queryClient = useQueryClient()
   const user = data.account.user
@@ -119,8 +112,8 @@ function AccountPage() {
   const profileErrorRef = useRef<HTMLDivElement>(null)
   const notifErrorRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => { if (profileError && !timezoneError && !localeError) profileErrorRef.current?.focus() }, [profileError, timezoneError, localeError])
-  useEffect(() => { if (notifError) notifErrorRef.current?.focus() }, [notifError])
+  useFocusOnSignal(profileErrorRef, profileError && !timezoneError && !localeError ? profileError : null)
+  useFocusOnSignal(notifErrorRef, notifError)
 
   const csrf = data.csrf ?? ''
 

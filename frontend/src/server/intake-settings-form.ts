@@ -1,10 +1,10 @@
 import { getCookies } from '@tanstack/react-start/server'
 import { csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, parseWorkspaceParam, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, localeFromForm, parseWorkspaceParam, retryPage } from './native-form'
 import { mutateIntakeSettings } from './intake-settings'
 
 export async function handleIntakeSettingsForm(request: Request, workspace: string): Promise<Response> {
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' }
+  const headers = { ...SECURITY_HEADERS }
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/intake`
   const cookies = getCookies()
@@ -16,7 +16,7 @@ export async function handleIntakeSettingsForm(request: Request, workspace: stri
   const csrf = value('csrf'), action = value('action'), consent = value('consent')
   if (cookies[sessionCookieName] && (!csrf || csrf !== cookies[csrfCookieName])) return new Response('Forbidden', { status: 403, headers })
   if (action !== 'create' && action !== 'consent' && action !== 'rotate' && action !== 'disable') return new Response('Invalid action', { status: 400, headers })
-  const es = value('locale') === 'es'
+  const es = localeFromForm(form) === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const destructive = action === 'rotate' || action === 'disable'
   const validConsent = action === 'disable' || (consent.trim().length > 0 && consent.length <= 2000)

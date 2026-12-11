@@ -1,10 +1,9 @@
 import { getCookies } from '@tanstack/react-start/server'
-import type { ShellContext } from './private-ui-types'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, getShellOrNull, localeFromShell, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 
 export async function handleWorkspaceMembersForm(request: Request, workspaceId: number): Promise<Response> {
-  const headers = { 'Cache-Control': 'private, no-store' }
+  const headers = { ...SECURITY_HEADERS }
   const base = `/workspaces/${workspaceId}/settings/members`
   const cookies = getCookies()
   if (!checkOrigin(request) || !Number.isSafeInteger(workspaceId) || workspaceId < 1) {
@@ -45,14 +44,7 @@ export async function handleWorkspaceMembersForm(request: Request, workspaceId: 
   }
   let locale: 'en' | 'es' = 'en'
   try {
-    const shellResponse = await fetchAuthed(context, {
-      path: `/_internal/ui/v1/shell-context?workspaceId=${workspaceId}`,
-      method: 'GET',
-    })
-    if (shellResponse.ok) {
-      const shell: ShellContext = await shellResponse.json()
-      if (shell.user.locale === 'es') locale = 'es'
-    }
+    locale = localeFromShell(await getShellOrNull(context, workspaceId))
   } catch {
     // Keep the recovery form available if the shell service is unavailable.
   }

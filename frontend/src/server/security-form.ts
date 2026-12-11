@@ -1,7 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 import type { RecoveryCodesResult, TOTPEnrollment } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
@@ -9,7 +9,7 @@ export const handleSecurityForm = createServerOnlyFn(async (request: Request): P
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
-  const page = (body: string, status = 200) => retryPage({ lang: 'en', title: 'Security', content: body, backLink: { href: '/account/security', label: 'Back to security' }, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
+  const page = (body: string, status = 200) => retryPage({ lang: 'en', title: 'Security', content: body, backLink: { href: '/account/security', label: 'Back to security' }, status, headers: { ...SECURITY_HEADERS } })
   const fail = (message: string, status: number) => page(`<p role="alert">${escapeHTML(message)}</p>`, status)
   const signedOut = requireSessionRedirect({ session, returnTo: '/account/security', headers: { 'Cache-Control': 'private, no-store' } })
   if (signedOut) return signedOut

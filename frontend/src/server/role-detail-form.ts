@@ -1,5 +1,5 @@
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, jsonOrNull, localeFromShell, retryPage } from './native-form'
 import type { RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact, ShellContext } from './private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -43,7 +43,7 @@ function draftFields(draft: Draft, csrf: string): string {
 }
 
 function document(locale: Locale, title: string, body: string, status = 200): Response {
-  return retryPage({ lang: locale, title: escapeHTML(title), content: body, status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
+  return retryPage({ lang: locale, title: escapeHTML(title), content: body, status, headers: { ...SECURITY_HEADERS } })
 }
 
 function editor(context: RoleDetailContext, draft: Draft, csrf: string, action: string, locale: Locale): string {
@@ -119,10 +119,7 @@ export async function handleRoleDetailForm(request: Request, workspaceId: number
   const draft: Draft = { kind: command === 'delete' ? 'delete' : kind, expectedVersion: version, name: value('name'), parentIds: values('parent'), grants: values('grant').map((grant) => { const [permission = '', ...conditions] = grant.split('|'); return { permission, conditions } }), search: value('search'), page }
   const fetchRead = (readPath: string) => fetchAuthed({ session, origin: undefined, requestId }, { path: readPath, method: 'GET' })
   const [contextResponse, shellResponse] = await Promise.all([fetchRead(path), fetchRead(`/_internal/ui/v1/shell-context?workspaceId=${workspaceId}`)])
-  if (shellResponse.ok) {
-    const shell = (await shellResponse.json()) as ShellContext
-    locale = shell.user.locale === 'es' ? 'es' : 'en'
-  }
+  locale = localeFromShell(await jsonOrNull<ShellContext>(shellResponse))
   const t = text[locale]
   if (contextResponse.status === 401) return fail(t.signedOut, 401)
   if (contextResponse.status === 403) return fail(t.denied, 403)

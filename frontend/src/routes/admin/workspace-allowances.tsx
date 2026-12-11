@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useMutation, useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRouteQuery } from '../../lib/use-route-query'
 import { useServerFn } from '@tanstack/react-start'
 import { attestWorkspaceCreator, handleWorkspaceAllowanceNative, setWorkspaceAllowance, workspaceAllowancesOptions } from '../../server/workspace-allowances'
 import type { AttestWorkspaceCreatorRequest, SetWorkspaceAllowanceRequest, WorkspaceAllowanceResult, WorkspaceCreatorAccount } from '../../server/private-ui-types'
 import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
+import { FocusAlert, useFocusOnSignal } from '../../lib/focus-alert'
 import { Checkbox } from '../../components/ui/checkbox'
 import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../lib/app-form'
@@ -85,15 +87,7 @@ export const Route = createFileRoute('/admin/workspace-allowances')({
 
 function WorkspaceAllowancesPage() {
   const loaderData = Route.useLoaderData()
-  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
-  // via queryClient.query (mandatory, awaited). Hydration-safe: SSR
-  // dehydrated entry / client-nav loader await resolve synchronously at
-  // commit; any cold suspend is covered by pendingComponent inside the
-  // shell. 'signed-out' cannot arrive from the loader (it redirects), so
-  // a refetch returning it keeps the loader-provided view, as before.
-  // Local drafts stay untouched (QUERY-24 candidate, not wired here).
-  const { data: queryData } = useSuspenseQuery(workspaceAllowancesOptions())
-  const data = queryData.status !== 'signed-out' ? queryData : loaderData
+  const data = useRouteQuery(workspaceAllowancesOptions(), loaderData)
   const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
@@ -108,7 +102,6 @@ function WorkspaceAllowancesPage() {
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
   const reviewRef = useRef<HTMLDivElement>(null)
-  const deniedRef = useRef<HTMLDivElement>(null)
 
   const accounts: WorkspaceCreatorAccount[] = data.status === 'ok' ? data.accounts : []
   const incomplete = data.status === 'ok' ? data.incomplete : false
@@ -132,11 +125,11 @@ function WorkspaceAllowancesPage() {
   const savingID = allowanceMutation.isPending ? (allowanceMutation.variables?.userId ?? null) : null
   const attesting = attestMutation.isPending
 
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
-  useEffect(() => { if (attestError) errorRef.current?.focus() }, [attestError])
-  useEffect(() => { if (saved || attestDone) successRef.current?.focus() }, [saved, attestDone])
-  useEffect(() => { if (review) reviewRef.current?.focus() }, [review])
-  useEffect(() => { if (data.status === 'denied') deniedRef.current?.focus() }, [data.status])
+  useFocusOnSignal(errorRef, error)
+  useFocusOnSignal(errorRef, attestError)
+  useFocusOnSignal(successRef, saved)
+  useFocusOnSignal(successRef, attestDone)
+  useFocusOnSignal(reviewRef, review)
 
   async function applyResult(result: WorkspaceAllowanceResult, account: WorkspaceCreatorAccount, requestedLimit: number | null) {
     if (result.status === 'review-required') {
@@ -241,12 +234,12 @@ function WorkspaceAllowancesPage() {
           <p className={eyebrowClass}>{labels.eyebrow}</p>
           <h1 className={headingPageClass}>{labels.title}</h1>
         </header>
-        <Alert ref={deniedRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
+        <FocusAlert signal={data.status === 'denied'} role="alert" variant="destructive">
           <span>
             {data.reason === 'mfa-required' ? labels.mfaRequired : labels.forbidden}{' '}
             {data.reason === 'mfa-required' ? <Link className="underline underline-offset-2" to="/account/security">{labels.mfaLink}</Link> : null}
           </span>
-        </Alert>
+        </FocusAlert>
       </div>
     )
   }
@@ -260,14 +253,14 @@ function WorkspaceAllowancesPage() {
       </header>
 
       {error || attestError ? (
-        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
+        <FocusAlert ref={errorRef} role="alert" variant="destructive">
           <span>{error ?? attestError}</span>
-        </Alert>
+        </FocusAlert>
       ) : null}
       {saved || attestDone ? (
-        <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
+        <FocusAlert ref={successRef} role="status" variant="success">
           <span>{attestDone && !saved ? labels.attestedDone : saved ? labels.saved : labels.attestedDone}</span>
-        </Alert>
+        </FocusAlert>
       ) : null}
 
       {incomplete ? (

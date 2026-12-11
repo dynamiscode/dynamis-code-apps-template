@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompleteInvitationProofRequest, CompleteInvitationProofResponse, InvitationProofStatus } from './private-ui-types'
-import { loadTokenPeek, privateUIFetch, readProblem, csrfCookieName, secureCookies, sessionCookieName } from './private-ui'
+import { loadTokenPeek, plantSessionCookies, privateUIFetch, readProblem } from './private-ui'
 
 // The proof token is a credential: it travels only in the JSON body between
 // this server and Go, never in a URL query, log line, or page data. The
@@ -80,14 +80,6 @@ export const completeInvitationProof = createServerFn({ method: 'POST' })
     if (!result.sessionSecret || !result.csrfSecret || !result.expiresAt || !result.workspaceId) {
       throw new Error('Invitation completion handoff is incomplete')
     }
-    const options = {
-      path: '/',
-      secure: secureCookies,
-      httpOnly: true,
-      sameSite: 'lax' as const,
-      expires: new Date(result.expiresAt),
-    }
-    setCookie(sessionCookieName, result.sessionSecret, options)
-    setCookie(csrfCookieName, result.csrfSecret, options)
+    plantSessionCookies(setCookie, { sessionSecret: result.sessionSecret, csrfSecret: result.csrfSecret, expiresAt: result.expiresAt })
     return { outcome: 'created', workspaceId: result.workspaceId, notificationFailed: result.notificationFailed }
   })

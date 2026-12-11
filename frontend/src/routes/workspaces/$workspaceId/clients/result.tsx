@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { clientWriteResultOptions, type ClientWriteResultView } from '../../../../server/client-write-result'
-import { withCommonLabels, useLocale } from '../../../../lib/locale'
+import { withCommonLabels, useLabels } from '../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
@@ -41,8 +41,7 @@ function ClientWriteResultPage() {
   const loaderData = Route.useLoaderData()
   const { workspaceId: workspaceIdParam } = Route.useParams()
   const routeWorkspaceId = Number(workspaceIdParam)
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
   // invalid-id guard renders here, before any loader-dependent render,
   // instead of querying. The loader still early-returns the same
@@ -68,8 +67,7 @@ function ClientWriteResultContent({ workspaceId, loaderData }: { workspaceId: nu
 }
 
 function ClientWriteResultViewComponent({ data }: { data: ClientWriteResultView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
 
   if (data.status === 'denied') {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />

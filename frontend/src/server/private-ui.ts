@@ -189,6 +189,48 @@ export function clearSessionOn401(response: { status: number } | null | undefine
   return true
 }
 
+// Session+CSRF cookie-pair planting (DC-V18): the exact options every
+// sign-in completion site used — path '/', secure per PUBLIC_ORIGIN
+// scheme, httpOnly, sameSite lax, expiring at the Go-issued expiry.
+// ctx is the caller's setCookie (this module is client-imported, so it
+// cannot import react-start/server itself) or a Headers target for
+// native Response handlers; csrfOnly plants only the CSRF cookie.
+export type PlantSessionCookiesInput = {
+  sessionSecret?: string
+  csrfSecret?: string
+  expiresAt: string | Date
+  csrfOnly?: boolean
+}
+
+export type PlantSessionCookieOptions = {
+  path: string
+  secure: boolean
+  httpOnly: boolean
+  sameSite: 'lax'
+  expires: Date
+}
+
+export type PlantSessionCookieSetter = (name: string, value: string, options: PlantSessionCookieOptions) => void
+
+export function plantSessionCookies(ctx: PlantSessionCookieSetter | Headers, input: PlantSessionCookiesInput): void {
+  const options: PlantSessionCookieOptions = {
+    path: '/',
+    secure: secureCookies,
+    httpOnly: true,
+    sameSite: 'lax',
+    expires: input.expiresAt instanceof Date ? input.expiresAt : new Date(input.expiresAt),
+  }
+  const plant = (name: string, value: string) => {
+    if (typeof ctx === 'function') {
+      ctx(name, value, options)
+    } else {
+      ctx.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Path=/;${secureCookies ? ' Secure;' : ''} HttpOnly; SameSite=Lax; Expires=${options.expires.toUTCString()}`)
+    }
+  }
+  if (!input.csrfOnly && input.sessionSecret) plant(sessionCookieName, input.sessionSecret)
+  if (input.csrfSecret) plant(csrfCookieName, input.csrfSecret)
+}
+
 // GET loader skeleton (DC-V2): 401 clears via callback and reports
 // signed-out; per-endpoint denied statuses (and files' 404 -> not-found)
 // map to bare discriminants; any other non-OK throws problem detail.

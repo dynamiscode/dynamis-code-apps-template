@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRouteQuery } from '../../lib/use-route-query'
 import { accountOptions, updateAccountLocale } from '../../server/account'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { Alert } from '../../components/ui/alert'
+import { FocusAlert } from '../../lib/focus-alert'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
@@ -52,15 +54,7 @@ export const Route = createFileRoute('/account/language')({
 
 function LanguagePage() {
   const loaderData = Route.useLoaderData()
-  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
-  // via queryClient.query (mandatory, awaited; shared key ['account'] with
-  // /account). Hydration-safe: SSR dehydrated entry / client-nav loader
-  // await resolve synchronously at commit; any cold suspend is covered by
-  // pendingComponent inside the shell. Signed-out cannot arrive from the
-  // loader (it redirects), so a refetch returning it keeps the
-  // loader-provided ok view, as before.
-  const { data: queryData } = useSuspenseQuery(accountOptions())
-  const data = queryData.status === 'ok' ? queryData : loaderData
+  const data = useRouteQuery(accountOptions(), loaderData)
   const effective = useLocale()
   const labels = LABELS[effective]
   const router = useRouter()
@@ -68,9 +62,6 @@ function LanguagePage() {
 
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  const errorRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   const [submitBusy, setSubmitBusy] = useState<string | null>(null)
   const form = useAppForm(busyFormOptions({
@@ -118,7 +109,7 @@ function LanguagePage() {
             <Alert role="status" variant="success" className="mt-4"><span>{labels.saved}</span></Alert>
           ) : null}
           {error ? (
-            <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none"><span>{error}</span></Alert>
+            <FocusAlert signal={error} role="alert" variant="destructive" className="mt-4"><span>{error}</span></FocusAlert>
           ) : null}
 
           <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}>

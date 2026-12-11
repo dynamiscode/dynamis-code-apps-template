@@ -18,6 +18,7 @@ import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrig
 import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
+import { SECURITY_HEADERS, jsonOrNull, localeFromForm } from './native-form'
 
 export type ClientDetailLoadResult = PostSelectView<{ context: ClientDetailContext; csrf: string | null }>
 
@@ -153,7 +154,7 @@ const TIMELINE_CHANNELS = ['', 'phone', 'whatsapp', 'email', 'in_person', 'other
 // conflict re-renders with the current values and a fresh version. Go
 // rechecks permissions on every mutation.
 export const handleClientDetailNative = createServerOnlyFn(async (request: Request, rawWorkspaceId: string, clientId: string): Promise<Response> => {
-  const headers = { 'Cache-Control': 'private, no-store' }
+  const headers = { ...SECURITY_HEADERS }
   const workspaceId = Number(rawWorkspaceId)
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !clientId) return new Response('Invalid client', { status: 400, headers })
   const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/clients/${encodeURIComponent(clientId)}`
@@ -166,7 +167,7 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const csrf = text('csrf')
   if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
-  const spanish = text('locale') === 'es'
+  const spanish = localeFromForm(form) === 'es'
   const labels = spanish
     ? { title: 'Cliente', back: 'Volver al cliente', save: 'Guardar valor', clear: 'Borrar valor', changed: 'Este cliente cambió. Revisa los valores actuales e inténtalo de nuevo.', current: 'Valor actual', forbidden: 'No tienes permiso para hacer este cambio.', failure: 'Algo salió mal. Vuelve a intentarlo.', invalid: 'Los valores del cliente no son válidos.', nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.', valueInvalid: 'El valor no es válido. Para quitar un valor, usa Borrar.', valueOption: 'Elija una de las opciones de este campo.', timelineText: 'Texto', timelineType: 'Tipo', timelineChannel: 'Canal', timelineAdd: 'Agregar entrada', timelineRequired: 'El texto es obligatorio.', timelineLong: 'El texto debe tener 2.000 caracteres o menos.', timelineInvalid: 'La entrada no es válida.', fields: { display_name: 'Nombre para mostrar', email: 'Correo electrónico', phone: 'Teléfono', notes: 'Notas' } as Record<string, string> }
     : { title: 'Client', back: 'Back to client', save: 'Save value', clear: 'Clear value', changed: 'This client changed. Review the current values and try again.', current: 'Current value', forbidden: 'You do not have permission to make this change.', failure: 'Something went wrong. Try again.', invalid: 'The client values are invalid.', nameRequired: 'The display name is required.', emailInvalid: 'The email address is invalid.', valueInvalid: 'The value is invalid. To remove a value, use Clear.', valueOption: "Choose one of this field's options.", timelineText: 'Text', timelineType: 'Type', timelineChannel: 'Channel', timelineAdd: 'Add entry', timelineRequired: 'Text is required.', timelineLong: 'Text must be 2,000 characters or fewer.', timelineInvalid: 'The entry is invalid.', fields: { display_name: 'Display name', email: 'Email', phone: 'Phone', notes: 'Notes' } as Record<string, string> }
@@ -213,7 +214,7 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const status = response?.status ?? (valid ? 503 : 422)
   const contextResponse = await fetchAuthed(authContext, { path: base, method: 'GET' }).catch(() => undefined)
   if (contextResponse?.status === 403 || contextResponse?.status === 404) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
-  const context = contextResponse?.ok ? (await contextResponse.json().catch(() => null)) as ClientDetailContext | null : null
+  const context = await jsonOrNull<ClientDetailContext>(contextResponse)
   const permitted = operation === 'archive' ? context?.canArchive : operation === 'unarchive' ? context?.canRestore : context?.canUpdate
   if (!context || !permitted) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
   const hidden = (name: string, val: string) => `<input type="hidden" name="${name}" value="${escapeHTML(val)}">`

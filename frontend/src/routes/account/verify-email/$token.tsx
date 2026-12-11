@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { completeEmailVerification, emailVerificationTokenOptions } from '../../../server/email-verification'
@@ -6,6 +6,7 @@ import { Button } from '../../../components/ui/button'
 import { Alert } from '../../../components/ui/alert'
 import { RoutePending } from '../../../lib/route-boundaries'
 import { CardShell, StatePage } from '../../../lib/state-page'
+import { busyFormOptions, useAppForm } from '../../../lib/app-form'
 
 const unavailableMessage = 'The email verification link is invalid or expired. It may already have been used.'
 
@@ -58,8 +59,7 @@ function ConfirmForm() {
   const [formError, setFormError] = useState<string | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const [verified, setVerified] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const submittingRef = useRef(false)
+  const [submitBusy, setSubmitBusy] = useState<string | null>(null)
   const formErrorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
 
@@ -71,30 +71,33 @@ function ConfirmForm() {
     if (verified) successRef.current?.focus()
   }, [verified])
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (submittingRef.current) return
-    setFormError(null)
-    submittingRef.current = true
-    setSubmitting(true)
-    try {
-      const result = await completeEmailVerification({ data: { token } })
-      switch (result.outcome) {
-        case 'verified':
-          setVerified(true)
-          return
-        case 'token_invalid':
-          setUnavailable(true)
-          return
-        default:
-          setFormError(result.detail ?? 'Unable to verify the email. Please try again.')
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setSubmitBusy,
+    defaultValues: {},
+    onSubmit: async () => {
+      setFormError(null)
+      try {
+        const result = await completeEmailVerification({ data: { token } })
+        switch (result.outcome) {
+          case 'verified':
+            setVerified(true)
+            return
+          case 'token_invalid':
+            setUnavailable(true)
+            return
+          default:
+            setFormError(result.detail ?? 'Unable to verify the email. Please try again.')
+        }
+      } catch {
+        setFormError('Unable to verify the email. Please try again.')
       }
-    } catch {
-      setFormError('Unable to verify the email. Please try again.')
-    } finally {
-      submittingRef.current = false
-      setSubmitting(false)
-    }
+    },
+  }))
+  const submitting = submitBusy !== null
+
+  function onSubmit(event: { preventDefault: () => void }) {
+    event.preventDefault()
+    void form.handleSubmit()
   }
 
   if (unavailable) {

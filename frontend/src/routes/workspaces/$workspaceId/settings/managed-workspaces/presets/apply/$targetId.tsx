@@ -8,7 +8,7 @@ import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../li
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../../lib/use-error-notice'
 import type { ManagementPresetControls, PresetPreviewResult } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
@@ -207,8 +207,7 @@ function PresetApplyPage() {
 }
 
 function PresetApplyStatusView({ data, workspaceId }: { data: PresetApplyView; workspaceId: number }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   if (data.status === 'signed-out') {
     return (
       <main>

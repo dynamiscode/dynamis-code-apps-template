@@ -2,10 +2,10 @@ import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import type { ManagedConnectionsContext, ManagedFeaturesContext } from './private-ui-types'
 import { fetchAuthed, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, localeFromHeader, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
 
 export const handleManagedWorkspaceForm = createServerOnlyFn(async (request: Request, workspaceId: number, targetId: number, kind: 'features' | 'connections'): Promise<Response> => {
-  const headers = { 'Cache-Control': 'private, no-store' }
+  const headers = { ...SECURITY_HEADERS }
   const base = `/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}`
   if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !Number.isSafeInteger(targetId) || targetId <= 0) return new Response('Invalid workspace', { status: 400, headers })
   if (!checkOrigin(request)) return new Response('Forbidden', { status: 403, headers })
@@ -37,7 +37,7 @@ export const handleManagedWorkspaceForm = createServerOnlyFn(async (request: Req
   const response = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}${suffix}`, method: 'POST', csrf, body })
   if (response.status === 401) return loginRedirect(base, headers)
   if (response.ok) return new Response(null, { status: 303, headers: { ...headers, Location: `${base}?saved=1` } })
-  const es = request.headers.get('accept-language')?.toLowerCase().startsWith('es') ?? false
+  const es = localeFromHeader(request) === 'es'
   const text = es
     ? { title: 'No se pudo guardar el cambio', failed: 'Revisa la selección e inténtalo de nuevo.', stale: 'La configuración cambió. Revisa la información actual antes de confirmar.', feature: 'Función', restriction: 'Restricción solicitada', current: 'Estado actual', restrict: 'Restringir', allow: 'Permitir', apply: 'Aplicar conexión', remove: 'Quitar conexión', retry: 'Confirmar de nuevo', back: 'Volver a revisar', target: 'Espacio', provider: 'Proveedor', sender: 'Remitente', source: 'Origen', locked: 'Bloqueada', local: 'Local', instance: 'Predeterminada de la instancia', unavailable: 'La configuración actual no está disponible. Vuelve a revisarla.' }
     : { title: 'The change could not be saved', failed: 'Review your selection and try again.', stale: 'The settings changed. Review the current information before confirming.', feature: 'Feature', restriction: 'Requested restriction', current: 'Current state', restrict: 'Restrict', allow: 'Allow', apply: 'Apply connection', remove: 'Remove connection', retry: 'Confirm again', back: 'Return to review', target: 'Workspace', provider: 'Provider', sender: 'Sender', source: 'Source', locked: 'Locked', local: 'Local', instance: 'Instance default', unavailable: 'Current settings are unavailable. Return to review them.' }

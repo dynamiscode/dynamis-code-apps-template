@@ -1,14 +1,14 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
-import { checkOrigin, escapeHTML, hiddenField, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, localeFromHeader, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
 import type { WorkspaceSchedulingContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
 export const handleSchedulingCreate = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const workspaceId = parseWorkspaceParam(workspace, { safe: true })
   const base = `/workspaces/${encodeURIComponent(workspace)}/scheduling`
-  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin' }
+  const headers = { ...SECURITY_HEADERS }
   const fail = (status: number, message: string) => new Response(escapeHTML(message), { status, headers })
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   const cookies = getCookies()
@@ -83,7 +83,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
       default:
         return fail(400, 'Invalid request.')
     }
-    const spanish = request.headers.get('accept-language')?.toLowerCase().startsWith('es') ?? false
+    const spanish = localeFromHeader(request) === 'es'
     const t = (en: string, es: string) => spanish ? es : en
     const input = (name: string, label: string, type = 'text', current = value(name)) =>
       `<label>${escapeHTML(label)} <input type="${type}" name="${name}" value="${escapeHTML(current)}"></label><br>`
@@ -126,7 +126,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
   if (!context.schedulingEnabled || !context.canCreateResource) return fail(403, 'You do not have permission to create a resource.')
   const name = value('name')
   const userId = value('user_id')
-  const spanish = request.headers.get('accept-language')?.toLowerCase().startsWith('es') ?? false
+  const spanish = localeFromHeader(request) === 'es'
   const t = (en: string, es: string) => spanish ? es : en
   const retry = (status: number, message: string) => {
     const members = context.members ?? []

@@ -5,7 +5,7 @@ import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, type Locale, useLabels } from '../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { CsrfHidden, useAppForm } from '../../../../../lib/app-form'
@@ -179,8 +179,7 @@ function RoleDetailPage() {
 }
 
 function RoleDetailStatusView({ data }: { data: RoleDetailView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   if (data.status === 'signed-out') {
     return (
       <main>

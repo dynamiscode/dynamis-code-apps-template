@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLabels } from '../../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
@@ -114,8 +114,7 @@ function PresetInvitationPage() {
 }
 
 function PresetInvitationStatusView({ data }: { data: PresetInvitationView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
   const deniedRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => { if (data.status === 'denied') deniedRef.current?.focus() }, [data.status])
   if (data.status === 'signed-out') {
@@ -138,8 +137,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   // as resolved values, not throws, so their branches below render
   // unchanged; headingRef mount-focus below is preserved.
   const { data } = useSuspenseQuery(presetInvitationOptions({ workspaceId: routeWorkspaceId }))
-  const locale = useLocale()
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
 
   const context = data.status === 'ok' ? data.context : null
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''

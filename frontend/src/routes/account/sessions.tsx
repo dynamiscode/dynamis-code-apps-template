@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { sessionsOptions, revokeSession } from '../../server/sessions'
-import { useMutation, useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRouteQuery } from '../../lib/use-route-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { useServerFn } from '@tanstack/react-start'
 import type { AccountSession } from '../../server/private-ui-types'
@@ -9,7 +10,7 @@ import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, csrfCookieName, sessionCookieName } from '../../server/private-ui'
 import { clearSessionCookies } from '../../server/session'
 import { Button } from '../../components/ui/button'
-import { Alert } from '../../components/ui/alert'
+import { FocusAlert } from '../../lib/focus-alert'
 import { Badge } from '../../components/ui/badge'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, intlLocale, type Locale } from '../../lib/locale'
@@ -91,15 +92,7 @@ function formatDate(locale: Locale, iso: string): string {
 
 function SessionsPage() {
   const loaderData = Route.useLoaderData()
-  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
-  // via queryClient.query (mandatory, awaited). Hydration-safe: SSR
-  // dehydrated entry / client-nav loader await resolve synchronously at
-  // commit; any cold suspend is covered by pendingComponent inside the
-  // shell. Signed-out cannot arrive from the loader (it redirects), so a
-  // refetch returning it keeps the loader-provided ok view, as before.
-  // QUERY-21 mutation below untouched.
-  const { data: queryData } = useSuspenseQuery(sessionsOptions())
-  const data = queryData.status === 'ok' ? queryData : loaderData
+  const data = useRouteQuery(sessionsOptions(), loaderData)
   const locale = useLocale()
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
@@ -116,11 +109,6 @@ function SessionsPage() {
   const revokingID = revokeMutation.isPending ? (revokeMutation.variables?.id ?? null) : null
   const [error, setError] = useState<string | null>(null)
   const [revoked, setRevoked] = useState(false)
-  const errorRef = useRef<HTMLDivElement>(null)
-  const successRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
-  useEffect(() => { if (revoked) successRef.current?.focus() }, [revoked])
 
   async function onRevoke(session: AccountSession) {
     if (revokeMutation.isPending) return
@@ -227,14 +215,14 @@ function SessionsPage() {
       </header>
 
       {error ? (
-        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
+        <FocusAlert signal={error} role="alert" variant="destructive">
           <span>{error}</span>
-        </Alert>
+        </FocusAlert>
       ) : null}
       {revoked && !error ? (
-        <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
+        <FocusAlert signal={revoked} role="status" variant="success">
           <span>{labels.revokedFeedback}</span>
-        </Alert>
+        </FocusAlert>
       ) : null}
 
       {sessions.length === 0 ? (
