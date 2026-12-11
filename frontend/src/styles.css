@@ -3,21 +3,69 @@
   themes: light --default, dark --prefersdark;
 }
 
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --shadcn-background: oklch(100% 0 0);
+  --shadcn-foreground: oklch(21% 0.006 285.885);
+  --shadcn-muted: oklch(98% 0 0);
+  --shadcn-border: oklch(95% 0 0);
+  --shadcn-primary: oklch(45% 0.24 277.023);
+  --shadcn-primary-foreground: oklch(93% 0.034 272.788);
+  --shadcn-secondary: oklch(65% 0.241 354.308);
+  --shadcn-secondary-foreground: oklch(94% 0.028 342.258);
+  --shadcn-accent: oklch(77% 0.152 181.912);
+  --shadcn-accent-foreground: oklch(38% 0.063 188.416);
+  --shadcn-destructive: oklch(71% 0.194 13.428);
+  --shadcn-destructive-foreground: oklch(27% 0.105 12.094);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --shadcn-background: oklch(25.33% 0.016 252.42);
+    --shadcn-foreground: oklch(97.807% 0.029 256.847);
+    --shadcn-muted: oklch(23.26% 0.014 253.1);
+    --shadcn-border: oklch(21.15% 0.012 254.09);
+    --shadcn-primary: oklch(58% 0.233 277.117);
+    --shadcn-primary-foreground: oklch(96% 0.018 272.314);
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --shadcn-background: oklch(25.33% 0.016 252.42);
+  --shadcn-foreground: oklch(97.807% 0.029 256.847);
+  --shadcn-muted: oklch(23.26% 0.014 253.1);
+  --shadcn-border: oklch(21.15% 0.012 254.09);
+  --shadcn-primary: oklch(58% 0.233 277.117);
+  --shadcn-primary-foreground: oklch(96% 0.018 272.314);
+  --shadcn-secondary: oklch(65% 0.241 354.308);
+  --shadcn-secondary-foreground: oklch(94% 0.028 342.258);
+  --shadcn-accent: oklch(77% 0.152 181.912);
+  --shadcn-accent-foreground: oklch(38% 0.063 188.416);
+  --shadcn-destructive: oklch(71% 0.194 13.428);
+  --shadcn-destructive-foreground: oklch(27% 0.105 12.094);
+}
+
 @theme inline {
-  --color-background: var(--color-base-100);
-  --color-foreground: var(--color-base-content);
-  --color-card: var(--color-base-100);
-  --color-card-foreground: var(--color-base-content);
-  --color-muted: var(--color-base-200);
-  --color-border: var(--color-base-300);
-  --color-primary-foreground: var(--color-primary-content);
-  --color-secondary-foreground: var(--color-secondary-content);
-  --color-destructive: var(--color-error);
-  --color-destructive-foreground: var(--color-error-content);
-  --color-muted-foreground: color-mix(in oklab, var(--color-base-content) 65%, transparent);
-  --color-accent-foreground: var(--color-accent-content);
-  --color-input: color-mix(in oklab, var(--color-base-content) 60%, var(--color-base-100));
-  --color-ring: var(--color-primary);
+  --color-background: var(--shadcn-background);
+  --color-foreground: var(--shadcn-foreground);
+  --color-card: var(--shadcn-background);
+  --color-card-foreground: var(--shadcn-foreground);
+  --color-muted: var(--shadcn-muted);
+  --color-border: var(--shadcn-border);
+  --color-primary: var(--shadcn-primary);
+  --color-primary-foreground: var(--shadcn-primary-foreground);
+  --color-secondary: var(--shadcn-secondary);
+  --color-secondary-foreground: var(--shadcn-secondary-foreground);
+  --color-destructive: var(--shadcn-destructive);
+  --color-destructive-foreground: var(--shadcn-destructive-foreground);
+  --color-muted-foreground: color-mix(in oklab, var(--shadcn-foreground) 65%, transparent);
+  --color-accent: var(--shadcn-accent);
+  --color-accent-foreground: var(--shadcn-accent-foreground);
+  --color-input: color-mix(in oklab, var(--shadcn-foreground) 60%, var(--shadcn-background));
+  --color-ring: var(--shadcn-primary);
 }
 
 /* Skip link: visually hidden until focused, then first in tab order. */
@@ -33,7 +81,7 @@
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-base-content, #172033);
+  outline: 2px solid var(--shadcn-foreground);
   outline-offset: 2px;
 }
 
