@@ -524,7 +524,7 @@ function WorkspaceClientsPage() {
                     key={value}
                     className={buttonVariants({ variant: archived === value ? 'default' : 'outline', className: 'min-h-11' })}
                     href={hrefFor(pagePath, search, { archived: value, page: 1, filter: search.filter?.filter((f) => !f.startsWith('archiveStatus:')) })}
-                    aria-pressed={archived === value}
+                    aria-current={archived === value ? 'true' : undefined}
                   >
                     {label}
                     {value === 'archived' && context.archivedCount > 0 ? ` (${context.archivedCount})` : ''}

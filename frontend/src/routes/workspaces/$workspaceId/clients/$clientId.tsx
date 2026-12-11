@@ -10,6 +10,7 @@ import {
   addClientTimelineEntry,
   archiveClient,
   clearClientValue,
+  handleClientDetailNative,
   loadClientDetail,
   setClientValue,
   unarchiveClient,
@@ -115,10 +116,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
   head: ({ loaderData }) => ({
     meta: [{ title: loaderData?.status === 'ok' ? loaderData.headTitle : 'Client' }],
   }),
+  server: { handlers: { POST: ({ request, params }) => handleClientDetailNative(request, params.workspaceId, params.clientId) } },
   component: ClientDetailPage,
 })
 
 type Labels = Record<string, string>
+type NativeFormProps = { actionPath: string; csrf: string; locale: Locale; version: number }
 type ProblemLike = { code?: string; fields?: Record<string, string> } | null
 
 function problemText(labels: Labels, outcome: ClientDetailOutcome<unknown>, kind: 'field' | 'value' | 'timeline'): string {
@@ -176,6 +179,7 @@ function ClientDetailPage() {
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const version = context.client.version
   const base = `/workspaces/${encodeURIComponent(params.workspaceId)}`
+  const native: NativeFormProps = { actionPath: `${base}/clients/${encodeURIComponent(clientId)}`, csrf, locale, version }
   const refresh = () => router.invalidate()
 
   async function run<T>(action: () => Promise<ClientDetailOutcome<T>>, kind: 'field' | 'value' | 'timeline'): Promise<boolean> {
@@ -265,17 +269,17 @@ function ClientDetailPage() {
         <h2 id="client-heading" className="sr-only">{context.client.displayName}</h2>
         <dl className="grid grid-cols-1 gap-y-1">
           <CommonField
-            labels={labels} field="display_name" label={labels.displayName} saved={context.client.displayName}
+            native={native} labels={labels} field="display_name" label={labels.displayName} saved={context.client.displayName}
             inputType="text" maxLength={200} required canUpdate={context.canUpdate} busy={busy}
             onSave={(value) => run(() => updateClientField({ data: { workspaceId, clientId, csrf, body: { field: 'display_name', value, version } } }), 'field')}
           />
           <CommonField
-            labels={labels} field="email" label={labels.email} saved={context.client.email}
+            native={native} labels={labels} field="email" label={labels.email} saved={context.client.email}
             inputType="email" maxLength={254} canUpdate={context.canUpdate} busy={busy}
             onSave={(value) => run(() => updateClientField({ data: { workspaceId, clientId, csrf, body: { field: 'email', value, version } } }), 'field')}
           />
           <CommonField
-            labels={labels} field="phone" label={labels.phone} saved={context.client.phone}
+            native={native} labels={labels} field="phone" label={labels.phone} saved={context.client.phone}
             inputType="tel" maxLength={50} canUpdate={context.canUpdate} busy={busy}
             onSave={(value) => run(() => updateClientField({ data: { workspaceId, clientId, csrf, body: { field: 'phone', value, version } } }), 'field')}
           />
@@ -283,7 +287,7 @@ function ClientDetailPage() {
         <div className="mt-6">
           <h3 className="text-sm font-semibold">{labels.notes}</h3>
           <NotesField
-            labels={labels} saved={context.client.notes} canUpdate={context.canUpdate} busy={busy}
+            native={native} labels={labels} saved={context.client.notes} canUpdate={context.canUpdate} busy={busy}
             onSave={(value) => run(() => updateClientField({ data: { workspaceId, clientId, csrf, body: { field: 'notes', value, version } } }), 'field')}
           />
         </div>
@@ -298,7 +302,7 @@ function ClientDetailPage() {
             <dl className="mt-3 grid grid-cols-1 gap-y-4">
               {context.customValues.map((row) => (
                 <CustomValueField
-                  key={row.fieldId} labels={labels} locale={locale} row={row}
+                  native={native} key={row.fieldId} labels={labels} locale={locale} row={row}
                   canUpdate={context.canUpdate} busy={busy}
                   onSave={(value) => run(() => setClientValue({ data: { workspaceId, clientId, csrf, fieldId: row.fieldId, body: { value, version } } }), 'value')}
                   onClear={() => run(() => clearClientValue({ data: { workspaceId, clientId, csrf, fieldId: row.fieldId, body: { version } } }), 'value')}
@@ -384,7 +388,7 @@ function ClientDetailPage() {
 
         {context.canUpdate ? (
           <TimelineForm
-            labels={labels} locale={locale} busy={busy}
+            native={native} labels={labels} locale={locale} busy={busy}
             correctionOptions={context.timeline.map((entry) => ({ id: entry.id, text: entry.text }))}
             onSubmit={async (body) => {
               const ok = await run(
@@ -401,6 +405,7 @@ function ClientDetailPage() {
 }
 
 function CommonField(props: {
+  native: NativeFormProps
   labels: Labels
   field: string
   label: string
@@ -430,11 +435,16 @@ function CommonField(props: {
       <dt className="mt-3 text-sm font-semibold first:mt-0">{props.label}{props.required ? '' : ` ${labels.optional}`}</dt>
       <dd className="min-w-0 break-words">
         {editing ? (
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
+          <form className="flex flex-wrap items-end gap-2" method="post" action={props.native.actionPath} onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
+            <input type="hidden" name="csrf" value={props.native.csrf} />
+            <input type="hidden" name="locale" value={props.native.locale} />
+            <input type="hidden" name="operation" value="field" />
+            <input type="hidden" name="field" value={props.field} />
+            <input type="hidden" name="version" value={props.native.version} />
             <div className="min-w-0 flex-1">
               <label htmlFor={inputId} className="sr-only">{props.label}</label>
               <Input
-                id={inputId} type={props.inputType} required={props.required} maxLength={props.maxLength} autoComplete="off"
+                id={inputId} name="value" type={props.inputType} required={props.required} maxLength={props.maxLength} autoComplete="off"
                 value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)}
                 className="min-h-11 w-full"
               />
@@ -443,10 +453,26 @@ function CommonField(props: {
             <Button type="button" variant="secondary" className="min-h-11" disabled={props.busy} onClick={() => { setDraft(props.saved); setEditing(false) }}>{labels.cancel}</Button>
           </form>
         ) : (
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 break-words">{props.saved || labels.valueNone}</span>
-            <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
-          </span>
+          <>
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 break-words">{props.saved || labels.valueNone}</span>
+              <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
+            </span>
+            <noscript>
+              <form className="flex flex-wrap items-end gap-2" method="post" action={props.native.actionPath}>
+                <input type="hidden" name="csrf" value={props.native.csrf} />
+                <input type="hidden" name="locale" value={props.native.locale} />
+                <input type="hidden" name="operation" value="field" />
+                <input type="hidden" name="field" value={props.field} />
+                <input type="hidden" name="version" value={props.native.version} />
+                <div className="min-w-0 flex-1">
+                  <label htmlFor={`${inputId}-noscript`} className="sr-only">{props.label}</label>
+                  <input id={`${inputId}-noscript`} name="value" type={props.inputType} required={props.required} maxLength={props.maxLength} autoComplete="off" defaultValue={props.saved} className="min-h-11 w-full" />
+                </div>
+                <button type="submit" className="min-h-11">{labels.save}</button>
+              </form>
+            </noscript>
+          </>
         )}
       </dd>
     </>
@@ -454,6 +480,7 @@ function CommonField(props: {
 }
 
 function NotesField(props: {
+  native: NativeFormProps
   labels: Labels
   saved: string
   canUpdate: boolean
@@ -474,14 +501,31 @@ function NotesField(props: {
       <div>
         <p className="whitespace-pre-wrap break-words">{props.saved || labels.valueNone}</p>
         <Button type="button" variant="ghost" size="sm" className="mt-1 min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
+        <noscript>
+          <form method="post" action={props.native.actionPath}>
+            <input type="hidden" name="csrf" value={props.native.csrf} />
+            <input type="hidden" name="locale" value={props.native.locale} />
+            <input type="hidden" name="operation" value="field" />
+            <input type="hidden" name="field" value="notes" />
+            <input type="hidden" name="version" value={props.native.version} />
+            <label htmlFor="inline-notes-noscript" className="sr-only">{labels.notes}</label>
+            <textarea id="inline-notes-noscript" name="value" maxLength={5000} defaultValue={props.saved} className="min-h-24 w-full" />
+            <button type="submit" className="min-h-11">{labels.save}</button>
+          </form>
+        </noscript>
       </div>
     )
   }
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
+    <form method="post" action={props.native.actionPath} onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
+      <input type="hidden" name="csrf" value={props.native.csrf} />
+      <input type="hidden" name="locale" value={props.native.locale} />
+      <input type="hidden" name="operation" value="field" />
+      <input type="hidden" name="field" value="notes" />
+      <input type="hidden" name="version" value={props.native.version} />
       <label htmlFor="inline-notes" className="sr-only">{labels.notes}</label>
       <Textarea
-        id="inline-notes" maxLength={5000} value={draft} disabled={props.busy}
+        id="inline-notes" name="value" maxLength={5000} value={draft} disabled={props.busy}
         onChange={(e) => setDraft(e.target.value)} className="min-h-24 w-full"
       />
       <div className="mt-2 flex flex-wrap gap-2">
@@ -499,6 +543,7 @@ function displayFor(labels: Labels, row: ClientDetailValue): string {
 }
 
 function CustomValueField(props: {
+  native: NativeFormProps
   labels: Labels
   locale: Locale
   row: ClientDetailValue
@@ -518,27 +563,75 @@ function CustomValueField(props: {
       <dt className="text-sm font-semibold">{row.label}</dt>
       <dd className="min-w-0 break-words">
         {!props.canUpdate || !editing ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <span>{display}</span>
+          <>
+            <span className="flex flex-wrap items-center gap-2">
+              <span>{display}</span>
+              {props.canUpdate ? (
+                <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
+              ) : null}
+            </span>
             {props.canUpdate ? (
-              <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
+              <noscript>
+                <form className="flex flex-wrap items-end gap-2" method="post" action={props.native.actionPath}>
+                  <input type="hidden" name="csrf" value={props.native.csrf} />
+                  <input type="hidden" name="locale" value={props.native.locale} />
+                  <input type="hidden" name="operation" value="value" />
+                  <input type="hidden" name="fieldId" value={row.fieldId} />
+                  <input type="hidden" name="version" value={props.native.version} />
+                  <label htmlFor={`${inputId}-noscript`} className="sr-only">{row.label}</label>
+                  {row.type === 'yes_no' ? (
+                    <select id={`${inputId}-noscript`} name="value" required defaultValue={row.value ?? ''} className="min-h-11 w-full">
+                      <option value="" disabled>{labels.chooseValue}</option>
+                      <option value="true">{labels.yes}</option>
+                      <option value="false">{labels.no}</option>
+                    </select>
+                  ) : row.type === 'single_choice' ? (
+                    <select id={`${inputId}-noscript`} name="value" required defaultValue={row.value ?? ''} className="min-h-11 w-full">
+                      <option value="" disabled>{labels.chooseValue}</option>
+                      {row.choices.map((choice) => (
+                        <option key={choice.value} value={choice.value}>{choice.label}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input id={`${inputId}-noscript`} name="value" type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'} defaultValue={row.value ?? ''} className="min-h-11 w-full" />
+                  )}
+                  <button type="submit" className="min-h-11">{labels.save}</button>
+                </form>
+                {row.value != null ? (
+                  <form method="post" action={props.native.actionPath}>
+                    <input type="hidden" name="csrf" value={props.native.csrf} />
+                    <input type="hidden" name="locale" value={props.native.locale} />
+                    <input type="hidden" name="operation" value="clear-value" />
+                    <input type="hidden" name="fieldId" value={row.fieldId} />
+                    <input type="hidden" name="version" value={props.native.version} />
+                    <button type="submit" className="min-h-11">{labels.clear}</button>
+                  </form>
+                ) : null}
+              </noscript>
             ) : null}
-          </span>
+          </>
         ) : (
           <form
             className="flex flex-wrap items-end gap-2"
+            method="post"
+            action={props.native.actionPath}
             onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}
           >
+            <input type="hidden" name="csrf" value={props.native.csrf} />
+            <input type="hidden" name="locale" value={props.native.locale} />
+            <input type="hidden" name="operation" value="value" />
+            <input type="hidden" name="fieldId" value={row.fieldId} />
+            <input type="hidden" name="version" value={props.native.version} />
             <div className="min-w-0 flex-1">
               <label htmlFor={inputId} className="sr-only">{row.label}</label>
               {row.type === 'yes_no' ? (
-                <NativeSelect id={inputId} value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="min-h-11 w-full">
+                <NativeSelect id={inputId} name="value" value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="min-h-11 w-full">
                   <option value="" disabled>{labels.chooseValue}</option>
                   <option value="true">{labels.yes}</option>
                   <option value="false">{labels.no}</option>
                 </NativeSelect>
               ) : row.type === 'single_choice' ? (
-                <NativeSelect id={inputId} value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="min-h-11 w-full">
+                <NativeSelect id={inputId} name="value" value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="min-h-11 w-full">
                   <option value="" disabled>{labels.chooseValue}</option>
                   {row.choices.map((choice) => (
                     <option key={choice.value} value={choice.value}>{choice.label}</option>
@@ -546,7 +639,7 @@ function CustomValueField(props: {
                 </NativeSelect>
               ) : (
                 <Input
-                  id={inputId} type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}
+                  id={inputId} name="value" type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}
                   value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)}
                   className="min-h-11 w-full"
                 />
@@ -570,6 +663,7 @@ function CustomValueField(props: {
 }
 
 function TimelineForm(props: {
+  native: NativeFormProps
   labels: Labels
   locale: Locale
   busy: boolean
@@ -585,6 +679,8 @@ function TimelineForm(props: {
   return (
     <form
       className="mt-6 border-t border-border pt-4"
+      method="post"
+      action={props.native.actionPath}
       onSubmit={async (e) => {
         e.preventDefault()
         setFieldError(null)
@@ -593,11 +689,14 @@ function TimelineForm(props: {
         if (ok) { setText(''); setCorrectsId('') }
       }}
     >
+      <input type="hidden" name="csrf" value={props.native.csrf} />
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="operation" value="timeline" />
       <h3 className="text-lg font-semibold">{labels.timelineAdd}</h3>
       <div className="mt-3">
         <label htmlFor="timeline-text" className="block font-medium">{labels.timelineText}</label>
         <Textarea
-          id="timeline-text" required maxLength={2000} value={text} disabled={props.busy}
+          id="timeline-text" name="text" required maxLength={2000} value={text} disabled={props.busy}
           aria-invalid={fieldError ? true : undefined}
           aria-describedby={fieldError ? 'timeline-text-error' : undefined}
           onChange={(e) => setText(e.target.value)} className="mt-1 min-h-32 w-full"
@@ -607,7 +706,7 @@ function TimelineForm(props: {
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="timeline-type" className="block font-medium">{labels.timelineType}</label>
-          <NativeSelect id="timeline-type" value={type} disabled={props.busy} onChange={(e) => setType(e.target.value)} className="mt-1 min-h-11 w-full">
+          <NativeSelect id="timeline-type" name="type" value={type} disabled={props.busy} onChange={(e) => setType(e.target.value)} className="mt-1 min-h-11 w-full">
             {Object.entries(TYPE_LABELS[locale]).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
@@ -615,7 +714,7 @@ function TimelineForm(props: {
         </div>
         <div>
           <label htmlFor="timeline-channel" className="block font-medium">{labels.timelineChannel} {labels.optional}</label>
-          <NativeSelect id="timeline-channel" value={channel} disabled={props.busy} onChange={(e) => setChannel(e.target.value)} className="mt-1 min-h-11 w-full">
+          <NativeSelect id="timeline-channel" name="channel" value={channel} disabled={props.busy} onChange={(e) => setChannel(e.target.value)} className="mt-1 min-h-11 w-full">
             {Object.entries(CHANNEL_LABELS[locale]).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
@@ -626,7 +725,7 @@ function TimelineForm(props: {
         <summary className="cursor-pointer font-medium">{labels.timelineCorrects} {labels.optional}</summary>
         <div className="mt-2">
           <label htmlFor="timeline-corrects" className="block font-medium">{labels.timelineCorrects} {labels.optional}</label>
-          <NativeSelect id="timeline-corrects" value={correctsId} disabled={props.busy} onChange={(e) => setCorrectsId(e.target.value)} className="mt-1 min-h-11 w-full">
+          <NativeSelect id="timeline-corrects" name="correctsId" value={correctsId} disabled={props.busy} onChange={(e) => setCorrectsId(e.target.value)} className="mt-1 min-h-11 w-full">
             <option value="">{labels.timelineNone}</option>
             {props.correctionOptions.map((entry) => (
               <option key={entry.id} value={entry.id}>{entry.id} — {entry.text}</option>

@@ -106,7 +106,7 @@ function WorkspaceHomePage() {
             {home.dueActions.map((action, index) => (
               <li
                 key={`${action.engagementId}-${action.dueDate}-${index}`}
-                className={`rounded-2xl border border-border bg-background p-3 ${index === 0 ? 'border-l-4 border-l-[#F2B544]' : ''}`}
+                className={`rounded-2xl border border-border bg-background p-3 ${index === 0 ? 'border-l-4 border-l-warning' : ''}`}
               >
                 {index === 0 ? <span className="sr-only">{labels.highestPriority}</span> : null}
                 <p className="font-medium">

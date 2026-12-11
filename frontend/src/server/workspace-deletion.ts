@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   CancelWorkspaceDeletionResult,
@@ -7,7 +7,7 @@ import type {
   ScheduleWorkspaceDeletionResult,
   WorkspaceDeletionPreview,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceDeletionLoadResult =
@@ -106,3 +106,64 @@ export const cancelWorkspaceDeletion = createServerFn({ method: 'POST' })
         undefined,
       ),
   )
+
+const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
+
+// Ordinary POST (not a serverFn) so delete, schedule, and cancel-scheduled
+// work with JavaScript disabled. Failures re-render a recovery form carrying
+// a fresh preview/consequence token (conflict recovery), preserving the
+// chosen date; Go rechecks owner permission on every call.
+export const handleWorkspaceDeletionNative = createServerOnlyFn(async (request: Request, rawWorkspaceId: string): Promise<Response> => {
+  const headers = { 'Cache-Control': 'private, no-store' }
+  const workspaceId = Number(rawWorkspaceId)
+  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
+  const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/settings/deletion`
+  const cookies = getCookies()
+  const login = () => new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+  if (!cookies['__Host-session']) return login()
+  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
+  let form: FormData
+  try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
+  const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
+  const csrf = text('csrf')
+  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+  const spanish = text('locale') === 'es'
+  const labels = spanish
+    ? { title: 'Eliminar espacio de trabajo', confirm: 'Entiendo las consecuencias indicadas arriba.', deleteNow: 'Eliminar ahora', date: 'Fecha y hora de eliminación (UTC)', schedule: 'Programar eliminación', cancelScheduled: 'Cancelar eliminación programada', scheduled: 'Eliminación programada', changed: 'Las consecuencias cambiaron. Revisa la vista actual antes de confirmar de nuevo.', root: 'Los espacios raíz no gestionados no se pueden eliminar. Contacta con un administrador de la instancia para obtener ayuda.', invalid: 'Comprueba la confirmación y la fecha futura de eliminación e inténtalo de nuevo.', failure: 'No se pudo completar la solicitud. Revisa la información actual e inténtalo de nuevo.', denied: 'Este espacio de trabajo no está disponible con tus permisos actuales.', back: 'Volver' }
+    : { title: 'Delete workspace', confirm: 'I understand the consequences shown above.', deleteNow: 'Delete now', date: 'Deletion date and time (UTC)', schedule: 'Schedule deletion', cancelScheduled: 'Cancel scheduled deletion', scheduled: 'Scheduled deletion', changed: 'The consequences changed. Review the current preview before confirming again.', root: 'Unmanaged root workspaces cannot be deleted. Contact an instance administrator for help.', invalid: 'Check the confirmation and future deletion date, then try again.', failure: 'The request could not be completed. Review the current information and try again.', denied: 'This workspace is not available with your current permissions.', back: 'Return' }
+  const operation = text('operation')
+  if (!['delete', 'schedule', 'cancel-scheduled'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
+  const session = cookies['__Host-session']
+  const origin = request.headers.get('origin') ?? undefined
+  const requestId = request.headers.get('x-request-id') ?? undefined
+  const confirmed = text('confirm') === 'yes'
+  const token = text('consequenceToken')
+  const date = text('scheduled_at')
+  const at = date === '' ? '' : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(date) ? new Date(`${date}:00Z`).toISOString() : ''
+  const valid = operation === 'cancel-scheduled' ? true : confirmed && token !== '' && (operation === 'delete' || at !== '')
+  let response: Response | undefined
+  if (valid) {
+    const path = operation === 'delete' ? 'delete' : operation === 'schedule' ? 'schedule' : 'cancel'
+    const body = operation === 'cancel-scheduled' ? undefined : JSON.stringify(operation === 'delete' ? { confirm: true, consequenceToken: token } : { confirm: true, consequenceToken: token, at })
+    response = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/deletion/${path}`, method: 'POST', session, csrf, origin, requestId, body }).catch(() => undefined)
+    if (response?.status === 401) { clearSessionCookies(); return login() }
+    if (response?.ok) {
+      if (operation === 'delete') return new Response(null, { status: 303, headers: { ...headers, Location: '/' } })
+      return new Response(null, { status: 303, headers: { ...headers, Location: page } })
+    }
+  }
+  const problem = response ? await readProblem(response).catch(() => undefined) : undefined
+  const shell = (body: string, status: number) => new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${labels.title}</title></head><body><main><h1>${labels.title}</h1>${body}<p><a href="${escapeHTML(page)}">${labels.back}</a></p></main></body></html>`, { status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
+  if (response?.status === 403) return shell(`<p role="alert">${labels.denied}</p>`, 403)
+  if (problem?.code === 'workspace-deletion-root') return shell(`<p role="alert">${labels.root}</p>`, response?.status ?? 409)
+  const message = !valid || problem?.code === 'invalid-deletion' || problem?.code === 'confirmation-required' ? labels.invalid
+    : problem?.code === 'workspace-deletion-changed' ? labels.changed : labels.failure
+  const previewResponse = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/deletion`, method: 'GET', session, requestId }).catch(() => undefined)
+  if (!previewResponse?.ok) return shell(`<p role="alert">${message}</p>`, response?.status ?? 503)
+  const preview = (await previewResponse.json().catch(() => null)) as WorkspaceDeletionPreview | null
+  if (!preview) return shell(`<p role="alert">${message}</p>`, response?.status ?? 503)
+  const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${escapeHTML(value)}">`
+  const base = hidden('csrf', csrf) + hidden('locale', spanish ? 'es' : 'en') + hidden('consequenceToken', preview.consequenceToken)
+  const scheduled = preview.scheduledAt ? `<p>${labels.scheduled}: ${escapeHTML(preview.scheduledAt)}</p><form method="post" action="${escapeHTML(page)}">${hidden('csrf', csrf)}${hidden('locale', spanish ? 'es' : 'en')}${hidden('operation', 'cancel-scheduled')}<p><button type="submit">${labels.cancelScheduled}</button></p></form>` : ''
+  return shell(`<p role="alert">${message}</p><p>${escapeHTML(preview.workspaceName)}</p>${scheduled}<form method="post" action="${escapeHTML(page)}">${base}<p><label><input type="checkbox" name="confirm" value="yes" required> ${labels.confirm}</label></p><p><button type="submit" name="operation" value="delete">${labels.deleteNow}</button></p><p><label>${labels.date} <input type="datetime-local" name="scheduled_at" value="${escapeHTML(date)}"></label></p><p><button type="submit" name="operation" value="schedule" formnovalidate>${labels.schedule}</button></p></form>`, response?.status ?? (valid ? 503 : 422))
+})

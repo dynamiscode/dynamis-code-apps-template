@@ -5,7 +5,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { loadShellContext } from '../server/shell'
-import { createWorkspace } from '../server/workspace-selection'
+import { createWorkspace, handleWorkspaceCreateNative } from '../server/workspace-selection'
 
 type Locale = 'en' | 'es'
 
@@ -64,6 +64,7 @@ export const Route = createFileRoute('/')({
     return { shell, csrf }
   },
   head: () => ({ meta: [{ title: 'Select workspace' }] }),
+  server: { handlers: { POST: ({ request }) => handleWorkspaceCreateNative(request) } },
   component: WorkspaceSelection,
 })
 
@@ -136,7 +137,9 @@ function WorkspaceSelection() {
           <span>{error}</span>
         </Alert>
       ) : null}
-      <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
+      <form className="mt-4" method="post" action="/" onSubmit={onSubmit} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
+        <input type="hidden" name="csrf" value={csrf ?? ''} />
+        <input type="hidden" name="locale" value={locale} />
         <label className="flex w-full flex-col" htmlFor="workspace-name">
           <span className="pb-1 font-semibold">{labels.workspaceName}</span>
           <Input

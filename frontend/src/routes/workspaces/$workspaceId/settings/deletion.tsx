@@ -7,6 +7,7 @@ import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/rea
 import {
   cancelWorkspaceDeletion,
   deleteWorkspace,
+  handleWorkspaceDeletionNative,
   loadWorkspaceDeletion,
   scheduleWorkspaceDeletion,
 } from '../../../../server/workspace-deletion'
@@ -80,6 +81,7 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion')({
   head: () => ({ meta: [{ title: 'Delete workspace' }] }),
+  server: { handlers: { POST: ({ request, params }) => handleWorkspaceDeletionNative(request, params.workspaceId) } },
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/deletion`
@@ -242,6 +244,8 @@ function WorkspaceDeletionPage() {
         </Alert>
       ) : data.status === 'ok' ? (
         <DeletionPreview
+          csrf={csrf}
+          page={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/deletion`}
           locale={locale}
           preview={data.preview}
           labels={labels}
@@ -262,6 +266,8 @@ function WorkspaceDeletionPage() {
 }
 
 interface DeletionPreviewProps {
+  csrf: string
+  page: string
   locale: Locale
   preview: WorkspaceDeletionPreview
   labels: Record<string, string>
@@ -361,28 +367,49 @@ function DeletionPreview(props: DeletionPreviewProps) {
             {labels.scheduled}:{' '}
             <time dateTime={preview.scheduledAt}>{formatTime(locale, preview.scheduledAt)}</time>
           </p>
-          <Button
-            type="button"
-            variant="outline" className="min-h-11 self-start"
-            disabled={props.busy !== null}
-            onClick={props.onCancelScheduled}
+          <form
+            method="post"
+            action={props.page}
+            onSubmit={(event) => {
+              event.preventDefault()
+              props.onCancelScheduled()
+            }}
           >
-            {props.busy === 'cancel' ? labels.canceling : labels.cancelScheduled}
-          </Button>
+            <input type="hidden" name="csrf" value={props.csrf} />
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="operation" value="cancel-scheduled" />
+            <Button
+              type="submit"
+              variant="outline" className="min-h-11 self-start"
+              disabled={props.busy !== null}
+            >
+              {props.busy === 'cancel' ? labels.canceling : labels.cancelScheduled}
+            </Button>
+          </form>
         </div>
       ) : null}
 
       <form
         className="mt-6 flex flex-col gap-4"
+        method="post"
+        action={props.page}
         onSubmit={(event) => {
           event.preventDefault()
-          props.onDelete()
+          const submitter = (event.nativeEvent as SubmitEvent).submitter
+          if (submitter instanceof HTMLElement && submitter.getAttribute('name') === 'operation' && submitter.getAttribute('value') === 'schedule') props.onSchedule()
+          else props.onDelete()
         }}
       >
+        <input type="hidden" name="csrf" value={props.csrf} />
+        <input type="hidden" name="locale" value={locale} />
+        <input type="hidden" name="consequenceToken" value={preview.consequenceToken} />
+
         <label className="flex min-w-0 items-start gap-2">
           <Checkbox
             ref={props.confirmRef}
             className="mt-0.5 shrink-0"
+            name="confirm"
+            value="yes"
             required
             checked={props.confirmChecked}
             onChange={(event) => props.onConfirmChange(event.target.checked)}
@@ -390,7 +417,7 @@ function DeletionPreview(props: DeletionPreviewProps) {
           <span className="min-w-0 break-words">{labels.confirm}</span>
         </label>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="destructive" className="min-h-11" disabled={props.busy !== null}>
+          <Button type="submit" name="operation" value="delete" variant="destructive" className="min-h-11" disabled={props.busy !== null}>
             {props.busy === 'delete' ? labels.deleting : labels.deleteNow}
           </Button>
           <Button
@@ -406,6 +433,7 @@ function DeletionPreview(props: DeletionPreviewProps) {
         <label htmlFor="deletion-date" className="font-medium">{labels.date}</label>
         <Input
           id="deletion-date"
+          name="scheduled_at"
           type="datetime-local"
           className="max-w-full"
           value={props.date}
@@ -413,10 +441,11 @@ function DeletionPreview(props: DeletionPreviewProps) {
         />
         <div>
           <Button
-            type="button"
+            type="submit"
+            name="operation"
+            value="schedule"
             variant="outline" className="min-h-11"
-            disabled={props.busy !== null || props.date === '' || !props.confirmChecked}
-            onClick={props.onSchedule}
+            disabled={props.busy !== null}
           >
             {props.busy === 'schedule' ? labels.scheduling : labels.schedule}
           </Button>

@@ -5,7 +5,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actio
   server: {
     handlers: {
       GET: () => new Response(stylesheet, {
-        headers: { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+        headers: { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'private, no-store' },
       }),
     },
   },
