@@ -2,7 +2,7 @@ import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
-import type { ManagedConnectionSummary, Problem } from '../../../../../../server/private-ui-types'
+import type { ManagedConnectionSummary } from '../../../../../../server/private-ui-types'
 import {
   applyManagedConnection,
   loadManagedConnections,
@@ -65,6 +65,9 @@ const LABELS: Record<Locale, Labels> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections')({
+  // Server-only dependencies must stay out of the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../server/managed-workspaces-native')).handleManagedWorkspaceForm(request, Number(params.workspaceId), Number(params.targetId), 'connections') } },
+  validateSearch: (search: Record<string, unknown>) => ({ saved: search.saved === '1' || search.saved === 1 || search.saved === true, error: typeof search.error === 'string' ? search.error : undefined }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)
@@ -76,8 +79,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   component: ManagedConnectionsPage,
 })
 
-function errorLabel(labels: Labels, problem: Problem | null): string {
-  switch (problem?.code) {
+function errorLabel(labels: Labels, code: string | undefined): string {
+  switch (code) {
     case 'connection-stale':
       return labels.stale
     case 'connection-unavailable':
@@ -92,6 +95,7 @@ function errorLabel(labels: Labels, problem: Problem | null): string {
 
 function ManagedConnectionsPage() {
   const data = Route.useLoaderData()
+  const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -187,7 +191,7 @@ function ManagedConnectionsPage() {
         if (fresh.status === 'ok') setView(fresh.context)
         setNotice(labels.saved)
       } else {
-        setError(errorLabel(labels, outcome.problem))
+        setError(errorLabel(labels, outcome.problem?.code))
       }
     } finally {
       setBusy(false)
@@ -204,6 +208,8 @@ function ManagedConnectionsPage() {
         <p className="mt-2">{labels.target.replace('{{workspace}}', view.targetName)}</p>
       </header>
 
+      {search.error ? <p role="alert" className="alert alert-error">{errorLabel(labels, search.error)}</p> : null}
+      {search.saved ? <p role="status" className="alert alert-success">{labels.saved}</p> : null}
       {error ? (
         <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
           <span>{error}</span>
@@ -242,6 +248,24 @@ function ManagedConnectionsPage() {
       </section>
 
       <p>{labels.rotationWarning}</p>
+      <noscript>
+        {view.source.configured ? <details><summary>{labels.reviewApply}</summary>{summary(view.afterApply)}
+          <form method="post">
+            <input type="hidden" name="csrf" value={data.csrf ?? ''} />
+            <input type="hidden" name="action" value="apply" />
+            <input type="hidden" name="reviewToken" value={view.reviewToken} />
+            <Button type="submit" disabled={!data.csrf}>{labels.apply}</Button>
+          </form>
+        </details> : null}
+        {view.applied ? <details><summary>{labels.reviewRemove}</summary><p>{labels.fallback}</p>{summary(view.afterRemoval)}
+          <form method="post">
+            <input type="hidden" name="csrf" value={data.csrf ?? ''} />
+            <input type="hidden" name="action" value="remove" />
+            <input type="hidden" name="reviewToken" value={view.reviewToken} />
+            <Button type="submit" disabled={!data.csrf || !view.afterRemoval.configured}>{labels.remove}</Button>
+          </form>
+        </details> : null}
+      </noscript>
 
       {review === 'apply' ? (
         <section ref={reviewRef} tabIndex={-1} aria-labelledby="connection-review-apply-title" className="outline-none">
