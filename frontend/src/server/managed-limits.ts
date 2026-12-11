@@ -47,13 +47,27 @@ export const loadManagedLimits = createServerFn({ method: 'GET' }).middleware([s
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + targetId only; no session/CSRF/token values.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied/invalid-target stay bare discriminants.
+export type ManagedLimitsView =
+  | { status: 'ok'; context: ManagedLimitsContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'invalid-target' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + targetId only; no session/CSRF/token values.
 export function managedLimitsOptions(query: { workspaceId: number; targetId: number }) {
   return queryOptions({
     staleTime: 0,
     queryKey: ['managed-limits', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
     queryFn: () => loadManagedLimits({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),
+    select: (result): ManagedLimitsView =>
+      result.status === 'ok'
+        ? { status: 'ok', context: result.context, csrf: result.csrf }
+        : result,
   })
 }
 

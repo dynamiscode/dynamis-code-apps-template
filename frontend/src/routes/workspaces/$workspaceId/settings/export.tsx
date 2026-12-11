@@ -2,8 +2,8 @@ import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
-import { workspaceExportSettingsOptions } from '../../../../server/workspace-export'
+import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { workspaceExportSettingsOptions, type WorkspaceExportSettingsView } from '../../../../server/workspace-export'
 
 type Locale = 'en' | 'es'
 
@@ -36,6 +36,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/currencies): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/export')({
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
@@ -43,19 +55,56 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/export')
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     return context.queryClient.query(workspaceExportSettingsOptions({ workspaceId }))
   },
+  pendingComponent: RoutePending,
   component: WorkspaceExportSettingsPage,
 })
 
 function WorkspaceExportSettingsPage() {
   const loaderData = Route.useLoaderData()
   const { workspaceId: workspaceIdParam } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
   const routeWorkspaceId = Number(workspaceIdParam)
-  const { data: queryData } = useQuery({
-    ...workspaceExportSettingsOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via WorkspaceExportSettingsContent, whose options the loader
+  // already prefetched through queryClient.query (awaited, mandatory
+  // above), so the suspense read resolves synchronously on SSR and on
+  // client navigation alike. signed-out/denied/unavailable arrive as
+  // resolved values, not throws, so their branches below render
+  // unchanged; only a failed load throws, to the same boundary.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <WorkspaceExportSettingsStatusView data={loaderData} />
+  }
+  return <WorkspaceExportSettingsContent routeWorkspaceId={routeWorkspaceId} />
+}
+
+function WorkspaceExportSettingsStatusView({ data }: { data: WorkspaceExportSettingsView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  const { data } = useSuspenseQuery(workspaceExportSettingsOptions({ workspaceId: routeWorkspaceId }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

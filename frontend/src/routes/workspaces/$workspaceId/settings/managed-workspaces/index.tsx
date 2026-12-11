@@ -1,8 +1,8 @@
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
-import { managedWorkspacesOptions } from '../../../../../server/managed-workspaces'
+import { managedWorkspacesOptions, type ManagedWorkspacesView } from '../../../../../server/managed-workspaces'
 
 // TABLE-26 core-only: no sort/page/filter search params exist on this
 // route, so no optional features (and no client row models beyond the
@@ -55,12 +55,27 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/roles): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/')({
+  pendingComponent: RoutePending,
   loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
     // QUERY-17: managed workspaces is critical page data, so await (no
     // .catch noop); a failed load propagates to the error boundary as before.
+    // QUERY-10: this await is the mandatory prefetch for the component's
+    // useSuspenseQuery.
     const result = await context.queryClient.query(managedWorkspacesOptions({ workspaceId }))
     if (result.status === 'ok' && import.meta.env.DEV && result.overview.workspaces.length > 500) {
       console.warn(`[R210] /workspaces/$workspaceId/settings/managed-workspaces loader returned ${result.overview.workspaces.length} rows (>500)`)
@@ -73,20 +88,43 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
 function ManagedWorkspacesPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. TABLE core below consumes whichever data wins.
-  // Invalid workspace ids never prefetched, so never query them either.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...managedWorkspacesOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via ManagedWorkspacesContent below, whose options the loader
+  // already prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <ManagedWorkspacesStatusView data={loaderData} />
+  }
+  return <ManagedWorkspacesContent workspaceId={routeWorkspaceId} />
+}
+
+function ManagedWorkspacesStatusView({ data }: { data: ManagedWorkspacesView }) {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const invitations = data.status === 'ok' ? data.overview.invitations : []
+  return (
+    <main role="alert">
+      <h1 className="text-2xl font-bold">{labels.denied}</h1>
+      <p className="mt-2">{labels.deniedBody}</p>
+    </main>
+  )
+}
+
+function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspaceId: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). The suspense read resolves
+  // synchronously on SSR (dehydrated entry) and on client navigation
+  // (loader awaits the same key before commit); any cold suspend is
+  // covered by the route pendingComponent inside the shell.
+  // signed-out/denied arrive as resolved values, not throws, so the
+  // branches below render them unchanged.
+  const { data } = useSuspenseQuery(managedWorkspacesOptions({ workspaceId: routeWorkspaceId }))
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const invitations = data.status === 'ok' ? data.invitations : []
 
   const statusLabel = (invitation: ManagedInvitationSummary): string => labels[`status_${invitation.status}`] ?? invitation.status
   const expiresLabel = (invitation: ManagedInvitationSummary): string =>

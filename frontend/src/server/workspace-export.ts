@@ -34,14 +34,26 @@ export const loadWorkspaceExportSettings = createServerFn({ method: 'GET' })
     return { status: 'ok', export: (await response.json()) as WorkspaceExportSettingsContext }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId only; key/input hold no session/CSRF/token values.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WorkspaceExportSettingsView =
+  | { status: 'ok'; export: WorkspaceExportSettingsContext }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'unavailable' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId only; key/input hold no
+// session/CSRF/token values.
 export function workspaceExportSettingsOptions(query: { workspaceId: number }) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the router-wide cache across navigations.
     staleTime: 0,
     queryKey: ['workspace-export-settings', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceExportSettings({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceExportSettingsView =>
+      result.status === 'ok' ? { status: 'ok', export: result.export } : result,
   })
 }
 

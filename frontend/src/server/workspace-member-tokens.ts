@@ -48,9 +48,18 @@ export const loadWorkspaceMemberTokens = createServerFn({ method: 'GET' }).middl
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + validated member_id identity only; the query
-// input holds no session/CSRF/token values (those stay server-side in the fn).
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WorkspaceMemberTokensView =
+  | { status: 'ok'; memberTokens: WorkspaceMemberTokensContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + validated member_id identity only; the
+// query input holds no session/CSRF/token values (those stay server-side
+// in the fn).
 export function workspaceMemberTokensOptions(query: { workspaceId: number; memberId?: number }) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -58,6 +67,10 @@ export function workspaceMemberTokensOptions(query: { workspaceId: number; membe
     staleTime: 0,
     queryKey: ['workspace-member-tokens', { workspaceId: query.workspaceId, memberId: query.memberId }] as const,
     queryFn: () => loadWorkspaceMemberTokens({ data: { workspaceId: query.workspaceId, memberId: query.memberId } }),
+    select: (result): WorkspaceMemberTokensView =>
+      result.status === 'ok'
+        ? { status: 'ok', memberTokens: result.memberTokens, csrf: result.csrf }
+        : result,
   })
 }
 

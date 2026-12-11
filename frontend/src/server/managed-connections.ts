@@ -49,8 +49,18 @@ export const loadManagedConnections = createServerFn({ method: 'GET' }).middlewa
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + targetId only; no session/CSRF/token values.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied/invalid-target stay bare discriminants.
+export type ManagedConnectionsView =
+  | { status: 'ok'; context: ManagedConnectionsContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'invalid-target' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + targetId only; no session/CSRF/token values.
 export function managedConnectionsOptions(query: { workspaceId: number; targetId: number }) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -58,6 +68,10 @@ export function managedConnectionsOptions(query: { workspaceId: number; targetId
     staleTime: 0,
     queryKey: ['managed-connections', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
     queryFn: () => loadManagedConnections({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),
+    select: (result): ManagedConnectionsView =>
+      result.status === 'ok'
+        ? { status: 'ok', context: result.context, csrf: result.csrf }
+        : result,
   })
 }
 

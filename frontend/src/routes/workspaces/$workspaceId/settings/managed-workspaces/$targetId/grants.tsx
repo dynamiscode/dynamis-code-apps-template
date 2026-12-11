@@ -5,8 +5,8 @@ import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../../../../../lib/app-form'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import type { ManagementGrants, ManagementRight } from '../../../../../../server/private-ui-types'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { applyManagedGrants, managedGrantsOptions, previewManagedGrants } from '../../../../../../server/managed-grants'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
+import { applyManagedGrants, managedGrantsOptions, previewManagedGrants, type ManagedGrantsView } from '../../../../../../server/managed-grants'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 
 type Locale = 'en' | 'es'
@@ -87,7 +87,20 @@ const LABELS: Record<Locale, Labels> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/roles): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants')({
+  pendingComponent: RoutePending,
   server: { handlers: { POST: ({ request, params }) => handleManagedControlsForm(request, params.workspaceId, params.targetId, 'grants') } },
   loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
@@ -96,6 +109,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
       return { status: 'invalid-target' as const }
     }
     // QUERY-17: critical page data, await (no .catch noop).
+    // QUERY-10: this await is the mandatory prefetch for the component's
+    // useSuspenseQuery.
     return context.queryClient.query(managedGrantsOptions({ workspaceId, targetId }))
   },
   component: ManagedGrantsPage,
@@ -152,17 +167,48 @@ function rightDifference(labels: Labels, title: string, before: ManagementRight,
 
 function ManagedGrantsPage() {
   const loaderData = Route.useLoaderData()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
-  const { data: queryData } = useQuery({
-    ...managedGrantsOptions({ workspaceId, targetId }),
-    enabled: Number.isInteger(workspaceId) && workspaceId > 0 && Number.isInteger(targetId) && targetId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided invalid-target view here instead of querying. Valid
+  // ids render via ManagedGrantsContent below, whose options the loader
+  // already prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
+    return <ManagedGrantsStatusView data={loaderData} workspaceId={workspaceId} />
+  }
+  return <ManagedGrantsContent workspaceId={workspaceId} targetId={targetId} />
+}
+
+function ManagedGrantsStatusView({ data, workspaceId }: { data: ManagedGrantsView; workspaceId: number }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const invalid = data.status === 'invalid-target'
+  return (
+    <main role="alert">
+      <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
+      <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
+      <p className="mt-2">
+        <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+      </p>
+    </main>
+  )
+}
+
+function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; targetId: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). The suspense read resolves
+  // synchronously on SSR (dehydrated entry) and on client navigation
+  // (loader awaits the same key before commit); any cold suspend is
+  // covered by the route pendingComponent inside the shell.
+  // signed-out/denied/invalid-target arrive as resolved values, not
+  // throws, so the branches below render them unchanged.
+  const { data } = useSuspenseQuery(managedGrantsOptions({ workspaceId, targetId }))
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
   const queryClient = useQueryClient()
 
   const [reviewToken, setReviewToken] = useState<string | null>(null)

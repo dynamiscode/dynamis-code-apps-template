@@ -7,8 +7,8 @@ import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../../../../../../lib/app-form'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import type { ManagementPresetControls, PresetPreviewResult } from '../../../../../../../server/private-ui-types'
-import { useQuery } from '@tanstack/react-query'
-import { applyPreset, presetApplyOptions, previewPresetApply } from '../../../../../../../server/workspace-preset-apply'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { applyPreset, presetApplyOptions, previewPresetApply, type PresetApplyView } from '../../../../../../../server/workspace-preset-apply'
 import { handleNativePresetApply } from '../../../../../../../server/preset-apply-native'
 
 type Locale = 'en' | 'es'
@@ -171,6 +171,18 @@ const LABELS: Record<Locale, Labels> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId')({
   server: { handlers: { POST: ({ request, params }) => handleNativePresetApply(request, params.workspaceId, params.targetId) } },
   loader: async ({ params, context }) => {
@@ -179,8 +191,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
     if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
       return { status: 'invalid-target' as const }
     }
+    // QUERY-10: this awaited query() is the mandatory prefetch for the
+    // component's useSuspenseQuery; failure propagates as before.
     return context.queryClient.query(presetApplyOptions({ workspaceId, targetId }))
   },
+  pendingComponent: RoutePending,
   component: PresetApplyPage,
 })
 
@@ -192,17 +207,58 @@ function limitSummary(labels: Labels, label: string, limit: ManagementPresetCont
 
 function PresetApplyPage() {
   const loaderData = Route.useLoaderData()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
-  const { data: queryData } = useQuery({
-    ...presetApplyOptions({ workspaceId, targetId }),
-    enabled: Number.isInteger(workspaceId) && workspaceId > 0 && Number.isInteger(targetId) && targetId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided invalid-target view here instead of querying. Valid
+  // ids render via PresetApplyContent (all hooks live there), whose
+  // options the loader already prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
+    return <PresetApplyStatusView data={loaderData} workspaceId={workspaceId} />
+  }
+  return <PresetApplyContent workspaceId={workspaceId} targetId={targetId} />
+}
+
+function PresetApplyStatusView({ data, workspaceId }: { data: PresetApplyView; workspaceId: number }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied' || data.status === 'invalid-target') {
+    const invalid = data.status === 'invalid-target'
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
+        <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
+        <p className="mt-2">
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+        </p>
+      </main>
+    )
+  }
+  return null
+}
+
+function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; targetId: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). signed-out/denied/
+  // invalid-target arrive as resolved values, not throws, so their
+  // branches below render unchanged.
+  const { data } = useSuspenseQuery(presetApplyOptions({ workspaceId, targetId }))
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
 
   const [review, setReview] = useState<PresetPreviewResult | null>(null)
   const [confirmApply, setConfirmApply] = useState(false)

@@ -32,9 +32,18 @@ export const loadManagedWorkspaces = createServerFn({ method: 'GET' }).middlewar
     return { status: 'ok', overview: (await response.json()) as ManagedWorkspacesOverview }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId only; the query input holds no session/CSRF/token
-// values (those stay server-side in the fn).
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no overview exists for them.
+export type ManagedWorkspacesView =
+  | { status: 'ok'; overview: ManagedWorkspacesOverview; invitations: ManagedWorkspacesOverview['invitations'] }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId only; the query input holds no
+// session/CSRF/token values (those stay server-side in the fn).
 export function managedWorkspacesOptions(query: { workspaceId: number }) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -42,5 +51,9 @@ export function managedWorkspacesOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['managed-workspaces', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadManagedWorkspaces({ data: { workspaceId: query.workspaceId } }),
+    select: (result): ManagedWorkspacesView =>
+      result.status === 'ok'
+        ? { status: 'ok', overview: result.overview, invitations: result.overview.invitations }
+        : result,
   })
 }

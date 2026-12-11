@@ -23,14 +23,22 @@ export const loadFilesExport = createServerFn({ method: 'GET' })
     return { status: 'ok', page: (await response.json()) as ExportPage }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key/input carry workspaceId + page only; no session/token values.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type FilesExportView = ExportResult
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key/input carry workspaceId + page identity only; no
+// session/token values.
 export function filesExportOptions(query: { workspaceId: number; page: string }) {
   return queryOptions({
     // staleTime 0: never serve the router-wide cache across navigations.
     staleTime: 0,
     queryKey: ['files-export', { workspaceId: query.workspaceId, page: query.page }] as const,
     queryFn: () => loadFilesExport({ data: query }),
+    select: (result): FilesExportView =>
+      result.status === 'ok' ? { status: 'ok', page: result.page } : result,
   })
 }
 

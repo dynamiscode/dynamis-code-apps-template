@@ -6,12 +6,13 @@ import { useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createProvisioningCredential,
   workspaceProvisioningOptions,
   revokeProvisioningCredential,
   setProvisioningDefaultRole,
+  type WorkspaceProvisioningView,
 } from '../../../../server/provisioning'
 import { handleProvisioningForm } from '../../../../server/provisioning-form'
 
@@ -83,6 +84,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisioning')({
   head: () => ({ meta: [{ title: 'SCIM provisioning' }] }),
   server: { handlers: { POST: ({ request, params }) => handleProvisioningForm(request, params.workspaceId) } },
@@ -98,6 +111,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisio
     }
     return result
   },
+  pendingComponent: RoutePending,
   component: WorkspaceProvisioningPage,
 })
 
@@ -106,15 +120,44 @@ type Outcome = { status: number; result: { secret?: string; revoked?: boolean; d
 function WorkspaceProvisioningPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Invalid workspace ids never prefetched.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceProvisioningOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via WorkspaceProvisioningContent, whose options the loader
+  // already prefetched through queryClient.query (awaited, mandatory
+  // above), so the suspense read resolves synchronously on SSR and on
+  // client navigation alike; any cold suspend is covered by
+  // pendingComponent inside the shell. The loader's signed-out redirect
+  // is unchanged.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <WorkspaceProvisioningStatusView data={loaderData} />
+  }
+  return <WorkspaceProvisioningContent routeWorkspaceId={routeWorkspaceId} />
+}
+
+function WorkspaceProvisioningStatusView({ data }: { data: WorkspaceProvisioningView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  const params = Route.useParams()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). signed-out/denied arrive
+  // as resolved values, not throws, so their handling below is unchanged;
+  // only a failed load throws, to the same boundary as the loader await.
+  const { data } = useSuspenseQuery(workspaceProvisioningOptions({ workspaceId: routeWorkspaceId }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

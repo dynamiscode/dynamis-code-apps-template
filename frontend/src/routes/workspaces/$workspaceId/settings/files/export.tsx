@@ -1,8 +1,8 @@
 import { buttonVariants } from '../../../../../components/ui/button'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
-import { filesExportOptions } from '../../../../../server/files-export'
+import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { filesExportOptions, type FilesExportView } from '../../../../../server/files-export'
 
 const labels = {
   en: { title: 'Export files', help: 'Download each retained file version separately.', empty: 'No files to export.', version: 'Version', previous: 'Previous', next: 'Next', paging: 'File export pages', denied: 'File export is not available with your current permissions.', signedOut: 'Sign in to export files.', invalid: 'This page number is invalid.', unavailable: 'File export is unavailable. Try again later.', home: 'Home', first: 'First page' },
@@ -16,6 +16,18 @@ const filesExportSearchSchema = z.object({
   page: z.unknown().transform((value) => (value === undefined ? '1' : String(value))).catch('1').prefault('1'),
 })
 
+// ROUTER-16 pattern (audit/currencies): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/files/export')({
   validateSearch: filesExportSearchSchema,
   loaderDeps: ({ search }) => search,
@@ -23,8 +35,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/files/ex
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'unavailable' as const }
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
+    // Page identity (deps.page from validateSearch) is part of the query
+    // key, so each page is its own cache entry.
     return context.queryClient.query(filesExportOptions({ workspaceId, page: deps.page }))
   },
+  pendingComponent: RoutePending,
   component: FilesExportPage,
 })
 
@@ -32,13 +47,27 @@ function FilesExportPage() {
   const loaderData = Route.useLoaderData()
   const { workspaceId } = Route.useParams()
   const search = Route.useSearch()
-  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them.
   const routeWorkspaceId = Number(workspaceId)
-  const { data: queryData } = useQuery({
-    ...filesExportOptions({ workspaceId: routeWorkspaceId, page: search.page }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided unavailable view here instead of querying. Valid ids
+  // render via FilesExportContent, whose options (workspaceId + page
+  // identity in the key) the loader already prefetched, so the suspense
+  // read resolves synchronously on SSR and client navigation alike.
+  // signed-out/denied/invalid/unavailable arrive as resolved values, not
+  // throws, so they keep their existing fallback render in the view.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <FilesExportResultView data={loaderData} workspaceId={workspaceId} />
+  }
+  return <FilesExportContent routeWorkspaceId={routeWorkspaceId} page={search.page} workspaceId={workspaceId} />
+}
+
+function FilesExportContent({ routeWorkspaceId, page, workspaceId }: { routeWorkspaceId: number; page: string; workspaceId: string }) {
+  const { data } = useSuspenseQuery(filesExportOptions({ workspaceId: routeWorkspaceId, page }))
+  return <FilesExportResultView data={data} workspaceId={workspaceId} />
+}
+
+function FilesExportResultView({ data, workspaceId }: { data: FilesExportView; workspaceId: string }) {
   const root = rootApi.useLoaderData()
   const t = labels[root?.shell?.user.locale === 'es' ? 'es' : 'en']
   const path = `/workspaces/${encodeURIComponent(workspaceId)}/settings/files/export`

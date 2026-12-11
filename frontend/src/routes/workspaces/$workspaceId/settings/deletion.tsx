@@ -3,13 +3,14 @@ import { Button } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cancelWorkspaceDeletion,
   deleteWorkspace,
   handleWorkspaceDeletionNative,
   scheduleWorkspaceDeletion,
   workspaceDeletionOptions,
+  type WorkspaceDeletionView,
 } from '../../../../server/workspace-deletion'
 import type { WorkspaceDeletionControl, WorkspaceDeletionPreview } from '../../../../server/private-ui-types'
 
@@ -79,6 +80,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion')({
   head: () => ({ meta: [{ title: 'Delete workspace' }] }),
   server: { handlers: { POST: ({ request, params }) => handleWorkspaceDeletionNative(request, params.workspaceId) } },
@@ -97,6 +110,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion
     }
     return result
   },
+  pendingComponent: RoutePending,
   component: WorkspaceDeletionPage,
 })
 
@@ -121,18 +135,47 @@ function controlValue(labels: Record<string, string>, detail: WorkspaceDeletionC
 function WorkspaceDeletionPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. 'signed-out' cannot arrive from the loader
-  // (it redirects), so a client refetch returning it also falls back.
-  // Invalid workspace ids never prefetched, so never query them either;
-  // their loader-provided denied renders as before.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceDeletionOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via WorkspaceDeletionContent, whose options the loader already
+  // prefetched through queryClient.query (awaited, mandatory above), so
+  // the suspense read resolves synchronously on SSR and on client
+  // navigation alike; any cold suspend is covered by pendingComponent.
+  // The loader's signed-out redirect is unchanged.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <WorkspaceDeletionStatusView data={loaderData} />
+  }
+  return <WorkspaceDeletionContent routeWorkspaceId={routeWorkspaceId} />
+}
+
+function WorkspaceDeletionStatusView({ data }: { data: WorkspaceDeletionView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function WorkspaceDeletionContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). 'signed-out' cannot arrive
+  // from the loader (it redirects), so a client refetch returning it also
+  // falls back to loader data as before; denied/blocked arrive as resolved
+  // values and render unchanged below. headingRef stays in this component
+  // with the heading it focuses (cancelConfirm), so split does not move it.
+  const { data: queryData } = useSuspenseQuery(workspaceDeletionOptions({ workspaceId: routeWorkspaceId }))
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

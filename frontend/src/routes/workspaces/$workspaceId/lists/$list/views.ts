@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../../../../server/private-ui'
+import { privateUIFetch, publicOrigin, readProblem } from '../../../../../server/private-ui'
+import { requestSessionMiddleware } from '../../../../../server/middleware'
 
 const destinations: Record<string, string> = {
   clients: 'clients', files: 'files', members: 'settings/members', transactions: 'transactions',
@@ -12,15 +12,16 @@ function escapeHTML(value: string): string {
 
 export const Route = createFileRoute('/workspaces/$workspaceId/lists/$list/views')({
   server: {
+    middleware: [requestSessionMiddleware],
     handlers: {
-      POST: async ({ request, params }) => {
+      POST: async ({ request, params, context }) => {
         const workspaceId = Number(params.workspaceId)
         const segment = destinations[params.list]
         if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !segment) return new Response('Invalid list', { status: 400 })
         const page = `/workspaces/${workspaceId}/${segment}`
-        const session = getCookies()[sessionCookieName]
+        const session = context.session
         if (!session) return Response.redirect(new URL(`/login?return_to=${encodeURIComponent(page)}`, request.url), 303)
-        if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Origin not allowed', { status: 403 })
+        if (!publicOrigin || context.origin !== publicOrigin) return new Response('Origin not allowed', { status: 403 })
         const form = await request.formData()
         const text = (key: string) => String(form.get(key) ?? '')
         const action = text('action')
@@ -31,7 +32,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/lists/$list/views
         const labels = spanish
           ? { title: 'No se pudo guardar la vista', retry: 'Intentar de nuevo', back: 'Volver a la lista', name: 'Nombre', confirm: '¿Eliminar esta vista guardada?', warning: 'Esta acción no se puede deshacer.', remove: 'Eliminar vista', cancel: 'Cancelar', error: 'Inténtalo de nuevo.' }
           : { title: 'Unable to save the view', retry: 'Try again', back: 'Back to list', name: 'Name', confirm: 'Delete this saved view?', warning: 'This cannot be undone.', remove: 'Delete view', cancel: 'Cancel', error: 'Please try again.' }
-        if (!csrf || csrf !== getCookies()[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403 })
+        if (!csrf || csrf !== context.csrfCookie) return new Response('Invalid CSRF token', { status: 403 })
         if (action === 'confirm-delete') {
           if (!/^[1-9][0-9]*$/.test(id)) return new Response('Invalid view', { status: 400 })
           const fields = [...form.entries()].filter(([key]) => key !== 'action').map(([key, value]) =>
@@ -75,8 +76,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/lists/$list/views
           default: return new Response('Invalid action', { status: 400 })
         }
         const response = await privateUIFetch({
-          path, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined,
-          requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify(body),
+          path, method: 'POST', session, csrf, origin: context.origin,
+          requestId: context.requestId, body: JSON.stringify(body),
         })
         if (!response.ok) {
           const problem = await readProblem(response)

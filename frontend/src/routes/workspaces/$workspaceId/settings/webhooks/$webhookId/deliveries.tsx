@@ -1,7 +1,7 @@
 import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
-import { webhookDeliveriesOptions } from '../../../../../../server/webhook-deliveries'
+import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
 import type { WebhookDeliveriesContext } from '../../../../../../server/private-ui-types'
 
 type WebhookDelivery = WebhookDeliveriesContext['deliveries'][number]
@@ -84,35 +84,98 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries')({
   loader: async ({ params, context }) => {
+    const workspaceId = Number(params.workspaceId)
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0 || params.webhookId.length === 0) {
+      return { status: 'invalid' as const }
+    }
     // QUERY-17: deliveries are critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
     // Loader input is { workspaceId, webhookId } only — no
     // validateSearch, filters, or page — so that pair is the complete
-    // query identity.
+    // query identity. QUERY-10: this await is the mandatory prefetch
+    // for the component's useSuspenseQuery.
     return context.queryClient.query(webhookDeliveriesOptions({
-      workspaceId: Number(params.workspaceId),
+      workspaceId,
       webhookId: params.webhookId,
     }))
   },
+  pendingComponent: RoutePending,
   component: WebhookDeliveriesPage,
 })
 
 function WebhookDeliveriesPage() {
   const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  const workspaceId = Number(params.workspaceId)
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided invalid view here instead of querying. Valid ids
+  // render via WebhookDeliveriesContent, whose options the loader
+  // already prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceId) || workspaceId <= 0 || params.webhookId.length === 0) {
+    return <WebhookDeliveriesStatusView data={loaderData} workspaceIdParam={params.workspaceId} />
+  }
+  return <WebhookDeliveriesContent workspaceId={workspaceId} webhookId={params.webhookId} workspaceIdParam={params.workspaceId} />
+}
+
+function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: WebhookDeliveriesView; workspaceIdParam: string }) {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. TABLE core below consumes `data` unchanged.
-  const { data: queryData } = useQuery(webhookDeliveriesOptions({
-    workspaceId: Number(params.workspaceId),
-    webhookId: params.webhookId,
-  }))
-  const data = queryData ?? loaderData
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+      </main>
+    )
+  }
+  if (data.status === 'denied') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+      </main>
+    )
+  }
+  if (data.status === 'not-found' || data.status === 'invalid') {
+    const notFound = data.status === 'not-found'
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{notFound ? labels.notFound : labels.invalid}</h1>
+        <p className="mt-2">{notFound ? labels.notFoundBody : labels.invalidBody}</p>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: workspaceIdParam }}>{labels.back}</Link></p>
+      </main>
+    )
+  }
+  return null
+}
+
+function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: { workspaceId: number; webhookId: string; workspaceIdParam: string }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). signed-out/denied/
+  // not-found/invalid arrive as resolved values, not throws, so their
+  // branches below render unchanged. TABLE core consumes `data` unchanged.
+  const { data } = useSuspenseQuery(webhookDeliveriesOptions({ workspaceId, webhookId }))
+  const params = { workspaceId: workspaceIdParam, webhookId }
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
 
   const deliveries = data.status === 'ok' ? data.context.deliveries : []
 

@@ -41,8 +41,17 @@ export const loadWorkspaceReminderAuthority = createServerFn({ method: 'GET' }).
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId only: verified loader input is
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WorkspaceReminderAuthorityView =
+  | { status: 'ok'; context: ReminderAuthorityContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'unavailable' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId only: verified loader input is
 // { workspaceId } with no validateSearch/filters/page, so no filter or
 // page identity exists to add. Key holds no session/CSRF/token values.
 export function workspaceReminderAuthorityOptions(query: { workspaceId: number }) {
@@ -52,6 +61,10 @@ export function workspaceReminderAuthorityOptions(query: { workspaceId: number }
     staleTime: 0,
     queryKey: ['workspace-reminder-authority', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceReminderAuthority({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceReminderAuthorityView =>
+      result.status === 'ok'
+        ? { status: 'ok', context: result.context, csrf: result.csrf }
+        : result,
   })
 }
 

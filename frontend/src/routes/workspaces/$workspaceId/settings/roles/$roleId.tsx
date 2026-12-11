@@ -5,9 +5,9 @@ import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-form'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useAppForm } from '../../../../../lib/app-form'
-import { applyRoleChange, previewRoleChange, roleDetailOptions } from '../../../../../server/role-detail'
+import { applyRoleChange, previewRoleChange, roleDetailOptions, type RoleDetailView } from '../../../../../server/role-detail'
 import type {
   RoleChangeRequest,
   RoleDetailCatalogEntry,
@@ -127,6 +127,18 @@ const CONDITIONS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles/$roleId')({
   head: () => ({ meta: [{ title: 'Roles' }] }),
   loader: async ({ params, context }) => {
@@ -134,8 +146,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles/$r
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
     // QUERY-17: role detail is critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
+    // QUERY-10: this await is the mandatory prefetch for useSuspenseQuery.
     return context.queryClient.query(roleDetailOptions({ workspaceId, roleId: params.roleId }))
   },
+  pendingComponent: RoutePending,
   component: RoleDetailPage,
 })
 
@@ -176,16 +190,57 @@ function catalogGroups(catalog: RoleDetailCatalogEntry[]): { name: string; entri
 function RoleDetailPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Params stay the source of truth above.
-  // Invalid ids never fetch (loader already gates the page).
   const workspaceIdNum = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...roleDetailOptions({ workspaceId: workspaceIdNum, roleId: params.roleId }),
-    enabled: Number.isInteger(workspaceIdNum) && workspaceIdNum > 0 && params.roleId.length > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via RoleDetailContent (all hooks live there), whose options
+  // the loader already prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0 || params.roleId.length === 0) {
+    return <RoleDetailStatusView data={loaderData} />
+  }
+  return <RoleDetailContent workspaceIdNum={workspaceIdNum} roleId={params.roleId} />
+}
+
+function RoleDetailStatusView({ data }: { data: RoleDetailView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  if (data.status === 'not-found') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.notFound}</h1>
+        <p className="mt-2">{labels.notFoundBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceIdNum: number; roleId: string }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). signed-out/denied/
+  // not-found arrive as resolved values, not throws, so their branches
+  // below render unchanged.
+  const { data } = useSuspenseQuery(roleDetailOptions({ workspaceId: workspaceIdNum, roleId: routeRoleId }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -337,7 +392,7 @@ function RoleDetailPage() {
         setErrorKind(kind2)
         if (kind2 === 'stale') {
           setImpact(null)
-          await queryClient.invalidateQueries({ queryKey: ['role-detail', { workspaceId: workspaceIdNum, roleId: params.roleId }] })
+          await queryClient.invalidateQueries({ queryKey: ['role-detail', { workspaceId: workspaceIdNum, roleId }] })
         }
         return
       }
@@ -373,7 +428,7 @@ function RoleDetailPage() {
         if (kind2 === 'stale') {
           setImpact(null)
           setConfirm(false)
-          await queryClient.invalidateQueries({ queryKey: ['role-detail', { workspaceId: workspaceIdNum, roleId: params.roleId }] })
+          await queryClient.invalidateQueries({ queryKey: ['role-detail', { workspaceId: workspaceIdNum, roleId }] })
         }
         return
       }
@@ -385,7 +440,7 @@ function RoleDetailPage() {
         setImpactSearch('')
         setImpactPage(1)
         setSaved(true)
-        await queryClient.invalidateQueries({ queryKey: ['role-detail', { workspaceId: workspaceIdNum, roleId: params.roleId }] })
+        await queryClient.invalidateQueries({ queryKey: ['role-detail', { workspaceId: workspaceIdNum, roleId }] })
       } else {
         allowExit.current = true
         window.location.assign(`${base}/settings/roles`)

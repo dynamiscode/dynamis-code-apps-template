@@ -49,8 +49,17 @@ export const loadWorkspaceDeletion = createServerFn({ method: 'GET' })
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId only: verified loader input is
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WorkspaceDeletionView =
+  | { status: 'ok'; preview: WorkspaceDeletionPreview; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'blocked' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId only: verified loader input is
 // { workspaceId } with no validateSearch/filters/page, so no filter or
 // page identity exists to add. Key holds no session/CSRF/token values.
 export function workspaceDeletionOptions(query: { workspaceId: number }) {
@@ -60,6 +69,10 @@ export function workspaceDeletionOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['workspace-deletion', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceDeletion({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceDeletionView =>
+      result.status === 'ok'
+        ? { status: 'ok', preview: result.preview, csrf: result.csrf }
+        : result,
   })
 }
 

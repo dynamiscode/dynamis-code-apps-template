@@ -42,8 +42,17 @@ export const loadRoleDetail = createServerFn({ method: 'GET' }).middleware([sess
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + roleId (string, may be 'new') only; no
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type RoleDetailView =
+  | { status: 'ok'; context: RoleDetailContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'not-found' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + roleId (string, may be 'new') only; no
 // session/CSRF/token values (those stay server-side in the fn).
 export function roleDetailOptions(query: { workspaceId: number; roleId: string }) {
   return queryOptions({
@@ -52,6 +61,8 @@ export function roleDetailOptions(query: { workspaceId: number; roleId: string }
     staleTime: 0,
     queryKey: ['role-detail', { workspaceId: query.workspaceId, roleId: query.roleId }] as const,
     queryFn: () => loadRoleDetail({ data: { workspaceId: query.workspaceId, roleId: query.roleId } }),
+    select: (result): RoleDetailView =>
+      result.status === 'ok' ? { status: 'ok', context: result.context, csrf: result.csrf } : result,
   })
 }
 

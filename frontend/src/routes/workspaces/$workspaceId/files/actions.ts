@@ -1,44 +1,43 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
+import { privateUIFetch, publicOrigin, readProblem } from '../../../../server/private-ui'
+import { requestSessionMiddleware } from '../../../../server/middleware'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
 export const Route = createFileRoute('/workspaces/$workspaceId/files/actions')({
-  server: { handlers: { POST: async ({ request, params }) => {
+  server: { middleware: [requestSessionMiddleware], handlers: { POST: async ({ request, params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const page = `/workspaces/${encodeURIComponent(params.workspaceId)}/files`
-    const cookies = getCookies()
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400 })
-    if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { Location: `/login?return_to=${encodeURIComponent(page)}`, 'Cache-Control': 'private, no-store' } })
-    if (!publicOrigin || request.headers.get('origin') !== publicOrigin || !cookies[csrfCookieName]) return new Response('Request not permitted', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
+    if (!context.session) return new Response(null, { status: 303, headers: { Location: `/login?return_to=${encodeURIComponent(page)}`, 'Cache-Control': 'private, no-store' } })
+    if (!publicOrigin || context.origin !== publicOrigin || !context.csrfCookie) return new Response('Request not permitted', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
     const contentType = request.headers.get('content-type') ?? ''
     let response: Response | undefined
     if (contentType.toLowerCase().startsWith('multipart/form-data;')) {
       if (!request.body) return new Response('Invalid upload', { status: 400 })
       response = await privateUIFetch({
         path: `/_internal/ui/v1/workspaces/${workspaceId}/files`, method: 'POST',
-        session: cookies[sessionCookieName], csrf: cookies[csrfCookieName], origin: request.headers.get('origin') ?? undefined,
-        requestId: request.headers.get('x-request-id') ?? undefined, rawBody: true, nativeMultipart: contentType, body: request.body,
+        session: context.session, csrf: context.csrfCookie ?? undefined, origin: context.origin,
+        requestId: context.requestId, rawBody: true, nativeMultipart: contentType, body: request.body,
       }).catch(() => undefined)
     } else {
       const form = await request.formData()
       const csrf = String(form.get('csrf') ?? '')
       const action = String(form.get('action') ?? '')
       const fileId = String(form.get('fileId') ?? '')
-      if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
+      if (!csrf || csrf !== context.csrfCookie) return new Response('Invalid CSRF token', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
       if ((action !== 'cancel' && action !== 'acknowledge') || !/^[a-zA-Z0-9]+$/.test(fileId)) return new Response('Invalid action', { status: 400 })
       response = await privateUIFetch({
         path: `/_internal/ui/v1/workspaces/${workspaceId}/files/${encodeURIComponent(fileId)}/operation/${action}`, method: 'POST',
-        session: cookies[sessionCookieName], csrf, origin: request.headers.get('origin') ?? undefined,
-        requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify({}),
+        session: context.session, csrf, origin: context.origin,
+        requestId: context.requestId, body: JSON.stringify({}),
       }).catch(() => undefined)
     }
     if (response?.ok) return new Response(null, { status: 303, headers: { Location: page, 'Cache-Control': 'private, no-store' } })
     const problem = response ? await readProblem(response) : undefined
     const shellResponse = await privateUIFetch({
-      path: '/_internal/ui/v1/shell-context', method: 'GET', session: cookies[sessionCookieName],
-      requestId: request.headers.get('x-request-id') ?? undefined,
+      path: '/_internal/ui/v1/shell-context', method: 'GET', session: context.session,
+      requestId: context.requestId,
     }).catch(() => undefined)
     const shell = shellResponse?.ok ? await shellResponse.json() : null
     const spanish = shell?.user?.locale === 'es'

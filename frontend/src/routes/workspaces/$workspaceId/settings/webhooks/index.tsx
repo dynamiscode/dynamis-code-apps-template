@@ -5,13 +5,14 @@ import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
   createWorkspaceWebhook,
   deleteWorkspaceWebhook,
   rotateWorkspaceWebhookSecret,
   workspaceWebhooksOptions,
+  type WorkspaceWebhooksView,
 } from '../../../../../server/webhooks'
 import { handleWebhookForm } from '../../../../../server/webhooks-form'
 import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-types'
@@ -96,6 +97,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/')({
   head: () => ({ meta: [{ title: 'Webhooks' }] }),
   server: { handlers: { POST: ({ request, params }) => handleWebhookForm(request, params.workspaceId) } },
@@ -105,12 +118,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
     // QUERY-17: webhooks list is critical page data (incl. CSRF for the
     // A13 form), so await (no .catch noop); signed-out redirect preserved.
+    // QUERY-10: this await is also the mandatory prefetch for
+    // useSuspenseQuery in the component.
     const result = await context.queryClient.query(workspaceWebhooksOptions({ workspaceId }))
     if (result.status === 'signed-out') {
       throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
     }
     return result
   },
+  pendingComponent: RoutePending,
   component: WorkspaceWebhooksPage,
 })
 
@@ -123,16 +139,41 @@ function formatTime(locale: Locale, iso: string): string {
 function WorkspaceWebhooksPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Invalid workspace ids never prefetched, so
-  // never query them either; their loader-provided denied renders as before.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceWebhooksOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via WorkspaceWebhooksContent (all hooks live there), whose
+  // options the loader already prefetched through queryClient.query.
+  // Signed-out never reaches the component (loader redirects above);
+  // the resolved-value branch in Content stays for parity.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <WorkspaceWebhooksStatusView data={loaderData} />
+  }
+  return <WorkspaceWebhooksContent routeWorkspaceId={routeWorkspaceId} />
+}
+
+function WorkspaceWebhooksStatusView({ data }: { data: WorkspaceWebhooksView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). denied arrives as a
+  // resolved value, not a throw, so its branch below renders unchanged.
+  const { data } = useSuspenseQuery(workspaceWebhooksOptions({ workspaceId: routeWorkspaceId }))
+  const params = Route.useParams()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

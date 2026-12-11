@@ -6,7 +6,7 @@ import { Input } from '../../../../components/ui/input'
 import { useAppForm } from '../../../../lib/app-form'
 import { useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createWorkspaceMemberToken,
   workspaceMemberTokensOptions,
@@ -109,6 +109,18 @@ type MemberTokenAction = 'create' | 'update' | 'revoke'
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/currencies): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/member-tokens')({
   server: { handlers: { POST: ({ request, params }) => handleWorkspaceTokenForm(request, Number(params.workspaceId), 'member-tokens') } },
   validateSearch: memberTokensSearchSchema,
@@ -118,20 +130,30 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/member-t
     // noop); identity is workspaceId + validated member_id (loaderDeps).
     return context.queryClient.query(workspaceMemberTokensOptions({ workspaceId: Number(params.workspaceId), memberId: deps.member_id }))
   },
+  pendingComponent: RoutePending,
   component: MemberTokensPage,
 })
 
 function MemberTokensPage() {
-  const loaderData = Route.useLoaderData()
+  // QUERY-10 (audit pattern): this loader has no invalid-id guard (it
+  // prefetches Number(params.workspaceId) unconditionally), so there is no
+  // never-prefetched case to branch; every id renders via
+  // MemberTokensContent, whose options (workspaceId + validated
+  // member_id identity in the key) the loader already prefetched through
+  // queryClient.query (awaited, mandatory above), so the suspense read
+  // resolves synchronously on SSR and on client navigation alike.
+  // signed-out/denied arrive as resolved values, not throws, so their
+  // branches below render unchanged; only a failed load throws, to the
+  // same boundary as the loader await.
+  return <MemberTokensContent />
+}
+
+function MemberTokensContent() {
   const params = Route.useParams()
   const search = Route.useSearch()
-  // QUERY-08 (this route): same options the loader prefetched (workspaceId
-  // + validated member_id from search), so the dehydrated cache entry
-  // renders identically; loader data is only the pre-hydration fallback.
-  const { data: queryData } = useQuery(
+  const { data } = useSuspenseQuery(
     workspaceMemberTokensOptions({ workspaceId: Number(params.workspaceId), memberId: search.member_id }),
   )
-  const data = queryData ?? loaderData
   const queryClient = useQueryClient()
   const [secret, setSecret] = useState<string | null>(null)
   const [savedKind, setSavedKind] = useState<'saved' | 'processed' | null>(null)

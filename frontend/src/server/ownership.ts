@@ -45,8 +45,16 @@ export const loadOwnershipContext = createServerFn({ method: 'GET' })
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId only (loader input is { workspaceId }; search only
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WorkspaceOwnershipView =
+  | { status: 'ok'; context: WorkspaceOwnershipContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId only (loader input is { workspaceId }; search only
 // seeds form/error display); no session/CSRF/token values in the key.
 export function workspaceOwnershipOptions(query: { workspaceId: number }) {
   return queryOptions({
@@ -55,6 +63,10 @@ export function workspaceOwnershipOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['workspace-ownership', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadOwnershipContext({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceOwnershipView =>
+      result.status === 'ok'
+        ? { status: 'ok', context: result.context, csrf: result.csrf }
+        : result,
   })
 }
 

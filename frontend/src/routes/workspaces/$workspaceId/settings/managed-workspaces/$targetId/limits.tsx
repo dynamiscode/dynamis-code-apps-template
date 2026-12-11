@@ -5,8 +5,8 @@ import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../../../../../lib/app-form'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../server/private-ui-types'
-import { useQuery } from '@tanstack/react-query'
-import { loadManagedLimits, managedLimitsOptions, saveManagedLimits } from '../../../../../../server/managed-limits'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { loadManagedLimits, managedLimitsOptions, saveManagedLimits, type ManagedLimitsView } from '../../../../../../server/managed-limits'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 
 type Locale = 'en' | 'es'
@@ -78,9 +78,22 @@ const draftFrom = (limits: ManagedLimits): Record<LimitName, string> => ({
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/roles): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute(
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits',
 )({
+  pendingComponent: RoutePending,
   server: { handlers: { POST: ({ request, params }) => handleManagedControlsForm(request, params.workspaceId, params.targetId, 'limits') } },
   loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
@@ -95,17 +108,45 @@ export const Route = createFileRoute(
 
 function ManagedLimitsPage() {
   const loaderData = Route.useLoaderData()
-  const rootData = rootApi.useLoaderData()
-  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
-  const { data: queryData } = useQuery({
-    ...managedLimitsOptions({ workspaceId, targetId }),
-    enabled: Number.isInteger(workspaceId) && workspaceId > 0 && Number.isInteger(targetId) && targetId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided invalid-target view here instead of querying. Valid
+  // ids render via ManagedLimitsContent below, whose options the loader
+  // already prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
+    return <ManagedLimitsStatusView data={loaderData} />
+  }
+  return <ManagedLimitsContent workspaceId={workspaceId} targetId={targetId} />
+}
+
+function ManagedLimitsStatusView({ data }: { data: ManagedLimitsView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  return (
+    <main>
+      <h1 className="text-2xl font-bold">{labels.invalidTarget}</h1>
+      <p className="mt-2">{labels.invalidTargetBody}</p>
+      <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+    </main>
+  )
+}
+
+function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; targetId: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). The suspense read resolves
+  // synchronously on SSR (dehydrated entry) and on client navigation
+  // (loader awaits the same key before commit); any cold suspend is
+  // covered by the route pendingComponent inside the shell.
+  // signed-out/denied/invalid-target arrive as resolved values, not
+  // throws, so the branches below render them unchanged.
+  const { data } = useSuspenseQuery(managedLimitsOptions({ workspaceId, targetId }))
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
 
   const [context, setContext] = useState<ManagedLimitsContext | null>(data.status === 'ok' ? data.context : null)
   const [review, setReview] = useState(false)

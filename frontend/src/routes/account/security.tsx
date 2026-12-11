@@ -16,7 +16,7 @@ import { handleSecurityForm } from '../../server/security-form'
 import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 
 type Locale = 'en' | 'es'
 
@@ -99,9 +99,22 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/account/security')({
   server: { handlers: { POST: ({ request }) => handleSecurityForm(request) } },
   head: () => ({ meta: [{ title: 'Security' }] }),
+  pendingComponent: RoutePending,
   loader: async ({ context }) => {
     // QUERY-17: security is critical page data, so await (no .catch noop);
     // a failed load propagates to the error boundary as before. Key
@@ -131,12 +144,15 @@ type BusyAction = 'totp-start' | 'totp-complete' | 'totp-remove' | 'passkey-star
 
 function SecurityPage() {
   const loaderData = Route.useLoaderData()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; a signed-out refetch
-  // keeps the loader-provided ok data, as before (loader redirects).
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe: SSR
+  // dehydrated entry / client-nav loader await resolve synchronously at
+  // commit; any cold suspend is covered by pendingComponent inside the
+  // shell. Signed-out cannot arrive from the loader (it redirects), so a
+  // refetch returning it keeps the loader-provided ok view, as before.
   // FORM migrations below (TOTP/passkey/password forms) untouched.
-  const { data: queryData } = useQuery(securityOptions())
-  const data = queryData?.status === 'ok' ? queryData : loaderData
+  const { data: queryData } = useSuspenseQuery(securityOptions())
+  const data = queryData.status === 'ok' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

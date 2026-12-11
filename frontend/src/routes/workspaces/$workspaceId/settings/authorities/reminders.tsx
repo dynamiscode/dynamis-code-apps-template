@@ -3,9 +3,9 @@ import { useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
-import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions } from '../../../../../server/reminder-authority'
+import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions, type WorkspaceReminderAuthorityView } from '../../../../../server/reminder-authority'
 
 type Locale = 'en' | 'es'
 
@@ -48,6 +48,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/currencies): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorities/reminders')({
   loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
@@ -58,22 +70,56 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorit
     // filters, or page — so workspaceId is the complete query identity.
     return context.queryClient.query(workspaceReminderAuthorityOptions({ workspaceId }))
   },
+  pendingComponent: RoutePending,
   component: ReminderAuthorityPage,
 })
 
 function ReminderAuthorityPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Invalid workspace ids never prefetched, so
-  // never query them either; their loader-provided denied renders as before.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceReminderAuthorityOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via ReminderAuthorityContent, whose options the loader
+  // already prefetched through queryClient.query (awaited, mandatory
+  // above), so the suspense read resolves synchronously on SSR and on
+  // client navigation alike. signed-out/denied/unavailable arrive as
+  // resolved values, not throws, so their branches below render
+  // unchanged; only a failed load throws, to the same boundary.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <ReminderAuthorityStatusView data={loaderData} />
+  }
+  return <ReminderAuthorityContent routeWorkspaceId={routeWorkspaceId} />
+}
+
+function ReminderAuthorityStatusView({ data }: { data: WorkspaceReminderAuthorityView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  const { data } = useSuspenseQuery(workspaceReminderAuthorityOptions({ workspaceId: routeWorkspaceId }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

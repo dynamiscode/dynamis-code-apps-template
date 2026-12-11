@@ -18,10 +18,20 @@ export type WebhookDeliveriesQuery = {
   webhookId: string
 }
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId + webhookId only: loader input has no
-// validateSearch/filters/page, so no filter or page identity exists to
-// add. Key holds no session/CSRF/token values.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WebhookDeliveriesView =
+  | { status: 'ok'; context: WebhookDeliveriesContext }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'not-found' }
+  | { status: 'invalid' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId + webhookId only: loader input has
+// no validateSearch/filters/page, so no filter or page identity exists
+// to add. Key holds no session/CSRF/token values.
 export function webhookDeliveriesOptions(query: WebhookDeliveriesQuery) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -29,6 +39,8 @@ export function webhookDeliveriesOptions(query: WebhookDeliveriesQuery) {
     staleTime: 0,
     queryKey: ['webhook-deliveries', { workspaceId: query.workspaceId, webhookId: query.webhookId }] as const,
     queryFn: () => loadWebhookDeliveries({ data: query }),
+    select: (result): WebhookDeliveriesView =>
+      result.status === 'ok' ? { status: 'ok', context: result.context } : result,
   })
 }
 

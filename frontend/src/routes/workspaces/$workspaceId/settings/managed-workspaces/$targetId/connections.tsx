@@ -3,7 +3,7 @@ import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-form'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { useAppForm } from '../../../../../../lib/app-form'
 import { z } from 'zod'
 import type { ManagedConnectionSummary } from '../../../../../../server/private-ui-types'
@@ -12,6 +12,7 @@ import {
   loadManagedConnections,
   managedConnectionsOptions,
   removeManagedConnection,
+  type ManagedConnectionsView,
 } from '../../../../../../server/managed-connections'
 
 type Locale = 'en' | 'es'
@@ -75,7 +76,20 @@ const managedConnectionsSearchSchema = z.object({
   error: z.string().optional().catch(undefined).prefault(undefined),
 })
 
+// ROUTER-16 pattern (audit/roles): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections')({
+  pendingComponent: RoutePending,
   // Server-only dependencies must stay out of the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../server/managed-workspaces-native')).handleManagedWorkspaceForm(request, Number(params.workspaceId), Number(params.targetId), 'connections') } },
   validateSearch: managedConnectionsSearchSchema,
@@ -87,6 +101,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
     }
     // QUERY-17: managed connections are critical page data, so await (no
     // .catch noop); a failed load propagates to the error boundary as before.
+    // QUERY-10: this await is the mandatory prefetch for the component's
+    // useSuspenseQuery.
     return context.queryClient.query(managedConnectionsOptions({ workspaceId, targetId }))
   },
   component: ManagedConnectionsPage,
@@ -108,22 +124,49 @@ function errorLabel(labels: Labels, code: string | undefined): string {
 
 function ManagedConnectionsPage() {
   const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  const workspaceId = Number(params.workspaceId)
+  const targetId = Number(params.targetId)
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided invalid-target view here instead of querying. Valid
+  // ids render via ManagedConnectionsContent below, whose options the
+  // loader already prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
+    return <ManagedConnectionsStatusView data={loaderData} workspaceId={workspaceId} />
+  }
+  return <ManagedConnectionsContent workspaceId={workspaceId} targetId={targetId} />
+}
+
+function ManagedConnectionsStatusView({ data, workspaceId }: { data: ManagedConnectionsView; workspaceId: number }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const invalid = data.status === 'invalid-target'
+  return (
+    <main role="alert">
+      <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
+      <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
+      <p className="mt-2">
+        <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+      </p>
+    </main>
+  )
+}
+
+function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: number; targetId: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). The suspense read resolves
+  // synchronously on SSR (dehydrated entry) and on client navigation
+  // (loader awaits the same key before commit); any cold suspend is
+  // covered by the route pendingComponent inside the shell.
+  // signed-out/denied/invalid-target arrive as resolved values, not
+  // throws, so the branches below render them unchanged.
+  const { data } = useSuspenseQuery(managedConnectionsOptions({ workspaceId, targetId }))
   const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const params = Route.useParams()
-  const workspaceId = Number(params.workspaceId)
-  const targetId = Number(params.targetId)
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Params stay the source of truth above.
-  // Invalid ids never fetch (loader already gates the page).
-  const { data: queryData } = useQuery({
-    ...managedConnectionsOptions({ workspaceId, targetId }),
-    enabled: Number.isInteger(workspaceId) && workspaceId > 0 && Number.isInteger(targetId) && targetId > 0,
-  })
-  const data = queryData ?? loaderData
 
   const [view, setView] = useState(data.status === 'ok' ? data.context : null)
   const [review, setReview] = useState<Review>('')

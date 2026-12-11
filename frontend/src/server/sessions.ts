@@ -32,11 +32,20 @@ export const loadSessions = createServerFn({ method: 'GET' }).middleware([sessio
   }
 })
 
-// QUERY-07/08/14/17: shared key+fn for loader prefetch and component
-// useQuery. loadSessions takes no input (session comes from server-side
-// middleware, no workspaceId), so the account-scoped resource name alone
-// is the complete key. Key holds no session/CSRF/token values. GET read;
-// the 401 cookie clear is idempotent, so a staleTime:0 refetch is safe.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out stays a bare discriminant: no sessions context exists for it.
+export type SessionsView =
+  | { status: 'ok'; sessions: AccountSessionsContext; csrf: string | null }
+  | { status: 'signed-out' }
+
+// QUERY-07/08/10/14/17: shared key+fn for loader prefetch and component
+// suspense read. loadSessions takes no input (session comes from
+// server-side middleware, no workspaceId), so the account-scoped resource
+// name alone is the complete key. Key holds no session/CSRF/token values.
+// GET read; the 401 cookie clear is idempotent, so a staleTime:0 refetch
+// is safe.
 export function sessionsOptions() {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -44,6 +53,10 @@ export function sessionsOptions() {
     staleTime: 0,
     queryKey: ['account-sessions'] as const,
     queryFn: () => loadSessions(),
+    select: (result): SessionsView =>
+      result.status === 'ok'
+        ? { status: 'ok', sessions: result.sessions, csrf: result.csrf }
+        : result,
   })
 }
 

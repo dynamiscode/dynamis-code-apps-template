@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acceptOwnership,
   beginOwnershipOIDC,
@@ -12,6 +12,7 @@ import {
   leaveWorkspace,
   workspaceOwnershipOptions,
   proposeOwnership,
+  type WorkspaceOwnershipView,
 } from '../../../../server/ownership'
 import type { WorkspaceOwnershipContext } from '../../../../server/private-ui-types'
 import { z } from 'zod'
@@ -116,6 +117,18 @@ const ownershipSearchSchema = z
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownership')({
   // A static import of the native handler exposes server-only dependencies to the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/ownership')).handleOwnershipForm(request, Number(params.workspaceId)) } },
@@ -133,6 +146,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownershi
     }
     return result
   },
+  pendingComponent: RoutePending,
   component: OwnershipPage,
 })
 
@@ -147,20 +161,49 @@ type Busy = 'propose' | 'accept' | 'cancel' | 'leave' | 'reauth' | null
 function OwnershipPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  const search = Route.useSearch()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Search stays form/error display only, not key.
-  // Invalid workspace ids never prefetched, so never query them either.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceOwnershipOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  // Loader already redirected signed-out before render, so a signed-out
-  // query result never replaces the loader's ok/denied data (as before,
-  // when signed-out could not reach this component at all).
-  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via OwnershipContent, whose options the loader already
+  // prefetched through queryClient.query (awaited, mandatory above), so
+  // the suspense read resolves synchronously on SSR and on client
+  // navigation alike; any cold suspend is covered by pendingComponent.
+  // The loader's signed-out redirect is unchanged, as is search's role
+  // (form/error display only, never query identity).
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <OwnershipStatusView data={loaderData} />
+  }
+  return <OwnershipContent routeWorkspaceId={routeWorkspaceId} />
+}
+
+function OwnershipStatusView({ data }: { data: WorkspaceOwnershipView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  const search = Route.useSearch()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). The loader already
+  // redirected signed-out before render, so a signed-out query result
+  // never replaces the loader's ok/denied data (as before, when
+  // signed-out could not reach this component at all); denied arrives as
+  // a resolved value and renders unchanged below.
+  const { data: queryData } = useSuspenseQuery(workspaceOwnershipOptions({ workspaceId: routeWorkspaceId }))
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

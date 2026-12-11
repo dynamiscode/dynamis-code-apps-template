@@ -41,8 +41,18 @@ export const loadManagedFeatures = createServerFn({ method: 'GET' }).middleware(
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + targetId only; no session/CSRF/token values.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied/invalid-target stay bare discriminants.
+export type ManagedFeaturesView =
+  | { status: 'ok'; context: ManagedFeaturesContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'invalid-target' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + targetId only; no session/CSRF/token values.
 export function managedFeaturesOptions(query: { workspaceId: number; targetId: number }) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -50,6 +60,10 @@ export function managedFeaturesOptions(query: { workspaceId: number; targetId: n
     staleTime: 0,
     queryKey: ['managed-features', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
     queryFn: () => loadManagedFeatures({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),
+    select: (result): ManagedFeaturesView =>
+      result.status === 'ok'
+        ? { status: 'ok', context: result.context, csrf: result.csrf }
+        : result,
   })
 }
 

@@ -44,8 +44,16 @@ export const loadSecurity = createServerFn({ method: 'GET' }).handler(async (): 
   }
 })
 
-// QUERY-07/08/14/17: shared key+fn for loader prefetch and component
-// useQuery. loadSecurity takes no input (reads session/CSRF cookies
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out stays a bare discriminant: no SecurityContext exists for it.
+export type SecurityView =
+  | { status: 'ok'; security: SecurityContext; csrf: string | null }
+  | { status: 'signed-out' }
+
+// QUERY-07/08/10/14/17: shared key+fn for loader prefetch and component
+// suspense read. loadSecurity takes no input (reads session/CSRF cookies
 // server-side, no workspaceId), so the account-scoped resource name alone
 // is the complete key. Key holds no session/CSRF/token values. GET read;
 // the 401 cookie clear is idempotent, so a staleTime:0 refetch is safe
@@ -57,6 +65,10 @@ export function securityOptions() {
     staleTime: 0,
     queryKey: ['account-security'] as const,
     queryFn: () => loadSecurity(),
+    select: (result): SecurityView =>
+      result.status === 'ok'
+        ? { status: 'ok', security: result.security, csrf: result.csrf }
+        : result,
   })
 }
 

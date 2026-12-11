@@ -6,8 +6,8 @@ import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../../../../../../lib/app-form'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
-import { useQuery } from '@tanstack/react-query'
-import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetProblem } from '../../../../../../../server/preset-invitations'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView, type PresetProblem } from '../../../../../../../server/preset-invitations'
 import { z } from 'zod'
 
 type Locale = 'en' | 'es'
@@ -85,10 +85,25 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-10: this awaited query() is the mandatory prefetch for the
+    // component's useSuspenseQuery; failure propagates as before.
     return context.queryClient.query(presetInvitationOptions({ workspaceId }))
   },
+  pendingComponent: RoutePending,
   component: PresetInvitationPage,
 })
+
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
 
 function blankLimits(): Record<LimitKey, LimitDraft> {
   return {
@@ -101,11 +116,48 @@ function PresetInvitationPage() {
   const loaderData = Route.useLoaderData()
   const routeParams = Route.useParams()
   const routeWorkspaceId = Number(routeParams.workspaceId)
-  const { data: queryData } = useQuery({
-    ...presetInvitationOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via PresetInvitationContent (all hooks + headingRef live
+  // there), whose options the loader already prefetched.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <PresetInvitationStatusView data={loaderData} />
+  }
+  return <PresetInvitationContent routeWorkspaceId={routeWorkspaceId} />
+}
+
+function PresetInvitationStatusView({ data }: { data: PresetInvitationView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const deniedRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (data.status === 'denied') deniedRef.current?.focus() }, [data.status])
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+      </main>
+    )
+  }
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 ref={deniedRef} tabIndex={-1} className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). signed-out/denied arrive
+  // as resolved values, not throws, so their branches below render
+  // unchanged; headingRef mount-focus below is preserved.
+  const { data } = useSuspenseQuery(presetInvitationOptions({ workspaceId: routeWorkspaceId }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

@@ -3,8 +3,8 @@ import { Badge } from '../../../../../../components/ui/badge'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
-import { useQuery } from '@tanstack/react-query'
-import { managementPresetsOptions } from '../../../../../../server/management-presets'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { managementPresetsOptions, type ManagementPresetsView } from '../../../../../../server/management-presets'
 
 type Locale = 'en' | 'es'
 
@@ -94,14 +94,29 @@ const managementPresetsSearchSchema = z.object({
   preset: z.string().min(1).optional().catch(undefined).prefault(undefined),
 })
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/')({
   validateSearch: managementPresetsSearchSchema,
   loaderDeps: ({ search }) => ({ preset: search.preset }),
   loader: async ({ params, deps, context }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-10: this awaited query() is the mandatory prefetch for the
+    // component's useSuspenseQuery; failure propagates as before.
     return context.queryClient.query(managementPresetsOptions({ workspaceId, preset: deps.preset }))
   },
+  pendingComponent: RoutePending,
   component: ManagementPresetsPage,
   head: () => ({ meta: [{ title: 'Management presets' }] }),
 })
@@ -136,11 +151,49 @@ function ManagementPresetsPage() {
   const routeParams = Route.useParams()
   const search = Route.useSearch()
   const routeWorkspaceId = Number(routeParams.workspaceId)
-  const { data: queryData } = useQuery({
-    ...managementPresetsOptions({ workspaceId: routeWorkspaceId, preset: search.preset }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via ManagementPresetsContent, whose options the loader
+  // already prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <ManagementPresetsStatusView data={loaderData} />
+  }
+  return <ManagementPresetsContent routeWorkspaceId={routeWorkspaceId} preset={search.preset} />
+}
+
+function ManagementPresetsStatusView({ data }: { data: ManagementPresetsView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspaceId: number; preset?: string }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). signed-out/denied arrive
+  // as resolved values, not throws, so their branches below render
+  // unchanged; only a failed load throws, to the same boundary as the
+  // loader await.
+  const { data } = useSuspenseQuery(managementPresetsOptions({ workspaceId: routeWorkspaceId, preset }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

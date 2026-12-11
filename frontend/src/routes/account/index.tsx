@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { accountOptions, updateAccountProfile, updateNotificationPreference } from '../../server/account'
 import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../server/private-ui'
@@ -49,6 +49,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/account/')({
   server: { handlers: { POST: async ({ request }) => {
     const cookies = getCookies()
@@ -72,6 +84,7 @@ export const Route = createFileRoute('/account/')({
     return new Response(null, { status: 303, headers: { Location: '/account', 'Cache-Control': 'private, no-store' } })
   } } },
   head: () => ({ meta: [{ title: 'Account' }] }),
+  pendingComponent: RoutePending,
   loader: async ({ context }) => {
     // QUERY-17: account is critical page data, so await (no .catch noop);
     // a failed load propagates to the error boundary as before. Same
@@ -85,11 +98,15 @@ export const Route = createFileRoute('/account/')({
 
 function AccountPage() {
   const loaderData = Route.useLoaderData()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; a signed-out refetch
-  // keeps the loader-provided ok data, as before (loader redirects).
-  const { data: queryData } = useQuery(accountOptions())
-  const data = queryData?.status === 'ok' ? queryData : loaderData
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited; shared key ['account'] with
+  // /account/language). Hydration-safe: SSR dehydrated entry / client-nav
+  // loader await resolve synchronously at commit; any cold suspend is
+  // covered by pendingComponent inside the shell. Signed-out cannot arrive
+  // from the loader (it redirects), so a refetch returning it keeps the
+  // loader-provided ok view, as before.
+  const { data: queryData } = useSuspenseQuery(accountOptions())
+  const data = queryData.status === 'ok' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

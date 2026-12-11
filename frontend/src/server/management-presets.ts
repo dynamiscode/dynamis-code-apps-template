@@ -33,12 +33,23 @@ export const loadManagementPresets = createServerFn({ method: 'GET' }).middlewar
     return { status: 'ok', presets: (await response.json()) as ManagementPresetsContext }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + validated preset identity only; no session/CSRF/token values.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type ManagementPresetsView =
+  | { status: 'ok'; presets: ManagementPresetsContext }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + validated preset identity only; no
+// session/CSRF/token values.
 export function managementPresetsOptions(query: { workspaceId: number; preset?: string }) {
   return queryOptions({
     staleTime: 0,
     queryKey: ['management-presets', { workspaceId: query.workspaceId, preset: query.preset }] as const,
     queryFn: () => loadManagementPresets({ data: { workspaceId: query.workspaceId, preset: query.preset } }),
+    select: (result): ManagementPresetsView =>
+      result.status === 'ok' ? { status: 'ok', presets: result.presets } : result,
   })
 }
