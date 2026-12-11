@@ -130,6 +130,19 @@ func (h *Handler) fileVersionUpload(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusUnprocessableEntity, "file-choose", "Choose a supported file to upload.", requestID(r))
 		return
 	}
+	if r.Header.Get("X-UI-Native-Form") == "1" {
+		part, err := reader.NextPart()
+		if err != nil || part.FormName() != "csrf" {
+			writeProblem(w, http.StatusForbidden, "csrf-invalid", "The CSRF token is invalid.", requestID(r))
+			return
+		}
+		token, err := io.ReadAll(io.LimitReader(part, 4097))
+		_ = part.Close()
+		if err != nil || len(token) > 4096 || !h.identity.VerifyCSRF(r.Context(), session.ID, string(token)) {
+			writeProblem(w, http.StatusForbidden, "csrf-invalid", "The CSRF token is invalid.", requestID(r))
+			return
+		}
+	}
 	operationID := ""
 	for {
 		part, err := reader.NextPart()
