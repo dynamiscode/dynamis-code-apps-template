@@ -1,6 +1,9 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
+import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
-import { createNewEngagement, loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
+import { createNewEngagement, handleNewEngagementPost, loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -65,6 +68,7 @@ type PickerState = {
 }
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')({
+  server: { handlers: { POST: ({ request, params }) => handleNewEngagementPost(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Create engagement' }] }),
   validateSearch: (search: Record<string, unknown>): { client?: string; q?: string; page?: number } => {
     const page = typeof search.page === 'string' ? Number(search.page) : undefined
@@ -119,11 +123,13 @@ function NewEngagementPage() {
     initial?.invalidClient ? { client: labels.invalidClient } : {},
   )
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [enhanced, setEnhanced] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
   const dirty = name !== '' || clientId !== '' || stageId !== '' || notes !== ''
   const showDirtyWarning = dirty && !busy && !submitted
 
+  useEffect(() => { setEnhanced(true) }, [])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (confirmDiscard) keepRef.current?.focus() }, [confirmDiscard])
 
@@ -250,7 +256,7 @@ function NewEngagementPage() {
   return (
     <div className="flex flex-col gap-6">
       <p>
-        <a href={backHref} className="link" onClick={guardDiscard}>{labels.back}</a>
+        <a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a>
       </p>
       <div>
         <h1 className="text-2xl font-bold">{labels.create}</h1>
@@ -258,13 +264,13 @@ function NewEngagementPage() {
       </div>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-4 text-destructive outline-none">
           <span>{error}</span>
         </div>
       ) : null}
 
       {confirmDiscard ? (
-        <div role="alertdialog" aria-labelledby="discard-title" aria-describedby="discard-body" className="alert alert-warning flex flex-col items-start gap-3">
+        <div role="alertdialog" aria-labelledby="discard-title" aria-describedby="discard-body" className="flex flex-col items-start gap-3 rounded-md border border-border bg-muted p-4">
           <div>
             <h2 id="discard-title" className="font-semibold">{labels.unsaved}</h2>
             <p id="discard-body" className="mt-1 text-sm">{labels.unsaved}</p>
@@ -272,31 +278,31 @@ function NewEngagementPage() {
           <div className="flex flex-wrap gap-2">
             <a
               href={backHref}
-              className="btn btn-error min-h-11"
+              className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })}
               onClick={() => setConfirmDiscard(false)}
             >
               {labels.discard}
             </a>
-            <button
+            <Button
               ref={keepRef}
               type="button"
-              className="btn min-h-11"
+              variant="outline" className="min-h-11"
               onClick={() => { setConfirmDiscard(false); nameRef.current?.focus() }}
             >
               {labels.keepEditing}
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
 
       {noOpenStage ? (
-        <section aria-labelledby="no-open-stage-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="no-open-stage-title" className="rounded-md border border-border bg-background">
+          <div className="p-6 sm:p-8">
             <h2 id="no-open-stage-title" className="sr-only">{labels.noOpenStage}</h2>
             <p role="status">{labels.noOpenStage}</p>
             {context?.canManageFields ? (
               <p className="mt-3">
-                <a className="btn btn-outline min-h-11" href={`${workspacePath}/settings/engagement-stages`}>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${workspacePath}/settings/engagement-stages`}>
                   {labels.setupStages}
                 </a>
               </p>
@@ -307,23 +313,26 @@ function NewEngagementPage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="new-engagement-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="new-engagement-title" className="rounded-md border border-border bg-background">
+        <div className="p-6 sm:p-8">
           <h2 id="new-engagement-title" className="sr-only">{labels.create}</h2>
-          <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+          <form method="post" action={`${workspacePath}/engagements/new`} className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="page" value={picker.page} />
             <div>
               <label htmlFor="engagement-name" className="mt-1 block font-medium">{labels.name}</label>
-              <input
+              <Input
                 ref={nameRef}
                 id="engagement-name" name="name" type="text" required maxLength={200} autoComplete="off"
                 value={name} disabled={busy}
                 aria-invalid={fieldErrors.name ? true : undefined}
                 aria-describedby={fieldErrors.name ? 'engagement-name-error' : undefined}
                 onChange={(event) => setName(event.target.value)}
-                className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                className="mt-1 min-h-11 w-full max-w-md"
               />
               {fieldErrors.name ? (
-                <p id="engagement-name-error" className="mt-1 text-sm text-error">{fieldErrors.name}</p>
+                <p id="engagement-name-error" className="mt-1 text-sm text-destructive">{fieldErrors.name}</p>
               ) : null}
             </div>
 
@@ -335,7 +344,7 @@ function NewEngagementPage() {
                 aria-invalid={fieldErrors.client ? true : undefined}
                 aria-describedby="engagement-create-requirements engagement-client-error"
                 onChange={(event) => setClientId(event.target.value)}
-                className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                className="mt-1 min-h-11 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-foreground"
               >
                 <option value="">{labels.chooseClient}</option>
                 {selectedOption ? (
@@ -345,7 +354,7 @@ function NewEngagementPage() {
                   <option key={client.id} value={client.id}>{client.displayName}</option>
                 ))}
               </select>
-              <p id="engagement-client-error" className="mt-1 text-sm text-error">
+              <p id="engagement-client-error" className="mt-1 text-sm text-destructive">
                 {fieldErrors.client ?? ''}
               </p>
               {picker.clients.length === 0 && !selectedOption ? (
@@ -353,9 +362,9 @@ function NewEngagementPage() {
                   <p role="status" className="mt-1 text-sm">{labels.noClientMatches}</p>
                 ) : (
                   <div className="mt-2">
-                    <p role="status" className="alert alert-warning">{labels.noClients}</p>
+                    <p role="status" className="rounded-md border border-border bg-muted p-4">{labels.noClients}</p>
                     <p className="mt-3">
-                      <a className="btn btn-outline min-h-11" href={`${workspacePath}/clients/new`}>
+                      <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${workspacePath}/clients/new`}>
                         {labels.newClient}
                       </a>
                     </p>
@@ -367,20 +376,21 @@ function NewEngagementPage() {
                   <label htmlFor="engagement-client-search" className="block font-medium">
                     {labels.searchClients} {labels.optional}
                   </label>
-                  <input
+                  <Input
                     id="engagement-client-search" name="q" type="search" maxLength={200} autoComplete="off"
                     value={picker.search} disabled={busy || pickerBusy}
                     aria-describedby={pickerBusy ? 'engagement-client-search-loading' : undefined}
                     onChange={(event) => setPicker((current) => ({ ...current, search: event.target.value }))}
-                    className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   />
                 </div>
-                <button
-                  type="button" className="btn btn-outline min-h-11" disabled={busy || pickerBusy}
+                <Button
+                  type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" className="min-h-11" disabled={busy || pickerBusy}
                   onClick={() => void reloadPicker(picker.search, 1)}
                 >
                   {labels.search}
-                </button>
+                </Button>
+                <noscript><Button type="submit" name="intent" value="search" variant="outline" className="min-h-11">{labels.search}</Button></noscript>
                 {pickerBusy ? (
                   <span id="engagement-client-search-loading" role="status" className="text-sm">{labels.loading}</span>
                 ) : null}
@@ -388,21 +398,25 @@ function NewEngagementPage() {
               {hasPrev || hasNext ? (
                 <nav aria-label={labels.pages} className="mt-3 flex flex-wrap gap-2">
                   {hasPrev ? (
-                    <button
-                      type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy || pickerBusy}
+                    <Button
+                      type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" size="sm" className="min-h-11" disabled={busy || pickerBusy}
                       onClick={() => void reloadPicker(picker.search, picker.page - 1)}
                     >
                       {labels.previousPage}
-                    </button>
+                    </Button>
                   ) : null}
                   {hasNext ? (
-                    <button
-                      type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy || pickerBusy}
+                    <Button
+                      type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" size="sm" className="min-h-11" disabled={busy || pickerBusy}
                       onClick={() => void reloadPicker(picker.search, picker.page + 1)}
                     >
                       {labels.nextPage}
-                    </button>
+                    </Button>
                   ) : null}
+                  <noscript>
+                    {hasPrev ? <Button type="submit" name="intent" value="previous" variant="outline" size="sm" className="min-h-11">{labels.previousPage}</Button> : null}
+                    {hasNext ? <Button type="submit" name="intent" value="next" variant="outline" size="sm" className="min-h-11">{labels.nextPage}</Button> : null}
+                  </noscript>
                 </nav>
               ) : null}
             </div>
@@ -415,7 +429,7 @@ function NewEngagementPage() {
                 aria-invalid={fieldErrors.stage ? true : undefined}
                 aria-describedby={fieldErrors.stage ? 'engagement-stage-error' : undefined}
                 onChange={(event) => setStageId(event.target.value)}
-                className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                className="mt-1 min-h-11 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-foreground"
               >
                 <option value="">{labels.selectStage}</option>
                 {stages.map((stage) => (
@@ -423,7 +437,7 @@ function NewEngagementPage() {
                 ))}
               </select>
               {fieldErrors.stage ? (
-                <p id="engagement-stage-error" className="mt-1 text-sm text-error">{fieldErrors.stage}</p>
+                <p id="engagement-stage-error" className="mt-1 text-sm text-destructive">{fieldErrors.stage}</p>
               ) : null}
             </div>
 
@@ -431,27 +445,28 @@ function NewEngagementPage() {
               <label htmlFor="engagement-notes" className="mt-1 block font-medium">
                 {labels.notes} {labels.optional}
               </label>
-              <textarea
+              <Textarea
                 id="engagement-notes" name="notes" maxLength={5000}
                 value={notes} disabled={busy}
                 aria-invalid={fieldErrors.notes ? true : undefined}
                 aria-describedby={fieldErrors.notes ? 'engagement-notes-error' : undefined}
                 onChange={(event) => setNotes(event.target.value)}
-                className="textarea textarea-bordered mt-1 min-h-11 w-full max-w-md"
+                className="mt-1 min-h-11 w-full max-w-md"
               />
               {fieldErrors.notes ? (
-                <p id="engagement-notes-error" className="mt-1 text-sm text-error">{fieldErrors.notes}</p>
+                <p id="engagement-notes-error" className="mt-1 text-sm text-destructive">{fieldErrors.notes}</p>
               ) : null}
             </div>
 
             <p id="engagement-create-requirements">{labels.requirements}</p>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="submit" className="btn btn-primary min-h-11" disabled={busy} aria-busy={busy || undefined} aria-describedby="engagement-create-requirements">
+              <Button type="submit" className="min-h-11" disabled={busy} aria-busy={busy || undefined} aria-describedby="engagement-create-requirements">
                 {labels.create}
-              </button>
-              <button type="button" className="btn min-h-11" disabled={busy} onClick={onCancel}>
+              </Button>
+              <Button type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" className="min-h-11" disabled={busy} onClick={onCancel}>
                 {labels.cancel}
-              </button>
+              </Button>
+              <noscript><a href={backHref} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.cancel}</a></noscript>
               {busy ? <span role="status" aria-live="polite" className="text-sm">{labels.saving}</span> : null}
             </div>
           </form>
