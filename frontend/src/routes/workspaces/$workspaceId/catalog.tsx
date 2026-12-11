@@ -489,7 +489,7 @@ function CatalogPage() {
   }) => (
     <div>
       <label htmlFor={props.id} className="mt-1 block font-medium">{props.label}</label>
-      <select
+      <NativeSelect
         id={props.id} name="currency" required value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
         className="mt-1 min-h-11 w-full max-w-md"
@@ -513,7 +513,7 @@ function CatalogPage() {
     <>
       <div>
         <label htmlFor={`${props.idPrefix}-mode`} className="mt-1 block font-medium">{labels.mode}</label>
-        <select
+        <NativeSelect
           id={`${props.idPrefix}-mode`} name="mode" value={props.draft.mode}
           onChange={(event) => props.onChange({ ...props.draft, mode: event.target.value })}
           className="mt-1 min-h-11 w-full max-w-md"
@@ -666,7 +666,7 @@ function CatalogPage() {
         >
           <div>
             <label htmlFor="catalog-status" className="mt-1 block font-medium">{labels.status}</label>
-            <select
+            <NativeSelect
               id="catalog-status" name="includeArchived" defaultValue={includeArchived ? 'true' : 'false'}
               className="mt-1 min-h-11"
             >

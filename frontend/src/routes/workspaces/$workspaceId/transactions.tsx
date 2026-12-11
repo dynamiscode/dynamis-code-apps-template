@@ -738,7 +738,7 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-direction" className="block font-medium">
                     {labels.direction}
                   </label>
-                  <select
+                  <NativeSelect
                     id="txn-direction"
                     name="direction"
                     defaultValue={search.direction ?? ''}
@@ -753,7 +753,7 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-method" className="block font-medium">
                     {labels.method}
                   </label>
-                  <select
+                  <NativeSelect
                     id="txn-method"
                     name="payment_method"
                     defaultValue={search.payment_method ?? ''}
@@ -771,7 +771,7 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-category" className="block font-medium">
                     {labels.category}
                   </label>
-                  <select
+                  <NativeSelect
                     id="txn-category"
                     name="category_id"
                     defaultValue={search.category_id ?? ''}
@@ -789,7 +789,7 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-client-filter" className="block font-medium">
                     {labels.client}
                   </label>
-                  <select
+                  <NativeSelect
                     id="txn-client-filter"
                     name="client_id"
                     defaultValue={search.client_id ?? ''}
@@ -1166,7 +1166,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-direction" className="block font-medium">
                   {labels.direction}
                 </label>
-                <select
+                <NativeSelect
                   id="create-direction"
                   name="direction"
                   required
@@ -1197,7 +1197,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-amount-mode" className="block font-medium">
                   {labels.amountFormat}
                 </label>
-                <select
+                <NativeSelect
                   id="create-amount-mode"
                   name="amountMode"
                   value={formDraft.amountMode}
@@ -1212,7 +1212,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-currency" className="block font-medium">
                   {labels.currency}
                 </label>
-                <select
+                <NativeSelect
                   id="create-currency"
                   name="currency"
                   required
@@ -1231,7 +1231,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-method" className="block font-medium">
                   {labels.method}
                 </label>
-                <select
+                <NativeSelect
                   id="create-method"
                   name="paymentMethod"
                   required
@@ -1267,7 +1267,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-category" className="block font-medium">
                   {labels.category}
                 </label>
-                <select
+                <NativeSelect
                   id="create-category"
                   name="categoryId"
                   value={formDraft.categoryId}
@@ -1289,7 +1289,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-client" className="block font-medium">
                   {labels.client}
                 </label>
-                <select
+                <NativeSelect
                   id="create-client"
                   name="clientId"
                   value={formDraft.clientId}

@@ -544,7 +544,7 @@ function SchedulingPage() {
                         <input type="hidden" name="resource_id" value={resource.id} />
                         <div>
                           <label htmlFor={`booking-entry-${resource.id}`} className="mt-1 block font-medium">{labels.entry}</label>
-                          <select
+                          <NativeSelect
                             id={`booking-entry-${resource.id}`} name="entry_id" required
                             value={bookingEntry[resource.id] ?? entries[0]?.id ?? ''}
                             onChange={(e) => setBookingEntry((prev) => ({ ...prev, [resource.id]: e.target.value }))}
@@ -690,7 +690,7 @@ function HoursEditor(props: {
             <legend className="sr-only">{labels.range}</legend>
             <div>
               <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-day`} className="block font-medium">{labels.day}</label>
-              <select
+              <NativeSelect
                 id={`scheduling-hours-${props.resourceId}-${index}-day`} name="weekday"
                 value={row.weekday} onChange={(e) => update(index, { weekday: e.target.value })}
                 className="mt-1 min-h-11 w-full max-w-xs"

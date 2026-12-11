@@ -579,7 +579,7 @@ function WorkspaceClientsPage() {
                     <label htmlFor="client-match" className="block font-medium">
                       {labels.operator}
                     </label>
-                    <select
+                    <NativeSelect
                       id="client-match"
                       name="match"
                       defaultValue={context.match}
@@ -618,7 +618,7 @@ function WorkspaceClientsPage() {
               <label htmlFor="filter-field" className="block font-medium">
                 {labels.field}
               </label>
-              <select
+              <NativeSelect
                 id="filter-field"
                 ref={fieldRef}
                 name="filter_field"
@@ -641,7 +641,7 @@ function WorkspaceClientsPage() {
               <label htmlFor="filter-op" className="block font-medium">
                 {labels.operator}
               </label>
-              <select
+              <NativeSelect
                 ref={opRef}
                 key={selectedField.key}
                 id="filter-op"
