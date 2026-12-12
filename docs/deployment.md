@@ -16,7 +16,10 @@ a "Deploy on Railway" button for each.
   Railway private networking (`PRIVATE_UI_API_URL` on the frontend,
   `PRIVATE_UI_SERVICE_CREDENTIAL` shared by both services). `APP_PUBLIC_URL`
   on the app and `PUBLIC_ORIGIN` on the frontend both resolve to the frontend
-  service's public domain.
+  service's public domain. Do not set an HTTP healthcheck path on the
+  frontend service: Railway's healthcheck Host does not match
+  `PUBLIC_ORIGIN`, so the host guard rejects it with 403. Railway's
+  port-based detection applies instead.
 
 Both templates generate `BOOTSTRAP_SETUP_TOKEN`. After deploy, open the
 generated public domain at `/setup`, paste the token from the app service's
