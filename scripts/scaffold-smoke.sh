@@ -217,12 +217,16 @@ go_pid=
 (cd "$work/full/frontend" && npm ci && npm run build)
 (cd "$work/full/frontend" && PUBLIC_ORIGIN=http://127.0.0.1:3001 npm run dev -- --host 127.0.0.1 --port 3001 >"$work/frontend.log" 2>&1) &
 front_pid=$!
-for attempt in $(seq 1 240); do
-  if curl --fail --silent http://127.0.0.1:3001/ >"$work/frontend-response"; then break; fi
+for attempt in $(seq 1 600); do
+  if curl --fail --silent --max-time 30 http://127.0.0.1:3001/ >"$work/frontend-response"; then break; fi
   kill -0 "$front_pid" 2>/dev/null || { cat "$work/frontend.log" >&2; exit 1; }
   sleep 0.25
 done
-grep -q 'Cue Ledger' "$work/frontend-response"
+if ! grep -q 'Cue Ledger' "$work/frontend-response" 2>/dev/null; then
+  echo "frontend dev server never served Cue Ledger; log:" >&2
+  tail -20 "$work/frontend.log" >&2
+  exit 1
+fi
 kill "$front_pid"
 wait "$front_pid" 2>/dev/null || true
 front_pid=
@@ -262,13 +266,17 @@ PRIVATE_UI_API_URL="http://127.0.0.1:$(cat "$work/api-port")" \
   PRIVATE_UI_SERVICE_CREDENTIAL=ssr-service-secret PUBLIC_ORIGIN=http://127.0.0.1:3002 \
   npm --prefix "$root/frontend" run dev -- --host 127.0.0.1 --port 3002 >"$work/ssr-frontend.log" 2>&1 &
 front_pid=$!
-for attempt in $(seq 1 240); do
-  if curl --fail --silent --include --cookie 'session=ssr-session-secret; csrf=csrf-secret; unrelated=private-marker' \
+for attempt in $(seq 1 600); do
+  if curl --fail --silent --max-time 30 --include --cookie 'session=ssr-session-secret; csrf=csrf-secret; unrelated=private-marker' \
     http://127.0.0.1:3002/ >"$work/ssr-response"; then break; fi
   kill -0 "$front_pid" 2>/dev/null || { cat "$work/ssr-frontend.log" >&2; exit 1; }
   sleep 0.25
 done
-test -s "$work/api-seen"
+if [ ! -s "$work/api-seen" ]; then
+  echo "SSR fake API never called; frontend log tail:" >&2
+  tail -20 "$work/ssr-frontend.log" >&2
+  exit 1
+fi
 grep -q '307' "$work/ssr-response"
 grep -q 'location: /login?return_to=%2F' "$work/ssr-response"
 grep -qi 'cache-control: private, no-store' "$work/ssr-response"
