@@ -1,14 +1,14 @@
 FROM node:24-alpine AS build
-WORKDIR /app/frontend
-COPY frontend/package.json frontend/package-lock.json ./
+WORKDIR /app
+COPY package.json package-lock.json ./
 RUN npm ci
-COPY frontend/ ./
+COPY . ./
 RUN npm run build
 
 FROM node:24-alpine
 ENV HOST=0.0.0.0 NITRO_HOST=0.0.0.0 PORT=3000 NITRO_PORT=3000 NITRO_SHUTDOWN_TIMEOUT=15000 NODE_ENV=production
 WORKDIR /app
-COPY --from=build --chown=65532:65532 /app/frontend/.output ./
+COPY --from=build --chown=65532:65532 /app/.output ./
 USER 65532:65532
 EXPOSE 3000
 STOPSIGNAL SIGTERM

@@ -8,7 +8,8 @@ a "Deploy on Railway" button for each.
 - **Minimal:** the app plus one volume mounted at `/data`. SQLite and local
   file storage live on the volume. Run one instance only.
 - **Full:** the app, a PostgreSQL service, a Railway bucket, and the React
-  frontend (`frontend/`, TanStack Start SSR, built by `Dockerfile.frontend`).
+  frontend (`frontend/`, TanStack Start SSR, built by `frontend/Dockerfile`;
+  the frontend service's root directory is `/frontend`).
   `DATABASE_URL` is referenced from the PostgreSQL service. The app reads the
   bucket's S3-compatible values with `STORAGE_DRIVER=s3`. Uploads stream
   through the application, so the bucket needs no CORS rule for uploads. The
