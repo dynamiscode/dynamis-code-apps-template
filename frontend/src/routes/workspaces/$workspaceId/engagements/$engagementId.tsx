@@ -61,6 +61,114 @@ const NOT_FOUND_LABELS = createLabels({
 // AppShell chrome stays mounted while this route's loader/suspense settles.
 
 
+const DETAIL_LABELS = createLabels({
+  unassigned_or_unavailable: "Unassigned or unavailable",
+  unavailable: "Unavailable",
+  session_expired_sign_in_again: "Session expired. Sign in again.",
+  this_record_changed_your_draft_was_not_saved: "This record changed. Your draft was not saved. Reload and review the current values before trying again.",
+  unable_to_save_check_your_entries_and_try_ag: "Unable to save. Check your entries and try again.",
+  unable_to_save_try_again: "Unable to save. Try again.",
+  unassigned: "Unassigned",
+  back_to_engagements: "Back to engagements",
+  engagement_saved: "Engagement saved.",
+  reload_current_values: "Reload current values",
+  edit_name: "Edit name",
+  name: "Name",
+  save: "Save",
+  next_action: "Next action",
+  no_next_action: "No next action",
+  owner: "Owner",
+  edit_next_action: "Edit next action",
+  action: "Action",
+  due_date: "Due date",
+  save_action: "Save action",
+  clear_next_action: "Clear next action",
+  stage: "Stage",
+  move_to: "Move to",
+  save_stage: "Save stage",
+  assignee: "Assignee",
+  save_assignee: "Save assignee",
+  notes: "Notes",
+  edit_notes: "Edit notes",
+  save_notes: "Save notes",
+  cancel: "Cancel",
+  agreement: "Agreement",
+  signed_agreement_recorded: "Signed agreement recorded",
+  not_recorded: "Not recorded",
+  edit_agreement: "Edit agreement",
+  choose_a_file: "Choose a file",
+  use_file_id_below: "Use file ID below",
+  file_id: "File ID",
+  save_agreement: "Save agreement",
+  agreement_file_pages: "Agreement file pages",
+  changing_pages_discards_unsaved_agreement_ch: "Changing pages discards unsaved agreement changes.",
+  previous_files: "Previous files",
+  next_files: "Next files",
+  quote: "Quote",
+  edit_quote: "Edit quote",
+  status: "Status",
+  amount: "Amount",
+  date_sent: "Date sent",
+  save_quote: "Save quote",
+  activity: "Activity",
+  no_activity_yet: "No activity yet.",
+  previous: "Previous",
+  next: "Next",
+}, {
+  unassigned_or_unavailable: "Sin asignar o no disponible",
+  unavailable: "No disponible",
+  session_expired_sign_in_again: "La sesión expiró. Inicia sesión de nuevo.",
+  this_record_changed_your_draft_was_not_saved: "Este registro cambió. No se guardó el borrador. Recarga y revisa los valores actuales antes de volver a intentarlo.",
+  unable_to_save_check_your_entries_and_try_ag: "No se pudo guardar. Revisa los datos e inténtalo de nuevo.",
+  unable_to_save_try_again: "No se pudo guardar. Inténtalo de nuevo.",
+  unassigned: "Sin asignar",
+  back_to_engagements: "Volver a gestiones",
+  engagement_saved: "Gestión guardada.",
+  reload_current_values: "Recargar valores actuales",
+  edit_name: "Editar nombre",
+  name: "Nombre",
+  save: "Guardar",
+  next_action: "Próxima acción",
+  no_next_action: "Sin próxima acción",
+  owner: "Responsable",
+  edit_next_action: "Editar próxima acción",
+  action: "Acción",
+  due_date: "Fecha límite",
+  save_action: "Guardar acción",
+  clear_next_action: "Borrar próxima acción",
+  stage: "Etapa",
+  move_to: "Mover a",
+  save_stage: "Guardar etapa",
+  assignee: "Asignado a",
+  save_assignee: "Guardar asignación",
+  notes: "Notas",
+  edit_notes: "Editar notas",
+  save_notes: "Guardar notas",
+  cancel: "Cancelar",
+  agreement: "Acuerdo",
+  signed_agreement_recorded: "Acuerdo firmado registrado",
+  not_recorded: "No registrado",
+  edit_agreement: "Editar acuerdo",
+  choose_a_file: "Selecciona un archivo",
+  use_file_id_below: "Usar el ID de archivo de abajo",
+  file_id: "ID del archivo",
+  save_agreement: "Guardar acuerdo",
+  agreement_file_pages: "Páginas de archivos del acuerdo",
+  changing_pages_discards_unsaved_agreement_ch: "Cambiar de página descarta los cambios no guardados del acuerdo.",
+  previous_files: "Archivos anteriores",
+  next_files: "Archivos siguientes",
+  quote: "Cotización",
+  edit_quote: "Editar cotización",
+  status: "Estado",
+  amount: "Importe",
+  date_sent: "Fecha de envío",
+  save_quote: "Guardar cotización",
+  activity: "Actividad",
+  no_activity_yet: "Todavía no hay actividad.",
+  previous: "Anterior",
+  next: "Siguiente",
+})
+
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$engagementId')({
   server: { handlers: { POST: ({ request, params }) => handleEngagementDetailPost(request, params.workspaceId, params.engagementId) } },
   validateSearch: engagementDetailSearchSchema,
@@ -122,19 +230,19 @@ function EngagementDetailPage() {
   const { context, csrf } = data
   const item = context.engagement
   const es = context.locale === 'es'
-  const t = (en: string, spanish: string) => es ? spanish : en
-  const member = (id: number) => context.members.find((m) => m.id === id)?.email ?? t('Unassigned or unavailable', 'Sin asignar o no disponible')
-  const stage = (id: string) => context.stages.find((s) => s.id === id)?.name ?? t('Unavailable', 'No disponible')
+  const labels = DETAIL_LABELS[es ? 'es' : 'en']
+  const member = (id: number) => context.members.find((m) => m.id === id)?.email ?? labels.unassigned_or_unavailable
+  const stage = (id: string) => context.stages.find((s) => s.id === id)?.name ?? labels.unavailable
   type Mutation = Parameters<typeof mutateEngagementDetail>[0]['data']['mutation']
   async function submitMutation(mutation: Mutation) {
-    if (!csrf) { setError(t('Session expired. Sign in again.', 'La sesión expiró. Inicia sesión de nuevo.')); return }
+    if (!csrf) { setError(labels.session_expired_sign_in_again); return }
     setBusy(true); setError(''); setSaved(false)
     try {
       const outcome = await mutateEngagementDetail({ data: { workspaceId: Number(params.workspaceId), engagementId: params.engagementId, csrf, mutation } })
       if (outcome.status >= 200 && outcome.status < 300) { setSaved(true); await queryClient.invalidateQueries({ queryKey: ['engagement-detail', { workspaceId: Number(params.workspaceId), engagementId: params.engagementId }] }) }
-      else if (outcome.status === 409) setError(t('This record changed. Your draft was not saved. Reload and review the current values before trying again.', 'Este registro cambió. No se guardó el borrador. Recarga y revisa los valores actuales antes de volver a intentarlo.'))
-      else setError(outcome.problem?.detail ?? t('Unable to save. Check your entries and try again.', 'No se pudo guardar. Revisa los datos e inténtalo de nuevo.'))
-    } catch { setError(t('Unable to save. Try again.', 'No se pudo guardar. Inténtalo de nuevo.')) }
+      else if (outcome.status === 409) setError(labels.this_record_changed_your_draft_was_not_saved)
+      else setError(outcome.problem?.detail ?? labels.unable_to_save_check_your_entries_and_try_ag)
+    } catch { setError(labels.unable_to_save_try_again) }
     finally { setBusy(false) }
   }
   // shortcut: the visual notes editor updates only EngagementNotesInput state, so its textarea emits no input event per edit; the notes form re-reads the DOM value at submit (see its onSubmit).
@@ -167,25 +275,25 @@ function EngagementDetailPage() {
     defaultValues: { status: String(item.quote.status), amount: item.quote.amount ?? '', dateSent: item.quote.dateSent ?? '' },
     onSubmit: async ({ value }) => { await submitMutation({ kind: 'quote', body: { status: value.status, amount: value.amount, dateSent: value.dateSent } }) },
   })
-  const members = <><option value="0">{t('Unassigned', 'Sin asignar')}</option>{context.members.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</>
+  const members = <><option value="0">{labels.unassigned}</option>{context.members.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</>
   const button = (label: string) => <Button variant="secondary" disabled={busy} type="submit" name="_context" value={JSON.stringify({ csrf, revision: item.notesRevision, version: item.actionVersion, stage: item.stageId, locale: context.locale })}>{label}</Button>
   return <div className="space-y-4 min-w-0">
-    <Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{t('Back to engagements', 'Volver a gestiones')}</Link>
+    <Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link>
     <p><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/clients/$clientId" params={{ workspaceId: params.workspaceId, clientId: String(item.clientId) }}>{item.clientName}</Link></p>
     <h1>{item.name}</h1>
-    {saved && <p role="status">{t('Engagement saved.', 'Gestión guardada.')}</p>}
-    {error && <div role="alert"><p>{error}</p><Button variant="secondary" type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['engagement-detail', { workspaceId: Number(params.workspaceId), engagementId: params.engagementId }] })}>{t('Reload current values', 'Recargar valores actuales')}</Button></div>}
-    {context.canUpdate && <details><summary>{t('Edit name', 'Editar nombre')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void nameForm.handleSubmit() }}><nameForm.AppField name="name">{(field) => <field.TextField label={t('Name', 'Nombre')} maxLength={200} required />}</nameForm.AppField>{button(t('Save', 'Guardar'))}</form></details>}
-    <section><h2>{t('Next action', 'Próxima acción')}</h2><p className="break-words">{item.nextAction.text || t('No next action', 'Sin próxima acción')} {item.nextAction.dueDate}</p>{item.nextAction.text && <p>{t('Owner', 'Responsable')}: {member(item.nextAction.ownerId)}</p>}
-      {context.canUpdate && <details><summary>{t('Edit next action', 'Editar próxima acción')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void nextActionForm.handleSubmit() }}><nextActionForm.AppField name="text">{(field) => <field.TextField label={t('Action', 'Acción')} maxLength={5000} />}</nextActionForm.AppField><nextActionForm.AppField name="dueDate">{(field) => <field.TextField label={t('Due date', 'Fecha límite')} type="date" />}</nextActionForm.AppField><nextActionForm.AppField name="ownerId">{(field) => <field.NativeSelectField label={t('Owner', 'Responsable')}>{members}</field.NativeSelectField>}</nextActionForm.AppField>{button(t('Save action', 'Guardar acción'))}</form></details>}
-      {context.canUpdate && item.nextAction.text && <form method="post" onSubmit={(event) => { event.preventDefault(); void submitMutation({ kind: 'next-action', body: { text: '', dueDate: '', ownerId: 0, version: item.actionVersion, clear: true } }) }}>{button(t('Clear next action', 'Borrar próxima acción'))}</form>}
+    {saved && <p role="status">{labels.engagement_saved}</p>}
+    {error && <div role="alert"><p>{error}</p><Button variant="secondary" type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['engagement-detail', { workspaceId: Number(params.workspaceId), engagementId: params.engagementId }] })}>{labels.reload_current_values}</Button></div>}
+    {context.canUpdate && <details><summary>{labels.edit_name}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void nameForm.handleSubmit() }}><nameForm.AppField name="name">{(field) => <field.TextField label={labels.name} maxLength={200} required />}</nameForm.AppField>{button(labels.save)}</form></details>}
+    <section><h2>{labels.next_action}</h2><p className="break-words">{item.nextAction.text || labels.no_next_action} {item.nextAction.dueDate}</p>{item.nextAction.text && <p>{labels.owner}: {member(item.nextAction.ownerId)}</p>}
+      {context.canUpdate && <details><summary>{labels.edit_next_action}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void nextActionForm.handleSubmit() }}><nextActionForm.AppField name="text">{(field) => <field.TextField label={labels.action} maxLength={5000} />}</nextActionForm.AppField><nextActionForm.AppField name="dueDate">{(field) => <field.TextField label={labels.due_date} type="date" />}</nextActionForm.AppField><nextActionForm.AppField name="ownerId">{(field) => <field.NativeSelectField label={labels.owner}>{members}</field.NativeSelectField>}</nextActionForm.AppField>{button(labels.save_action)}</form></details>}
+      {context.canUpdate && item.nextAction.text && <form method="post" onSubmit={(event) => { event.preventDefault(); void submitMutation({ kind: 'next-action', body: { text: '', dueDate: '', ownerId: 0, version: item.actionVersion, clear: true } }) }}>{button(labels.clear_next_action)}</form>}
     </section>
-    {context.canReadStages && <section><h2>{t('Stage', 'Etapa')}</h2><p>{stage(item.stageId)}</p>{context.canUpdate && <form method="post" onSubmit={(event) => { event.preventDefault(); void stageForm.handleSubmit() }}><stageForm.AppField name="stageId">{(field) => <field.NativeSelectField label={t('Move to', 'Mover a')}>{context.stages.filter((s) => !s.archived || s.id === item.stageId).map((s) => <option key={s.id} value={s.id} disabled={s.archived}>{s.name}</option>)}</field.NativeSelectField>}</stageForm.AppField>{button(t('Save stage', 'Guardar etapa'))}</form>}</section>}
-    <section><h2>{t('Assignee', 'Asignado a')}</h2><p>{member(item.assigneeId)}</p>{context.canUpdate && <form method="post" onSubmit={(event) => { event.preventDefault(); void assigneeForm.handleSubmit() }}><assigneeForm.AppField name="assigneeId">{(field) => <field.NativeSelectField label={t('Assignee', 'Asignado a')}>{members}</field.NativeSelectField>}</assigneeForm.AppField>{button(t('Save assignee', 'Guardar asignación'))}</form>}</section>
-    <section><h2>{t('Notes', 'Notas')}</h2><EngagementNotesDisplay notes={item.notes} />{context.canUpdate && <details><summary>{t('Edit notes', 'Editar notas')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); notesDomValue.current = String(new FormData(event.currentTarget).get('notes') ?? ''); void notesForm.handleSubmit() }}><notesForm.AppField name="notes">{(field) => <div onInput={(event) => { const target = event.target; if (target instanceof HTMLTextAreaElement && target.name === 'notes') field.handleChange(target.value) }}><EngagementNotesInput initial={item.notes} label={t('Notes', 'Notas')} labels={NOTES_LABELS[es ? 'es' : 'en']} /></div>}</notesForm.AppField>{button(t('Save notes', 'Guardar notas'))}<Link className={buttonVariants({ variant: 'secondary' })} to="/workspaces/$workspaceId/engagements/$engagementId" params={{ workspaceId: params.workspaceId, engagementId: params.engagementId }}>{t('Cancel', 'Cancelar')}</Link></form></details>}</section>
-    <section><h2>{t('Agreement', 'Acuerdo')}</h2><p>{item.agreement.recorded ? t('Signed agreement recorded', 'Acuerdo firmado registrado') : t('Not recorded', 'No registrado')} {item.agreement.fileId}</p>{context.canUpdate && <details><summary>{t('Edit agreement', 'Editar acuerdo')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void agreementForm.handleSubmit() }}><agreementForm.AppField name="recorded">{(field) => <field.CheckboxField label={t('Signed agreement recorded', 'Acuerdo firmado registrado')} />}</agreementForm.AppField>{context.agreementFilesAvailable && <agreementForm.AppField name="selectedFile">{(field) => <field.NativeSelectField label={t('Choose a file', 'Selecciona un archivo')}><option value="">{t('Use file ID below', 'Usar el ID de archivo de abajo')}</option>{context.agreementFiles.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</field.NativeSelectField>}</agreementForm.AppField>}<agreementForm.AppField name="fileId">{(field) => <field.TextField label={t('File ID', 'ID del archivo')} />}</agreementForm.AppField>{button(t('Save agreement', 'Guardar acuerdo'))}</form></details>}</section>
-    {context.canUpdate && context.agreementFilesAvailable && context.agreementFilesTotal > 100 && <nav aria-label={t('Agreement file pages', 'Páginas de archivos del acuerdo')}><p>{t('Changing pages discards unsaved agreement changes.', 'Cambiar de página descarta los cambios no guardados del acuerdo.')}</p>{context.agreementFilesPage > 1 && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage}&agreement_page=${context.agreementFilesPage - 1}`}>{t('Previous files', 'Archivos anteriores')}</a>} {context.agreementFilesPage * 100 < context.agreementFilesTotal && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage}&agreement_page=${context.agreementFilesPage + 1}`}>{t('Next files', 'Archivos siguientes')}</a>}</nav>}
-    <section><h2>{t('Quote', 'Cotización')}</h2><p>{item.quote.status} {item.quote.amount} {item.quote.dateSent}</p>{context.canUpdate && <details><summary>{t('Edit quote', 'Editar cotización')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void quoteForm.handleSubmit() }}><quoteForm.AppField name="status">{(field) => <field.NativeSelectField label={t('Status', 'Estado')}>{['not_sent', 'sent', 'pending', 'accepted', 'declined'].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</field.NativeSelectField>}</quoteForm.AppField><quoteForm.AppField name="amount">{(field) => <field.TextField label={t('Amount', 'Importe')} />}</quoteForm.AppField><quoteForm.AppField name="dateSent">{(field) => <field.TextField label={t('Date sent', 'Fecha de envío')} type="date" />}</quoteForm.AppField>{button(t('Save quote', 'Guardar cotización'))}</form></details>}</section>
-    <section><h2>{t('Activity', 'Actividad')}</h2>{context.activity.length === 0 ? <p>{t('No activity yet.', 'Todavía no hay actividad.')}</p> : <ol>{context.activity.map((a, i) => <li key={`${a.createdAt}-${i}`} className="break-words">{a.kind === 'stage' ? `${stage(a.fromStageId)} → ${stage(a.toStageId)}` : `${a.outcome}: ${a.text} ${a.dueDate} ${a.ownerName}`} — {a.actorName} <time dateTime={a.createdAt}>{a.createdAt}</time></li>)}</ol>}{context.activityPage > 1 && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage - 1}`}>{t('Previous', 'Anterior')}</a>} {context.activityHasMore && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage + 1}`}>{t('Next', 'Siguiente')}</a>}</section>
+    {context.canReadStages && <section><h2>{labels.stage}</h2><p>{stage(item.stageId)}</p>{context.canUpdate && <form method="post" onSubmit={(event) => { event.preventDefault(); void stageForm.handleSubmit() }}><stageForm.AppField name="stageId">{(field) => <field.NativeSelectField label={labels.move_to}>{context.stages.filter((s) => !s.archived || s.id === item.stageId).map((s) => <option key={s.id} value={s.id} disabled={s.archived}>{s.name}</option>)}</field.NativeSelectField>}</stageForm.AppField>{button(labels.save_stage)}</form>}</section>}
+    <section><h2>{labels.assignee}</h2><p>{member(item.assigneeId)}</p>{context.canUpdate && <form method="post" onSubmit={(event) => { event.preventDefault(); void assigneeForm.handleSubmit() }}><assigneeForm.AppField name="assigneeId">{(field) => <field.NativeSelectField label={labels.assignee}>{members}</field.NativeSelectField>}</assigneeForm.AppField>{button(labels.save_assignee)}</form>}</section>
+    <section><h2>{labels.notes}</h2><EngagementNotesDisplay notes={item.notes} />{context.canUpdate && <details><summary>{labels.edit_notes}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); notesDomValue.current = String(new FormData(event.currentTarget).get('notes') ?? ''); void notesForm.handleSubmit() }}><notesForm.AppField name="notes">{(field) => <div onInput={(event) => { const target = event.target; if (target instanceof HTMLTextAreaElement && target.name === 'notes') field.handleChange(target.value) }}><EngagementNotesInput initial={item.notes} label={labels.notes} labels={NOTES_LABELS[es ? 'es' : 'en']} /></div>}</notesForm.AppField>{button(labels.save_notes)}<Link className={buttonVariants({ variant: 'secondary' })} to="/workspaces/$workspaceId/engagements/$engagementId" params={{ workspaceId: params.workspaceId, engagementId: params.engagementId }}>{labels.cancel}</Link></form></details>}</section>
+    <section><h2>{labels.agreement}</h2><p>{item.agreement.recorded ? labels.signed_agreement_recorded : labels.not_recorded} {item.agreement.fileId}</p>{context.canUpdate && <details><summary>{labels.edit_agreement}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void agreementForm.handleSubmit() }}><agreementForm.AppField name="recorded">{(field) => <field.CheckboxField label={labels.signed_agreement_recorded} />}</agreementForm.AppField>{context.agreementFilesAvailable && <agreementForm.AppField name="selectedFile">{(field) => <field.NativeSelectField label={labels.choose_a_file}><option value="">{labels.use_file_id_below}</option>{context.agreementFiles.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</field.NativeSelectField>}</agreementForm.AppField>}<agreementForm.AppField name="fileId">{(field) => <field.TextField label={labels.file_id} />}</agreementForm.AppField>{button(labels.save_agreement)}</form></details>}</section>
+    {context.canUpdate && context.agreementFilesAvailable && context.agreementFilesTotal > 100 && <nav aria-label={labels.agreement_file_pages}><p>{labels.changing_pages_discards_unsaved_agreement_ch}</p>{context.agreementFilesPage > 1 && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage}&agreement_page=${context.agreementFilesPage - 1}`}>{labels.previous_files}</a>} {context.agreementFilesPage * 100 < context.agreementFilesTotal && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage}&agreement_page=${context.agreementFilesPage + 1}`}>{labels.next_files}</a>}</nav>}
+    <section><h2>{labels.quote}</h2><p>{item.quote.status} {item.quote.amount} {item.quote.dateSent}</p>{context.canUpdate && <details><summary>{labels.edit_quote}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void quoteForm.handleSubmit() }}><quoteForm.AppField name="status">{(field) => <field.NativeSelectField label={labels.status}>{['not_sent', 'sent', 'pending', 'accepted', 'declined'].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</field.NativeSelectField>}</quoteForm.AppField><quoteForm.AppField name="amount">{(field) => <field.TextField label={labels.amount} />}</quoteForm.AppField><quoteForm.AppField name="dateSent">{(field) => <field.TextField label={labels.date_sent} type="date" />}</quoteForm.AppField>{button(labels.save_quote)}</form></details>}</section>
+    <section><h2>{labels.activity}</h2>{context.activity.length === 0 ? <p>{labels.no_activity_yet}</p> : <ol>{context.activity.map((a, i) => <li key={`${a.createdAt}-${i}`} className="break-words">{a.kind === 'stage' ? `${stage(a.fromStageId)} → ${stage(a.toStageId)}` : `${a.outcome}: ${a.text} ${a.dueDate} ${a.ownerName}`} — {a.actorName} <time dateTime={a.createdAt}>{a.createdAt}</time></li>)}</ol>}{context.activityPage > 1 && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage - 1}`}>{labels.previous}</a>} {context.activityHasMore && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage + 1}`}>{labels.next}</a>}</section>
   </div>
 }
