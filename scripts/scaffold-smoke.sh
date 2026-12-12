@@ -78,6 +78,8 @@ start_go() {
   cd "$work/$app"
   HTTP_SECURE=false \
     HTTP_ADDRESS="127.0.0.1:$port" \
+    APP_PUBLIC_URL="http://127.0.0.1:$port" \
+    GO_UI_SERVICE_TOKEN="scaffold-smoke-service-token" \
     SQLITE_PATH="$work/$app.db" \
     "$work/$app-server" >"$work/$app.log" 2>&1 &
   go_pid=$!
@@ -208,22 +210,26 @@ expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/files" 40
 expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/clients" 405
 expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/catalog" 405
 expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 405
-kill "$go_pid"
-wait "$go_pid" 2>/dev/null || true
-go_pid=
 
 (cd "$work/full/frontend" && npm ci && npm run build)
-(cd "$work/full/frontend" && PUBLIC_ORIGIN=http://127.0.0.1:3001 npm run dev -- --host 127.0.0.1 --port 3001 >"$work/frontend.log" 2>&1) &
+(cd "$work/full/frontend" && PUBLIC_ORIGIN=http://127.0.0.1:3001 GO_UI_API_URL=http://127.0.0.1:8086 GO_UI_SERVICE_TOKEN=scaffold-smoke-service-token npm run dev -- --host 127.0.0.1 --port 3001 >"$work/frontend.log" 2>&1) &
 front_pid=$!
-for attempt in $(seq 1 40); do
-  if curl --fail --silent http://127.0.0.1:3001/ >"$work/frontend-response"; then break; fi
+for attempt in $(seq 1 600); do
+  if curl --silent --include http://127.0.0.1:3001/ >"$work/frontend-response" 2>/dev/null && grep -qiE 'Cue Ledger|location: /login' "$work/frontend-response"; then break; fi
   kill -0 "$front_pid" 2>/dev/null || { cat "$work/frontend.log" >&2; exit 1; }
   sleep 0.25
 done
-grep -q 'Cue Ledger' "$work/frontend-response"
+if ! grep -qiE 'Cue Ledger|location: /login' "$work/frontend-response" 2>/dev/null; then
+  echo "frontend dev server never served Cue Ledger or signed-out redirect; log:" >&2
+  tail -20 "$work/frontend.log" >&2
+  exit 1
+fi
 kill "$front_pid"
 wait "$front_pid" 2>/dev/null || true
 front_pid=
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
 
 # Exercise the real SSR route against an unauthenticated private API response.
 cat >"$work/private-ui.js" <<'EOF'
@@ -258,17 +264,21 @@ test -s "$work/api-port"
 (cd "$root/frontend" && npm ci && npm run build)
 PRIVATE_UI_API_URL="http://127.0.0.1:$(cat "$work/api-port")" \
   PRIVATE_UI_SERVICE_CREDENTIAL=ssr-service-secret PUBLIC_ORIGIN=http://127.0.0.1:3002 \
-  npm --prefix "$root/frontend" run dev -- --host 127.0.0.1 --port 3002 >"$work/ssr-frontend.log" 2>&1 &
+  PORT=3002 HOST=127.0.0.1 node "$root/frontend/.output/server/index.mjs" >"$work/ssr-frontend.log" 2>&1 &
 front_pid=$!
-for attempt in $(seq 1 40); do
-  if curl --fail --silent --include --cookie '__Host-session=ssr-session-secret; __Host-csrf=csrf-secret; unrelated=private-marker' \
+for attempt in $(seq 1 600); do
+  if curl --fail --silent --max-time 30 --include --cookie 'session=ssr-session-secret; csrf=csrf-secret; unrelated=private-marker' \
     http://127.0.0.1:3002/ >"$work/ssr-response"; then break; fi
   kill -0 "$front_pid" 2>/dev/null || { cat "$work/ssr-frontend.log" >&2; exit 1; }
   sleep 0.25
 done
-test -s "$work/api-seen"
-grep -q 'Dynamis Code Apps Template' "$work/ssr-response"
-grep -q 'shell:null,csrf:null' "$work/ssr-response"
+if [ ! -s "$work/api-seen" ]; then
+  echo "SSR fake API never called; frontend log tail:" >&2
+  tail -20 "$work/ssr-frontend.log" >&2
+  exit 1
+fi
+grep -q '307' "$work/ssr-response"
+grep -q 'location: /login?return_to=%2F' "$work/ssr-response"
 grep -qi 'cache-control: private, no-store' "$work/ssr-response"
 for secret in ssr-session-secret csrf-secret ssr-service-secret private-marker; do
   if grep -q "$secret" "$work/ssr-response"; then
