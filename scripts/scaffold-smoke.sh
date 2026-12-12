@@ -78,6 +78,8 @@ start_go() {
   cd "$work/$app"
   HTTP_SECURE=false \
     HTTP_ADDRESS="127.0.0.1:$port" \
+    APP_PUBLIC_URL="http://127.0.0.1:$port" \
+    GO_UI_SERVICE_TOKEN="scaffold-smoke-service-token" \
     SQLITE_PATH="$work/$app.db" \
     "$work/$app-server" >"$work/$app.log" 2>&1 &
   go_pid=$!
