@@ -179,15 +179,16 @@ const webMCPCheck = `(async () => {
  document.addEventListener('click', onClick, true);
  document.addEventListener('submit', onSubmit, true);
  const fetchBefore = window.fetch;
- window.fetch = (...args) => { mutations++; return fetchBefore(...args) };
+ window.fetch = (...args) => { const method = ((args[1] && args[1].method) || (args[0] instanceof Request ? args[0].method : 'GET') || 'GET').toUpperCase(); if (method !== 'GET' && method !== 'HEAD') mutations++; return fetchBefore(...args) };
  try {
   const result = await context.executeTool(tool, input);
   await new Promise((resolve) => setTimeout(resolve, 50));
+  const liveTarget = [...document.querySelectorAll('[data-webmcp-tool]')].find((el) => el.dataset.webmcpTool === name && (!idFields[name] || el.dataset.webmcpId === target.dataset.webmcpId)) || target;
   const activatedByTool = activated;
-  const prepared = name === 'workspace-create-v1' ? target.querySelector('[name="name"]').value === input.name : name === 'member-role-update-v1' ? target.querySelector('[name="role"]').value === input.role : true;
-  const expectedControl = name === 'workspace-create-v1' ? target.querySelector('[name="name"]') : target.matches('button,a,input') ? target : target.querySelector('button[data-webmcp-control],a[data-webmcp-control]');
+  const prepared = name === 'workspace-create-v1' ? liveTarget.querySelector('[name="name"]').value === input.name : name === 'member-role-update-v1' ? liveTarget.querySelector('[name="role"]').value === input.role : true;
+  const expectedControl = name === 'workspace-create-v1' ? liveTarget.querySelector('[name="name"]') : liveTarget.matches('button,a,input') ? liveTarget : liveTarget.querySelector('button[data-webmcp-control],a[data-webmcp-control]');
   const focused = document.activeElement === expectedControl;
-  const confirmed = [...target.querySelectorAll('input[type="checkbox"]')].some((checkbox) => checkbox.checked);
+  const confirmed = [...liveTarget.querySelectorAll('input[type="checkbox"]')].some((checkbox) => checkbox.checked);
   if (name === 'invitation-revoke-v1' || name === 'token-revoke-v1') {
    expectedControl.click();
    await new Promise((resolve) => setTimeout(resolve, 200));

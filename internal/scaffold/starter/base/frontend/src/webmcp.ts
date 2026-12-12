@@ -6,7 +6,7 @@ type ModelContext = {
     description: string
     inputSchema: object
     annotations: { readOnlyHint: boolean }
-    execute: (input: unknown) => { tool: string; status: string }
+    execute: (input: unknown) => Promise<{ tool: string; status: string }> | { tool: string; status: string }
   }, options: { signal: AbortSignal }) => Promise<void> | void
 }
 
@@ -38,7 +38,7 @@ function targets(name: string): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('[data-webmcp-tool]')].filter((element) => element.dataset.webmcpTool === name && visible(element))
 }
 
-export function prepareWebMCP(name: string, tool: Tool, input: unknown): { tool: string; status: string } {
+export async function prepareWebMCP(name: string, tool: Tool, input: unknown): Promise<{ tool: string; status: string }> {
   const result = (status: string) => ({ tool: name, status })
   if (!input || typeof input !== 'object' || Array.isArray(input)) return result('invalid-input')
   const values = Object.entries(input)
@@ -65,12 +65,26 @@ export function prepareWebMCP(name: string, tool: Tool, input: unknown): { tool:
       return result('ready-for-user-submission')
     }
   }
-  const controls = target.matches('button, a, input') ? [target] : [...target.querySelectorAll<HTMLElement>('[data-webmcp-control]')]
-  const available = controls.filter((control) => visible(control) && !control.matches(':disabled') && (control.getAttribute('aria-disabled') !== 'true' || control.hasAttribute('data-webmcp-focus-disabled')))
-  const control = available.find((item) => item.matches('button, a')) ?? available[0]
+  const pick = (): HTMLElement | null => {
+    const fresh = targets(name).find((element) => !tool.id || element.dataset.webmcpId === args[tool.id])
+    if (!fresh) return null
+    const controls = fresh.matches('button, a, input') ? [fresh] : [...fresh.querySelectorAll<HTMLElement>('[data-webmcp-control]')]
+    const available = controls.filter((item) => visible(item) && !item.matches(':disabled') && (item.getAttribute('aria-disabled') !== 'true' || item.hasAttribute('data-webmcp-focus-disabled')))
+    return available.find((item) => item.matches('button, a')) ?? available[0] ?? null
+  }
+  let control = pick()
   if (!control) return result('visible-control-not-found')
   control.focus()
-  return result(name === 'workspace-export-v1' ? 'ready-for-user-activation' : 'ready-for-user-submission')
+  // A pending refetch (staleTime: 0) can replace the focused node moments
+  // after focus() on slow CI: refocus the live control until it sticks.
+  const deadline = Date.now() + 2000
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    if (document.activeElement === control) return result(name === 'workspace-export-v1' ? 'ready-for-user-activation' : 'ready-for-user-submission')
+    if (Date.now() >= deadline) return result('focus-not-ready')
+    control = pick() ?? control
+    control.focus()
+  }
 }
 
 export function useWebMCP(): void {
