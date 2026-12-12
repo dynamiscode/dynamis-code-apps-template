@@ -1,0 +1,88 @@
+import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
+import type {
+  CreateNewClientRequest,
+  CreateNewClientResult,
+  NewClientContext,
+  MutationOutcome,
+  NewClientValidationProblem,
+  PostSelectView,
+} from './private-ui-types'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import { sessionMiddleware } from './middleware'
+import { clearSessionCookies } from './session'
+
+export type NewClientLoadResult = PostSelectView<{ context: NewClientContext; csrf: string | null }>
+
+const newClientPath = (workspaceId: number) =>
+  `/_internal/ui/v1/workspaces/${workspaceId}/clients/new`
+
+export const loadNewClient = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data, context }): Promise<NewClientLoadResult> => {
+    const result = await loadAuthedGet<NewClientContext>(
+      context,
+      {
+        path: newClientPath(data.workspaceId),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load new client',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return {
+      status: 'ok',
+      context: result.data,
+      csrf: context.csrfCookie,
+    }
+  })
+
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no NewClientContext exists
+// for them, so none is fabricated.
+export type NewClientView = PostSelectView<{
+  workspaceId: number
+  canReadClients: boolean
+  csrf: string | null
+}>
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key/input carry workspaceId only; the csrf returned by the fn is
+// response data, never key/input material.
+export function newClientOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['new-client', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadNewClient({ data: query }),
+    select: (result): NewClientView =>
+      result.status === 'ok'
+        ? {
+            status: 'ok',
+            workspaceId: result.context.workspaceId,
+            canReadClients: result.context.canReadClients,
+            csrf: result.csrf,
+          }
+        : result,
+  })
+}
+
+export type NewClientOutcome = MutationOutcome<CreateNewClientResult, NewClientValidationProblem>
+
+export const createNewClient = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; body: CreateNewClientRequest; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<NewClientOutcome> => {
+    const outcome = await mutateAuthed<CreateNewClientResult>(
+      context,
+      { path: newClientPath(data.workspaceId), csrf: data.csrf, body: data.body },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return {
+      status: outcome.status,
+      result: outcome.result,
+      problem: outcome.problem as NewClientValidationProblem | null,
+    }
+  })

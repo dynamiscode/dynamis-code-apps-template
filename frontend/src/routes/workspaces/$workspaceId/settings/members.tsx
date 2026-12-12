@@ -1,0 +1,797 @@
+import { Alert } from '../../../../components/ui/alert'
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { NativeSelect } from '../../../../components/ui/native-select'
+import { Badge } from '../../../../components/ui/badge'
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
+import { useRef, useState } from 'react'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { z } from 'zod'
+import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import {
+  type ColumnDef,
+  type ColumnFilter,
+  type PaginationState,
+  type SortingState,
+} from '@tanstack/react-table'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
+import { EmptyState } from '../../../../lib/empty-state'
+import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
+import {
+  changeWorkspaceMemberRole,
+  removeWorkspaceMember,
+  workspaceMembersOptions,
+  type WorkspaceMembersQuery,
+} from '../../../../server/workspace-members'
+import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
+import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
+import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+
+
+const LABELS = withCommonLabels({
+    title: 'Members',
+    subtitle: 'People with access to this workspace.',
+    home: 'Go home',
+    denied: 'Members are not available.',
+    deniedBody: 'You do not have permission to view members of this workspace.',
+    roleHelp:
+      'Owners and admins have full workspace access. Other members receive access from assigned roles. Only the owner can transfer ownership.',
+    search: 'Search members',
+    searchPlaceholder: 'Email or role',
+    roleFilter: 'Role',
+    allRoles: 'All roles',
+    owner: 'Owner',
+    admin: 'Admin',
+    member: 'Member',
+    viewer: 'Viewer',
+    email: 'Email',
+    role: 'Role',
+    joined: 'Joined',
+    actions: 'Actions',
+    countOne: '1 member',
+    countOther: '{count} members',
+    none: 'No members match these filters.',
+    clearFilters: 'Clear filters',
+    previous: 'Previous',
+    next: 'Next',
+    workspaceRoles: 'Workspace roles',
+    assignmentNone: 'No roles assigned.',
+    adminStatus: 'Admin status',
+    adminChangeConsequence:
+      "Admins have full workspace access. Demotion removes that access but preserves assigned roles.",
+    adminChangeConfirm: "I understand this changes the member's admin status.",
+    changeRole: 'Change role',
+    remove: 'Remove',
+    transfer: 'Transfer ownership',
+    removeConfirm: 'Remove this member?',
+    removeConsequence:
+      'This removes their workspace access, revokes their workspace tokens, and stops sharing workspace resources with them.',
+    memberId: 'Member ID',
+    blindConsequence:
+      'Eligible members may be removed, losing workspace access and tokens. Owners and protected admins cannot be removed.',
+    processed: 'The request was processed.',
+    lastOwner: 'The final owner cannot be changed.',
+    notFound: 'The requested member was not found.',
+    invalidAction: 'The requested member action is invalid.',
+    notificationFailed: 'The change was saved, but a notification could not be sent.',
+    pendingOutgoing: 'Review pending ownership transfer',
+    pendingIncoming: 'Review ownership transfer',
+    transferConsequence:
+      'Ownership changes only when the selected member accepts. You then become an admin.',
+}, {
+    title: 'Miembros',
+    subtitle: 'Personas con acceso a este espacio de trabajo.',
+    home: 'Ir al inicio',
+    denied: 'Los miembros no están disponibles.',
+    deniedBody: 'No tienes permiso para ver los miembros de este espacio de trabajo.',
+    roleHelp:
+      'Los propietarios y administradores tienen acceso completo. Otros miembros reciben acceso de los roles asignados. Solo el propietario puede transferir la propiedad.',
+    search: 'Buscar miembros',
+    searchPlaceholder: 'Correo o rol',
+    roleFilter: 'Rol',
+    allRoles: 'Todos los roles',
+    owner: 'Propietario',
+    admin: 'Administrador',
+    member: 'Miembro',
+    viewer: 'Lector',
+    email: 'Correo',
+    role: 'Rol',
+    joined: 'Ingreso',
+    actions: 'Acciones',
+    countOne: '1 miembro',
+    countOther: '{count} miembros',
+    none: 'Ningún miembro coincide con estos filtros.',
+    clearFilters: 'Borrar filtros',
+    previous: 'Anterior',
+    next: 'Siguiente',
+    workspaceRoles: 'Roles del espacio de trabajo',
+    assignmentNone: 'Sin roles asignados.',
+    adminStatus: 'Estado de administrador',
+    adminChangeConsequence:
+      'Los administradores tienen acceso completo. Quitar el rol elimina ese acceso pero conserva los roles asignados.',
+    adminChangeConfirm: 'Entiendo que esto cambia el estado de administrador del miembro.',
+    changeRole: 'Cambiar rol',
+    remove: 'Eliminar',
+    transfer: 'Transferir propiedad',
+    removeConfirm: '¿Eliminar este miembro?',
+    removeConsequence:
+      'Esto quita su acceso al espacio de trabajo, revoca sus tokens y deja de compartir recursos con esa persona.',
+    memberId: 'ID de miembro',
+    blindConsequence:
+      'Los miembros elegibles pueden eliminarse y perder acceso y tokens. Los propietarios y administradores protegidos no pueden eliminarse.',
+    processed: 'La solicitud se procesó.',
+    lastOwner: 'El propietario final no puede cambiarse.',
+    notFound: 'No se encontró al miembro solicitado.',
+    invalidAction: 'La acción solicitada no es válida.',
+    notificationFailed: 'El cambio se guardó, pero no se pudo enviar una notificación.',
+    pendingOutgoing: 'Revisar la transferencia de propiedad pendiente',
+    pendingIncoming: 'Revisar la transferencia de propiedad',
+    transferConsequence:
+      'La propiedad cambia solo cuando el miembro seleccionado acepta. Luego serás administrador.',
+  })
+
+// catch+prefault: missing/invalid -> undefined (key always present, as manual validator)
+const textParam = z.string().min(1).optional().catch(undefined).prefault(undefined)
+const membersSearchSchema = z.object({
+  q: textParam,
+  email: textParam,
+  role: textParam,
+  sort: textParam,
+  page: z.coerce.number().int().positive().optional().catch(undefined).prefault(undefined),
+  limit: z.coerce.number().int().positive().max(100).optional().catch(undefined).prefault(undefined),
+  native: z.enum(['processed', 'warning']).optional().catch(undefined).prefault(undefined),
+})
+
+type MembersSearch = z.infer<typeof membersSearchSchema>
+
+// List identity for the query key: validated search fields only. `native`
+// is a render flag, not data identity, so it stays out of the key.
+function membersQueryFor(workspaceId: number, search: MembersSearch): WorkspaceMembersQuery {
+  return {
+    workspaceId,
+    q: search.q,
+    email: search.email,
+    role: search.role,
+    sort: search.sort,
+    page: search.page,
+    limit: search.limit,
+  }
+}
+
+
+
+export const Route = createFileRoute('/workspaces/$workspaceId/settings/members')({
+  // Keep server-only dependencies out of the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/workspace-members-form')).handleWorkspaceMembersForm(request, Number(params.workspaceId)) } },
+  validateSearch: membersSearchSchema,
+
+  loaderDeps: ({ search }: { search: MembersSearch }) => search,
+  loader: async ({ params, deps, location, context }: { params: { workspaceId: string }; deps: MembersSearch; location: { searchStr: string }; context: { queryClient: QueryClient } }) => {
+    const workspaceId = Number(params.workspaceId)
+    // QUERY-10/17: members is critical page data, so await (no .catch noop);
+    // a failed load propagates to the error boundary as before. This await
+    // is the mandatory prefetch for the component's useSuspenseQuery:
+    // the same key resolves before render on SSR and client navigation.
+    // ROUTER-43: start independent ListViews alongside page query; gate
+    // below (ok/!blind) discards it.
+    const savedPromise = loadWorkspaceListViews({ data: { workspaceId, list: 'members' } })
+    savedPromise.catch(() => {})
+    const page = await context.queryClient.query(workspaceMembersOptions(membersQueryFor(workspaceId, deps)))
+    const saved = page.status === 'ok' && !page.context.blind ? await savedPromise : null
+    const resolved = resolveDefaultListView(saved, location.searchStr)
+    if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/settings/members?${resolved.redirectQuery}` })
+    return { page, saved: resolved.result }
+  },
+  pendingComponent: RoutePending,
+  component: WorkspaceMembersPage,
+})
+
+function searchFor(search: MembersSearch, overrides: Partial<MembersSearch>): MembersSearch {
+  const merged = { ...search, ...overrides }
+  return {
+    q: merged.q || undefined,
+    email: merged.email || undefined,
+    role: merged.role || undefined,
+    sort: merged.sort || undefined,
+    page: merged.page && merged.page > 1 ? merged.page : undefined,
+    limit: merged.limit || undefined,
+    native: undefined,
+  }
+}
+
+function sortSearch(search: MembersSearch, key: string): MembersSearch {
+  const current = search.sort ?? 'email'
+  return searchFor(search, { sort: current === key ? `-${key}` : key, page: undefined })
+}
+
+function pageSearch(search: MembersSearch, page: number): MembersSearch {
+  return searchFor(search, { page })
+}
+
+// Table features/setup shared via lib/server-table (useServerTable).
+
+const SORTABLE_MEMBER_KEYS = ['email', 'role', 'created_at']
+
+function sortingFromSearch(search: MembersSearch): SortingState {
+  // Go defaults an absent sort to `email` ascending (internal/uiapi/members.go).
+  const raw = search.sort ?? 'email'
+  const desc = raw.startsWith('-')
+  const id = desc ? raw.slice(1) : raw
+  return SORTABLE_MEMBER_KEYS.includes(id) ? [{ id, desc }] : [{ id: 'email', desc: false }]
+}
+
+function columnFiltersFromSearch(search: MembersSearch): ColumnFilter[] {
+  const filters: ColumnFilter[] = []
+  if (search.email) filters.push({ id: 'email', value: search.email })
+  if (search.role) filters.push({ id: 'role', value: search.role })
+  return filters
+}
+
+type MemberLabels = (typeof LABELS)['en']
+
+// One useAppForm instance per row: hooks cannot be called in the row map.
+function MemberRoleForm({ member, labels, csrfToken, pagePath, onRoleChange }: {
+  member: WorkspaceMember
+  labels: MemberLabels
+  csrfToken: string
+  pagePath: string
+  onRoleChange: (member: WorkspaceMember, role: 'admin' | 'member', confirm: boolean) => Promise<void>
+}) {
+  const form = useAppForm({
+    defaultValues: { role: member.role === 'admin' ? 'admin' : 'member', confirmRole: false },
+    onSubmit: async ({ value }) => {
+      await onRoleChange(member, value.role as 'admin' | 'member', value.confirmRole)
+    },
+  })
+  return (
+    <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
+      data-webmcp-tool="member-role-update-v1"
+      data-webmcp-id={member.shortId}><form.AppForm>
+      <CsrfHidden token={csrfToken} />
+      <input type="hidden" name="action" value="role" />
+      <input type="hidden" name="member_id" value={member.id} />
+      <form.AppField name="role">
+        {(field) => (
+          <field.NativeSelectField id={`role-${member.id}`} name="role" label={labels.adminStatus} labelClassName="block text-sm font-medium" className="mt-1 min-h-11 w-full">
+            <option value="admin">{labels.admin}</option>
+            <option value="member">{labels.member}</option>
+          </field.NativeSelectField>
+        )}
+      </form.AppField>
+      <fieldset className="mt-3">
+        <legend className="text-sm">{labels.adminChangeConsequence}</legend>
+        <form.AppField name="confirmRole">
+          {(field) => (
+            <field.CheckboxField id={`confirm-role-${member.id}`} name="confirm_role" value="yes" required label={<span>{labels.adminChangeConfirm}</span>} wrapperClassName="mt-2 flex min-h-11 items-center gap-2 text-sm" />
+          )}
+        </form.AppField>
+        <form.SubmitButton data-webmcp-control="" className="mt-2 min-h-11 w-full sm:w-auto">
+          {labels.changeRole}
+        </form.SubmitButton>
+      </fieldset>
+    </form.AppForm></form>
+  )
+}
+
+function MemberRemoveForm({ member, labels, csrfToken, pagePath, onRemove }: {
+  member: WorkspaceMember
+  labels: MemberLabels
+  csrfToken: string
+  pagePath: string
+  onRemove: (memberId: number, confirm: boolean, blind: boolean) => Promise<void>
+}) {
+  const form = useAppForm({
+    defaultValues: { confirmRemove: false },
+    onSubmit: async ({ value }) => {
+      await onRemove(member.id, value.confirmRemove, false)
+    },
+  })
+  return (
+    <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
+      data-webmcp-tool="member-remove-v1"
+      data-webmcp-id={member.shortId}><form.AppForm>
+      <CsrfHidden token={csrfToken} />
+      <input type="hidden" name="action" value="remove" />
+      <input type="hidden" name="member_id" value={member.id} />
+      <p id={`remove-consequence-${member.id}`} className={MUTED_TEXT}>
+        {labels.removeConsequence}
+      </p>
+      <form.AppField name="confirmRemove">
+        {(field) => (
+          <field.CheckboxField id={`confirm-remove-${member.id}`} name="confirm_remove" value="yes" required aria-describedby={`remove-consequence-${member.id}`} label={<span>{labels.removeConfirm}</span>} wrapperClassName="mt-2 flex min-h-11 items-center gap-2 text-sm" />
+        )}
+      </form.AppField>
+      <form.SubmitButton data-webmcp-control="" variant="destructive" className="mt-2 min-h-11 w-full sm:w-auto">
+        {labels.remove}
+      </form.SubmitButton>
+    </form.AppForm></form>
+  )
+}
+
+
+
+function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
+  labels: MemberLabels
+  csrfToken: string
+  onSubmitRemove: (memberId: number, confirm: boolean) => Promise<void>
+}) {
+  const form = useAppForm({
+    defaultValues: { memberId: '', confirmRemove: false },
+    onSubmit: async ({ value }) => {
+      await onSubmitRemove(Number(value.memberId), value.confirmRemove)
+    },
+  })
+  return (
+    <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
+      <CsrfHidden token={csrfToken} />
+      <input type="hidden" name="action" value="remove" />
+      <input type="hidden" name="blind" value="1" />
+      <form.AppField name="memberId">
+        {(field) => (
+          <field.TextField id="blind-member-id" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
+        )}
+      </form.AppField>
+      <p className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
+      <form.AppField name="confirmRemove">
+        {(field) => (
+          <field.CheckboxField name="confirm_remove" value="yes" required label={<span>{labels.removeConfirm}</span>} wrapperClassName="mt-4 flex min-h-11 items-center gap-2" />
+        )}
+      </form.AppField>
+      <form.SubmitButton variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">
+        {labels.remove}
+      </form.SubmitButton>
+    </form.AppForm></form>
+  )
+}
+
+function WorkspaceMembersPage() {
+  const search: MembersSearch = Route.useSearch()
+  const { workspaceId: workspaceIdParam } = Route.useParams()
+  const { saved } = Route.useLoaderData()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader awaits the same key
+  // before this component commits — so the suspense read resolves
+  // synchronously in both paths and never suspends cold (no mismatch, no
+  // loader-page fallback needed). Suspend-on-keychange can only occur if
+  // the cache entry is absent at commit (e.g. evicted), which the route
+  // pendingComponent above covers inside the shell. signed-out/denied
+  // arrive as resolved values, not throws, so the branches below render
+  // them unchanged; only a failed load throws, to the error boundary.
+  // Search params stay the source of truth above.
+  const { data } = useSuspenseQuery(
+    workspaceMembersOptions(membersQueryFor(Number(workspaceIdParam), search)),
+  )
+  const queryClient = useQueryClient()
+  const navigate = Route.useNavigate()
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionWarning, setActionWarning] = useState(search.native === 'warning')
+  const [blindProcessed, setBlindProcessed] = useState(false)
+  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+    saved?.status === 'ok' ? saved.views : null,
+  )
+  const errorRef = useRef<HTMLDivElement>(null)
+  const locale = useLocale()
+  const labels = LABELS[locale]
+
+  const roleLabel = (role: string) =>
+    role === 'owner'
+      ? labels.owner
+      : role === 'admin'
+        ? labels.admin
+        : role === 'viewer'
+          ? labels.viewer
+          : labels.member
+
+  const columns = [
+    { key: 'id', label: labels.memberId },
+    { key: 'email', label: labels.email },
+    { key: 'role', label: labels.role },
+    { key: 'created_at', label: labels.joined },
+  ].filter((column) => columnPrefs?.visible?.[column.key] ?? column.key !== 'id')
+    .sort((a, b) => {
+      const order = columnPrefs?.order ?? []
+      const ai = order.indexOf(a.key)
+      const bi = order.indexOf(b.key)
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
+    })
+
+  // Column visibility/order prefs are applied before the table (Go saved
+  // views own them), so every column handed to the table is visible.
+  const tableColumns: ColumnDef<ServerTableFeatures, WorkspaceMember>[] = columns.map((column) => ({
+    id: column.key,
+    header: column.label,
+    accessorFn: (member: WorkspaceMember) =>
+      column.key === 'created_at'
+        ? member.createdAt
+        : column.key === 'email'
+          ? member.email
+          : column.key === 'role'
+            ? member.role
+            : member.id,
+    enableSorting: column.key !== 'id',
+    enableColumnFilter: column.key === 'email' || column.key === 'role',
+    enableGlobalFilter: column.key === 'email' || column.key === 'role',
+    cell: ({ getValue }) =>
+      column.key === 'role'
+        ? roleLabel(String(getValue()))
+        : column.key === 'created_at'
+          ? String(getValue()).slice(0, 10)
+          : getValue(),
+  }))
+
+  const seededSorting = sortingFromSearch(search)
+  const seededColumnFilters = columnFiltersFromSearch(search)
+  const seededPagination: PaginationState = {
+    pageIndex:
+      data.status === 'ok' ? Math.max(0, data.page - 1) : Math.max(0, (search.page ?? 1) - 1),
+    // Go limit 0 means "all rows" (single page); clamp to the finite row
+    // total (min 1) instead of Infinity, which breaks Table page math and
+    // whose onPaginationChange drop would fall back to Go's default limit.
+    pageSize:
+      search.limit ??
+      (data.status === 'ok' ? (data.limit > 0 ? data.limit : Math.max(data.total, 1)) : 25),
+  }
+
+  // State is seeded from URL search and synced back to the same params.
+  // <Link> sort/pagination links and the GET filter form stay primary
+  // (no-JS); these handlers are the programmatic sync-back path.
+  const syncSearch = (patch: Partial<MembersSearch>) => {
+    void navigate({ replace: true, search: (prev: MembersSearch) => ({ ...prev, ...patch }) })
+  }
+
+  const table = useServerTable({
+    columns: tableColumns,
+    data: data.status === 'ok' ? data.members : [],
+    rowCount: data.status === 'ok' ? data.total : 0,
+    sorting: seededSorting,
+    columnFilters: seededColumnFilters,
+    globalFilter: search.q || undefined,
+    pagination: seededPagination,
+    onSortingChange: (next) => {
+      const first = next[0]
+      syncSearch({ sort: first ? `${first.desc ? '-' : ''}${first.id}` : undefined, page: undefined })
+    },
+    onColumnFiltersChange: (next) => {
+      const valueOf = (id: string) => {
+        const value = next.find((filter) => filter.id === id)?.value
+        return typeof value === 'string' && value !== '' ? value : undefined
+      }
+      syncSearch({ email: valueOf('email'), role: valueOf('role'), page: undefined })
+    },
+    onGlobalFilterChange: (next) => {
+      syncSearch({ q: typeof next === 'string' && next !== '' ? next : undefined, page: undefined })
+    },
+    onPaginationChange: (next) => {
+      syncSearch({
+        page: next.pageIndex + 1,
+        limit: Number.isFinite(next.pageSize) ? next.pageSize : undefined,
+      })
+    },
+  })
+
+  // Reachable despite the layout beforeLoad redirect: the shell check runs
+  // before this page's own query, so a session that expires or is revoked
+  // in between (or a denied workspace for the branch below) lands here.
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className={textLinkClass} to="/">
+            {labels.home}
+          </Link>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied' || data.status !== 'ok') {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+  }
+
+  const members = data.context
+  const csrfToken = data.csrf ?? ''
+  const workspaceId = members.workspaceId
+  const base = `/workspaces/${workspaceId}`
+  const pagePath = `${base}/settings/members`
+  const page = members.page
+  const limit = members.limit
+  const pageCount = limit > 0 ? Math.max(1, Math.ceil(members.total / limit)) : 1
+
+  const problemText = (problem: { code?: string; detail?: string } | null) =>
+    showProblem(problem, {
+      'last-owner': labels.lastOwner,
+      'member-not-found': labels.notFound,
+      'member-invalid': labels.invalidAction,
+      'member-role-invalid': labels.invalidAction,
+      'members-denied': labels.deniedBody,
+    }, problem?.detail ?? labels.invalidAction)
+
+  const showError = (message: string) => {
+    setActionError(message)
+    setActionWarning(false)
+    requestAnimationFrame(() => errorRef.current?.focus())
+  }
+
+  async function submitRoleChange(member: WorkspaceMember, role: 'admin' | 'member', confirm: boolean) {
+    await submitMutation({
+      fn: () => changeWorkspaceMemberRole({
+        data: {
+          workspaceId,
+          body: { memberId: member.id, role, confirm },
+          csrf: csrfToken,
+        },
+      }),
+      setError: showError,
+      problemText: (problem) => problemText(problem),
+      failureText: labels.invalidAction,
+      loginReturnTo: pagePath,
+      onSuccess: async (result) => {
+        setActionError(null)
+        setActionWarning(Boolean(result?.notificationWarning))
+        await queryClient.invalidateQueries({ queryKey: ['workspace-members', { workspaceId }] })
+      },
+    })
+  }
+
+  async function submitRemove(memberId: number, confirm: boolean, blind: boolean) {
+    await submitMutation({
+      fn: () => removeWorkspaceMember({
+        data: {
+          workspaceId,
+          body: { memberId, confirm },
+          csrf: csrfToken,
+        },
+      }),
+      setError: showError,
+      problemText: (problem) => problemText(problem),
+      failureText: labels.invalidAction,
+      loginReturnTo: pagePath,
+      onSuccess: async (result) => {
+        if (result?.removedSelf && !blind) {
+          window.location.href = '/?membership=left'
+          return
+        }
+        setActionError(null)
+        setActionWarning(Boolean(result?.notificationWarning))
+        if (blind) setBlindProcessed(true)
+        await queryClient.invalidateQueries({ queryKey: ['workspace-members', { workspaceId }] })
+      },
+    })
+  }
+
+
+  if (members.blind) {
+    return (
+      <div className="flex flex-col gap-8">
+        <header>
+          <h1 className={headingPageClass}>{labels.title}</h1>
+          <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
+        </header>
+        {blindProcessed || search.native ? (
+          <Alert variant="success" role="status">
+            <span>{labels.processed}</span>
+          </Alert>
+        ) : null}
+        {actionError ? (
+          <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
+            <span>{actionError}</span>
+          </Alert>
+        ) : null}
+        <section aria-labelledby="blind-remove-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
+            <h2 id="blind-remove-title" className={headingSectionClass}>
+              {labels.remove}
+            </h2>
+            <BlindRemoveForm labels={labels} csrfToken={csrfToken} onSubmitRemove={async (memberId, confirm) => { await submitRemove(memberId, confirm, true) }} />
+          </div>
+        </section>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      <header>
+        <h1 className={headingPageClass}>{labels.title}</h1>
+        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
+      </header>
+      <ListViewSwitcher
+        workspaceId={workspaceId}
+        listKey="members"
+        csrf={data.csrf}
+        initialViews={saved?.status === 'ok' ? saved.views : null}
+        columnLabels={{ id: labels.memberId, email: labels.email, role: labels.role, created_at: labels.joined }}
+        currentQuery={new URLSearchParams(
+          Object.entries({ email: search.email, role: search.role, sort: search.sort })
+            .filter((entry): entry is [string, string] => Boolean(entry[1])),
+        ).toString()}
+        currentQ={search.q}
+        locale={locale}
+        onColumns={setColumnPrefs}
+        onApplied={(query) => {
+          window.location.href = `${pagePath}?${query || 'all=1'}`
+        }}
+      />
+
+      <p className={MUTED_TEXT}>{labels.roleHelp}</p>
+      {members.canTransfer ? <p className={MUTED_TEXT}>{labels.transferConsequence}</p> : null}
+      {members.pendingOwnership === 'outgoing' ? (
+        <p role="status" className="text-sm">
+          {labels.pendingOutgoing}
+        </p>
+      ) : null}
+      {members.pendingOwnership === 'incoming' ? (
+        <p role="status" className="text-sm">
+          {labels.pendingIncoming}
+        </p>
+      ) : null}
+
+      {search.native === 'processed' ? <Alert variant="success" role="status"><span>{labels.processed}</span></Alert> : null}
+      {actionWarning ? (
+        <Alert variant="warning" role="status" >
+          <span>{labels.notificationFailed}</span>
+        </Alert>
+      ) : null}
+      {actionError ? (
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
+          <span>{actionError}</span>
+        </Alert>
+      ) : null}
+
+      <p role="status" className="text-sm">
+        {members.total === 1 ? labels.countOne : labels.countOther.replace('{count}', String(members.total))}
+      </p>
+
+      <form method="get" action={pagePath} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+        <div>
+          <label htmlFor="member-search" className="block font-medium">
+            {labels.search}
+          </label>
+          <Input
+            id="member-search"
+            name="q"
+            type="search"
+            defaultValue={search.q ?? ''}
+            placeholder={labels.searchPlaceholder}
+            className="mt-1 min-h-11 w-full sm:w-auto"
+          />
+        </div>
+        <div>
+          <label htmlFor="member-role-filter" className="block font-medium">
+            {labels.roleFilter}
+          </label>
+          <NativeSelect
+            id="member-role-filter"
+            name="role"
+            defaultValue={search.role ?? ''}
+            className="mt-1 min-h-11 w-full sm:w-auto"
+          >
+            <option value="">{labels.allRoles}</option>
+            <option value="owner">{labels.owner}</option>
+            <option value="admin">{labels.admin}</option>
+            <option value="member">{labels.member}</option>
+          </NativeSelect>
+        </div>
+        <HiddenInputs fields={[['sort', search.sort], ['limit', search.limit]]} />
+        <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
+          {labels.search}
+        </Button>
+        {search.q || search.role || search.email ? (
+          <Link className="cursor-pointer underline min-h-11 content-center" to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={{ sort: search.sort }}>
+            {labels.clearFilters}
+          </Link>
+        ) : null}
+      </form>
+
+      {members.members.length === 0 ? (
+        <EmptyState as="p" role="status" className={MUTED_TEXT} description={labels.none} />
+
+      ) : (
+        <div className="overflow-x-auto rounded-2xl">
+          <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+            <thead>
+              <tr>
+                {table.getHeaderGroups()[0]?.headers.map((header) => (
+                  <th key={header.id}>
+                    {header.column.id === 'id' ? (
+                      <table.FlexRender header={header} />
+                    ) : (
+                      <Link to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={sortSearch(search, header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} sort`}>
+                        <table.FlexRender header={header} />
+                      </Link>
+                    )}
+                  </th>
+                ))}
+                <th>{labels.actions}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {table.getRowModel().rows.map((row) => {
+                const member = row.original
+                const isSelf = member.userId === members.currentUserId
+                const showRoles =
+                  members.canAssignWorkspaceRoles &&
+                  (members.currentRole === 'owner' || members.currentRole === 'admin' || !isSelf)
+                const showRoleForm =
+                  members.canDelete && members.canTransfer && member.role !== 'owner' && !isSelf
+                const showRemoveForm =
+                  members.canDelete && !isSelf && (member.role !== 'admin' || members.canTransfer)
+                return (
+                  <tr key={member.id}>
+                    {row.getAllCells().map((cell) => (
+                      <td key={cell.id}>
+                        <table.FlexRender cell={cell} />
+                      </td>
+                    ))}
+                    <td>
+                      <div className="flex flex-col gap-4">
+                        {showRoles ? (
+                          <p className="text-sm">
+                            {labels.workspaceRoles}:{' '}
+                            {member.workspaceRoles.length === 0 ? (
+                              labels.assignmentNone
+                            ) : (
+                              <span className="flex flex-wrap gap-1">
+                                {member.workspaceRoles.map((name) => (
+                                  <Badge key={name} >
+                                    {name}
+                                  </Badge>
+                                ))}
+                              </span>
+                            )}
+                          </p>
+                        ) : null}
+                        {showRoleForm ? (
+                          <MemberRoleForm member={member} labels={labels} csrfToken={csrfToken} pagePath={pagePath} onRoleChange={submitRoleChange} />
+                        ) : null}
+                        {showRemoveForm ? (
+                          <MemberRemoveForm member={member} labels={labels} csrfToken={csrfToken} pagePath={pagePath} onRemove={submitRemove} />
+                        ) : null}
+                        {members.canTransfer && member.role !== 'owner' && !isSelf ? (
+                          <Link
+                            to="/workspaces/$workspaceId/settings/ownership"
+                            params={{ workspaceId: String(workspaceId) }}
+                            search={{ memberId: String(member.id) }}
+                            className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
+                            data-webmcp-tool="ownership-transfer-v1"
+                            data-webmcp-id={member.shortId}
+                          >
+                            {labels.transfer}
+                          </Link>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {pageCount > 1 ? (
+        <nav aria-label={labels.title} className="flex flex-wrap items-center gap-4">
+          {page > 1 ? (
+            <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={pageSearch(search, page - 1)}>
+              {labels.previous}
+            </Link>
+          ) : null}
+          <span className="text-sm">
+            {page} / {pageCount}
+          </span>
+          {page < pageCount ? (
+            <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={pageSearch(search, page + 1)}>
+              {labels.next}
+            </Link>
+          ) : null}
+        </nav>
+      ) : null}
+    </div>
+  )
+}

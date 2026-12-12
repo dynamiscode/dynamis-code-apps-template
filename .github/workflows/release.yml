@@ -23,7 +23,6 @@ jobs:
         with:
           node-version: 24
       - run: make secret-check
-      - run: npm ci
       - run: make vuln-check
       - run: make verify
       - name: Validate release version

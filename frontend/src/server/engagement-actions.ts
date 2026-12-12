@@ -1,0 +1,116 @@
+import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
+
+import type { DueActionMutationResult, DueActionsContext, MutationOutcome, PostSelectView, Problem } from './private-ui-types'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import { sessionMiddleware } from './middleware'
+import { clearSessionCookies } from './session'
+
+export type DueActionsLoadResult = PostSelectView<{ queue: DueActionsContext; csrf: string | null }>
+
+export type DueActionsFilter = '' | 'overdue' | 'today' | 'upcoming' | 'undated' | 'completed'
+
+export type DueActionOperation = 'complete' | 'reschedule' | 'reopen'
+
+const actionsBase = (workspaceId: number) =>
+  `/_internal/ui/v1/workspaces/${workspaceId}/engagements/actions`
+
+export const loadDueActions = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator(
+    (input: { workspaceId: number; filter: DueActionsFilter; owner: string; page: number }) =>
+      input,
+  )
+  .handler(async ({ data, context }): Promise<DueActionsLoadResult> => {
+    const query = new URLSearchParams()
+    if (data.filter) query.set('filter', data.filter)
+    if (data.owner) query.set('owner', data.owner)
+    if (data.page > 1) query.set('page', String(data.page))
+    const suffix = query.toString() ? `?${query}` : ''
+    // 403 (member without engagements:read) and 404 (non-member concealed by
+    // Go) are the one denied state; no queue data accompanies either.
+    const result = await loadAuthedGet<DueActionsContext>(
+      context,
+      {
+        path: `${actionsBase(data.workspaceId)}${suffix}`,
+        deniedStatuses: [403, 404],
+        errorMessage: 'Unable to load the action queue',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return {
+      status: 'ok',
+      queue: result.data,
+      csrf: context.csrfCookie,
+    }
+  })
+
+export type WorkspaceDueActionsQuery = {
+  workspaceId: number
+  filter: DueActionsFilter
+  owner: string
+  page: number
+}
+
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no DueActionsContext exists
+// for them, so none is fabricated.
+export type WorkspaceDueActionsView = PostSelectView<{ queue: DueActionsContext; csrf: string | null }>
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + validated filter/owner/page identity only; the
+// query input holds no session/CSRF/token values (those stay server-side).
+export function workspaceDueActionsOptions(query: WorkspaceDueActionsQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: [
+      'workspace-due-actions',
+      {
+        workspaceId: query.workspaceId,
+        filter: query.filter,
+        owner: query.owner,
+        page: query.page,
+      },
+    ] as const,
+    queryFn: () => loadDueActions({ data: query }),
+    select: (result): WorkspaceDueActionsView =>
+      result.status === 'ok'
+        ? { status: 'ok', queue: result.queue, csrf: result.csrf }
+        : result,
+  })
+}
+
+export type DueActionOutcome = MutationOutcome<DueActionMutationResult>
+
+export const mutateDueAction = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator(
+    (input: {
+      workspaceId: number
+      operation: DueActionOperation
+      engagementId: string
+      version: number
+      dueDate?: string
+      historyId?: number
+      csrf: string
+    }) => input,
+  )
+  .handler(async ({ data, context }): Promise<DueActionOutcome> =>
+    mutateAuthed<DueActionMutationResult>(
+      context,
+      {
+        path: `${actionsBase(data.workspaceId)}/${data.operation}`,
+        csrf: data.csrf,
+        body: {
+          engagementId: data.engagementId,
+          version: data.version,
+          dueDate: data.dueDate,
+          historyId: data.historyId,
+        },
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    ),
+  )

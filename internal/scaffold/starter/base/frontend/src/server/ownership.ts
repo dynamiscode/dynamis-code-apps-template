@@ -1,0 +1,184 @@
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
+import type {
+  OwnershipMutationResult,
+  OwnershipOIDCBeginResult,
+  Problem,
+  WorkspaceOwnershipContext,
+} from './private-ui-types'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, secureCookies, sessionCookieName } from './private-ui'
+import { clearSessionCookies } from './session'
+
+export type OwnershipLoadResult =
+  | { status: 'ok'; context: WorkspaceOwnershipContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+const basePath = (workspaceId: number) => `/_internal/ui/v1/workspaces/${workspaceId}/settings/ownership`
+
+export const loadOwnershipContext = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data }): Promise<OwnershipLoadResult> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const cookies = getCookies()
+    const response = await privateUIFetch({
+      path: basePath(data.workspaceId),
+      method: 'GET',
+      session: cookies[sessionCookieName],
+      ownershipReauth: cookies['ownership_reauth'],
+      requestId: getRequestHeader('x-request-id'),
+    })
+    if (response.status === 401) {
+      clearSessionCookies()
+      return { status: 'signed-out' }
+    }
+    if (response.status === 403) return { status: 'denied' }
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      throw new Error(problem?.detail ?? 'Unable to load ownership')
+    }
+    return {
+      status: 'ok',
+      context: (await response.json()) as WorkspaceOwnershipContext,
+      csrf: cookies[csrfCookieName] ?? null,
+    }
+  })
+
+export type OwnershipOutcome =
+  | { status: number; result: OwnershipMutationResult | null; problem: Problem | null }
+
+const ownershipPost = createServerOnlyFn(async (path: string, csrf: string, body: string | undefined): Promise<OwnershipOutcome> => {
+  setResponseHeader('Cache-Control', 'private, no-store')
+  const cookies = getCookies()
+  const response = await privateUIFetch({
+    path,
+    method: 'POST',
+    session: cookies[sessionCookieName],
+    ownershipReauth: cookies['ownership_reauth'],
+    csrf,
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+    body,
+  })
+  if (response.status === 401) clearSessionCookies()
+  if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
+  const result = (await response.json()) as OwnershipMutationResult
+  // The OIDC proof is single-use; drop it once Go has consumed it.
+  deleteCookie('ownership_reauth', { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' })
+  return { status: response.status, result, problem: null }
+})
+
+type MutationInput = { workspaceId: number; confirm: boolean; csrf: string; password?: string }
+
+function mutationBody(input: MutationInput, extra: Record<string, unknown>): string {
+  return JSON.stringify({ confirm: input.confirm, password: input.password ?? '', ...extra })
+}
+
+export const proposeOwnership = createServerFn({ method: 'POST' })
+  .validator((input: MutationInput & { memberId: number }) => input)
+  .handler(async ({ data }): Promise<OwnershipOutcome> =>
+    ownershipPost(`${basePath(data.workspaceId)}/propose`, data.csrf, mutationBody(data, { memberId: data.memberId })),
+  )
+
+export const acceptOwnership = createServerFn({ method: 'POST' })
+  .validator((input: MutationInput) => input)
+  .handler(async ({ data }): Promise<OwnershipOutcome> =>
+    ownershipPost(`${basePath(data.workspaceId)}/accept`, data.csrf, mutationBody(data, {})),
+  )
+
+export const cancelOwnership = createServerFn({ method: 'POST' })
+  .validator((input: MutationInput) => input)
+  .handler(async ({ data }): Promise<OwnershipOutcome> =>
+    ownershipPost(`${basePath(data.workspaceId)}/cancel`, data.csrf, mutationBody(data, {})),
+  )
+
+export const leaveWorkspace = createServerFn({ method: 'POST' })
+  .validator((input: MutationInput) => input)
+  .handler(async ({ data }): Promise<OwnershipOutcome> =>
+    ownershipPost(`${basePath(data.workspaceId)}/leave`, data.csrf, mutationBody(data, {})),
+  )
+
+export type OwnershipOIDCOutcome =
+  | { outcome: 'redirect'; authorizeUrl: string }
+  | { outcome: 'unavailable' }
+
+function isHttpRedirect(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+// Starts Go's session-bound OIDC reauthentication for one ownership
+// operation and sets the same short-lived flow cookies as login initiation,
+// with oidc_flow=ownership so the callback completes the ownership purpose
+// instead of establishing a session.
+type OIDCInput = { workspaceId: number; operation: 'propose' | 'accept'; memberId?: number; csrf: string }
+
+const startOwnershipOIDC = createServerOnlyFn(async (data: OIDCInput): Promise<OwnershipOIDCOutcome> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const cookies = getCookies()
+    const response = await privateUIFetch({
+      path: `${basePath(data.workspaceId)}/oidc-begin`,
+      method: 'POST',
+      session: cookies[sessionCookieName],
+      csrf: data.csrf,
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify({ operation: data.operation, memberId: data.memberId ?? 0 }),
+    })
+    if (!response.ok) return { outcome: 'unavailable' }
+    const begin = (await response.json()) as OwnershipOIDCBeginResult
+    if (
+      !begin.authorizeUrl || !begin.browserSession || !begin.state || !begin.pkceVerifier ||
+      !begin.nonce || !begin.expiresAt || !begin.returnTo || !isHttpRedirect(begin.authorizeUrl)
+    ) {
+      return { outcome: 'unavailable' }
+    }
+    const expires = new Date(begin.expiresAt)
+    const options = { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' as const, expires }
+    deleteCookie('ownership_reauth', { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' })
+    setCookie('oidc_browser', begin.browserSession, options)
+    setCookie('oidc_flow', 'ownership', options)
+    setCookie('oidc_state', begin.state, options)
+    setCookie('oidc_verifier', begin.pkceVerifier, options)
+    setCookie('oidc_nonce', begin.nonce, options)
+    setCookie('oidc_return', begin.returnTo, options)
+    return { outcome: 'redirect', authorizeUrl: begin.authorizeUrl }
+})
+
+export const beginOwnershipOIDC = createServerFn({ method: 'POST' })
+  .validator((input: OIDCInput) => input)
+  .handler(async ({ data }) => startOwnershipOIDC(data))
+
+export const handleOwnershipForm = createServerOnlyFn(async (request: Request, workspaceId: number): Promise<Response> => {
+  const base = `/workspaces/${workspaceId}/settings/ownership`
+  const cookies = getCookies()
+  const headers = { 'Cache-Control': 'private, no-store' }
+  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(base)}` } })
+  let form: FormData
+  try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
+  const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
+  const csrf = value('csrf')
+  if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers })
+  const action = value('action')
+  const memberId = Number(value('memberId'))
+  const returnTo = `${base}${action === 'leave' ? '?leave=1' : action === 'propose' && memberId > 0 ? `?memberId=${memberId}` : ''}`
+  const redirectTo = (location: string) => new Response(null, { status: 303, headers: { ...headers, Location: location } })
+  if (value('reauth') === 'propose' || value('reauth') === 'accept') {
+    const result = await startOwnershipOIDC({ workspaceId, csrf, operation: value('reauth') === 'propose' ? 'propose' : 'accept', memberId })
+    return redirectTo(result.outcome === 'redirect' ? result.authorizeUrl : `${base}?reauth=failed`)
+  }
+  if (action !== 'propose' && action !== 'accept' && action !== 'cancel' && action !== 'leave') return new Response('Invalid form', { status: 400, headers })
+  const input = { workspaceId, csrf, confirm: value('confirm') === 'yes', password: value('password') }
+  const result = await ownershipPost(`${basePath(workspaceId)}/${action}`, csrf, mutationBody(input, action === 'propose' ? { memberId } : {}))
+  if (result.status === 401) return redirectTo(`/login?return_to=${encodeURIComponent(returnTo)}`)
+  if (!result.result) return redirectTo(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=${encodeURIComponent(result.problem?.code ?? 'failed')}`)
+  if (action === 'accept') return redirectTo('/?ownership=accepted')
+  if (action === 'leave') return redirectTo('/?membership=left')
+  if (action === 'cancel') return redirectTo(`${base}?cancelled=1`)
+  return redirectTo(`${base}${result.result.notificationFailed ? '?notificationFailed=1' : ''}`)
+})

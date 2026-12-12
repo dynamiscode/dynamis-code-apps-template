@@ -89,13 +89,13 @@ func testSchedulingFollowsCatalogRestriction(t *testing.T, db *sql.DB, driver co
 	started := make(chan struct{})
 	go func() {
 		close(started)
-		_, err := s.Create(ctx, actor, owner.WorkspaceID, "Racing room", nil)
+		_, err := s.Book(ctx, actor, owner.WorkspaceID, r.ID, entry.ID, start.Add(time.Hour))
 		result <- err
 	}()
 	<-started
 	select {
 	case err := <-result:
-		t.Fatalf("scheduling mutation passed an active restriction admission: %v", err)
+		t.Fatalf("booking passed an active Catalog restriction admission: %v", err)
 	case <-time.After(100 * time.Millisecond):
 	}
 	if _, err := tx.ExecContext(ctx, database.Rebind(driver, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'catalog')`), owner.WorkspaceID); err != nil {
@@ -107,17 +107,21 @@ func testSchedulingFollowsCatalogRestriction(t *testing.T, db *sql.DB, driver co
 	if err := <-result; !errors.Is(err, identity.ErrForbidden) {
 		var state interface{ SQLState() string }
 		if !errors.As(err, &state) || state.SQLState() != "40001" {
-			t.Fatalf("create racing catalog restriction: %v", err)
+			t.Fatalf("booking racing Catalog restriction: %v", err)
 		}
-		if _, err := s.Create(ctx, actor, owner.WorkspaceID, "Retry room", nil); !errors.Is(err, identity.ErrForbidden) {
-			t.Fatalf("retry after restriction: %v", err)
+		if _, err := s.Book(ctx, actor, owner.WorkspaceID, r.ID, entry.ID, start.Add(time.Hour)); !errors.Is(err, identity.ErrForbidden) {
+			t.Fatalf("retry after Catalog restriction: %v", err)
 		}
 	}
-	if _, _, err := s.List(ctx, actor, owner.WorkspaceID); !errors.Is(err, identity.ErrForbidden) {
-		t.Fatalf("restricted list: %v", err)
+	if _, err := s.Create(ctx, actor, owner.WorkspaceID, "Core room", nil); err != nil {
+		t.Fatalf("resource create with Catalog omitted: %v", err)
 	}
-	if err := s.SetWorkingHours(ctx, actor, owner.WorkspaceID, r.ID, nil); !errors.Is(err, identity.ErrForbidden) {
-		t.Fatalf("restricted hours: %v", err)
+	resources, _, err := s.List(ctx, actor, owner.WorkspaceID)
+	if err != nil || len(resources) != 2 {
+		t.Fatalf("resource list with Catalog omitted: %d, %v", len(resources), err)
+	}
+	if err := s.SetWorkingHours(ctx, actor, owner.WorkspaceID, r.ID, []WorkingHours{{Weekday: 1, Start: "09:00", End: "17:00"}}); err != nil {
+		t.Fatalf("working hours with Catalog omitted: %v", err)
 	}
 	if _, err := s.Book(ctx, actor, owner.WorkspaceID, r.ID, entry.ID, start.Add(time.Hour)); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("restricted booking: %v", err)
@@ -129,7 +133,7 @@ func testSchedulingFollowsCatalogRestriction(t *testing.T, db *sql.DB, driver co
 		t.Fatalf("restricted status: %v", err)
 	}
 	var count int
-	if err := db.QueryRow(database.Rebind(driver, `SELECT COUNT(*) FROM scheduling_resources WHERE workspace_id = ?`), owner.WorkspaceID).Scan(&count); err != nil || count != 1 {
+	if err := db.QueryRow(database.Rebind(driver, `SELECT COUNT(*) FROM scheduling_resources WHERE workspace_id = ?`), owner.WorkspaceID).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("resources after restriction: %d, %v", count, err)
 	}
 }

@@ -32,7 +32,7 @@ func TestCatalogCurrencyMigrationPreservesPrices(t *testing.T) {
 		}
 		legacy[name] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, config.SQLite, legacy); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: legacy}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO workspaces (id, name, created_at) VALUES (1, 'Legacy', '2026-01-01'); INSERT INTO catalog_entries (id, workspace_id, name) VALUES (1, 1, 'Entry'); INSERT INTO catalog_prices (entry_id, mode, amount, currency, variant, eligibility) VALUES (1, 'fixed', '0.123456789012345678', 'BTC', 'Standard', '')`); err != nil {
@@ -77,7 +77,7 @@ func TestCatalogRevisionMigrationPreservesEntries(t *testing.T) {
 		}
 		legacy[name] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, config.SQLite, legacy); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: legacy}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO workspaces (id, name, created_at) VALUES (1, 'Legacy', '2026-01-01'); INSERT INTO catalog_entries (id, workspace_id, name, duration_minutes) VALUES (1, 1, 'Entry', 45)`); err != nil {

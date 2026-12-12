@@ -1,0 +1,72 @@
+import { createServerOnlyFn } from '@tanstack/react-start'
+import { getCookies } from '@tanstack/react-start/server'
+import type { ManagedConnectionsContext, ManagedFeaturesContext } from './private-ui-types'
+import { fetchAuthed, csrfCookieName, sessionCookieName } from './private-ui'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, localeFromHeader, loginRedirect, requireSessionRedirect, retryPage } from './native-form'
+
+export const handleManagedWorkspaceForm = createServerOnlyFn(async (request: Request, workspaceId: number, targetId: number, kind: 'features' | 'connections'): Promise<Response> => {
+  const headers = { ...SECURITY_HEADERS }
+  const base = `/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}`
+  if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !Number.isSafeInteger(targetId) || targetId <= 0) return new Response('Invalid workspace', { status: 400, headers })
+  if (!checkOrigin(request)) return new Response('Forbidden', { status: 403, headers })
+  const cookies = getCookies()
+  const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: base, headers })
+  if (signedOut) return signedOut
+  let form: FormData
+  try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
+  const value = (name: string) => { const item = form.get(name); return typeof item === 'string' ? item : '' }
+  const csrf = value('csrf')
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers })
+  const action = value('action')
+  let body: object
+  let suffix = ''
+  if (kind === 'features') {
+    const revision = value('revision')
+    if (!value('feature') || !/^(0|[1-9]\d*)$/.test(revision) || !Number.isSafeInteger(Number(revision)) || !['true', 'false'].includes(value('restricted'))) return new Response('Invalid form', { status: 400, headers })
+    body = { feature: value('feature'), restricted: value('restricted') === 'true', revision: Number(revision) }
+  } else {
+    if (!['apply', 'remove'].includes(action) || !value('reviewToken')) return new Response('Invalid form', { status: 400, headers })
+    suffix = `/${action}`
+    body = { reviewToken: value('reviewToken') }
+  }
+  const context = {
+    session: cookies[sessionCookieName],
+    origin: request.headers.get('origin') ?? undefined,
+    requestId: request.headers.get('x-request-id') ?? undefined,
+  }
+  const response = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}${suffix}`, method: 'POST', csrf, body })
+  if (response.status === 401) return loginRedirect(base, headers)
+  if (response.ok) return new Response(null, { status: 303, headers: { ...headers, Location: `${base}?saved=1` } })
+  const es = localeFromHeader(request) === 'es'
+  const text = es
+    ? { title: 'No se pudo guardar el cambio', failed: 'Revisa la selección e inténtalo de nuevo.', stale: 'La configuración cambió. Revisa la información actual antes de confirmar.', feature: 'Función', restriction: 'Restricción solicitada', current: 'Estado actual', restrict: 'Restringir', allow: 'Permitir', apply: 'Aplicar conexión', remove: 'Quitar conexión', retry: 'Confirmar de nuevo', back: 'Volver a revisar', target: 'Espacio', provider: 'Proveedor', sender: 'Remitente', source: 'Origen', locked: 'Bloqueada', local: 'Local', instance: 'Predeterminada de la instancia', unavailable: 'La configuración actual no está disponible. Vuelve a revisarla.' }
+    : { title: 'The change could not be saved', failed: 'Review your selection and try again.', stale: 'The settings changed. Review the current information before confirming.', feature: 'Feature', restriction: 'Requested restriction', current: 'Current state', restrict: 'Restrict', allow: 'Allow', apply: 'Apply connection', remove: 'Remove connection', retry: 'Confirm again', back: 'Return to review', target: 'Workspace', provider: 'Provider', sender: 'Sender', source: 'Source', locked: 'Locked', local: 'Local', instance: 'Instance default', unavailable: 'Current settings are unavailable. Return to review them.' }
+  const hidden = (name: string) => hiddenField(name, value(name))
+  const selection = kind === 'features'
+    ? `<p>${text.feature}: ${escapeHTML(value('feature'))}</p><label>${text.restriction} <select name="restricted"><option value="true"${value('restricted') === 'true' ? ' selected' : ''}>${text.restrict}</option><option value="false"${value('restricted') === 'false' ? ' selected' : ''}>${text.allow}</option></select></label>${hidden('feature')}${hidden('revision')}`
+    : `<p>${action === 'apply' ? text.apply : text.remove}</p>${hidden('action')}${hidden('reviewToken')}`
+  let review = ''
+  let retry = `<form method="post" action="${base}">${hidden('csrf')}${selection}<p><button type="submit">${text.retry}</button></p></form>`
+  if (response.status === 409) {
+    const current = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}`, method: 'GET' })
+    retry = ''
+    if (current.ok && kind === 'features') {
+      const context: ManagedFeaturesContext = await current.json()
+      const feature = context.features.find((item) => item.name === value('feature'))
+      if (context.manager && feature) {
+        review = `<p>${text.target}: ${escapeHTML(context.targetName)}</p><p>${text.feature}: ${escapeHTML(feature.name)}</p><p>${text.current}: ${feature.direct ? text.restrict : text.allow}</p>`
+        retry = `<form method="post" action="${base}">${hidden('csrf')}${hidden('feature')}${hiddenField('revision', String(feature.revision))}<label>${text.restriction} <select name="restricted"><option value="true"${value('restricted') === 'true' ? ' selected' : ''}>${text.restrict}</option><option value="false"${value('restricted') === 'false' ? ' selected' : ''}>${text.allow}</option></select></label><p><button type="submit">${text.retry}</button></p></form>`
+      }
+    } else if (current.ok && kind === 'connections') {
+      const context: ManagedConnectionsContext = await current.json()
+      const after = action === 'apply' ? context.afterApply : context.afterRemoval
+      if ((action === 'apply' ? context.source.configured : context.applied && after.configured) && context.reviewToken) {
+        const source = after.instanceDefault ? text.instance : after.managerName || text.local
+        review = `<p>${text.target}: ${escapeHTML(context.targetName)}</p><p>${action === 'apply' ? text.apply : text.remove}</p><dl><dt>${text.provider}</dt><dd>${escapeHTML(after.provider)}</dd><dt>${text.sender}</dt><dd>${escapeHTML(after.senderName)} &lt;${escapeHTML(after.senderAddress)}&gt;</dd><dt>${text.source}</dt><dd>${escapeHTML(source)}${after.locked ? ` — ${text.locked}` : ''}</dd></dl>`
+        retry = `<form method="post" action="${base}">${hidden('csrf')}${hidden('action')}${hiddenField('reviewToken', context.reviewToken)}<p><button type="submit">${text.retry}</button></p></form>`
+      }
+    }
+    if (!retry) review = `<p>${kind === 'features' ? `${text.feature}: ${escapeHTML(value('feature'))} — ${value('restricted') === 'true' ? text.restrict : text.allow}` : action === 'apply' ? text.apply : text.remove}</p><p>${text.unavailable}</p>`
+  }
+  return retryPage({ lang: es ? 'es' : 'en', title: text.title, message: response.status === 409 ? text.stale : text.failed, content: `${review}${retry}`, backLink: { href: base, label: text.back }, status: response.status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } })
+})

@@ -205,7 +205,7 @@ func TestTransactionsViewsRequireTransactionsReadPermission(t *testing.T) {
 func TestSharedViewsRequireIndependentActions(t *testing.T) {
 	ctx := context.Background()
 	service, owner, workspace := newTestService(t)
-	token, err := service.auth.CreateAPIToken(ctx, owner, "create shared", []identity.Permission{"resources:read", "shared_views:create"}, nil, identity.AuditContext{})
+	token, err := service.auth.CreateAPIToken(ctx, owner, "create shared", []identity.Permission{"members:read", "shared_views:create"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

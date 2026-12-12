@@ -1,0 +1,36 @@
+import { getCookies } from '@tanstack/react-start/server'
+import { csrfCookieName, sessionCookieName } from './private-ui'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, localeFromShell, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { archiveExpenseCategory, createExpenseCategory, renameExpenseCategory } from './expense-categories'
+import { loadShellContext } from './shell'
+
+export async function handleExpenseCategoryForm(request: Request, workspace: string): Promise<Response> {
+  const headers = { ...SECURITY_HEADERS }
+  const workspaceId = parseWorkspaceParam(workspace, { safe: true })
+  const page = `/workspaces/${encodeURIComponent(workspace)}/settings/transactions/categories`
+  const cookies = getCookies()
+  if (workspaceId === null) return new Response('Invalid workspace', { status: 400, headers })
+  const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: page, headers })
+  if (signedOut) return signedOut
+  if (!checkOrigin(request)) return new Response('Forbidden', { status: 403, headers })
+  let form: FormData
+  try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
+  const value = (key: string) => { const item = form.get(key); return typeof item === 'string' ? item : '' }
+  const csrf = value('csrf'), action = value('action'), id = value('id'), name = value('name')
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers })
+  if (!['create', 'rename', 'archive'].includes(action) || (action !== 'create' && !id)) return new Response('Invalid action', { status: 400, headers })
+  let outcome
+  try {
+    outcome = action === 'create' ? await createExpenseCategory({ data: { workspaceId, name, csrf } }) : action === 'rename' ? await renameExpenseCategory({ data: { workspaceId, categoryId: id, name, csrf } }) : await archiveExpenseCategory({ data: { workspaceId, categoryId: id, csrf } })
+  } catch { /* Preserve the submitted draft below. */ }
+  if (outcome?.result && (outcome.status === 200 || outcome.status === 201)) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
+  if (outcome?.status === 401) return loginRedirect(page, headers)
+  const locale = localeFromShell(await loadShellContext({ data: { workspaceId } }).catch(() => null))
+  const t = locale === 'es'
+    ? { title: 'Error de categoría', duplicate: 'Ya existe una categoría con este nombre.', invalid: 'Introduce un nombre de categoría válido.', failure: 'No se pudo completar la solicitud. Revisa la información actual antes de volver a intentarlo.', confirm: 'Confirma que quieres archivar esta categoría.', name: 'Nombre', retry: 'Volver a intentar', back: 'Volver a categorías' }
+    : { title: 'Category error', duplicate: 'A category with this name already exists.', invalid: 'Enter a valid category name.', failure: 'The request could not be completed. Review the current information before retrying.', confirm: 'Confirm that you want to archive this category.', name: 'Name', retry: 'Retry', back: 'Back to categories' }
+  const message = outcome?.problem?.code === 'category-duplicate' ? t.duplicate : outcome?.problem?.code === 'category-invalid' ? t.invalid : t.failure
+  const fields = action === 'archive' ? `<p>${t.confirm}</p>` : `<label>${t.name} <input name="name" maxlength="64" required value="${escapeHTML(name)}"></label>`
+  const retry = outcome?.status === 403 ? '' : `<form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="id" value="${escapeHTML(id)}">${fields}<button name="action" value="${escapeHTML(action)}">${t.retry}</button></form>`
+  return retryPage({ lang: locale, title: t.title, message: escapeHTML(message), content: retry, backLink: { href: escapeHTML(page), label: t.back }, viewport: null, status: outcome?.status ?? 503, headers })
+}

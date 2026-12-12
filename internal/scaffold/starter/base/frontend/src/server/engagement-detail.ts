@@ -1,0 +1,154 @@
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import type { components } from './private-ui-schema'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionCookies } from './session'
+
+type Context = components['schemas']['EngagementDetailContext']
+type Problem = components['schemas']['EngagementDetailValidationProblem']
+type Result = components['schemas']['EngagementDetailResult']
+type Mutation =
+  | { kind: 'name'; body: components['schemas']['SetEngagementNameRequest'] }
+  | { kind: 'notes'; body: components['schemas']['SetEngagementNotesRequest'] }
+  | { kind: 'stage'; body: components['schemas']['MoveEngagementDetailRequest'] }
+  | { kind: 'next-action'; body: components['schemas']['SetEngagementNextActionRequest'] }
+  | { kind: 'quote'; body: components['schemas']['SetEngagementQuoteRequest'] }
+  | { kind: 'agreement'; body: components['schemas']['SetEngagementAgreementRequest'] }
+  | { kind: 'assignee'; body: components['schemas']['SetEngagementAssigneeRequest'] }
+
+const path = (workspaceId: number, engagementId: string) =>
+  `/_internal/ui/v1/workspaces/${workspaceId}/engagements/${encodeURIComponent(engagementId)}/detail`
+
+export const loadEngagementDetail = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId: number; engagementId: string; activityPage: number; agreementPage: number }) => input)
+  .handler(async ({ data }): Promise<{ status: 'ok'; context: Context; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const cookies = getCookies()
+    const response = await privateUIFetch({
+      path: `${path(data.workspaceId, data.engagementId)}?activity_page=${data.activityPage}&agreement_page=${data.agreementPage}`,
+      method: 'GET', session: cookies[sessionCookieName], requestId: getRequestHeader('x-request-id'),
+    })
+    if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
+    if (response.status === 403 || response.status === 404) return { status: 'denied' }
+    if (!response.ok) throw new Error((await readProblem(response))?.detail ?? 'Unable to load the engagement')
+    return { status: 'ok', context: (await response.json()) as Context, csrf: cookies[csrfCookieName] ?? null }
+  })
+
+export const mutateEngagementDetail = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; engagementId: string; csrf: string; mutation: Mutation }) => {
+    if (!['name', 'notes', 'stage', 'next-action', 'quote', 'agreement', 'assignee'].includes(input.mutation?.kind)) {
+      throw new Error('Invalid engagement action')
+    }
+    return input
+  })
+  .handler(async ({ data }): Promise<{ status: number; result: Result | null; problem: Problem | null }> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const response = await privateUIFetch({
+      path: `${path(data.workspaceId, data.engagementId)}/${data.mutation.kind}`,
+      method: 'POST', session: getCookies()[sessionCookieName], csrf: data.csrf,
+      origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify(data.mutation.body),
+    })
+    if (response.status === 401) clearSessionCookies()
+    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) as Problem | null }
+    return { status: response.status, result: (await response.json()) as Result, problem: null }
+  })
+
+// Native form submissions use the same private API and explicit CSRF token as
+// hydrated mutations. A rejected draft stays in the response, never in a URL.
+export const handleEngagementDetailPost = createServerOnlyFn(async (request: Request, workspace: string, engagementId: string): Promise<Response> => {
+  const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8' }
+  if (!publicOrigin || request.headers.get('origin') !== publicOrigin) {
+    return new Response('Request origin is not allowed.', { status: 403, headers })
+  }
+  const workspaceId = Number(workspace)
+  if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !engagementId) {
+    return new Response('Invalid engagement.', { status: 400, headers })
+  }
+  const cookies = getCookies()
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { Location: new URL('/login', publicOrigin).href, 'Cache-Control': 'private, no-store' } })
+  const form = await request.formData()
+  const value = (name: string) => String(form.get(name) ?? '')
+  let submitted: unknown
+  try { submitted = JSON.parse(value('_context')) } catch { return new Response('Invalid request.', { status: 400, headers }) }
+  if (typeof submitted !== 'object' || submitted === null ||
+      !('csrf' in submitted) || typeof submitted.csrf !== 'string' || !submitted.csrf ||
+      !('revision' in submitted) || typeof submitted.revision !== 'string' ||
+      !('version' in submitted) || typeof submitted.version !== 'number' ||
+      !('stage' in submitted) || typeof submitted.stage !== 'string') {
+    return new Response('Invalid request.', { status: 400, headers })
+  }
+  const es = 'locale' in submitted && submitted.locale === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
+  let mutation: Mutation
+  if (form.has('name')) mutation = { kind: 'name', body: { name: value('name') } }
+  else if (form.has('notes')) mutation = { kind: 'notes', body: { notes: value('notes'), revision: submitted.revision } }
+  else if (form.has('stageId')) mutation = { kind: 'stage', body: { stageId: value('stageId'), expectedStageId: submitted.stage } }
+  else if (form.has('text')) mutation = { kind: 'next-action', body: { text: value('text'), dueDate: value('dueDate'), ownerId: Number(value('ownerId')), version: submitted.version, clear: false } }
+  else if (form.has('status')) mutation = { kind: 'quote', body: { status: value('status'), amount: value('amount'), dateSent: value('dateSent') } }
+  else if (form.has('fileId')) mutation = { kind: 'agreement', body: { recorded: form.has('recorded'), fileId: value('selectedFile') || value('fileId') } }
+  else if (form.has('assigneeId')) mutation = { kind: 'assignee', body: { assigneeId: Number(value('assigneeId')) } }
+  else mutation = { kind: 'next-action', body: { text: '', dueDate: '', ownerId: 0, version: submitted.version, clear: true } }
+  const response = await privateUIFetch({
+    path: `${path(workspaceId, engagementId)}/${mutation.kind}`, method: 'POST',
+    session: cookies[sessionCookieName], csrf: submitted.csrf, origin: request.headers.get('origin') ?? undefined,
+    requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify(mutation.body),
+  })
+  if (response.status === 401) {
+    clearSessionCookies()
+    return new Response(null, { status: 303, headers: { Location: new URL('/login', publicOrigin).href, 'Cache-Control': 'private, no-store' } })
+  }
+  if (response.ok) {
+    const url = new URL(request.url)
+    const location = new URL(`/workspaces/${encodeURIComponent(workspace)}/engagements/${encodeURIComponent(engagementId)}${url.search}`, publicOrigin)
+    return new Response(null, { status: 303, headers: { Location: location.href, 'Cache-Control': 'private, no-store' } })
+  }
+  const problem = await readProblem(response) as Problem | undefined
+  const escape = (v: string) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
+  const labels: Record<string, [string, string]> = {
+    name: ['Name', 'Nombre'], notes: ['Notes', 'Notas'], stageId: ['Stage', 'Etapa'],
+    text: ['Action', 'Acción'], dueDate: ['Due date', 'Fecha límite'], ownerId: ['Owner', 'Responsable'],
+    status: ['Status', 'Estado'], amount: ['Amount', 'Importe'], dateSent: ['Date sent', 'Fecha de envío'],
+    fileId: ['File ID', 'ID del archivo'], selectedFile: ['Selected file', 'Archivo seleccionado'], assigneeId: ['Assignee', 'Asignado a'],
+  }
+  const fields = [...form.entries()].filter(([key]) => key !== '_context')
+  const controls = fields.map(([key, entry]) => {
+    const names = labels[key] ?? [key, key]
+    const label = escape(t(names[0], names[1]))
+    const contents = escape(String(entry))
+    return key === 'recorded'
+      ? `<label><input type="checkbox" name="recorded" checked> ${t('Signed agreement recorded', 'Acuerdo firmado registrado')}</label>`
+      : `<label>${label}<textarea name="${escape(key)}">${contents}</textarea></label>`
+  }).join('') + (mutation.kind === 'agreement' && !form.has('recorded') ? `<label><input type="checkbox" name="recorded"> ${t('Signed agreement recorded', 'Acuerdo firmado registrado')}</label>` : '')
+  const fieldHints: Record<string, string> = {
+    name: 'Introduce un nombre válido de hasta 200 caracteres.', notes: 'Las notas deben contener texto válido de hasta 5000 caracteres.',
+    stageId: 'Selecciona una etapa disponible.', text: 'Introduce una acción de hasta 5000 caracteres cuando haya responsable o fecha límite.',
+    dueDate: 'Introduce una fecha válida con formato AAAA-MM-DD.', ownerId: 'Selecciona un miembro válido como responsable.',
+    status: 'Selecciona un estado válido.', amount: 'Introduce un importe válido.', dateSent: 'Introduce una fecha de envío válida.',
+    fileId: 'Selecciona un archivo disponible.', assigneeId: 'Selecciona un miembro válido.',
+  }
+  const errors = Object.entries(problem?.fields ?? {}).map(([key, message]) => {
+    const names = labels[key] ?? [key, key]
+    return `<li>${escape(t(names[0], names[1]))}: ${escape(es ? (fieldHints[key] ?? 'Revisa este campo.') : message)}</li>`
+  }).join('')
+  let current = ''
+  let retryContext = value('_context')
+  let retryLabel = t('Retry', 'Volver a intentar')
+  if (response.status === 409) {
+    const read = await privateUIFetch({ path: path(workspaceId, engagementId), method: 'GET', session: cookies[sessionCookieName] })
+    if (read.ok) {
+      const snapshot: Context = await read.json()
+      const item = snapshot.engagement
+      const entries: [string, string][] = mutation.kind === 'notes' ? [[t('Notes', 'Notas'), item.notes]] :
+        mutation.kind === 'stage' ? [[t('Stage', 'Etapa'), snapshot.stages.find((stage) => stage.id === item.stageId)?.name ?? item.stageId]] :
+        [[t('Action', 'Acción'), item.nextAction.text], [t('Due date', 'Fecha límite'), item.nextAction.dueDate], [t('Owner', 'Responsable'), snapshot.members.find((member) => member.id === item.nextAction.ownerId)?.email ?? String(item.nextAction.ownerId)]]
+      current = `<h2>${t('Current values', 'Valores actuales')}</h2><dl>${entries.map(([label, currentValue]) => `<dt>${escape(label)}</dt><dd><pre>${escape(currentValue)}</pre></dd>`).join('')}</dl>`
+      retryContext = JSON.stringify({ csrf: submitted.csrf, revision: item.notesRevision, version: item.actionVersion, stage: item.stageId, locale: snapshot.locale })
+      retryLabel = t('Retry using these current values', 'Volver a intentar con estos valores actuales')
+    }
+  }
+  const draft = controls || `<p>${t('Clear next action', 'Borrar próxima acción')}</p>`
+  const title = t('Engagement not saved', 'No se guardó la gestión')
+  const message = es ? (response.status === 409 ? 'Este registro cambió. Revisa los valores actuales y tu borrador antes de volver a intentarlo.' : response.status === 422 ? 'Revisa los campos indicados y vuelve a intentarlo.' : 'No se pudo guardar la gestión.') : (problem?.detail ?? 'Unable to save the engagement.')
+  return new Response(`<!doctype html><html lang="${es ? 'es' : 'en'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><main><h1>${title}</h1><div role="alert"><p>${escape(message)}</p>${errors ? `<ul>${errors}</ul>` : ''}</div>${current}<h2>${t('Your draft', 'Tu borrador')}</h2><form method="post">${draft}<button type="submit" name="_context" value="${escape(retryContext)}">${retryLabel}</button></form><p><a href="${escape(new URL(request.url).pathname)}">${t('Return to the current engagement', 'Volver a la gestión actual')}</a></p></main></html>`, { status: response.status, headers })
+})

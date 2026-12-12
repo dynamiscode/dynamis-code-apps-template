@@ -1,0 +1,91 @@
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { clientWriteResultOptions, type ClientWriteResultView } from '../../../../server/client-write-result'
+import { withCommonLabels, useLabels } from '../../../../lib/locale'
+import { parseRouteId } from '../../../../lib/route-id'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { headingPageClass } from '../../../../lib/table-classes'
+
+
+// Legacy client write-result strings, kept word for word in both locales
+// (clients.write_processed, navigation.home, and the workspace-denied
+// pair the sibling new-client page uses).
+const LABELS = withCommonLabels({
+  processed: 'The request was processed.',
+}, {
+  processed: 'La solicitud se procesó.',
+})
+
+
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+
+export const Route = createFileRoute('/workspaces/$workspaceId/clients/result')({
+  pendingComponent: RoutePending,
+  head: () => ({ meta: [{ title: 'The request was processed.' }] }),
+  loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
+    const workspaceId = parseRouteId(params.workspaceId)
+    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/result`
+    if (workspaceId === null) return { status: 'denied' as const }
+    // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
+    const result = await context.queryClient.query(clientWriteResultOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throwSignedOut({ returnTo })
+    }
+    return result
+  },
+  component: ClientWriteResultPage,
+})
+
+function ClientWriteResultPage() {
+  const loaderData = Route.useLoaderData()
+  const { workspaceId: workspaceIdParam } = Route.useParams()
+  const routeWorkspaceId = Number(workspaceIdParam)
+  const labels = useLabels(LABELS)
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids render via the suspense
+  // child below, whose options the loader already prefetched through
+  // queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+  }
+  return <ClientWriteResultContent workspaceId={routeWorkspaceId} loaderData={loaderData} />
+}
+
+function ClientWriteResultContent({ workspaceId, loaderData }: { workspaceId: number; loaderData: ClientWriteResultView }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). 'signed-out' cannot arrive
+  // from the loader (it redirects), so a refetch returning it keeps the
+  // loader-provided view, as before. Any cold suspend is covered by the
+  // route pendingComponent inside the shell.
+  const { data: queryData } = useSuspenseQuery(clientWriteResultOptions({ workspaceId }))
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
+  return <ClientWriteResultViewComponent data={data} />
+}
+
+function ClientWriteResultViewComponent({ data }: { data: ClientWriteResultView }) {
+  const labels = useLabels(LABELS)
+
+  if (data.status === 'denied') {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+  }
+
+  // The legacy page is one static privacy-safe message: it confirms the
+  // write was processed without naming the client, and a direct visit
+  // (a missing or expired result) shows the same page. There is no
+  // result token to expire.
+  return (
+    <div>
+      <h1 className={headingPageClass}>{labels.processed}</h1>
+      <p className="mt-4">
+        <Link className="underline underline-offset-2" to="/">
+          {labels.home}
+        </Link>
+      </p>
+    </div>
+  )
+}

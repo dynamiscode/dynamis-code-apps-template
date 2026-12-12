@@ -1,80 +1,79 @@
-# Template Lifecycle
+# Template lifecycle
 
 ## Generate
 
-Generate only from a verified semantic release checkout. `template-init`
-requires the release source URL and full commit SHA, application repository,
-private security-reporting URL, maintainer, and selected profiles. It refuses
-any symlink except a relative one that stays inside the template (the
-`.claude/skills` link to `../.agents/skills`), refuses an existing output
-directory, regenerates OpenAPI, and writes a
-mode-0600 `template.lock` containing:
+Generate from a verified semantic release checkout into a destination that
+does not exist:
 
-- template source, semantic version, and commit;
-- UTC generation time; and
-- the selected profiles from `Core`, `Identity`, `Agent`, `Files`, `Clients`, `Catalog`, and `Transactions`.
+```sh
+go run ./cmd/scaffold \
+  -output ../ledger -name Ledger -module example.com/acme/ledger \
+  -repository https://github.com/acme/ledger \
+  -security-url https://github.com/acme/ledger/security/advisories/new \
+  -maintainer @acme/platform -capabilities Core,Identity,Agent,Clients \
+  -source https://github.com/dynamiscode/dynamis-code-apps-template \
+  -version 0.1.0 -commit 0123456789abcdef0123456789abcdef01234567
+```
 
-Identity is required because it is the shared authentication and authorization
-boundary for Core. Core and Identity are always composed into a generated
-application. Selecting Agent additionally composes the MCP server and
-MCP bootstrap route. REST-only `appctl` commands are included when Clients is selected;
-omitting Agent or Files removes their respective code. Files requires Identity. Clients
-requires Identity and Agent; generation refuses it otherwise. Selecting Clients
-adds the client module, its REST and web surfaces, and its migrations; omitting
-it removes those files and their wiring. Catalog requires Identity and adds an initially empty active catalog list through web and REST; omitting it removes the module and its routes. Transactions requires Identity and Clients (and therefore Agent, which Clients requires). It records workspace money-in and money-out entries with audited corrections; omitting Transactions removes its module, surfaces, migrations, and wiring. No other profile content is currently defined, including CompanySite and Integrations.
-The generated application receives repository-specific README, support and
-security links, CODEOWNERS, image, telemetry, package, and runtime-branding
-values. It copies
-the MIT `LICENSE`, dependency `NOTICE`, and package SPDX metadata, rewriting
-the copyright line to the application name and `contributors`. It does not
-retain template repository ownership, maintainer details, or app-facing
-template branding. The
-README points to implemented documentation and marks product purpose and
-domain behavior as application-owned work.
+The generator validates metadata and selected capabilities before creating
+output. `Core` and `Identity` are required. `Agent`, `Files`, and `Catalog`
+require `Identity`. `Clients` requires `Identity` and `Agent`. `Transactions`
+requires `Identity` and `Clients`. `CompanySite` and `Integrations` are not
+selectable. The resolver rejects missing dependencies instead of adding them.
 
-The command is documented in the root [README](../README.md). Commit the lock
-with the generated application; it contains provenance, not credentials.
+Generated applications include selected Go services, REST or agent adapters,
+workers, migrations, and OpenAPI fragments. Agent adds MCP. Clients adds client
+services, REST routes, and REST-only CLI commands. Files adds file storage.
+With Clients, Files also adds file-backed Engagement agreements. Catalog adds
+catalog services and scheduling bookings. Clients with Catalog adds Engagement
+links to bookings. Transactions adds audited money-in and money-out behavior.
+Core retains resource and hours scheduling plus currency defaults when Catalog
+or Transactions is absent.
 
-Generated applications retain the [UX standard](ux.md) and
-[browser review gate](ux-review.md). Adapt product context and visual identity
-without removing task, accessibility, and evidence requirements.
+The generated repository keeps the Go module at its root and the TanStack Start
+service in `frontend/`. Build and start the Go service with `go build ./cmd/...`
+and `go run ./cmd/server`. Build and start the frontend from `frontend/` with
+`npm ci`, `npm run build`, `npm run dev`, or `npm start`.
 
-## Set up agent docs in a generated application
-
-For the full post-generation map (identity, sample feature, demo seed, and the
-verify gate), use the [`setup-generated-app`](../.agents/skills/setup-generated-app/SKILL.md)
-skill. The steps below cover its agent-docs part.
-
-`template-init` does not copy the agent setup. After generation, before the
-first feature change:
-
-1. Set up repository-specific domain documentation and the `## Agent skills`
-   domain-docs block.
-2. Add the application's product terms to the application-owned section of
-   `GLOSSARY.md`. Keep the template terms unchanged.
-3. Commit `AGENTS.md`, `docs/agents/`, and `GLOSSARY.md` with the generated
-   application.
+The generator writes `template.lock` with the source URL, semantic version,
+full lowercase commit SHA, UTC generation time, and canonical capability
+selection. The lock records operator-supplied release provenance. It does not
+verify a remote release and contains no credentials.
 
 ## Update without overwriting customization
 
-1. Back up the application and read release notes and migrations between the
-   version in `template.lock` and the target release.
-2. Generate the target release into a new empty directory with the same name,
-   module, repository, security URL, maintainer, source, and selected profiles.
-3. Review `git diff --no-index <application> <generated-directory>` and port
-   changes through normal reviewed commits. Resolve product-specific conflicts
-   explicitly; never copy over the application tree wholesale.
-4. Run `make verify`, the relevant database checks, accessibility checks,
-   `make webmcp-smoke`, and runtime smoke in the application. WebMCP support
-   is optional; its fallback path must remain green when the browser API is
-   absent.
-5. Replace `template.lock` with the newly generated lock only after every
-   applicable check passes.
+1. Read release notes and migrations between the locked version and the target.
+2. Generate the target release into a new directory with the same application
+   metadata and capability selection.
+3. Compare the trees and port desired changes in reviewed commits. Resolve
+   product-specific conflicts explicitly.
+4. Run the generated application's Go, frontend, and product checks.
+5. Update `template.lock` after the checks pass.
 
-If a release needs a data migration, follow its release notes and the backup,
-restore, and upgrade procedure before advancing the lock. A customized
-application may stop following the template by documenting that decision and
-removing `template.lock`; no automatic merge path is implied.
+The generator refuses every existing destination. It has no in-place update or
+automatic merge command. Never copy a generated tree over a customized app.
+
+## Run the generated services independently
+
+Build and run Go without Node:
+
+```sh
+go build ./cmd/...
+go run ./cmd/server
+```
+
+Build and run the frontend without Go:
+
+```sh
+cd frontend
+npm ci
+npm run build
+npm run dev
+```
+
+The development origin defaults to `http://127.0.0.1:5173`. If you change the
+host or port, set `PUBLIC_ORIGIN` to the matching origin. For production, set
+`PUBLIC_ORIGIN` to the exact public origin and run `npm start` after the build.
 
 ## Reconcile application and template migrations
 
@@ -89,6 +88,12 @@ Add new SQL files under `internal/platform/database/migrations/` using this file
 The stream is `template` or `company`. Template releases add only `template`
 migrations. Applications add company migrations only to the `company` stream.
 This ownership rule is enforced by review, not database permissions.
+Generated module assets mirror template migrations and review metadata under
+`internal/appmodules/<module>/migrations/`. Preserve each migration's ID and
+exact SQL bytes in both locations. Plans always include Core and include
+optional module sources only when selected. Scheduling resources and hours
+belong to Core, bookings and moves to Catalog, and booking-Engagement links to
+Clients+Catalog.
 
 The timestamp is a valid UTC date and time in `YYYYMMDDHHMMSS` format, with
 exactly 14 ASCII digits. Generate a random UUID for each migration and write it

@@ -1,0 +1,477 @@
+import { Alert } from '../../../../../components/ui/alert'
+import { Button } from '../../../../../components/ui/button'
+import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
+import { parseRouteId } from '../../../../../lib/route-id'
+import { useSelector } from '@tanstack/react-form'
+import { useEffect, useRef, useState } from 'react'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
+import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
+import { createLabels, withCommonLabels, type Locale, useLabels } from '../../../../../lib/locale'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  archiveExpenseCategory,
+  checkExpenseCategory,
+  createExpenseCategory,
+  expenseCategoriesOptions,
+  type ExpenseCategoriesView,
+  renameExpenseCategory,
+} from '../../../../../server/expense-categories'
+import {headingPageClass, MUTED_TEXT} from '../../../../../lib/table-classes'
+import { handleExpenseCategoryForm } from '../../../../../server/expense-categories-form'
+import type { ExpenseCategoryItem } from '../../../../../server/private-ui-types'
+
+
+// Legacy transaction category strings, kept word for word in both locales.
+const LABELS = withCommonLabels({
+    title: 'Manage expense categories', setup: 'Workspace setup', back: 'Back to transactions',
+    help: 'Archived categories remain on past entries but cannot be used for new entries.',
+    signedOut: 'Sign in to manage expense categories.',
+    name: 'Category name', create: 'Create category', creating: 'Creating category…',
+    rename: 'Rename category', renaming: 'Renaming…',
+    archive: 'Archive category', archiveConfirm: 'Archive this category? It will remain visible in history.',
+    confirm: 'Confirm', cancel: 'Cancel', archived: 'Archived',
+    saved: 'Expense category saved.',
+    invalid: 'Enter a valid category name or choose an active category.',
+    duplicate: 'An active expense category with this name already exists.',
+    failure: 'The expense category could not be saved. Review the current list and try again.',
+    checkFields: 'Check the highlighted fields, then try again.',
+    none: 'No expense categories yet.',
+}, {
+    title: 'Administrar categorías de gastos', setup: 'Configuración del espacio de trabajo', back: 'Volver a transacciones',
+    help: 'Las categorías archivadas se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
+    signedOut: 'Inicia sesión para administrar las categorías de gastos.',
+    name: 'Nombre de categoría', create: 'Crear categoría', creating: 'Creando categoría…',
+    rename: 'Renombrar categoría', renaming: 'Renombrando…',
+    archive: 'Archivar categoría', archiveConfirm: '¿Archivar esta categoría? Seguirá visible en el historial.',
+    confirm: 'Confirmar', cancel: 'Cancelar', archived: 'Archivada',
+    saved: 'Categoría de gasto guardada.',
+    invalid: 'Introduce un nombre válido o elige una categoría activa.',
+    duplicate: 'Ya existe una categoría de gasto activa con este nombre.',
+    failure: 'La categoría de gasto no se pudo guardar. Revisa la lista actual e inténtalo de nuevo.',
+    checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
+    none: 'Aún no hay categorías de gastos.',
+  })
+
+
+
+export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/categories')({
+  head: () => ({ meta: [{ title: 'Manage expense categories' }] }),
+  server: { handlers: { POST: ({ request, params }) => handleExpenseCategoryForm(request, params.workspaceId) } },
+  loader: async ({ params, context }) => {
+    const workspaceId = parseRouteId(params.workspaceId)
+    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`
+    if (workspaceId === null) return { status: 'denied' as const }
+    // QUERY-17: expense categories are critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as
+    // before. Signed-out redirect preserved exactly, now on the
+    // prefetched result.
+    const result = await context.queryClient.query(expenseCategoriesOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throwSignedOut({ returnTo })
+    }
+    return result
+  },
+  pendingComponent: RoutePending,
+  component: ExpenseCategoriesPage,
+})
+
+function ExpenseCategoriesPage() {
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  const routeWorkspaceId = Number(params.workspaceId)
+  const labels = useLabels(LABELS)
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids render via
+  // ExpenseCategoriesContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+  }
+  return <ExpenseCategoriesContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
+}
+
+function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: ExpenseCategoriesView }) {
+  const params = Route.useParams()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited), so SSR dehydrated entry /
+  // client-nav loader await resolve synchronously at commit; any cold
+  // suspend is covered by pendingComponent inside the shell. 'signed-out'
+  // cannot arrive from the loader (it redirects), so a refetch returning
+  // it keeps the loader-provided view, as before.
+  const { data: queryData } = useSuspenseQuery(expenseCategoriesOptions({ workspaceId: workspaceIdNum }))
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
+  const labels = useLabels(LABELS)
+  const queryClient = useQueryClient()
+  const errorRef = useRef<HTMLDivElement>(null)
+
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [errorTarget, setErrorTarget] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [confirmArchiveId, setConfirmArchiveId] = useState('')
+  const context = data.status === 'ok' ? data : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+
+  const createForm = useAppForm(busyFormOptions({
+    busyKey: 'create', setBusy,
+    defaultValues: { name: '' },
+    onSubmit: async (value) => {
+      clearNotice()
+      try {
+        const outcome = await createExpenseCategory({ data: { workspaceId, name: value.name, csrf } })
+        if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
+          createForm.setFieldValue('name', '')
+          setSaved(true)
+          await queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
+        } else if (outcome.problem) {
+          setErrorTarget('')
+          applyProblem({
+            problem: outcome.problem, status: outcome.status,
+            codeMap: {
+              'category-invalid': labels.invalid,
+              'category-duplicate': labels.duplicate,
+              'category-not-found': labels.invalid,
+            },
+            fallback: labels.failure, setError,
+            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`),
+            onMatch: ({ code }) => {
+              if (code === 'category-invalid' || code === 'category-duplicate' || code === 'category-not-found') setErrorTarget('new')
+              if (code === 'category-not-found') void queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
+            },
+          })
+        } else {
+          setError(labels.failure)
+        }
+      } catch {
+        setError(labels.failure)
+      }
+    },
+  }))
+  const savingCreate = useSelector(createForm.store, (state) => state.isSubmitting)
+
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+
+  if (data.status === 'denied') {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+  }
+
+
+  function clearNotice() {
+    setError(null); setErrorTarget(''); setSaved(false); setConfirmArchiveId('')
+  }
+
+  async function onRename(item: ExpenseCategoryItem, name: string) {
+    clearNotice()
+    setBusy(item.id)
+    try {
+      const outcome = await renameExpenseCategory({
+        data: { workspaceId, categoryId: item.id, name, csrf },
+      })
+      if (outcome.status === 200 && outcome.result) {
+        setSaved(true)
+        await queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
+      } else if (outcome.problem) {
+        setErrorTarget('')
+        applyProblem({
+          problem: outcome.problem, status: outcome.status,
+          codeMap: {
+            'category-invalid': labels.invalid,
+            'category-duplicate': labels.duplicate,
+            'category-not-found': labels.invalid,
+          },
+          fallback: labels.failure, setError,
+          on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`),
+          onMatch: ({ code }) => {
+            if (code === 'category-invalid' || code === 'category-duplicate' || code === 'category-not-found') setErrorTarget(item.id)
+            if (code === 'category-not-found') void queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
+          },
+        })
+      } else {
+        setError(labels.failure)
+      }
+    } catch {
+      setError(labels.failure)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function onArchive(item: ExpenseCategoryItem) {
+    clearNotice()
+    setBusy(item.id)
+    try {
+      const outcome = await archiveExpenseCategory({ data: { workspaceId, categoryId: item.id, csrf } })
+      if (outcome.status === 200 && outcome.result) {
+        setSaved(true)
+        await queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
+      } else if (outcome.problem) {
+        setErrorTarget('')
+        applyProblem({
+          problem: outcome.problem, status: outcome.status,
+          codeMap: {
+            'category-invalid': labels.invalid,
+            'category-duplicate': labels.duplicate,
+            'category-not-found': labels.invalid,
+          },
+          fallback: labels.failure, setError,
+          on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`),
+          onMatch: ({ code }) => {
+            if (code === 'category-invalid' || code === 'category-duplicate' || code === 'category-not-found') setErrorTarget(item.id)
+            if (code === 'category-not-found') void queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
+          },
+        })
+      } else {
+        setError(labels.failure)
+      }
+    } catch {
+      setError(labels.failure)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const failedNew = error !== null && errorTarget === 'new'
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
+      <header>
+        <p className={MUTED_TEXT}>{labels.setup}</p>
+        <h1 className={headingPageClass}>{labels.title}</h1>
+      </header>
+      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="transactions-categories-heading">
+        <h2 id="transactions-categories-heading" className="text-xl font-bold">{labels.title}</h2>
+        <p className="mt-2">{labels.help}</p>
+
+        {saved ? (
+          <Alert role="status" variant="success" className="mt-4">
+            <span>{labels.saved}</span>
+          </Alert>
+        ) : null}
+
+        {error ? (
+          <Alert ref={errorRef} id="transactions-category-error" tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
+            <span>{error}</span>
+          </Alert>
+        ) : null}
+
+        {context?.canCreate ? (
+          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
+            <CsrfHidden token={csrf} />
+            <input type="hidden" name="action" value="create" />
+            <div>
+              <createForm.AppField
+                name="name"
+                validators={{
+                  // FORM-08: debounced availability peek (native form-core
+                  // async debounce, verified in @tanstack/form 1.33.6). Any
+                  // peek failure resolves undefined — submit-time validation
+                  // remains authoritative.
+                  onChangeAsyncDebounceMs: 400,
+                  onChangeAsync: async ({ value, signal }) => {
+                    const name = value.trim()
+                    if (!name || !csrf || signal.aborted) return undefined
+                    try {
+                      const result = await checkExpenseCategory({ data: { workspaceId, name, csrf } })
+                      if (signal.aborted) return undefined
+                      return result.available === false ? labels.duplicate : undefined
+                    } catch {
+                      return undefined
+                    }
+                  },
+                  onBlurAsync: async ({ value, signal }) => {
+                    const name = value.trim()
+                    if (!name || !csrf || signal.aborted) return undefined
+                    try {
+                      const result = await checkExpenseCategory({ data: { workspaceId, name, csrf } })
+                      if (signal.aborted) return undefined
+                      return result.available === false ? labels.duplicate : undefined
+                    } catch {
+                      return undefined
+                    }
+                  },
+                }}
+              >
+                {(field) => (
+                  <field.TextField
+                    id="transactions-new-category" name="name" type="text" maxLength={64} required autoComplete="off"
+                    autoFocus={failedNew}
+                    label={labels.name} labelClassName="block font-medium"
+                    aria-invalid={failedNew ? true : undefined}
+                    aria-describedby={failedNew ? 'transactions-category-error' : undefined}
+                    className="mt-1 min-h-11 w-full"
+                  />
+                )}
+              </createForm.AppField>
+            </div>
+            <div>
+              <createForm.SubmitButton className="min-h-11" disabled={busy !== null} pendingChildren={labels.creating}>
+                {labels.create}
+              </createForm.SubmitButton>
+            </div>
+          </createForm.AppForm></form>
+        ) : null}
+
+        {context?.canRead ? (
+          context.categories.length === 0 ? (
+            <p className="mt-4 text-sm opacity-80">{labels.none}</p>
+          ) : (
+            <ul className="settings-records mt-4 grid list-none gap-4 p-0">
+              {context.categories.map((item) => {
+                const failed = error !== null && errorTarget === item.id
+                const editable = !item.archived && (context.canUpdate || context.canArchive)
+                return (
+                  <li key={item.id} className="settings-record flex flex-col rounded-2xl  bg-muted px-4 py-3">
+                    {item.archived ? (
+                      <span>{item.name} ({labels.archived})</span>
+                    ) : editable ? (
+                      <details open={failed || undefined}>
+                        <summary className="min-h-11 cursor-pointer">{item.name}</summary>
+                        <CategoryEditForm
+                          item={item}
+                          labels={labels}
+                          workspaceId={workspaceId}
+                          csrf={csrf}
+                          canUpdate={context.canUpdate}
+                          canArchive={context.canArchive}
+                          failed={failed}
+                          busy={busy}
+                          confirmOpen={confirmArchiveId === item.id}
+                          onRename={(name) => onRename(item, name)}
+                          onArchive={() => onArchive(item)}
+                          onToggleConfirm={() => setConfirmArchiveId(confirmArchiveId === item.id ? '' : item.id)}
+                          onCancelConfirm={() => setConfirmArchiveId('')}
+                        />
+                        {context.canArchive ? <noscript><details><summary>{labels.archive}</summary><p>{labels.archiveConfirm}</p><form method="post"><CsrfHidden token={csrf} /><input type="hidden" name="id" value={item.id} /><button name="action" value="archive">{labels.confirm}</button></form></details></noscript> : null}
+                      </details>
+                    ) : (
+                      <span>{item.name}</span>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )
+        ) : null}
+      </section>
+    </div>
+  )
+}
+
+function CategoryEditForm({
+  item, labels, workspaceId, csrf, canUpdate, canArchive, failed, busy, confirmOpen, onRename, onArchive, onToggleConfirm, onCancelConfirm,
+}: {
+  item: ExpenseCategoryItem
+  labels: (typeof LABELS)[Locale]
+  workspaceId: number
+  csrf: string
+  canUpdate: boolean
+  canArchive: boolean
+  failed: boolean
+  busy: string | null
+  confirmOpen: boolean
+  onRename: (name: string) => Promise<void>
+  onArchive: () => Promise<void>
+  onToggleConfirm: () => void
+  onCancelConfirm: () => void
+}) {
+  const form = useAppForm({
+    defaultValues: { name: item.name },
+    onSubmit: async ({ value }) => { await onRename(value.name) },
+  })
+  const saving = useSelector(form.store, (state) => state.isSubmitting)
+  return (
+    <form
+      method="post" className="mt-3 flex max-w-xl flex-col gap-3"
+      noValidate
+      aria-busy={saving}
+      onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
+    ><form.AppForm>
+      <CsrfHidden token={csrf} />
+      <input type="hidden" name="action" value="rename" />
+      <input type="hidden" name="id" value={item.id} />
+      <div>
+        <form.AppField
+          name="name"
+          validators={{
+            // FORM-08: debounced availability peek with self excluded, so
+            // keeping the current name never flags as a duplicate. Any
+            // peek failure resolves undefined — submit-time validation
+            // remains authoritative.
+            onChangeAsyncDebounceMs: 400,
+            onChangeAsync: async ({ value, signal }) => {
+              const name = value.trim()
+              if (!name || !csrf || signal.aborted) return undefined
+              try {
+                const result = await checkExpenseCategory({ data: { workspaceId, name, categoryId: item.id, csrf } })
+                if (signal.aborted) return undefined
+                return result.available === false ? labels.duplicate : undefined
+              } catch {
+                return undefined
+              }
+            },
+            onBlurAsync: async ({ value, signal }) => {
+              const name = value.trim()
+              if (!name || !csrf || signal.aborted) return undefined
+              try {
+                const result = await checkExpenseCategory({ data: { workspaceId, name, categoryId: item.id, csrf } })
+                if (signal.aborted) return undefined
+                return result.available === false ? labels.duplicate : undefined
+              } catch {
+                return undefined
+              }
+            },
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              id={`transactions-category-${item.id}`} name="name" type="text" maxLength={64} required autoComplete="off"
+              autoFocus={failed}
+              label={`${labels.name}: ${item.name}`} labelClassName="block font-medium"
+              aria-invalid={failed ? true : undefined}
+              aria-describedby={failed ? 'transactions-category-error' : undefined}
+              className="mt-1 min-h-11 w-full"
+            />
+          )}
+        </form.AppField>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {canUpdate ? (
+          <form.SubmitButton
+            variant="outline" className="min-h-11" disabled={busy !== null}
+            aria-label={`${labels.rename}: ${item.name}`}
+            pendingChildren={labels.renaming}
+          >
+            {labels.rename}
+          </form.SubmitButton>
+        ) : null}
+        {canArchive ? (
+          <Button
+            type="button" variant="outline" className="min-h-11" disabled={busy !== null}
+            aria-label={`${labels.archive}: ${item.name}`}
+            aria-expanded={confirmOpen}
+            onClick={onToggleConfirm}
+          >
+            {labels.archive}
+          </Button>
+        ) : null}
+      </div>
+      {confirmOpen && canArchive ? (
+        <Alert role="alert" variant="warning" className="outline-none">
+          <span>{labels.archiveConfirm}</span>
+          <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive()}>
+            {labels.confirm}
+          </Button>
+          <Button type="button" variant="outline" className="min-h-11" onClick={onCancelConfirm}>
+            {labels.cancel}
+          </Button>
+        </Alert>
+      ) : null}
+    </form.AppForm></form>
+  )
+}

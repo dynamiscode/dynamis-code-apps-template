@@ -54,7 +54,7 @@ func TestEngagementActionCompletionUpgrade(t *testing.T) {
 				}
 				before[path] = &fstest.MapFile{Data: data}
 			}
-			if err := migrateFS(ctx, db, driver, before); err != nil {
+			if err := migrateFS(ctx, db, driver, MigrationSource{FS: before}); err != nil {
 				t.Fatal(err)
 			}
 			q := func(s string) string { return Rebind(driver, s) }
@@ -89,7 +89,7 @@ func TestEngagementActionCompletionUpgrade(t *testing.T) {
 				}
 				preVersion[path] = &fstest.MapFile{Data: data}
 			}
-			if err := migrateFS(ctx, db, driver, preVersion); err != nil {
+			if err := migrateFS(ctx, db, driver, MigrationSource{FS: preVersion}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := db.Exec(q(`UPDATE engagement_next_actions SET version = 7 WHERE workspace_id = ? AND engagement_id = ?`), workspace, engagement); err != nil {

@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/mail"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -49,11 +48,9 @@ type Config struct {
 	Cloudflare    CloudflareEmail
 	PublicURL     string
 	HTTP          HTTP
-	MCP           MCP
 	Data          Data
 	Telemetry     Telemetry
 	Encryption    Encryption
-	Storage       Storage
 }
 
 type Bootstrap struct {
@@ -67,24 +64,10 @@ type Bootstrap struct {
 // Match HTML maxlength, which counts UTF-16 code units.
 const maxBootstrapSetupTokenLength = 1024
 
-type MCP struct {
-	AllowedOrigins []string
-	// OAuthAuthorizationServer is the RFC 9728 authorization server advertised
-	// by protected-resource metadata. Empty keeps OAuth discovery disabled.
-	OAuthAuthorizationServer string
-	// OAuthResourceURL is the MCP resource identifier derived from APP_PUBLIC_URL
-	// when OAuth discovery is enabled.
-	OAuthResourceURL string
-	// OAuthBuiltIn is true when this server is the authorization server
-	// (MCP_OAUTH_ENABLED), so /oauth/* endpoints are mounted.
-	OAuthBuiltIn bool
-}
-
 type Data struct {
-	ClientFieldsMaxPerWorkspace int
-	ExportMaxRecords            int
-	ExportMaxBytes              int
-	AuditRetention              time.Duration
+	ExportMaxRecords int
+	ExportMaxBytes   int
+	AuditRetention   time.Duration
 }
 
 type Telemetry struct {
@@ -110,28 +93,6 @@ type Encryption struct {
 
 func (e Encryption) Configured() bool {
 	return len(e.Keys[e.Primary]) == 32
-}
-
-type StorageDriver string
-
-const (
-	StorageLocal StorageDriver = "local"
-	StorageS3    StorageDriver = "s3"
-)
-
-type Storage struct {
-	Driver                  StorageDriver
-	LocalPath               string
-	S3Endpoint              string
-	S3Region                string
-	S3Bucket                string
-	S3Prefix                string
-	S3ForcePathStyle        bool
-	S3ConfirmedPutSemantics bool
-	S3VersionedSnapshots    bool
-	MaxObjectBytes          int64
-	MaxWorkspaceBytes       int64
-	SignedURLTTL            time.Duration
 }
 
 type OIDC struct {
@@ -176,8 +137,6 @@ type HTTP struct {
 	ReadinessTimeout   time.Duration
 	MaxHeaderBytes     int
 	MaxBodyBytes       int64
-	FileMaxBodyBytes   int64
-	StorageOrigin      string
 	DefaultPageSize    int
 	MaxPageSize        int
 	RequestsPerMinute  int
@@ -194,18 +153,10 @@ var providerIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 type LookupEnv func(string) (string, bool)
 
-func Load() (Config, error) {
-	return LoadFrom(os.LookupEnv)
-}
-
-func LoadFrom(lookup LookupEnv) (Config, error) {
+func LoadSharedFrom(lookup LookupEnv) (Config, error) {
 	driver := DatabaseDriver(valueOrDefault(lookup, "DATABASE_DRIVER", string(SQLite)))
 	if driver != SQLite && driver != Postgres {
-		return Config{}, fmt.Errorf(
-			"DATABASE_DRIVER must be %q or %q",
-			SQLite,
-			Postgres,
-		)
+		return Config{}, fmt.Errorf("DATABASE_DRIVER must be %q or %q", SQLite, Postgres)
 	}
 
 	maxOpen, err := positiveInt(lookup, "DATABASE_MAX_OPEN_CONNS", 4)
@@ -217,17 +168,10 @@ func LoadFrom(lookup LookupEnv) (Config, error) {
 		return Config{}, err
 	}
 	if maxIdle > maxOpen {
-		return Config{}, fmt.Errorf(
-			"DATABASE_MAX_IDLE_CONNS must not exceed DATABASE_MAX_OPEN_CONNS",
-		)
+		return Config{}, fmt.Errorf("DATABASE_MAX_IDLE_CONNS must not exceed DATABASE_MAX_OPEN_CONNS")
 	}
 
-	database := Database{
-		Driver:       driver,
-		MaxOpenConns: maxOpen,
-		MaxIdleConns: maxIdle,
-	}
-
+	database := Database{Driver: driver, MaxOpenConns: maxOpen, MaxIdleConns: maxIdle}
 	if driver == SQLite {
 		database.SQLitePath = valueOrDefault(lookup, "SQLITE_PATH", "data/app.db")
 		if strings.TrimSpace(database.SQLitePath) == "" {
@@ -236,10 +180,7 @@ func LoadFrom(lookup LookupEnv) (Config, error) {
 	} else {
 		database.URL = valueOrDefault(lookup, "DATABASE_URL", "")
 		if strings.TrimSpace(database.URL) == "" {
-			return Config{}, fmt.Errorf(
-				"DATABASE_URL is required when DATABASE_DRIVER is %q",
-				Postgres,
-			)
+			return Config{}, fmt.Errorf("DATABASE_URL is required when DATABASE_DRIVER is %q", Postgres)
 		}
 	}
 
@@ -277,10 +218,6 @@ func LoadFrom(lookup LookupEnv) (Config, error) {
 	if !httpConfig.Secure && strings.HasPrefix(publicURL, "https://") {
 		return Config{}, fmt.Errorf("HTTP_SECURE=false cannot be used with an HTTPS APP_PUBLIC_URL")
 	}
-	mcpConfig, err := loadMCP(lookup, publicURL)
-	if err != nil {
-		return Config{}, err
-	}
 	dataConfig, err := loadData(lookup)
 	if err != nil {
 		return Config{}, err
@@ -293,12 +230,6 @@ func LoadFrom(lookup LookupEnv) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	storageConfig, err := loadStorage(lookup)
-	if err != nil {
-		return Config{}, err
-	}
-	httpConfig.FileMaxBodyBytes = storageConfig.MaxObjectBytes
-	httpConfig.StorageOrigin = storageConfig.BrowserOrigin()
 	workspaceMode, err := loadWorkspaceMode(lookup)
 	if err != nil {
 		return Config{}, err
@@ -306,9 +237,8 @@ func LoadFrom(lookup LookupEnv) (Config, error) {
 	return Config{
 		Database: database, WorkspaceMode: workspaceMode,
 		Bootstrap: bootstrap, OIDC: oidc, MFA: mfa, Mail: mailConfig,
-		Cloudflare: cloudflareConfig, PublicURL: publicURL, HTTP: httpConfig, MCP: mcpConfig,
+		Cloudflare: cloudflareConfig, PublicURL: publicURL, HTTP: httpConfig,
 		Data: dataConfig, Telemetry: telemetryConfig, Encryption: encryptionConfig,
-		Storage: storageConfig,
 	}, nil
 }
 
@@ -321,97 +251,6 @@ func loadWorkspaceMode(lookup LookupEnv) (WorkspaceMode, error) {
 		return WorkspaceModeMulti, nil
 	}
 	return WorkspaceModeSingle, nil
-}
-
-// dnsBucketPattern matches bucket names the SDK addresses in the host. Dotted
-// names are excluded because they fail TLS wildcard certificates over HTTPS.
-var dnsBucketPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`)
-
-// BrowserOrigin returns the origin a browser contacts for presigned S3 transfers,
-// or "" for the local driver. It mirrors the SDK addressing: the bucket goes in
-// the host unless path style is forced or the name is not DNS-compatible.
-// ponytail: unset endpoint assumes the regional AWS host; other partitions need a custom endpoint.
-func (s Storage) BrowserOrigin() string {
-	if s.Driver != StorageS3 {
-		return ""
-	}
-	scheme, host := "https", "s3."+s.S3Region+".amazonaws.com"
-	if strings.HasPrefix(s.S3Region, "cn-") {
-		host = "s3." + s.S3Region + ".amazonaws.com.cn"
-	}
-	if s.S3Endpoint != "" {
-		endpoint, err := url.Parse(s.S3Endpoint)
-		if err != nil {
-			return ""
-		}
-		scheme, host = endpoint.Scheme, endpoint.Host
-	}
-	if !s.S3ForcePathStyle && dnsBucketPattern.MatchString(s.S3Bucket) {
-		host = s.S3Bucket + "." + host
-	}
-	return scheme + "://" + host
-}
-
-func loadStorage(lookup LookupEnv) (Storage, error) {
-	driver := StorageDriver(valueOrDefault(lookup, "STORAGE_DRIVER", string(StorageLocal)))
-	if driver != StorageLocal && driver != StorageS3 {
-		return Storage{}, fmt.Errorf("STORAGE_DRIVER must be %q or %q", StorageLocal, StorageS3)
-	}
-	maxObject, err := rangedInt(lookup, "STORAGE_MAX_OBJECT_BYTES", 16*1024*1024, 1, 1024*1024*1024)
-	if err != nil {
-		return Storage{}, err
-	}
-	maxWorkspace, err := rangedInt(lookup, "STORAGE_MAX_WORKSPACE_BYTES", 1024*1024*1024, maxObject, 1024*1024*1024*1024)
-	if err != nil {
-		return Storage{}, err
-	}
-	ttl, err := durationValue(lookup, "STORAGE_SIGNED_URL_TTL", 5*time.Minute, time.Minute, 15*time.Minute)
-	if err != nil {
-		return Storage{}, err
-	}
-	storage := Storage{
-		Driver: driver, LocalPath: strings.TrimSpace(valueOrDefault(lookup, "STORAGE_LOCAL_PATH", "data/files")),
-		S3Endpoint:     strings.TrimRight(strings.TrimSpace(valueOrDefault(lookup, "STORAGE_S3_ENDPOINT", "")), "/"),
-		S3Region:       strings.TrimSpace(valueOrDefault(lookup, "STORAGE_S3_REGION", "us-east-1")),
-		S3Bucket:       strings.TrimSpace(valueOrDefault(lookup, "STORAGE_S3_BUCKET", "")),
-		S3Prefix:       strings.Trim(strings.TrimSpace(valueOrDefault(lookup, "STORAGE_S3_PREFIX", "")), "/"),
-		MaxObjectBytes: int64(maxObject), MaxWorkspaceBytes: int64(maxWorkspace), SignedURLTTL: ttl,
-	}
-	if storage.LocalPath == "" {
-		return Storage{}, fmt.Errorf("STORAGE_LOCAL_PATH must not be empty")
-	}
-	if storage.S3Region == "" {
-		return Storage{}, fmt.Errorf("STORAGE_S3_REGION must not be empty")
-	}
-	storage.S3ForcePathStyle, err = boolValue(lookup, "STORAGE_S3_FORCE_PATH_STYLE", false)
-	if err != nil {
-		return Storage{}, err
-	}
-	storage.S3ConfirmedPutSemantics, err = boolValue(lookup, "STORAGE_S3_CONFIRMED_PUT_SEMANTICS", false)
-	if err != nil {
-		return Storage{}, err
-	}
-	storage.S3VersionedSnapshots, err = boolValue(lookup, "STORAGE_S3_VERSIONED_SNAPSHOTS", false)
-	if err != nil {
-		return Storage{}, err
-	}
-	if storage.S3Prefix != "" && (strings.ContainsAny(storage.S3Prefix, "\\\x00") || strings.Contains(storage.S3Prefix, "..")) {
-		return Storage{}, fmt.Errorf("STORAGE_S3_PREFIX must be a safe object prefix")
-	}
-	if storage.S3Endpoint != "" {
-		endpoint, parseErr := url.Parse(storage.S3Endpoint)
-		if parseErr != nil || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" ||
-			(endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && isLoopbackHost(endpoint.Hostname()))) {
-			return Storage{}, fmt.Errorf("STORAGE_S3_ENDPOINT must use HTTPS or loopback HTTP")
-		}
-	}
-	if driver == StorageS3 && storage.S3Bucket == "" {
-		return Storage{}, fmt.Errorf("STORAGE_S3_BUCKET is required when STORAGE_DRIVER is %q", StorageS3)
-	}
-	if driver == StorageS3 && storage.S3ConfirmedPutSemantics && storage.S3Endpoint == "" {
-		return Storage{}, fmt.Errorf("STORAGE_S3_ENDPOINT is required when STORAGE_S3_CONFIRMED_PUT_SEMANTICS is true")
-	}
-	return storage, nil
 }
 
 // loadEncryption reads ENCRYPTION_KEY as the primary key. WEBHOOK_ENCRYPTION_KEY
@@ -665,10 +504,6 @@ func loadHTTP(lookup LookupEnv) (HTTP, error) {
 }
 
 func loadData(lookup LookupEnv) (Data, error) {
-	clientFieldsLimit, err := rangedInt(lookup, "CLIENT_FIELDS_MAX_PER_WORKSPACE", 50, 1, 50)
-	if err != nil {
-		return Data{}, err
-	}
 	exportRecords, err := rangedInt(lookup, "EXPORT_MAX_RECORDS", 1000, 1, 10000)
 	if err != nil {
 		return Data{}, err
@@ -683,11 +518,7 @@ func loadData(lookup LookupEnv) (Data, error) {
 	if err != nil {
 		return Data{}, err
 	}
-	return Data{
-		ClientFieldsMaxPerWorkspace: clientFieldsLimit,
-		ExportMaxRecords:            exportRecords,
-		ExportMaxBytes:              exportBytes, AuditRetention: auditRetention,
-	}, nil
+	return Data{ExportMaxRecords: exportRecords, ExportMaxBytes: exportBytes, AuditRetention: auditRetention}, nil
 }
 
 func loadTelemetry(lookup LookupEnv) (Telemetry, error) {
@@ -722,80 +553,6 @@ func loadTelemetry(lookup LookupEnv) (Telemetry, error) {
 		return Telemetry{}, err
 	}
 	return value, nil
-}
-
-func loadMCP(lookup LookupEnv, publicURL string) (MCP, error) {
-	authorizationServer, resourceURL, builtIn, err := loadMCPOAuth(lookup, publicURL)
-	if err != nil {
-		return MCP{}, err
-	}
-	raw := strings.TrimSpace(valueOrDefault(lookup, "MCP_ALLOWED_ORIGINS", ""))
-	if raw == "" {
-		return MCP{
-			OAuthAuthorizationServer: authorizationServer, OAuthResourceURL: resourceURL, OAuthBuiltIn: builtIn,
-		}, nil
-	}
-	origins := make([]string, 0)
-	seen := make(map[string]bool)
-	for _, value := range strings.Split(raw, ",") {
-		value = strings.TrimSpace(value)
-		origin, err := url.Parse(value)
-		if err != nil || (origin.Scheme != "http" && origin.Scheme != "https") ||
-			origin.Host == "" || origin.User != nil || origin.Path != "" ||
-			origin.RawQuery != "" || origin.Fragment != "" {
-			return MCP{}, fmt.Errorf("MCP_ALLOWED_ORIGINS must contain exact HTTP origins")
-		}
-		if !seen[value] {
-			origins = append(origins, value)
-			seen[value] = true
-		}
-	}
-	return MCP{
-		AllowedOrigins: origins, OAuthAuthorizationServer: authorizationServer, OAuthResourceURL: resourceURL,
-		OAuthBuiltIn: builtIn,
-	}, nil
-}
-
-// loadMCPOAuth returns the authorization server and MCP resource identifier
-// for RFC 9728 discovery. The resource is derived only from APP_PUBLIC_URL, never
-// from request headers, so metadata cannot be redirected by Host manipulation.
-func loadMCPOAuth(lookup LookupEnv, publicURL string) (string, string, bool, error) {
-	builtIn, err := boolValue(lookup, "MCP_OAUTH_ENABLED", false)
-	if err != nil {
-		return "", "", false, err
-	}
-	authorizationServer := strings.TrimSpace(valueOrDefault(lookup, "MCP_OAUTH_AUTHORIZATION_SERVER", ""))
-	if builtIn && authorizationServer != "" {
-		return "", "", false, fmt.Errorf("MCP_OAUTH_ENABLED conflicts with MCP_OAUTH_AUTHORIZATION_SERVER")
-	}
-	if builtIn {
-		if publicURL == "" {
-			return "", "", false, fmt.Errorf("MCP_OAUTH_ENABLED requires APP_PUBLIC_URL")
-		}
-		if parsed, err := url.Parse(publicURL); err != nil || parsed.Path != "" {
-			return "", "", false, fmt.Errorf("APP_PUBLIC_URL must be an origin when MCP_OAUTH_ENABLED is set")
-		}
-		return publicURL, publicURL + "/mcp", true, nil
-	}
-	if authorizationServer == "" {
-		return "", "", false, nil
-	}
-	if publicURL == "" {
-		return "", "", false, fmt.Errorf("MCP_OAUTH_AUTHORIZATION_SERVER requires APP_PUBLIC_URL")
-	}
-	public, err := url.Parse(publicURL)
-	if err != nil || public.Path != "" {
-		return "", "", false, fmt.Errorf("APP_PUBLIC_URL must be an origin when MCP_OAUTH_AUTHORIZATION_SERVER is set")
-	}
-	issuer, err := url.Parse(authorizationServer)
-	if err != nil || issuer.Host == "" || issuer.User != nil || issuer.RawQuery != "" || issuer.Fragment != "" ||
-		(issuer.Scheme != "https" && !(issuer.Scheme == "http" && isLoopbackHost(issuer.Hostname()))) ||
-		strings.ContainsFunc(authorizationServer, func(r rune) bool {
-			return r <= ' ' || r > '~' || r == '"' || r == '\\'
-		}) {
-		return "", "", false, fmt.Errorf("MCP_OAUTH_AUTHORIZATION_SERVER must use HTTPS or loopback HTTP without credentials, query, or fragment")
-	}
-	return authorizationServer, publicURL + "/mcp", false, nil
 }
 
 func loadOIDC(lookup LookupEnv) (OIDC, error) {

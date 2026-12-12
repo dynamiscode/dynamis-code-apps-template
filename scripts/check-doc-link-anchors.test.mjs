@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,6 +47,21 @@ test("rejects a missing Markdown anchor", () => {
     const result = runChecker(root);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /broken Markdown anchor: README\.md -> page\.md#not-there/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("ignores nested dependency documentation", () => {
+  const root = fixture();
+  try {
+    const dependency = path.join(root, "frontend", "node_modules", "example");
+    mkdirSync(dependency, { recursive: true });
+    writeFileSync(path.join(root, "README.md"), "# Project\n");
+    writeFileSync(path.join(dependency, "README.md"), "[missing](missing.md)\n");
+    const shell = fileURLToPath(new URL("./check-doc-links.sh", import.meta.url));
+    const result = spawnSync("sh", [shell], { cwd: root, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

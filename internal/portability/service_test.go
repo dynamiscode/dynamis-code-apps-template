@@ -15,6 +15,59 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
+type clientSourceFunc func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int) (ClientExport, error)
+
+func (source clientSourceFunc) ExportClients(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (ClientExport, error) {
+	return source(ctx, tx, actor, workspace, limit)
+}
+
+func TestClientSourceCanBeAttachedAfterCoreComposition(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var userID identity.UserID
+	var workspaceID identity.WorkspaceID
+	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "export@example.com", now).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, `INSERT INTO workspaces (name, locale, created_at) VALUES (?, ?, ?) RETURNING id`, "Portable", "en", now).Scan(&workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, workspaceID, userID, identity.Owner, now); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, userID, workspaceID, identity.WorkspaceExport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, 100, 1<<20, nil)
+	service.SetClientSource(clientSourceFunc(func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int) (ClientExport, error) {
+		return ClientExport{Clients: []ClientRecord{{ID: "client_export", DisplayName: "Ada"}}}, nil
+	}))
+	encoded, err := service.Export(ctx, actor, workspaceID, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result Export
+	if err := json.Unmarshal(encoded, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.ClientExport == nil || len(result.Clients) != 1 || result.Clients[0].DisplayName != "Ada" {
+		t.Fatalf("export client section = %+v", result.ClientExport)
+	}
+}
+
 func TestSQLiteWorkspaceExport(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Database{

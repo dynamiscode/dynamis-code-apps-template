@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"bytes"
@@ -10,8 +10,12 @@ import (
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/appctl"
-	"example.com/dynamis-code/apps-template/internal/clients"
+	appclients "example.com/dynamis-code/apps-template/internal/clients"
+	"example.com/dynamis-code/apps-template/internal/engagement"
+	httpapi "example.com/dynamis-code/apps-template/internal/httpapi"
+	httpclients "example.com/dynamis-code/apps-template/internal/httpapi/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/intake"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
@@ -44,11 +48,15 @@ func TestClientCapacityPostgresRESTAndCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewHandlerWithWebhooks(db, auth, nil, nil, cfg.HTTP, nil, nil, "", nil, clients.NewService(db, config.Postgres, auth, 50))
-	if err != nil {
+	service := appclients.NewService(db, config.Postgres, auth, 50)
+	router := httpapi.NewRouter(httpapi.Core{DB: db, Identity: auth, Config: cfg.HTTP})
+	if err := httpclients.Register(router, httpclients.Services{
+		Clients: service, Engagement: engagement.NewService(db, config.Postgres, auth),
+		Intake: intake.NewService(db, config.Postgres, auth, service),
+	}); err != nil {
 		t.Fatal(err)
 	}
-	testClientCapacityRESTAndCLI(t, handler, db, owner.WorkspaceID.String(), token.Secret)
+	testClientCapacityRESTAndCLI(t, router.Handler(), db, owner.WorkspaceID.String(), token.Secret)
 }
 
 func testClientCapacityRESTAndCLI(t *testing.T, handler http.Handler, db *sql.DB, workspace, token string) {

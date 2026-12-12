@@ -483,7 +483,87 @@ func (s *Service) list(ctx context.Context, actor identity.Principal, workspace 
 			}
 		}
 	}
-	args := []any{workspace, (filter.Page - 1) * limit, filter.ClientID, filter.CategoryID, filter.PaymentMethod, filter.Direction, filter.From, filter.To, filter.RefundOfEntryID, filter.EntryID}
+	query, args, clientVisible, err := listFilteredQuery(workspace, (filter.Page-1)*limit, filter, plan, access)
+	if err != nil {
+		return nil, err
+	}
+	methodSort, categorySort, currencySort := "m.display_name", "c.name", "e.currency"
+	if !access.methods {
+		methodSort = "NULL"
+	}
+	if !access.categories {
+		categorySort = "NULL"
+	}
+	if !access.currency {
+		currencySort = "NULL"
+	}
+	sortColumn := map[string]string{"": "e.id", "date": "e.occurred_on", "direction": "e.direction", "amount": currencySort, "method": methodSort, "category": categorySort, "client": "(SELECT lc.display_name FROM clients lc WHERE lc.workspace_id = e.workspace_id AND lc.id = e.client_id AND " + clientVisible + ")", "note": "e.note", "status": "e.voided_at"}[filter.Sort]
+	if sortColumn == "" {
+		return nil, ErrInvalidInput
+	}
+	if total != nil {
+		countQuery := "SELECT COUNT(*)" + query[strings.Index(query, " FROM "):] + " AND CAST($2 AS BIGINT) >= 0"
+		if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(total); err != nil {
+			return nil, err
+		}
+	}
+	order := " DESC"
+	if filter.Order == "asc" {
+		order = " ASC"
+	}
+	query += " ORDER BY " + sortColumn + order
+	if filter.Sort == "amount" {
+		query += ", e.amount_minor" + order
+	}
+	args = append(args, limit)
+	query += ", e.id DESC LIMIT $" + strconv.Itoa(len(args)) + " OFFSET $2"
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	entries := []Entry{}
+	for rows.Next() {
+		entry, err := scanEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := s.maskEntries(ctx, workspace, access, entries); err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+// listFilteredQuery builds the WHERE clause shared by ListPage and Summary:
+// explicit filters, search, conditions, masked column expressions, and the
+// transactions:read creator predicate. Callers append their own tail
+// (ORDER/LIMIT for list, GROUP BY for summary). $2 is the page-offset slot,
+// unused here; callers keep it consumed (count query) or pass 0 (summary).
+func listFilteredQuery(workspace identity.WorkspaceID, offset int, filter ListFilter, plan identity.ResourceAccessPlan, access outputAccess) (string, []any, string, error) {
+	if filter.EntryID < 0 || filter.ClientID < 0 || filter.CategoryID < 0 || filter.RefundOfEntryID < 0 ||
+		(filter.Direction != "" && filter.Direction != "in" && filter.Direction != "out") ||
+		len(filter.PaymentMethod) > 128 || len(filter.Search) > 200 || len(filter.Conditions) > 20 ||
+		(filter.Match != "" && filter.Match != "all" && filter.Match != "any") ||
+		(filter.From != "" && filter.To != "" && filter.From > filter.To) {
+		return "", nil, "", ErrInvalidInput
+	}
+	for _, date := range []string{filter.From, filter.To} {
+		if date != "" {
+			parsed, err := time.Parse("2006-01-02", date)
+			if err != nil || parsed.Format("2006-01-02") != date {
+				return "", nil, "", ErrInvalidInput
+			}
+		}
+	}
+	args := []any{workspace, offset, filter.ClientID, filter.CategoryID, filter.PaymentMethod, filter.Direction, filter.From, filter.To, filter.RefundOfEntryID, filter.EntryID}
 	query := `SELECT e.id, e.direction, e.amount_minor, e.currency, e.payment_method, m.display_name, e.occurred_on, e.client_id, e.note, e.created_by, e.created_at, COALESCE(e.voided_by, 0), COALESCE(e.voided_at, ''), e.void_reason, COALESCE(e.replaces_entry_id, 0), COALESCE(e.refund_of_entry_id, 0), e.category_id, COALESCE(c.name, ''), e.description, e.revision FROM transactions_entries e JOIN transactions_payment_methods m ON m.workspace_id = e.workspace_id AND m.name = e.payment_method LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE e.workspace_id = $1 AND (CAST($3 AS BIGINT) = 0 OR e.client_id = $3) AND (CAST($4 AS BIGINT) = 0 OR e.category_id = $4) AND ($5 = '' OR e.payment_method = $5) AND ($6 = '' OR e.direction = $6) AND ($7 = '' OR e.occurred_on >= $7) AND ($8 = '' OR e.occurred_on <= $8) AND (CAST($9 AS BIGINT) = 0 OR e.refund_of_entry_id = $9) AND (CAST($10 AS BIGINT) = 0 OR e.id = $10)`
 	addArg := func(value any) string {
 		args = append(args, value)
@@ -521,17 +601,17 @@ func (s *Service) list(ctx context.Context, actor identity.Principal, workspace 
 	for _, condition := range filter.Conditions {
 		column := map[string]string{"client_id": clientExpr, "entry_id": "e.id", "refund_of_entry_id": refundExpr, "category_id": categoryExpr, "payment_method": methodExpr, "direction": "e.direction", "occurred_on": "e.occurred_on"}[condition.Field]
 		if column == "" {
-			return nil, ErrInvalidInput
+			return "", nil, "", ErrInvalidInput
 		}
 		values := strings.Split(condition.Value, ",")
 		if condition.Field == "occurred_on" {
 			if (condition.Op == "between" && len(values) != 2) || (condition.Op != "between" && len(values) != 1) {
-				return nil, ErrInvalidInput
+				return "", nil, "", ErrInvalidInput
 			}
 			for _, value := range values {
 				parsed, err := time.Parse("2006-01-02", value)
 				if err != nil || parsed.Format("2006-01-02") != value {
-					return nil, ErrInvalidInput
+					return "", nil, "", ErrInvalidInput
 				}
 			}
 			switch condition.Op {
@@ -543,16 +623,16 @@ func (s *Service) list(ctx context.Context, actor identity.Principal, workspace 
 				conditions = append(conditions, column+" <= "+addArg(values[0]))
 			case "between":
 				if values[0] > values[1] {
-					return nil, ErrInvalidInput
+					return "", nil, "", ErrInvalidInput
 				}
 				conditions = append(conditions, "("+column+" >= "+addArg(values[0])+" AND "+column+" <= "+addArg(values[1])+")")
 			default:
-				return nil, ErrInvalidInput
+				return "", nil, "", ErrInvalidInput
 			}
 			continue
 		}
 		if condition.Op != "equals" || len(values) == 0 || len(values) > 100 {
-			return nil, ErrInvalidInput
+			return "", nil, "", ErrInvalidInput
 		}
 		placeholders := make([]string, 0, len(values))
 		for _, value := range values {
@@ -561,28 +641,28 @@ func (s *Service) list(ctx context.Context, actor identity.Principal, workspace 
 			case "client_id":
 				id, err := clients.ParseClientID(value)
 				if err != nil || id <= 0 {
-					return nil, ErrInvalidInput
+					return "", nil, "", ErrInvalidInput
 				}
 				arg = id
 			case "entry_id", "refund_of_entry_id":
 				id, err := ParseEntryID(value)
 				if err != nil || id <= 0 {
-					return nil, ErrInvalidInput
+					return "", nil, "", ErrInvalidInput
 				}
 				arg = id
 			case "category_id":
 				id, err := ParseCategoryID(value)
 				if err != nil || id <= 0 {
-					return nil, ErrInvalidInput
+					return "", nil, "", ErrInvalidInput
 				}
 				arg = id
 			case "direction":
 				if value != "in" && value != "out" {
-					return nil, ErrInvalidInput
+					return "", nil, "", ErrInvalidInput
 				}
 			case "payment_method":
 				if value == "" || len(value) > 128 {
-					return nil, ErrInvalidInput
+					return "", nil, "", ErrInvalidInput
 				}
 			}
 			placeholders = append(placeholders, addArg(arg))
@@ -596,58 +676,7 @@ func (s *Service) list(ctx context.Context, actor identity.Principal, workspace 
 		}
 		query += " AND (" + strings.Join(conditions, join) + ")"
 	}
-	methodSort, categorySort, currencySort := "m.display_name", "c.name", "e.currency"
-	if !access.methods {
-		methodSort = "NULL"
-	}
-	if !access.categories {
-		categorySort = "NULL"
-	}
-	if !access.currency {
-		currencySort = "NULL"
-	}
-	sortColumn := map[string]string{"": "e.id", "date": "e.occurred_on", "direction": "e.direction", "amount": currencySort, "method": methodSort, "category": categorySort, "client": "(SELECT lc.display_name FROM clients lc WHERE lc.workspace_id = e.workspace_id AND lc.id = e.client_id AND " + clientVisible + ")", "note": "e.note", "status": "e.voided_at"}[filter.Sort]
-	if sortColumn == "" {
-		return nil, ErrInvalidInput
-	}
-	if total != nil {
-		countQuery := "SELECT COUNT(*)" + query[strings.Index(query, " FROM "):] + " AND CAST($2 AS BIGINT) >= 0"
-		if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(total); err != nil {
-			return nil, err
-		}
-	}
-	order := " DESC"
-	if filter.Order == "asc" {
-		order = " ASC"
-	}
-	query += " ORDER BY " + sortColumn + order
-	if filter.Sort == "amount" {
-		query += ", e.amount_minor" + order
-	}
-	query += ", e.id DESC LIMIT " + addArg(limit) + " OFFSET $2"
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	entries := []Entry{}
-	for rows.Next() {
-		entry, err := scanEntry(rows)
-		if err != nil {
-			return nil, err
-		}
-		entries = append(entries, entry)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := s.maskEntries(ctx, workspace, access, entries); err != nil {
-		return nil, err
-	}
-	return entries, nil
+	return query, args, clientVisible, nil
 }
 
 func scanEntry(rows *sql.Rows) (Entry, error) {

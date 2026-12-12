@@ -1,0 +1,180 @@
+package generated
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+{{if .Files}}	"mime/multipart"
+{{end}}
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/platform/config"
+)
+
+func TestPrivateUIComposition(t *testing.T) {
+	const origin = "http://localhost:8080"
+	const credential = "test-service-credential"
+	dir := t.TempDir()
+	environment := map[string]string{
+		"SQLITE_PATH": filepath.Join(dir, "app.db"),
+		"STORAGE_LOCAL_PATH": filepath.Join(dir, "files"),
+		"APP_PUBLIC_URL": origin,
+		"HTTP_SECURE": "false",
+	}
+	lookup := func(key string) (string, bool) { value, ok := environment[key]; return value, ok }
+	cfg, err := config.LoadSharedFrom(lookup)
+	if err != nil { t.Fatal(err) }
+	cfg.PrivateUIServiceCredential = credential
+{{if .Agent}}	agentConfig, err := config.LoadAgentFrom(lookup, cfg.PublicURL)
+	if err != nil { t.Fatal(err) }
+{{end}}{{if .Files}}	filesConfig, err := config.LoadFilesFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{end}}{{if .Clients}}	clientsConfig, err := config.LoadClientsFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{end}}	app, err := bootstrap.New(context.Background(), cfg, Plan({{if .Agent}}agentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig{{end}}))
+	if err != nil { t.Fatal(err) }
+	t.Cleanup(func() { if err := app.Close(context.Background()); err != nil { t.Error(err) } })
+	request := func(method, path, body, token, cookie, csrf string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, origin+path, bytes.NewBufferString(body))
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Header.Set("Origin", origin)
+		if token != "" { req.Header.Set("Authorization", "Bearer "+token) }
+		if cookie != "" { req.Header.Set("Cookie", cookie) }
+		if csrf != "" { req.Header.Set("X-CSRF-Token", csrf) }
+		response := httptest.NewRecorder()
+		app.Handler.ServeHTTP(response, req)
+		return response
+	}
+	const prefix = "/_internal/ui/v1"
+	if got := request("GET", prefix+"/setup", "", "wrong", "", "").Code; got != http.StatusUnauthorized { t.Fatalf("bad service credential: %d", got) }
+	setup := request("GET", prefix+"/setup", "", credential, "", "")
+	if setup.Code != http.StatusOK { t.Fatalf("setup: %d %s", setup.Code, setup.Body.String()) }
+	var status struct { CSRFToken string `json:"csrfToken"` }
+	if err := json.Unmarshal(setup.Body.Bytes(), &status); err != nil || status.CSRFToken == "" { t.Fatalf("setup token: %v", err) }
+	body := `{"email":"owner@example.com","password":"correct horse battery staple","passwordConfirmation":"correct horse battery staple","workspaceName":"Test","workspaceLocale":"en"}`
+	if got := request("POST", prefix+"/setup", body, credential, "setup_csrf="+status.CSRFToken, "").Code; got != http.StatusForbidden { t.Fatalf("missing setup CSRF: %d", got) }
+	created := request("POST", prefix+"/setup", body, credential, "setup_csrf="+status.CSRFToken, status.CSRFToken)
+	if created.Code != http.StatusCreated { t.Fatalf("create owner: %d %s", created.Code, created.Body.String()) }
+	var session struct { SessionSecret string `json:"sessionSecret"`; CSRFSecret string `json:"csrfSecret"`; WorkspaceID string `json:"workspaceId"` }
+	if err := json.Unmarshal(created.Body.Bytes(), &session); err != nil || session.SessionSecret == "" || session.CSRFSecret == "" { t.Fatalf("session: %v", err) }
+	if got := request("POST", prefix+"/auth/sign-in", `{"email":"owner@example.com","password":"wrong"}`, credential, "", "").Code; got != http.StatusUnauthorized { t.Fatalf("bad password: %d", got) }
+	signedIn := request("POST", prefix+"/auth/sign-in", `{"email":"owner@example.com","password":"correct horse battery staple"}`, credential, "", "")
+	if signedIn.Code != http.StatusOK { t.Fatalf("sign in: %d %s", signedIn.Code, signedIn.Body.String()) }
+	if err := json.Unmarshal(signedIn.Body.Bytes(), &session); err != nil || session.SessionSecret == "" { t.Fatalf("sign-in session: %v", err) }
+	if got := request("GET", prefix+"/session", "", credential, "session="+session.SessionSecret, "").Code; got != http.StatusOK { t.Fatalf("session read: %d", got) }
+	if got := request("POST", prefix+"/workspaces", `{}`, credential, "session="+session.SessionSecret, "").Code; got != http.StatusForbidden { t.Fatalf("missing session CSRF: %d", got) }
+	workspaceID, err := identity.ParseWorkspaceID(session.WorkspaceID)
+	if err != nil { t.Fatal(err) }
+	settingsPath := fmt.Sprintf("%s/workspaces/%d/settings", prefix, workspaceID)
+	if got := request("GET", settingsPath, "", credential, "", "").Code; got != http.StatusUnauthorized { t.Fatalf("workspace settings without session: %d", got) }
+	if response := request("GET", settingsPath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace settings: %d %s", response.Code, response.Body.String()) }
+	for _, list := range []struct { key, query, column string; visible bool }{
+		{key: "members", query: "role=owner", column: "created_at", visible: true},
+{{if .Clients}}		{key: "clients", query: "sort=email", column: "phone", visible: true},
+{{end}}{{if .Files}}		{key: "files", query: "mime=text%2Fplain", column: "size", visible: true},
+{{end}}{{if .Transactions}}		{key: "transactions", query: "direction=in", column: "note", visible: false},
+{{end}}	} {
+		path := fmt.Sprintf("%s/workspaces/%d/lists/%s/views", prefix, workspaceID, list.key)
+		cookie := "session="+session.SessionSecret
+		if response := request("GET", path, "", credential, cookie, ""); response.Code != http.StatusOK { t.Fatalf("%s views: %d %s", list.key, response.Code, response.Body.String()) }
+		columns, err := json.Marshal(map[string]any{"visible": map[string]bool{list.column: list.visible}, "order": []string{list.column}})
+		if err != nil { t.Fatal(err) }
+		if response := request("POST", path+"/columns", string(columns), credential, cookie, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("%s save columns: %d %s", list.key, response.Code, response.Body.String()) }
+		payload, err := json.Marshal(map[string]string{"name": "Saved", "query": list.query})
+		if err != nil { t.Fatal(err) }
+		if response := request("POST", path, string(payload), credential, cookie, ""); response.Code != http.StatusForbidden { t.Fatalf("%s missing CSRF: %d", list.key, response.Code) }
+		created := request("POST", path, string(payload), credential, cookie, session.CSRFSecret)
+		if created.Code != http.StatusCreated { t.Fatalf("%s create view: %d %s", list.key, created.Code, created.Body.String()) }
+		var views struct { Views []struct { ID int64 `json:"id"` } `json:"views"` }
+		if err := json.Unmarshal(created.Body.Bytes(), &views); err != nil || len(views.Views) != 1 { t.Fatalf("%s created views: %v %s", list.key, err, created.Body.String()) }
+		changed, err := json.Marshal(map[string]any{"visible": map[string]bool{list.column: !list.visible}, "order": []string{}})
+		if err != nil { t.Fatal(err) }
+		if response := request("POST", path+"/columns", string(changed), credential, cookie, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("%s change columns: %d %s", list.key, response.Code, response.Body.String()) }
+		applied := request("POST", fmt.Sprintf("%s/%d/apply", path, views.Views[0].ID), `{}`, credential, cookie, session.CSRFSecret)
+		if applied.Code != http.StatusOK { t.Fatalf("%s apply view: %d %s", list.key, applied.Code, applied.Body.String()) }
+		var state struct { Query string `json:"query"` }
+		if err := json.Unmarshal(applied.Body.Bytes(), &state); err != nil || state.Query != list.query { t.Fatalf("%s applied query %q: %v", list.key, state.Query, err) }
+		restored := request("GET", path, "", credential, cookie, "")
+		var preferences struct { Visible map[string]bool `json:"visible"`; Order []string `json:"order"` }
+		if err := json.Unmarshal(restored.Body.Bytes(), &preferences); err != nil || preferences.Visible[list.column] != list.visible || len(preferences.Order) != 1 || preferences.Order[0] != list.column { t.Fatalf("%s restored columns: %+v %v", list.key, preferences, err) }
+	}
+	for _, omitted := range []string{
+{{if not .Clients}}		"clients",
+{{end}}{{if not .Files}}		"files",
+{{end}}{{if not .Transactions}}		"transactions",
+{{end}}	} {
+		path := fmt.Sprintf("%s/workspaces/%d/lists/%s/views", prefix, workspaceID, omitted)
+		if response := request("GET", path, "", credential, "session="+session.SessionSecret, ""); response.Code == http.StatusOK { t.Fatalf("omitted %s views exposed", omitted) }
+	}
+	rolePath := settingsPath+"/roles/new/detail"
+	if response := request("GET", rolePath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("role editor: %d %s", response.Code, response.Body.String()) }
+	roleDraft := `{"kind":"create","expectedVersion":0,"name":"Reviewer","parentIds":[],"grants":[{"permission":"clients:read","conditions":[]}]}`
+	preview := request("POST", rolePath+"/preview", roleDraft, credential, "session="+session.SessionSecret, session.CSRFSecret)
+	if preview.Code != http.StatusOK { t.Fatalf("role preview: %d %s", preview.Code, preview.Body.String()) }
+	var impact struct { PreviewToken string `json:"previewToken"` }
+	if err := json.Unmarshal(preview.Body.Bytes(), &impact); err != nil || impact.PreviewToken == "" { t.Fatalf("role preview token: %v", err) }
+	applyBody := fmt.Sprintf(`{"kind":"create","expectedVersion":0,"name":"Reviewer","parentIds":[],"grants":[{"permission":"clients:read","conditions":[]}],"previewToken":%q,"confirm":true}`, impact.PreviewToken)
+	if response := request("POST", rolePath+"/apply", applyBody, credential, "session="+session.SessionSecret, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("role apply: %d %s", response.Code, response.Body.String()) }
+	list := request("GET", settingsPath+"/roles", "", credential, "session="+session.SessionSecret, "")
+	var roleList struct { Roles []struct { Name string `json:"name"` } `json:"roles"` }
+	if err := json.Unmarshal(list.Body.Bytes(), &roleList); list.Code != http.StatusOK || err != nil || len(roleList.Roles) != 1 || roleList.Roles[0].Name != "Reviewer" { t.Fatalf("saved role list: %d %s (%v)", list.Code, list.Body.String(), err) }
+{{if .Clients}}	if response := request("GET", fmt.Sprintf("%s/workspaces/%d/home", prefix, workspaceID), "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace home: %d %s", response.Code, response.Body.String()) }
+	queuePath := fmt.Sprintf("%s/workspaces/%d/engagements/actions", prefix, workspaceID)
+	if response := request("GET", queuePath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("action queue: %d %s", response.Code, response.Body.String()) }
+	if response := request("POST", queuePath+"/complete", `{"engagementId":"invalid","version":1}`, credential, "session="+session.SessionSecret, ""); response.Code != http.StatusForbidden { t.Fatalf("queue mutation without CSRF: %d", response.Code) }
+	cookie := "session="+session.SessionSecret
+	stagesPath := fmt.Sprintf("%s/workspaces/%d/settings/engagement-stages", prefix, workspaceID)
+	stageResponse := request("POST", stagesPath, `{"name":"Open","kind":"open"}`, credential, cookie, session.CSRFSecret)
+	if stageResponse.Code != http.StatusCreated { t.Fatalf("create stage: %d %s", stageResponse.Code, stageResponse.Body.String()) }
+	var stage struct { Stage struct { ID string `json:"id"` } `json:"stage"` }
+	if err := json.Unmarshal(stageResponse.Body.Bytes(), &stage); err != nil || stage.Stage.ID == "" { t.Fatalf("stage: %v", err) }
+	clientPath := fmt.Sprintf("%s/workspaces/%d/clients/new", prefix, workspaceID)
+	clientResponse := request("POST", clientPath, `{"displayName":"Detail client"}`, credential, cookie, session.CSRFSecret)
+	if clientResponse.Code != http.StatusCreated { t.Fatalf("create client: %d %s", clientResponse.Code, clientResponse.Body.String()) }
+	var client struct { Client struct { ID string `json:"id"` } `json:"client"` }
+	if err := json.Unmarshal(clientResponse.Body.Bytes(), &client); err != nil || client.Client.ID == "" { t.Fatalf("client: %v", err) }
+	engagementPath := fmt.Sprintf("%s/workspaces/%d/engagements/new", prefix, workspaceID)
+	engagementResponse := request("POST", engagementPath, fmt.Sprintf(`{"name":"Original","clientId":%q,"stageId":%q,"notes":"Notes"}`, client.Client.ID, stage.Stage.ID), credential, cookie, session.CSRFSecret)
+	if engagementResponse.Code != http.StatusCreated { t.Fatalf("create engagement: %d %s", engagementResponse.Code, engagementResponse.Body.String()) }
+	var engagement struct { Engagement struct { ID string `json:"id"` } `json:"engagement"` }
+	if err := json.Unmarshal(engagementResponse.Body.Bytes(), &engagement); err != nil || engagement.Engagement.ID == "" { t.Fatalf("engagement: %v", err) }
+	detailPath := fmt.Sprintf("%s/workspaces/%d/engagements/%s/detail", prefix, workspaceID, engagement.Engagement.ID)
+	if response := request("POST", detailPath+"/name", `{"name":"Changed"}`, credential, cookie, ""); response.Code != http.StatusForbidden { t.Fatalf("detail missing CSRF: %d %s", response.Code, response.Body.String()) }
+	if response := request("POST", detailPath+"/name", `{"name":"Changed"}`, credential, cookie, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("update detail: %d %s", response.Code, response.Body.String()) }
+	detail := request("GET", detailPath, "", credential, cookie, "")
+	var detailBody struct { Engagement struct { Name string `json:"name"` } `json:"engagement"` }
+	if detail.Code != http.StatusOK { t.Fatalf("read detail: %d %s", detail.Code, detail.Body.String()) }
+	if err := json.Unmarshal(detail.Body.Bytes(), &detailBody); err != nil || detailBody.Engagement.Name != "Changed" { t.Fatalf("detail name: %q (%v)", detailBody.Engagement.Name, err) }
+{{end}}{{if .Files}}
+	path := fmt.Sprintf("%s/workspaces/%d/files", prefix, workspaceID)
+	if response := request("GET", path, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("files: %d %s", response.Code, response.Body.String()) }
+	var upload bytes.Buffer
+	form := multipart.NewWriter(&upload)
+	part, err := form.CreateFormFile("file", "hello.txt")
+	if err != nil { t.Fatal(err) }
+	if _, err := part.Write([]byte("hello export")); err != nil { t.Fatal(err) }
+	if err := form.Close(); err != nil { t.Fatal(err) }
+	uploadRequest := httptest.NewRequest("POST", origin+path, &upload)
+	uploadRequest.RemoteAddr = "127.0.0.1:1234"
+	uploadRequest.Header.Set("Origin", origin)
+	uploadRequest.Header.Set("Authorization", "Bearer "+credential)
+	uploadRequest.Header.Set("Cookie", "session="+session.SessionSecret)
+	uploadRequest.Header.Set("X-CSRF-Token", session.CSRFSecret)
+	uploadRequest.Header.Set("Content-Type", form.FormDataContentType())
+	uploaded := httptest.NewRecorder()
+	app.Handler.ServeHTTP(uploaded, uploadRequest)
+	if uploaded.Code != http.StatusOK { t.Fatalf("upload: %d %s", uploaded.Code, uploaded.Body.String()) }
+	var file struct { ID string `json:"id"` }
+	if err := json.Unmarshal(uploaded.Body.Bytes(), &file); err != nil || file.ID == "" { t.Fatalf("uploaded file: %v", err) }
+	exportPath := fmt.Sprintf("%s/workspaces/%d/settings/files/export", prefix, workspaceID)
+	if response := request("GET", exportPath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("files export: %d %s", response.Code, response.Body.String()) }
+	download := request("GET", exportPath+"/"+file.ID+"/download", "", credential, "session="+session.SessionSecret, "")
+	if download.Code != http.StatusOK || download.Body.String() != "hello export" || download.Header().Get("Cache-Control") != "private, no-store" { t.Fatalf("export download: %d %s", download.Code, download.Body.String()) }
+{{end}}}

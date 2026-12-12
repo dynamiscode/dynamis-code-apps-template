@@ -1,0 +1,146 @@
+import { createServerOnlyFn } from '@tanstack/react-start'
+import { getCookies } from '@tanstack/react-start/server'
+import { clearSessionOn401, fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, localeFromHeader, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import type { WorkspaceSchedulingContext } from './private-ui-types'
+import { clearSessionCookies } from './session'
+
+export const handleSchedulingCreate = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
+  const workspaceId = parseWorkspaceParam(workspace, { safe: true })
+  const base = `/workspaces/${encodeURIComponent(workspace)}/scheduling`
+  const headers = { ...SECURITY_HEADERS }
+  const fail = (status: number, message: string) => new Response(escapeHTML(message), { status, headers })
+  const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
+  const cookies = getCookies()
+  const session = cookies[sessionCookieName]
+  const signedOut = requireSessionRedirect({ session, returnTo: base, headers: { 'Cache-Control': 'private, no-store' } })
+  if (signedOut) return signedOut
+  if (workspaceId === null || !checkOrigin(request)) return fail(403, 'Request denied.')
+  let form: FormData
+  try { form = await request.formData() } catch { return fail(400, 'Invalid request.') }
+  const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
+  const csrf = value('csrf')
+  if (!csrf || csrf !== cookies[csrfCookieName]) return fail(403, 'Request denied.')
+  const path = `/_internal/ui/v1/workspaces/${workspaceId}/scheduling`
+  const requestId = request.headers.get('x-request-id') ?? undefined
+  let context: WorkspaceSchedulingContext
+  try {
+    const response = await fetchAuthed({ session, origin: undefined, requestId }, { path, method: 'GET' })
+    if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
+    if (!response.ok) return fail(response.status, 'Scheduling is unavailable.')
+    context = await response.json() as WorkspaceSchedulingContext
+  } catch { return fail(502, 'Scheduling is unavailable. Try again.') }
+  const intent = value('intent')
+  if (intent) {
+    const resourceId = value('resource_id').trim()
+    const bookingId = value('booking_id').trim()
+    const resource = encodeURIComponent(resourceId)
+    const booking = encodeURIComponent(bookingId)
+    const linked = (name: string) => value(name) || null
+    const strings = (name: string) => form.getAll(name).map((entry) => typeof entry === 'string' ? entry : '')
+    const days = strings('weekday')
+    const starts = strings('start')
+    const ends = strings('end')
+    let target: string
+    let body: Record<string, unknown>
+    switch (intent) {
+      case 'zone':
+        if (!context.schedulingEnabled || !context.canUpdateHours) return fail(403, 'Request denied.')
+        target = `${path}/time-zone`
+        body = { timeZone: value('time_zone') }
+        break
+      case 'edit':
+        if (!context.schedulingEnabled || !context.canUpdateResource) return fail(403, 'Request denied.')
+        target = `${path}/${resource}/edit`
+        body = { name: value('name'), userId: linked('user_id') }
+        break
+      case 'hours':
+        if (!context.schedulingEnabled || !context.canUpdateHours) return fail(403, 'Request denied.')
+        if (days.length !== starts.length || days.length !== ends.length) return fail(400, 'Invalid request.')
+        target = `${path}/${resource}/working-hours`
+        body = { hours: days.map((weekday, index) => ({ weekday: Number(weekday), start: starts[index], end: ends[index] })) }
+        break
+      case 'book':
+        if (!context.schedulingEnabled || !context.canCreateBooking) return fail(403, 'Request denied.')
+        target = `${path}/${resource}/bookings`
+        body = { entryId: value('entry_id'), start: value('start'), engagementId: linked('engagement_id') }
+        break
+      case 'move':
+        if (!context.schedulingEnabled || !context.canUpdateBooking) return fail(403, 'Request denied.')
+        target = `${path}/${resource}/bookings/${booking}/move`
+        body = { start: value('start') }
+        break
+      case 'status':
+        if (!context.schedulingEnabled || !context.canUpdateBooking) return fail(403, 'Request denied.')
+        target = `${path}/${resource}/bookings/${booking}/status`
+        body = { status: value('status') }
+        break
+      case 'engagement':
+        if (!context.schedulingEnabled || !context.canUpdateBooking || !context.canChangeEngagement) return fail(403, 'Request denied.')
+        target = `${path}/bookings/${booking}/engagement`
+        body = { engagementId: linked('engagement_id') }
+        break
+      default:
+        return fail(400, 'Invalid request.')
+    }
+    const spanish = localeFromHeader(request) === 'es'
+    const t = (en: string, es: string) => spanish ? es : en
+    const input = (name: string, label: string, type = 'text', current = value(name)) =>
+      `<label>${escapeHTML(label)} <input type="${type}" name="${name}" value="${escapeHTML(current)}"></label><br>`
+    const select = (name: string, label: string, options: { id: string; label: string }[], blank = false) => {
+      const current = value(name)
+      const choices = (blank ? `<option value="">${escapeHTML(t('None', 'Ninguno'))}</option>` : '') +
+        (current && !options.some((option) => option.id === current) ? `<option value="${escapeHTML(current)}" selected>${escapeHTML(current)}</option>` : '') +
+        options.map((option) => `<option value="${escapeHTML(option.id)}"${option.id === current ? ' selected' : ''}>${escapeHTML(option.label)}</option>`).join('')
+      return `<label>${escapeHTML(label)} <select name="${name}">${choices}</select></label><br>`
+    }
+    const retry = (status: number, message: string) => {
+      const hidden = ['intent', ...(intent === 'edit' ? [] : ['resource_id']), 'booking_id', 'status'].map((name) => hiddenField(name, value(name))).join('')
+      let fields = ''
+      if (intent === 'zone') fields = input('time_zone', t('Time zone', 'Zona horaria'))
+      if (intent === 'edit') fields = input('resource_id', t('Resource ID', 'ID del recurso')) + input('name', t('Resource name', 'Nombre del recurso')) + select('user_id', t('Linked member', 'Miembro vinculado'), (context.members ?? []).map((member) => ({ id: member.id, label: member.email })), true)
+      if (intent === 'hours') fields = days.map((day, index) => input('weekday', t('Weekday (0–6)', 'Día de la semana (0–6)'), 'number', day) + input('start', t('Start', 'Inicio'), 'time', starts[index]) + input('end', t('End', 'Fin'), 'time', ends[index])).join('')
+      if (intent === 'book') fields = select('entry_id', t('Entry', 'Servicio'), (context.entries ?? []).map((entry) => ({ id: entry.id, label: entry.name })) ) + select('engagement_id', t('Engagement', 'Vinculación'), (context.engagements ?? []).map((entry) => ({ id: entry.id, label: entry.label })), true) + input('start', t('Start', 'Inicio'), 'datetime-local')
+      if (intent === 'move') fields = input('start', t('Start', 'Inicio'), 'datetime-local')
+      if (intent === 'engagement') fields = select('engagement_id', t('Engagement', 'Vinculación'), (context.engagements ?? []).map((entry) => ({ id: entry.id, label: entry.label })), true)
+      return retryPage({ lang: spanish ? 'es' : 'en', title: escapeHTML(t('Scheduling', 'Agenda')), message: escapeHTML(message), content: `<form method="post" action="${escapeHTML(base)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}">${hidden}${fields}<button type="submit">${escapeHTML(t('Try again', 'Intentar de nuevo'))}</button></form>`, backLink: { href: escapeHTML(base), label: escapeHTML(t('Back to scheduling', 'Volver a la agenda')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
+    }
+    try {
+      const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: target, method: 'POST', csrf, body: JSON.stringify(body) })
+      if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
+      if (response.ok) return redirect(`${base}?saved=1`)
+      const problem = await readProblem(response)
+      const messages: Record<string, string> = {
+        'booking-overlap': t('The booking overlaps another booking.', 'La reserva coincide con otra reserva.'),
+        'booking-outside-hours': t('The booking is outside working hours.', 'La reserva está fuera del horario laboral.'),
+        'booking-no-duration': t('This entry has no duration.', 'Este servicio no tiene duración.'),
+        'booking-invalid-transition': t('This booking can no longer be changed that way.', 'Esta reserva ya no se puede cambiar de esa manera.'),
+        'scheduling-invalid-hours': t('Enter valid, non-overlapping ranges.', 'Introduce intervalos válidos que no se superpongan.'),
+        'scheduling-invalid-zone': t('Enter a valid time zone.', 'Introduce una zona horaria válida.'),
+      }
+      return retry(response.status, messages[problem?.code ?? ''] ?? t('Check the entered values and try again.', 'Comprueba los datos e inténtalo de nuevo.'))
+    } catch {
+      return retry(502, t('The scheduling request could not be completed. Try again.', 'La solicitud de agenda no se pudo completar. Inténtalo de nuevo.'))
+    }
+  }
+  if (!context.schedulingEnabled || !context.canCreateResource) return fail(403, 'You do not have permission to create a resource.')
+  const name = value('name')
+  const userId = value('user_id')
+  const spanish = localeFromHeader(request) === 'es'
+  const t = (en: string, es: string) => spanish ? es : en
+  const retry = (status: number, message: string) => {
+    const members = context.members ?? []
+    const options = `<option value="">${escapeHTML(t('No linked member', 'Sin miembro vinculado'))}</option>` +
+      (userId && !members.some((member) => member.id === userId) ? `<option value="${escapeHTML(userId)}" selected>${escapeHTML(userId)}</option>` : '') +
+      members.map((member) => `<option value="${escapeHTML(member.id)}"${member.id === userId ? ' selected' : ''}>${escapeHTML(member.email)}</option>`).join('')
+    return retryPage({ lang: spanish ? 'es' : 'en', title: escapeHTML(t('Create resource', 'Crear recurso')), message: escapeHTML(message), content: `<form method="post" action="${escapeHTML(base)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><label>${escapeHTML(t('Resource name', 'Nombre del recurso'))} <input name="name" value="${escapeHTML(name)}" required></label><br><label>${escapeHTML(t('Linked workspace member (optional)', 'Miembro vinculado (opcional)'))} <select name="user_id">${options}</select></label><br><button type="submit">${escapeHTML(t('Create', 'Crear'))}</button></form>`, backLink: { href: escapeHTML(base), label: escapeHTML(t('Back to scheduling', 'Volver a la agenda')) }, viewport: 'width=device-width,initial-scale=1', status, headers })
+  }
+  try {
+    const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path, method: 'POST', csrf, body: JSON.stringify({ name, userId: userId || null }) })
+    if (clearSessionOn401(response, clearSessionCookies)) return loginRedirect(base, { 'Cache-Control': 'private, no-store' })
+    if (response.ok) return redirect(`${base}?saved=1`)
+    const problem = await readProblem(response)
+    const message = problem?.code === 'scheduling-invalid' ? t('Check the resource name and linked member and try again.', 'Comprueba el nombre y el miembro vinculado e inténtalo de nuevo.') : t('The scheduling request could not be completed. Try again.', 'La solicitud de agenda no se pudo completar. Inténtalo de nuevo.')
+    return retry(response.status, message)
+  } catch { return retry(502, t('The scheduling request could not be completed. Try again.', 'La solicitud de agenda no se pudo completar. Inténtalo de nuevo.')) }
+})

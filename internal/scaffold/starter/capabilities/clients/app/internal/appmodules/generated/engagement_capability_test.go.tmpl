@@ -1,0 +1,78 @@
+package generated
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/platform/config"
+)
+
+func TestEngagementCreationWithSelectedCapabilities(t *testing.T) {
+	const origin = "http://localhost:8080"
+	const token = "test-service-credential"
+	dir := t.TempDir()
+	env := map[string]string{
+		"SQLITE_PATH": filepath.Join(dir, "app.db"),
+		"STORAGE_LOCAL_PATH": filepath.Join(dir, "files"),
+		"APP_PUBLIC_URL": origin,
+		"HTTP_SECURE": "false",
+	}
+	lookup := func(key string) (string, bool) { value, ok := env[key]; return value, ok }
+	cfg, err := config.LoadSharedFrom(lookup)
+	if err != nil { t.Fatal(err) }
+	cfg.PrivateUIServiceCredential = token
+	agentConfig, err := config.LoadAgentFrom(lookup, cfg.PublicURL)
+	if err != nil { t.Fatal(err) }
+{{if .Files}}	filesConfig, err := config.LoadFilesFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{end}}	clientsConfig, err := config.LoadClientsFrom(lookup)
+	if err != nil { t.Fatal(err) }
+	app, err := bootstrap.New(context.Background(), cfg, Plan(agentConfig{{if .Files}}, filesConfig{{end}}, clientsConfig))
+	if err != nil { t.Fatal(err) }
+	t.Cleanup(func() { if err := app.Close(context.Background()); err != nil { t.Error(err) } })
+	request := func(method, path, body, cookie, csrf string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, origin+path, bytes.NewBufferString(body))
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Authorization", "Bearer "+token)
+		if cookie != "" { req.Header.Set("Cookie", cookie) }
+		if csrf != "" { req.Header.Set("X-CSRF-Token", csrf) }
+		response := httptest.NewRecorder()
+		app.Handler.ServeHTTP(response, req)
+		return response
+	}
+	const prefix = "/_internal/ui/v1"
+	setup := request("GET", prefix+"/setup", "", "", "")
+	var setupBody struct { CSRFToken string `json:"csrfToken"` }
+	if setup.Code != http.StatusOK { t.Fatalf("setup: %d %s", setup.Code, setup.Body.String()) }
+	if err := json.Unmarshal(setup.Body.Bytes(), &setupBody); err != nil || setupBody.CSRFToken == "" { t.Fatalf("setup token: %v", err) }
+	owner := request("POST", prefix+"/setup", `{"email":"owner@example.com","password":"correct horse battery staple","passwordConfirmation":"correct horse battery staple","workspaceName":"Test","workspaceLocale":"en"}`, "setup_csrf="+setupBody.CSRFToken, setupBody.CSRFToken)
+	if owner.Code != http.StatusCreated { t.Fatalf("owner: %d %s", owner.Code, owner.Body.String()) }
+	var session struct { SessionSecret string `json:"sessionSecret"`; CSRFSecret string `json:"csrfSecret"`; WorkspaceID string `json:"workspaceId"` }
+	if err := json.Unmarshal(owner.Body.Bytes(), &session); err != nil { t.Fatal(err) }
+	workspace, err := identity.ParseWorkspaceID(session.WorkspaceID)
+	if err != nil { t.Fatal(err) }
+	base := fmt.Sprintf("%s/workspaces/%d", prefix, workspace)
+	cookie := "session="+session.SessionSecret
+	stage := request("POST", base+"/settings/engagement-stages", `{"name":"Open","kind":"open"}`, cookie, session.CSRFSecret)
+	if stage.Code != http.StatusCreated { t.Fatalf("stage: %d %s", stage.Code, stage.Body.String()) }
+	var stageBody struct { Stage struct { ID string `json:"id"` } `json:"stage"` }
+	if err := json.Unmarshal(stage.Body.Bytes(), &stageBody); err != nil || stageBody.Stage.ID == "" { t.Fatalf("stage ID: %v", err) }
+	client := request("POST", base+"/clients/new", `{"displayName":"Test client"}`, cookie, session.CSRFSecret)
+	if client.Code != http.StatusCreated { t.Fatalf("client: %d %s", client.Code, client.Body.String()) }
+	var clientBody struct { Client struct { ID string `json:"id"` } `json:"client"` }
+	if err := json.Unmarshal(client.Body.Bytes(), &clientBody); err != nil || clientBody.Client.ID == "" { t.Fatalf("client ID: %v", err) }
+	engagement := request("POST", base+"/engagements/new", fmt.Sprintf(`{"name":"Test","clientId":%q,"stageId":%q}`, clientBody.Client.ID, stageBody.Stage.ID), cookie, session.CSRFSecret)
+	if engagement.Code != http.StatusCreated { t.Fatalf("engagement: %d %s", engagement.Code, engagement.Body.String()) }
+	if _, err := app.DB.ExecContext(context.Background(), "UPDATE engagements SET agreement_file_id = 999999"); err == nil { t.Fatal("accepted an unavailable agreement file") }
+{{if not .Files}}	if response := request("GET", base+"/files", "", cookie, ""); response.Code != http.StatusNotFound { t.Fatalf("disabled files endpoint: %d", response.Code) }
+{{end}}}

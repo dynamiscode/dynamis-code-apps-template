@@ -57,7 +57,7 @@ func testManagedInvitationDeliveryUpgrade(t *testing.T, db *sql.DB, driver confi
 		}
 		before[path] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, driver, before); err != nil {
+	if err := migrateFS(ctx, db, driver, MigrationSource{FS: before}); err != nil {
 		t.Fatal(err)
 	}
 	var user, workspace int64

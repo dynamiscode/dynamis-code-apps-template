@@ -1,0 +1,84 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import type { PresetInvitationContext, PresetInvitationRequest, PresetInvitationReviewResult, PresetInvitationSendRequest, PresetInvitationSendResult, PresetInvitationValidationProblem } from './private-ui-types'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionCookies } from './session'
+
+export type PresetProblem = PresetInvitationValidationProblem
+
+export type PresetInvitationLoadResult =
+  | { status: 'ok'; context: PresetInvitationContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+const basePath = (workspaceId: number) =>
+  `/_internal/ui/v1/workspaces/${encodeURIComponent(workspaceId)}/settings/managed-workspaces/preset-invitations`
+
+export const loadPresetInvitation = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data }): Promise<PresetInvitationLoadResult> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const cookies = getCookies()
+    const response = await privateUIFetch({
+      path: basePath(data.workspaceId),
+      method: 'GET',
+      session: cookies[sessionCookieName],
+      requestId: getRequestHeader('x-request-id'),
+    })
+    if (response.status === 401) {
+      clearSessionCookies()
+      return { status: 'signed-out' }
+    }
+    if (response.status === 403) return { status: 'denied' }
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      throw new Error(problem?.detail ?? 'Unable to load the preset invitation editor')
+    }
+    return {
+      status: 'ok',
+      context: (await response.json()) as PresetInvitationContext,
+      csrf: cookies[csrfCookieName] ?? null,
+    }
+  })
+
+export type PresetReviewOutcome =
+  | { status: number; result: PresetInvitationReviewResult | null; problem: PresetProblem | null }
+
+export const reviewPresetInvitation = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; body: PresetInvitationRequest; csrf: string }) => input)
+  .handler(async ({ data }): Promise<PresetReviewOutcome> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const response = await privateUIFetch({
+      path: `${basePath(data.workspaceId)}/review`,
+      method: 'POST',
+      session: getCookies()[sessionCookieName],
+      csrf: data.csrf,
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify(data.body),
+    })
+    if (response.status === 401) clearSessionCookies()
+    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) as PresetProblem | null }
+    return { status: response.status, result: (await response.json()) as PresetInvitationReviewResult, problem: null }
+  })
+
+export type PresetSendOutcome =
+  | { status: number; result: PresetInvitationSendResult | null; problem: PresetProblem | null }
+
+export const sendPresetInvitation = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; body: PresetInvitationSendRequest; csrf: string }) => input)
+  .handler(async ({ data }): Promise<PresetSendOutcome> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const response = await privateUIFetch({
+      path: `${basePath(data.workspaceId)}/send`,
+      method: 'POST',
+      session: getCookies()[sessionCookieName],
+      csrf: data.csrf,
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify(data.body),
+    })
+    if (response.status === 401) clearSessionCookies()
+    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) as PresetProblem | null }
+    return { status: response.status, result: (await response.json()) as PresetInvitationSendResult, problem: null }
+  })

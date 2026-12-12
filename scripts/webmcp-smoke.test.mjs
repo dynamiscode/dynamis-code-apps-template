@@ -20,6 +20,17 @@ test("isolates concurrent servers and rejects an occupied explicit port", async 
     chmodSync(file, 0o755);
   };
   executable("bootstrap-admin", "#!/bin/sh\nexit 0\n");
+  executable("webmcpfixture", "#!/bin/sh\necho '{\"workspaceId\":1}'\n");
+  executable("frontend", `#!/usr/bin/env node
+const http = require('node:http');
+require('node:fs').appendFileSync(process.env.FRONTEND_RECORD, process.pid + '\\n');
+const server = http.createServer((req, res) => {
+  res.setHeader('Permissions-Policy', 'tools=(self)');
+  res.setHeader('Origin-Agent-Cluster', '?1');
+  res.end('owned');
+});
+server.listen(Number(process.env.WEBMCP_FRONTEND_PORT), '127.0.0.1');
+`);
   executable("server", `#!/usr/bin/env node
 const http = require('node:http');
 const fs = require('node:fs');
@@ -39,8 +50,9 @@ require('node:http').get(process.env.WEBMCP_BASE_URL + '/health/ready', response
 }).on('error', () => process.exit(1));
 `);
   const record = join(dir, "record");
+  const frontendRecord = join(dir, "frontend-record");
   const run = (extra = {}) => new Promise((resolve, reject) => {
-    const child = spawn("sh", [script], { env: { ...process.env, BROWSER_SMOKE_BIN_DIR: bin, RECORD: record, WEBMCP_PORT: "", ...extra } });
+    const child = spawn("sh", [script], { env: { ...process.env, BROWSER_SMOKE_BIN_DIR: bin, WEBMCP_FRONTEND_BIN: join(bin, "frontend"), RECORD: record, FRONTEND_RECORD: frontendRecord, WEBMCP_PORT: "", ...extra } });
     let stdout = "", stderr = "";
     child.stdout.on("data", chunk => stdout += chunk);
     child.stderr.on("data", chunk => stderr += chunk);
@@ -57,6 +69,9 @@ require('node:http').get(process.env.WEBMCP_BASE_URL + '/health/ready', response
     assert.equal(existsSync(item.work), false);
     assert.throws(() => process.kill(item.pid, 0), { code: "ESRCH" });
   }
+  const frontendPIDs = readFileSync(frontendRecord, "utf8").trim().split("\n").map(Number);
+  assert.equal(frontendPIDs.length, 2);
+  for (const pid of frontendPIDs) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 
   const foreign = http.createServer((req, res) => res.end("foreign"));
   await new Promise(resolve => foreign.listen(0, "127.0.0.1", resolve));

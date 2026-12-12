@@ -1,0 +1,111 @@
+package generated
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/platform/config"
+)
+
+func TestManagedLimitsWithSelectedCapabilities(t *testing.T) {
+	const origin = "http://localhost:8080"
+	const token = "test-service-credential"
+	dir := t.TempDir()
+	environment := map[string]string{
+		"SQLITE_PATH": filepath.Join(dir, "app.db"),
+		"STORAGE_LOCAL_PATH": filepath.Join(dir, "files"),
+		"APP_PUBLIC_URL": origin,
+		"HTTP_SECURE": "false",
+	}
+	lookup := func(key string) (string, bool) { value, ok := environment[key]; return value, ok }
+	cfg, err := config.LoadSharedFrom(lookup)
+	if err != nil { t.Fatal(err) }
+	cfg.PrivateUIServiceCredential = token
+{{if .Agent}}	agentConfig, err := config.LoadAgentFrom(lookup, cfg.PublicURL)
+	if err != nil { t.Fatal(err) }
+{{end}}{{if .Files}}	filesConfig, err := config.LoadFilesFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{end}}{{if .Clients}}	clientsConfig, err := config.LoadClientsFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{end}}	app, err := bootstrap.New(context.Background(), cfg, Plan({{if .Agent}}agentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig{{end}}))
+	if err != nil { t.Fatal(err) }
+	t.Cleanup(func() { if err := app.Close(context.Background()); err != nil { t.Error(err) } })
+	request := func(method, path, body, cookie, csrf string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, origin+path, bytes.NewBufferString(body))
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Authorization", "Bearer "+token)
+		if cookie != "" { req.Header.Set("Cookie", cookie) }
+		if csrf != "" { req.Header.Set("X-CSRF-Token", csrf) }
+		response := httptest.NewRecorder()
+		app.Handler.ServeHTTP(response, req)
+		return response
+	}
+	const prefix = "/_internal/ui/v1"
+	setup := request("GET", prefix+"/setup", "", "", "")
+	var setupBody struct { CSRFToken string `json:"csrfToken"` }
+	if setup.Code != http.StatusOK { t.Fatalf("setup: %d %s", setup.Code, setup.Body.String()) }
+	if err := json.Unmarshal(setup.Body.Bytes(), &setupBody); err != nil || setupBody.CSRFToken == "" { t.Fatalf("setup token: %v", err) }
+	owner := request("POST", prefix+"/setup", `{"email":"owner@example.com","password":"correct horse battery staple","passwordConfirmation":"correct horse battery staple","workspaceName":"Test","workspaceLocale":"en"}`, "setup_csrf="+setupBody.CSRFToken, setupBody.CSRFToken)
+	if owner.Code != http.StatusCreated { t.Fatalf("owner: %d %s", owner.Code, owner.Body.String()) }
+	var session struct { SessionSecret string `json:"sessionSecret"`; CSRFSecret string `json:"csrfSecret"`; WorkspaceID string `json:"workspaceId"` }
+	if err := json.Unmarshal(owner.Body.Bytes(), &session); err != nil { t.Fatal(err) }
+	manager, err := identity.ParseWorkspaceID(session.WorkspaceID)
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var child int64
+	if err := app.DB.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Child", now).Scan(&child); err != nil { t.Fatal(err) }
+	grants := `{"limits":{"exercise":true,"delegate":true},"features":{"exercise":true,"delegate":true},"connections":{"exercise":true,"delegate":true}}`
+	if _, err := app.DB.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, child, manager, now, grants); err != nil { t.Fatal(err) }
+	path := fmt.Sprintf("%s/workspaces/%d/settings/managed-workspaces/%d/limits", prefix, manager, child)
+	cookie := "session="+session.SessionSecret
+	read := request("GET", path, "", cookie, "")
+	if read.Code != http.StatusOK { t.Fatalf("read limits: %d %s", read.Code, read.Body.String()) }
+	var initial struct { Revision int64 `json:"revision"`; ClientsEnabled bool `json:"clientsEnabled"`; FilesEnabled bool `json:"filesEnabled"` }
+	if err := json.Unmarshal(read.Body.Bytes(), &initial); err != nil { t.Fatal(err) }
+	if initial.ClientsEnabled != {{.Clients}} || initial.FilesEnabled != {{.Files}} { t.Fatalf("enabled clients=%t files=%t", initial.ClientsEnabled, initial.FilesEnabled) }
+	body := fmt.Sprintf(`{"descendants":"3","memberships":"5","clients":"7","retainedBytes":"11","revision":%d}`, initial.Revision)
+	if denied := request("POST", path, body, cookie, ""); denied.Code != http.StatusForbidden { t.Fatalf("missing csrf: %d", denied.Code) }
+	saved := request("POST", path, body, cookie, session.CSRFSecret)
+	if saved.Code != http.StatusOK { t.Fatalf("save limits: %d %s", saved.Code, saved.Body.String()) }
+	var result struct { Revision int64 `json:"revision"`; Direct struct { Descendants *int64 `json:"descendants"`; Memberships *int64 `json:"memberships"`; Clients *int64 `json:"clients"`; RetainedBytes *int64 `json:"retainedBytes"` } `json:"direct"` }
+	if err := json.Unmarshal(saved.Body.Bytes(), &result); err != nil { t.Fatal(err) }
+	if result.Direct.Descendants == nil || *result.Direct.Descendants != 3 || result.Direct.Memberships == nil || *result.Direct.Memberships != 5 { t.Fatalf("saved limits: %s", saved.Body.String()) }
+	if (result.Direct.Clients != nil) != {{.Clients}} || (result.Direct.RetainedBytes != nil) != {{.Files}} { t.Fatalf("disabled capability limits changed: %s", saved.Body.String()) }
+	if result.Direct.Clients != nil && *result.Direct.Clients != 7 || result.Direct.RetainedBytes != nil && *result.Direct.RetainedBytes != 11 { t.Fatalf("selected capability limits not saved: %s", saved.Body.String()) }
+	if result.Revision == initial.Revision { t.Fatal("revision did not change") }
+	if stale := request("POST", path, body, cookie, session.CSRFSecret); stale.Code != http.StatusConflict { t.Fatalf("stale update: %d %s", stale.Code, stale.Body.String()) }
+	read = request("GET", path, "", cookie, "")
+	if read.Code != http.StatusOK { t.Fatalf("reread limits: %d %s", read.Code, read.Body.String()) }
+{{if or (not .Clients) (not .Files)}}{{if not .Clients}}	if _, err := app.DB.Exec(`UPDATE managed_workspace_limits SET client_limit = 17 WHERE workspace_id = ?`, child); err != nil { t.Fatal(err) }
+{{end}}{{if not .Files}}	if _, err := app.DB.Exec(`UPDATE managed_workspace_limits SET retained_file_bytes_limit = 29 WHERE workspace_id = ?`, child); err != nil { t.Fatal(err) }
+{{end}}	read = request("GET", path, "", cookie, "")
+	if read.Code != http.StatusOK { t.Fatalf("read existing limits: %d %s", read.Code, read.Body.String()) }
+	if err := json.Unmarshal(read.Body.Bytes(), &result); err != nil { t.Fatal(err) }
+	body = fmt.Sprintf(`{"descendants":"3","memberships":"5","clients":"1","retainedBytes":"1","revision":%d}`, result.Revision)
+	saved = request("POST", path, body, cookie, session.CSRFSecret)
+	if saved.Code != http.StatusOK { t.Fatalf("save existing limits: %d %s", saved.Code, saved.Body.String()) }
+	if err := json.Unmarshal(saved.Body.Bytes(), &result); err != nil { t.Fatal(err) }
+{{if not .Clients}}	if result.Direct.Clients == nil || *result.Direct.Clients != 17 { t.Fatalf("disabled clients limit not retained: %s", saved.Body.String()) }
+{{end}}{{if not .Files}}	if result.Direct.RetainedBytes == nil || *result.Direct.RetainedBytes != 29 { t.Fatalf("disabled files limit not retained: %s", saved.Body.String()) }
+{{end}}{{end}}
+	presetPath := fmt.Sprintf("%s/workspaces/%d/settings/managed-workspaces/presets/apply/%d", prefix, manager, child)
+	preview := request("POST", presetPath+"/preview", `{"controls":{"memberships":{"action":"set","value":3}}}`, cookie, session.CSRFSecret)
+	if preview.Code != http.StatusOK { t.Fatalf("preset preview: %d %s", preview.Code, preview.Body.String()) }
+	var parent int64
+	if err := app.DB.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Parent", now).Scan(&parent); err != nil { t.Fatal(err) }
+	if _, err := app.DB.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, manager, parent, now, grants); err != nil { t.Fatal(err) }
+	deletionPath := fmt.Sprintf("%s/workspaces/%d/settings/deletion", prefix, manager)
+	deletion := request("GET", deletionPath, "", cookie, "")
+	if deletion.Code != http.StatusOK { t.Fatalf("deletion preview: %d %s", deletion.Code, deletion.Body.String()) }
+}

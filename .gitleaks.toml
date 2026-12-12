@@ -17,6 +17,6 @@ regexes = ['''"Idempotency-Key": "key-[0-9a-z-]+"''']
 
 [[allowlists]]
 description = "The password strength meter label is UI text, not a credential"
-paths = ["^internal/i18n/locales/en\\.json$"]
+paths = ["^internal/i18n/locales/en\\.json$", "^internal/scaffold/starter/base/internal/i18n/locales/en\\.json$"]
 regexTarget = "line"
 regexes = ['''^  "ui\.strength": "Password strength",$''']

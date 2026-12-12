@@ -6,6 +6,19 @@ import (
 	"testing"
 )
 
+func TestSchedulingResourcePermissionsAreCoreOwned(t *testing.T) {
+	for _, permission := range []Permission{"scheduling_resources:read", "scheduling_resources:create", "scheduling_resources:update", "working_hours:read", "working_hours:update"} {
+		if feature := featureForPermission(permission); feature != "" {
+			t.Errorf("featureForPermission(%q) = %q, want no optional feature gate", permission, feature)
+		}
+	}
+	for _, permission := range []Permission{"bookings:read", "bookings:create", "bookings:update"} {
+		if feature := featureForPermission(permission); feature != "catalog" {
+			t.Errorf("featureForPermission(%q) = %q, want catalog", permission, feature)
+		}
+	}
+}
+
 func TestManagedFeatureRestrictions(t *testing.T) {
 	s, db := newTestService(t)
 	ctx := context.Background()

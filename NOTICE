@@ -28,16 +28,5 @@ SBOMs provide the complete versioned inventory; maintainers must inspect that
 inventory and preserve each applicable upstream license and notice when
 redistributing source or binaries.
 
-The development-only Node dependencies are locked in `package-lock.json`:
-
-- axe-core 4.10.2 — MPL-2.0
-- selenium-webdriver 4.35.0 — Apache-2.0
-- @bazel/runfiles 6.5.0 — Apache-2.0
-- jszip 3.10.1 — MIT or GPL-3.0-or-later
-- pako 1.0.11 — MIT and Zlib
-- ws 8.21.3 — MIT
-- remaining locked transitive packages — MIT or ISC, as identified by
-  `package-lock.json`
-
-The vendored HTMX asset has its upstream terms in
-`internal/web/assets/HTMX-LICENSE`.
+Frontend dependencies are listed in `frontend/package-lock.json`. Their
+upstream licenses and notices apply when distributing the frontend.

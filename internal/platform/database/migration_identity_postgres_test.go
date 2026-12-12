@@ -57,7 +57,7 @@ func TestPostgresIdentifiedMigrationsApplyInOrderAndResume(t *testing.T) {
 		c: migrationSQL("INSERT INTO migration_result VALUES ('company');"),
 	})
 	for range 2 {
-		if err := migrateFS(ctx, db, config.Postgres, files); err != nil {
+		if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -84,7 +84,7 @@ func TestPostgresIdentifiedMigrationDivergenceLeavesDatabaseUnchanged(t *testing
 			b := streamFile(stream, "20240103000000", identityB, "pending")
 			earlier := streamFile(stream, "20240101000000", identityC, "earlier")
 			original := migrationSQL("CREATE TABLE migration_result (value TEXT); INSERT INTO migration_result VALUES ('original');")
-			if err := migrateFS(ctx, db, config.Postgres, migrationSource(fstest.MapFS{a: original})); err != nil {
+			if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: migrationSource(fstest.MapFS{a: original})}); err != nil {
 				t.Fatal(err)
 			}
 			var checksum string
@@ -101,7 +101,7 @@ func TestPostgresIdentifiedMigrationDivergenceLeavesDatabaseUnchanged(t *testing
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					tc.files[streamFile("template", "20250101000000", "44444444-4444-4444-8444-444444444444", "pending")] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
-					if err := migrateFS(ctx, db, config.Postgres, migrationSource(tc.files)); err == nil {
+					if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: migrationSource(tc.files)}); err == nil {
 						t.Fatal("expected preflight error")
 					}
 					var count int
@@ -133,7 +133,7 @@ func TestPostgresIdentifiedMigrationFailureRollsBack(t *testing.T) {
 		streamFile("template", "20240101000000", identityA, "create"): migrationSQL("CREATE TABLE migration_result (value TEXT);"),
 		streamFile("company", "20240101000000", identityB, "fail"):    migrationSQL("INSERT INTO nonexistent_migration_table VALUES (1);"),
 	})
-	if err := migrateFS(ctx, db, config.Postgres, files); err == nil {
+	if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err == nil {
 		t.Fatal("expected migration failure")
 	}
 	var count int
@@ -156,7 +156,7 @@ func TestPostgresIdentifiedMigrationDraftHistory(t *testing.T) {
 				}
 			}
 			files := migrationSource(fstest.MapFS{streamFile("template", "20240101000000", identityA, "create"): migrationSQL("CREATE TABLE migration_result (value TEXT);")})
-			err := migrateFS(ctx, db, config.Postgres, files)
+			err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files})
 			if (err != nil) != populated {
 				t.Fatalf("populated=%t: %v", populated, err)
 			}
@@ -176,11 +176,11 @@ func TestPostgresIdentifiedMigrationReviewedCompanyFirst(t *testing.T) {
 	companySQL := "CREATE TABLE migration_result (value TEXT); INSERT INTO migration_result VALUES ('company');"
 	templateSQL := "INSERT INTO migration_result VALUES ('template');"
 	files := migrationSource(fstest.MapFS{company: migrationSQL(companySQL)})
-	if err := migrateFS(ctx, db, config.Postgres, files); err != nil {
+	if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 	files[template] = migrationSQL(templateSQL)
-	if err := migrateFS(ctx, db, config.Postgres, files); err == nil {
+	if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err == nil {
 		t.Fatal("expected missing review error")
 	}
 	var count int
@@ -189,7 +189,7 @@ func TestPostgresIdentifiedMigrationReviewedCompanyFirst(t *testing.T) {
 	}
 	files["migration_reviews.json"] = migrationSQL(reviewJSON(identityB, templateSQL, identityA, companySQL))
 	for range 2 {
-		if err := migrateFS(ctx, db, config.Postgres, files); err != nil {
+		if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -218,14 +218,14 @@ func TestPostgresIdentifiedMigrationCompatibleInstallOrders(t *testing.T) {
 			case "company-first":
 				files[company] = migrationSQL(companySQL)
 			}
-			if err := migrateFS(ctx, db, config.Postgres, files); err != nil {
+			if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err != nil {
 				t.Fatal(err)
 			}
 			files[template], files[company] = migrationSQL(templateSQL), migrationSQL(companySQL)
 			if order == "company-first" {
 				files["migration_reviews.json"] = migrationSQL(reviewJSON(identityA, templateSQL, identityB, companySQL))
 			}
-			if err := migrateFS(ctx, db, config.Postgres, files); err != nil {
+			if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err != nil {
 				t.Fatal(err)
 			}
 			var columns int
@@ -261,12 +261,12 @@ func TestPostgresIdentifiedMigrationReviewedFailureRollsBack(t *testing.T) {
 	companySQL := "CREATE TABLE migration_result (value TEXT); INSERT INTO migration_result VALUES ('company');"
 	templateSQL := "CREATE TABLE pending_effect (id TEXT); INSERT INTO missing_table VALUES (1);"
 	files := migrationSource(fstest.MapFS{company: migrationSQL(companySQL)})
-	if err := migrateFS(ctx, db, config.Postgres, files); err != nil {
+	if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 	files[template] = migrationSQL(templateSQL)
 	files["migration_reviews.json"] = migrationSQL(reviewJSON(identityB, templateSQL, identityA, companySQL))
-	if err := migrateFS(ctx, db, config.Postgres, files); err == nil {
+	if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err == nil {
 		t.Fatal("expected incompatible SQL to fail")
 	}
 	var count int
@@ -301,13 +301,13 @@ func TestPostgresIdentifiedMigrationAdvisoryLock(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "SET lock_timeout = '500ms'"); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrateFS(ctx, db, config.Postgres, files); err == nil || !strings.Contains(err.Error(), "lock timeout") {
+	if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err == nil || !strings.Contains(err.Error(), "lock timeout") {
 		t.Fatalf("migration did not wait for advisory lock: %v", err)
 	}
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrateFS(ctx, db, config.Postgres, files); err != nil {
+	if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: files}); err != nil {
 		t.Fatalf("migration after lock release: %v", err)
 	}
 	var count int

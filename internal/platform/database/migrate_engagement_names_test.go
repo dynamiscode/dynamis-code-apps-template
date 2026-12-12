@@ -35,7 +35,7 @@ func TestSQLiteEngagementNameMigrationPreservesSnapshot(t *testing.T) {
 		}
 		before[path] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, config.SQLite, before); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: before}); err != nil {
 		t.Fatal(err)
 	}
 	const stamp = "2026-01-01T00:00:00Z"

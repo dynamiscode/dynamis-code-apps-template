@@ -1,14 +1,16 @@
-package httpapi
+package httpapi_test
 
 import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	httpapi "example.com/dynamis-code/apps-template/internal/httpapi"
 )
 
 func TestIntakeRateLimitSharedAcrossSurfaces(t *testing.T) {
 	created := 0
-	h := LimitPublicIntake(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := httpapi.LimitPublicIntake(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		created++
 		w.WriteHeader(http.StatusNoContent)
 	}), 1)

@@ -1,11 +1,9 @@
-package httpapi
+package httpapi_test
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -16,8 +14,18 @@ import (
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
 
+type transactionsProblem struct {
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	Status    int    `json:"status"`
+	Detail    string `json:"detail"`
+	Instance  string `json:"instance"`
+	Code      string `json:"code"`
+	RequestID string `json:"requestId"`
+}
+
 func TestTransactionsREST(t *testing.T) {
-	_, db, workspace, ownerToken := testHandler(t)
+	mux, db, workspace, ownerToken := testHandler(t)
 	auth, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)
@@ -25,19 +33,6 @@ func TestTransactionsREST(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO workspace_currencies (workspace_id, code, decimals, is_default) VALUES ($1, 'USD', 2, TRUE), ($1, 'EUR', 2, FALSE)`, identity.ParseWorkspaceIDOrZero(workspace)); err != nil {
 		t.Fatal(err)
 	}
-	h := &handler{identity: auth, transactions: transactions.NewService(db, auth)}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/transactions/entries", h.listTransactionsEntries)
-	mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/transactions/totals", h.transactionsTotals)
-	mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/transactions/entries", h.createTransactionsEntry)
-	mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/transactions/entries/{entryId}/void", h.voidTransactionsEntry)
-	mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/transactions/methods", h.listTransactionsMethods)
-	mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/transactions/categories", h.listTransactionsCategories)
-	mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/transactions/categories", h.changeTransactionsCategory)
-	mux.HandleFunc("PATCH /api/v1/workspaces/{workspaceId}/transactions/categories/{categoryId}", h.changeTransactionsCategory)
-	mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/transactions/categories/{categoryId}", h.changeTransactionsCategory)
-	mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/transactions/methods", h.saveTransactionsMethod)
-	mux.HandleFunc("PUT /api/v1/workspaces/{workspaceId}/transactions/methods", h.saveTransactionsMethod)
 	path := "/api/v1/workspaces/" + workspace + "/transactions"
 
 	receipt := serveAuthorized(mux, http.MethodPost, path+"/entries", `{"description":"Receipt","direction":"in","amountMinor":1200,"currency":"USD","paymentMethod":"cash","occurredOn":"2024-01-01"}`, ownerToken, nil)
@@ -565,15 +560,6 @@ func TestTransactionsRESTIndependentScopes(t *testing.T) {
 	}
 }
 
-func TestTransactionsRESTConcealedTarget(t *testing.T) {
-	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, "/", nil)
-	(&handler{}).transactionsError(response, request, errors.Join(identity.ErrNotFound, transactions.ErrInvalidInput))
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("concealed target = %d %s", response.Code, response.Body.String())
-	}
-}
-
 func TestTransactionsRESTBlindConfigurationOutcomes(t *testing.T) {
 	routes, db, workspace, ownerToken := testHandler(t)
 	ctx := context.Background()
@@ -670,13 +656,13 @@ func TestTransactionsRESTBlindVoidKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	missing := transactions.EntryID(999999).String()
-	var refundDenial problem
+	var refundDenial transactionsProblem
 	for _, target := range []string{refund, ordinary, missing} {
 		response := serveAuthorized(routes, http.MethodPost, base+"/"+target+"/void", `{"kind":"refund"}`, token.Secret, nil)
 		if response.Code != http.StatusForbidden {
 			t.Errorf("refund declaration %s = %d %s", target, response.Code, response.Body.String())
 		}
-		var denial problem
+		var denial transactionsProblem
 		if err := json.Unmarshal(response.Body.Bytes(), &denial); err != nil {
 			t.Fatal(err)
 		}

@@ -1,0 +1,83 @@
+# {{.Name}}
+
+Generated from a verified release of the Go and TanStack application template.
+
+## Run the local one-origin topology
+
+Requirements: Docker with Compose and OpenSSL.
+
+```sh
+export GO_UI_SERVICE_TOKEN="$(openssl rand -hex 32)"
+docker compose up --build -d
+```
+
+Open `http://localhost:8080`. The edge sends `/api/v1` and Go-owned `/mcp`,
+`/oauth/*`, and OAuth metadata routes to Go; other public routes go to TanStack.
+It rejects `/_internal/ui/v1`; Go and frontend ports are not published.
+Compose passes `GO_UI_SERVICE_TOKEN` to Go for validation and frontend for
+authorization. Only frontend receives `GO_UI_API_URL` and `PUBLIC_ORIGIN`.
+Use a unique random token for every environment.
+
+Put Go's existing database, storage, authentication, and worker variables in
+optional `.env.go` or set `GO_ENV_FILE` to another environment file. Compose
+passes that file only to Go. Do not put `GO_UI_SERVICE_TOKEN` in it.
+
+Compose checks Go database readiness, frontend HTTP readiness, then edge
+readiness before routing traffic. Go readiness is bounded by
+`HTTP_READINESS_TIMEOUT` (2 seconds by default). `docker compose down`
+stops edge first, then drains frontend while Go remains available. Nitro's
+in-flight request drain is bounded by 15 seconds; Go's HTTP and worker drain
+is bounded by `HTTP_SHUTDOWN_TIMEOUT` (10 seconds by default). Containers allow
+20 seconds before forced termination.
+
+For deployment, build the three service images with `Dockerfile.backend`,
+`Dockerfile.frontend`, and `Dockerfile.edge`, then deploy `compose.yaml` or
+equivalent service/network settings. Put a TLS-terminating public ingress in
+front of the edge. Set `PUBLIC_ORIGIN` to the exact HTTPS origin,
+`PUBLIC_HTTP_BIND=0.0.0.0:8080`, and `HTTP_SECURE=true`; the TLS ingress forwards
+to edge port 8080. Go is reachable from edge only for its public APIs and
+protocol routes. Edge rejects `/_internal/ui/v1`; frontend reaches Go over the
+private network. Never publish Go or frontend ports.
+Inject a unique `GO_UI_SERVICE_TOKEN` at runtime; it is server-only and must not be baked into
+either image or browser assets.
+
+## Run the Go service
+
+```sh
+go run ./cmd/server
+```
+
+The service starts the selected Go capabilities and applies their migrations.
+See `capabilities/manifest.json` for the selected capabilities.
+
+## Run the frontend
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+The default development origin is `http://127.0.0.1:5173`. If you change the
+host or port, set `PUBLIC_ORIGIN` to the matching origin.
+
+For production, set `PUBLIC_ORIGIN` to the exact public origin, then build with
+`npm run build` and start the server with `npm start`.
+The frontend accepts only the host and port from `PUBLIC_ORIGIN`. The ingress
+must preserve the public Host header when forwarding requests.
+
+## UI components
+
+The frontend uses shadcn/ui's local component setup with Tailwind CSS and Vercel UI SDK primitives. The generated `Toggle` is a standalone SSR-safe example: it renders a native button with a stable accessible name and `aria-pressed`. Tab moves focus to it; Enter and Space toggle its pressed state. Its focus ring is visible, and the pressed state is styled without relying on color alone.
+
+`@ui-sdk/core` and `@ui-sdk/react` are both pinned to `0.1.0-beta.24`. Upgrade them together only after reviewing the upstream release notes and peer dependencies, then rerun the frontend install, build, SSR, keyboard, and accessibility checks. Beta versions do not imply compatibility between releases.
+
+## Update from the template
+
+`template.lock` records the source URL, semantic version, full commit, generation time, and selected capabilities. It records provenance; it does not verify a remote release.
+
+To update, generate the target release into a new directory, compare the trees, and port desired changes in reviewed commits. Run the Go and frontend checks before updating `template.lock`. The generator never overwrites an existing directory and has no automatic merge or in-place update command.
+
+Application repository: {{.RepositoryURL}}
+Security reporting: {{.SecurityURL}}
+Maintainer: {{.Maintainer}}

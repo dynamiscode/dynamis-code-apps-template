@@ -62,9 +62,12 @@ func checkLicense(t *testing.T, root string) {
 			t.Errorf("LICENSE lacks %q", required)
 		}
 	}
-	packageJSON := readFile(t, filepath.Join(root, "package.json"))
-	if !strings.Contains(packageJSON, `"license": "MIT"`) {
-		t.Error("package.json lacks SPDX MIT metadata")
+	// Root package.json was removed at the TanStack cutover (ADR 0021):
+	// the frontend manifest is private (no SPDX license field); the root
+	// LICENSE above carries the MIT grant for the whole repository.
+	packageJSON := readFile(t, filepath.Join(root, "frontend/package.json"))
+	if !strings.Contains(packageJSON, `"name": "dynamis-code-template-frontend"`) {
+		t.Error("frontend/package.json lacks expected frontend package name")
 	}
 }
 
@@ -90,8 +93,8 @@ func checkWebMCPHandoff(t *testing.T, root string) {
 	t.Helper()
 	web := readFile(t, filepath.Join(root, "docs/web.md"))
 	for _, required := range []string{
-		"## WebMCP progressive enhancement", "document.modelContext", "ordinary HTML",
-		"workspace-create-v1", "workspace-export-v1", "Permissions Policy", "requestSubmit",
+		"## WebMCP progressive enhancement", "frontend/src/webmcp.ts", "ordinary controls",
+		"workspace-create-v1", "workspace-export-v1", "Permissions-Policy: tools=(self)", "does not submit the form",
 	} {
 		if !strings.Contains(web, required) {
 			t.Errorf("WebMCP contract lacks %q", required)

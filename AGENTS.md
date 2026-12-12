@@ -20,13 +20,19 @@ maintainable, and evidenced.
 
 ## Architecture invariants
 
-- Follow [architecture](docs/architecture.md) and [coding standards](CODING_STANDARDS.md).
+- Follow [architecture](docs/architecture.md) and [coding standards](CODING_STANDARDS.md)
+  for current behavior. Follow accepted records under `docs/decisions/` for
+  approved changes; for the frontend migration, follow [ADR 0021](docs/decisions/0021-tanstack-start-frontend.md)
+  and the [private UI API contract](docs/private-ui-api.md).
 - MCP tools never access SQL or execute arbitrary shell commands.
 - Follow the [WebMCP contract](docs/web.md#webmcp-progressive-enhancement) when changing browser-agent behavior.
-- Use server-rendered HTML, HTMX for targeted updates, and SSE for one-way
-  realtime delivery. Add WebSockets only for measured bidirectional needs.
-- Use Tailwind CSS and daisyUI for all page components, including prototypes.
-- Do not add an ORM, DI container, broker, cache, SPA runtime, protocol, or
+- Keep SSE for one-way realtime delivery; add WebSockets only for measured
+  bidirectional needs.
+- Treat existing Go-rendered pages as migration source only. Do not add or extend
+  Go page handlers, templates, UI assets, or HTMX behavior.
+- Build new browser UI in the separate TanStack Start SSR service with React,
+  shadcn/ui, and Vercel UI SDK, not Vercel AI SDK. Do not add AI integration.
+- Do not add an ORM, DI container, broker, cache, protocol, or additional backend
   service until its trigger in `docs/capabilities.md` is accepted.
 - Pass workspace scope explicitly. Deny authorization by default in shared
   application policy, never only in a handler.
@@ -39,8 +45,8 @@ maintainable, and evidenced.
 - For new browser journeys or meaningful interaction or visual changes, follow
   [UX review](docs/ux-review.md). Missing rendered-browser evidence blocks
   completion; automated checks alone do not establish usability.
-- For browser work, use and extend the [local preview](cmd/preview/README.md)
-  when synthetic states help; keep preview routes and fakes out of production.
+- For browser work, exercise the TanStack frontend against the Go service.
+  Keep synthetic fixtures out of production.
 
 - When working in parallel agent worktrees or swarms, do not edit CHANGELOG.md
   directly on feature branches; changelog updates are aggregated at release or

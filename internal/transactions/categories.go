@@ -173,3 +173,43 @@ func (s *Service) changeCategory(ctx context.Context, actor identity.Principal, 
 	}
 	return category, nil
 }
+
+// CategoryNameAvailable is a peek, not a mutation: it reports whether
+// creating a category named name (or renaming excludeID to it) would
+// collide with an active category — the duplicate check in
+// changeCategory, archived rows excluded. It writes nothing and audits
+// nothing, denied actors included, so create stays authoritative
+// because the peek can race a concurrent create. It also requires
+// unconditional expense_categories:read: writes conceal duplicates
+// from actors without read (blind success), so a create/update-only
+// actor must not get an existence oracle from the peek.
+func (s *Service) CategoryNameAvailable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, name string, excludeID CategoryID) (bool, error) {
+	readPlan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "expense_categories:read")
+	if err != nil || !readPlan.Allows(identity.ResourceAttributes{}) {
+		return false, identity.ErrForbidden
+	}
+	permission := identity.Permission("expense_categories:update")
+	if excludeID == 0 {
+		permission = "expense_categories:create"
+	}
+	plan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, permission)
+	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
+		return false, identity.ErrForbidden
+	}
+	available, err := s.auth.FeatureAvailable(ctx, workspace, "transactions")
+	if err != nil {
+		return false, err
+	}
+	if !available {
+		return false, identity.ErrForbidden
+	}
+	name = strings.TrimSpace(name)
+	if excludeID < 0 || name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 64 {
+		return false, ErrInvalidInput
+	}
+	var duplicate bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM transactions_expense_categories WHERE workspace_id = $1 AND name = $2 AND archived = FALSE AND id <> $3)`, workspace, name, excludeID).Scan(&duplicate); err != nil {
+		return false, err
+	}
+	return !duplicate, nil
+}

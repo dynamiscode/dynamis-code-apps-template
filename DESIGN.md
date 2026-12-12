@@ -107,6 +107,9 @@ components:
 
 # Design System: Dynamis Code Apps Template
 
+This document describes the retired Go-rendered interface. The current
+TanStack frontend defines its styles in `frontend/src/styles.css`.
+
 ## Overview
 
 **Creative North Star: "Clear workspace"**
@@ -124,10 +127,7 @@ applications can establish their own identity.
 - Explicitly bordered controls and cards; elevation shadows on floaters, plus a separate keyboard-focus halo.
 - Responsive navigation, ordinary forms, and visible keyboard focus.
 
-`internal/web/assets/tokens.css` defines theme tokens; `app.css`, `clients.css`,
-and the generated `components.css` apply them alongside daisyUI styles. This
-document records the current implementation, not a proposed redesign. Tonal
-ramps in the sidecar are generated previews, not implemented color tokens.
+The token and asset names below refer to the retired Go interface.
 
 ## Colors
 

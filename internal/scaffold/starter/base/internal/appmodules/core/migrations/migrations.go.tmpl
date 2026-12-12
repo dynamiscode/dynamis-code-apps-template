@@ -1,0 +1,15 @@
+package migrations
+
+import (
+	"embed"
+
+	"{{.Module}}/internal/platform/database"
+)
+
+//go:embed migrations/*.sql migration_reviews.json
+var files embed.FS
+
+// Migrations returns this capability's reviewed schema changes and hooks.
+func Migrations() database.MigrationSource {
+	return database.MigrationSource{FS: files, Hooks: []database.MigrationHook{database.WorkspaceCurrenciesMigrationHook(), database.PresetExpiryMigrationHook()}}
+}

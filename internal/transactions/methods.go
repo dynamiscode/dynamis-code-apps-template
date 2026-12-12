@@ -222,3 +222,45 @@ func (s *Service) SaveMethod(ctx context.Context, actor identity.Principal, work
 	}
 	return after, nil
 }
+
+// PaymentMethodNameAvailable is a peek, not a mutation: it reports
+// whether creating a method named name (or renaming excludeID to it)
+// would collide with an existing display_name — the duplicate check in
+// SaveMethod, with no enabled/archived distinction. It writes nothing
+// and audits nothing, denied actors included, so create stays
+// authoritative because the peek can race a concurrent create. SaveMethod
+// seeds the default methods before its duplicate check, so a
+// not-yet-seeded default name counts as taken without writing the seed.
+// It also requires unconditional payment_methods:read: writes conceal
+// duplicates from actors without read (blind success), so a
+// create/update-only actor must not get an existence oracle.
+func (s *Service) PaymentMethodNameAvailable(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, name string, excludeID string) (bool, error) {
+	readPlan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "payment_methods:read")
+	if err != nil || !readPlan.Allows(identity.ResourceAttributes{}) {
+		return false, identity.ErrForbidden
+	}
+	permission := identity.Permission("payment_methods:update")
+	if excludeID == "" {
+		permission = "payment_methods:create"
+	}
+	plan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, permission)
+	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
+		return false, identity.ErrForbidden
+	}
+	available, err := s.auth.FeatureAvailable(ctx, workspace, "transactions")
+	if err != nil {
+		return false, err
+	}
+	if !available {
+		return false, identity.ErrForbidden
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 64 {
+		return false, ErrInvalidInput
+	}
+	var duplicate bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM transactions_payment_methods WHERE workspace_id = $1 AND display_name = $2 AND name <> $3) OR ($2 IN ($4, $5, $6, $7) AND NOT EXISTS(SELECT 1 FROM transactions_payment_methods WHERE workspace_id = $1 AND name = $2))`, workspace, name, excludeID, "check", "transfer", "cash", "card").Scan(&duplicate); err != nil {
+		return false, err
+	}
+	return !duplicate, nil
+}

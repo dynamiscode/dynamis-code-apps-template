@@ -1,0 +1,5 @@
+package catalog
+
+import httpapi "{{.Module}}/internal/httpapi"
+
+func parseETag(value string) (int64, bool) { return httpapi.ParseETag(value) }

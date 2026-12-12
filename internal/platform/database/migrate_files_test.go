@@ -40,7 +40,7 @@ func TestSQLiteMergeMigrationPreservesFilesBranch(t *testing.T) {
 		}
 		legacy[name] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(context.Background(), db, config.SQLite, legacy); err != nil {
+	if err := migrateFS(context.Background(), db, config.SQLite, MigrationSource{FS: legacy}); err != nil {
 		t.Fatal(err)
 	}
 	if err := Migrate(context.Background(), db, config.SQLite); err != nil {
@@ -85,7 +85,7 @@ func TestSQLiteMergeMigrationPreservesMFABranch(t *testing.T) {
 		}
 		legacy[name] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(context.Background(), db, config.SQLite, legacy); err != nil {
+	if err := migrateFS(context.Background(), db, config.SQLite, MigrationSource{FS: legacy}); err != nil {
 		t.Fatal(err)
 	}
 	mfa, err := fs.ReadFile(migrationFiles, "migrations/template_20200101000015_f261a48f-78bd-449b-921a-5588ee0a4ecc_mfa.sql")

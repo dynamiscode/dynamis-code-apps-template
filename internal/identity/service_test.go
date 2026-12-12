@@ -248,6 +248,28 @@ func TestSessionLifecycleAndCookiePolicy(t *testing.T) {
 		t.Fatalf("OIDC session revocation provider = %q, %v", providerID, err)
 	}
 }
+func TestSessionAuthorizationUsesCurrentWorkspacePermissions(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	owner := bootstrapOwner(t, service)
+	session, err := service.CreateSession(ctx, owner.UserID, "local", "", time.Hour, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AuthenticateSessionForWorkspace(ctx, session.Secret, owner.WorkspaceID, WorkspaceUpdate); err != nil {
+		t.Fatalf("owner authorization before role change: %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx,
+		"UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND user_id = ?",
+		Member, owner.WorkspaceID, owner.UserID,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AuthenticateSessionForWorkspace(ctx, session.Secret, owner.WorkspaceID, WorkspaceUpdate); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("authorization after permission removal = %v, want ErrForbidden", err)
+	}
+}
 
 func TestSessionLimitRevokesOldest(t *testing.T) {
 	service, db := newTestService(t)

@@ -1,0 +1,147 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext, useRouter } from '@tanstack/react-router'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { AppShell } from '../components/AppShell'
+import { Button } from '../components/ui/button'
+import { loadShellContext } from '../server/shell'
+import { useWebMCP } from '../webmcp'
+import '../styles.css'
+
+// DEV-01/DEV-02/DEV-03/DEV-04 + PACER-09: central devtools shell + router/query/pacer/form panel
+// plugins (shell pattern: *DevtoolsPanel via plugins prop), DEV-only. Lazy imports keep all out of
+// the prod bundle; mounted after hydration so SSR (Start+Nitro, DEV-05) never renders it. Requires
+// @tanstack/react-router-devtools, @tanstack/react-query-devtools, @tanstack/react-pacer-devtools,
+// @tanstack/react-form-devtools@0.2.35 (see report). DB/Store panels stay pending: no consumers.
+// ReactQueryDevtoolsPanel resolves the nearest QueryClient (ssr-query integration provides the
+// QueryClientProvider); PacerDevtoolsPanel takes no required props. FormDevtoolsPanel requires
+// shell-supplied TanStackDevtoolsPluginProps (theme/devtoolsOpen), so use its formDevtoolsPlugin()
+// factory, which forwards those props to the panel render.
+const TanStackDevtools = import.meta.env.DEV
+  ? lazy(async () => {
+      const [
+        { TanStackDevtools },
+        { TanStackRouterDevtoolsPanel },
+        { ReactQueryDevtoolsPanel },
+        { PacerDevtoolsPanel },
+        { formDevtoolsPlugin },
+      ] = await Promise.all([
+        import('@tanstack/react-devtools'),
+        import('@tanstack/react-router-devtools'),
+        import('@tanstack/react-query-devtools'),
+        import('@tanstack/react-pacer-devtools'),
+        import('@tanstack/react-form-devtools'),
+      ])
+      const formPlugin = formDevtoolsPlugin()
+      return {
+        default: function RouterDevtools() {
+          const router = useRouter()
+          return (
+            <TanStackDevtools
+              plugins={[
+                { name: 'TanStack Router', render: <TanStackRouterDevtoolsPanel router={router} /> },
+                { name: 'TanStack Query', render: <ReactQueryDevtoolsPanel /> },
+                { name: 'TanStack Pacer', render: <PacerDevtoolsPanel /> },
+                formPlugin,
+              ]}
+            />
+          )
+        },
+      }
+    })
+  : null
+
+function DevtoolsShell() {
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  if (!mounted || !TanStackDevtools) return null
+  return (
+    <Suspense fallback={null}>
+      <TanStackDevtools />
+    </Suspense>
+  )
+}
+
+// Kept: root route has no workspaceId param, and this also serves non-workspace paths + ?workspaceId= search fallback. params.parse on $workspaceId layout only guarantees matched workspace routes.
+function workspaceIdFrom(pathname: string, search: Record<string, unknown>): number | undefined {
+  const routeMatch = pathname.match(/^\/workspaces\/(\d+)/)
+  if (routeMatch) return Number(routeMatch[1])
+  const parsed = Number(search.workspaceId)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+}
+
+function RootError({ error, reset }: { error: Error; reset?: () => void }) {
+  return (
+    <main id="main-content" className="mx-auto max-w-xl p-6" role="alert">
+      <h1>Something went wrong</h1>
+      <p>{error.message || 'Unable to load this page. Please try again.'}</p>
+      {reset ? (
+        <Button type="button" className="mt-4" onClick={reset}>
+          Try again
+        </Button>
+      ) : null}
+    </main>
+  )
+}
+
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  head: () => ({
+    meta: [{ charSet: 'utf-8' }, { title: 'Dynamis Code Apps Template' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }],
+  }),
+  loaderDeps: ({ search }: { search: Record<string, unknown> }) => ({ workspaceId: search.workspaceId }),
+  beforeLoad: ({ location }) => loadShellContext({ data: { workspaceId: workspaceIdFrom(location.pathname, location.search) } }),
+  // Shell carries auth/permissions/CSRF: never paint stale shell while revalidating.
+  // Trade-off (accepted): staleTime 0 + blocking reload refetches the shell on
+  // every navigation and intent-preload. Skipping the root on preload
+  // (preload: false) is unsafe: layout beforeLoads consume context.shell
+  // (account/route.tsx, workspaces/$workspaceId/route.tsx) and would see
+  // undefined during preload; preloadStaleTime would serve stale auth.
+  staleTime: 0,
+  loader: {
+    staleReloadMode: 'blocking',
+    handler: ({ context }) => ({ shell: context.shell, csrf: context.csrf }),
+  },
+  pendingComponent: () => (
+    <main id="main-content" aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </main>
+  ),
+  errorComponent: ({ error, reset }) => <RootError error={error instanceof Error ? error : new Error('Unable to load this page.')} reset={reset} />,
+  notFoundComponent: () => (
+    <main id="main-content" className="mx-auto max-w-xl p-6">
+      <h1>Page not found</h1>
+      <p>The requested page is not available in this shell yet.</p>
+      <Link className="underline underline-offset-4" to="/">Go to home</Link>
+    </main>
+  ),
+  component: Root,
+})
+
+function Root() {
+  useWebMCP()
+  const { shell, csrf } = Route.useLoaderData()
+  const locale = shell?.user.locale === 'es' ? 'es' : 'en'
+  const theme = shell?.user.theme
+  const dataTheme = theme === 'light' || theme === 'dark' ? theme : undefined
+  return (
+    <html lang={locale} data-theme={dataTheme}>
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        {shell ? (
+          <AppShell shell={shell} csrf={csrf}>
+            <Outlet />
+          </AppShell>
+        ) : (
+          <main id="main-content">
+            <Outlet />
+          </main>
+        )}
+        <DevtoolsShell />
+        <Scripts />
+      </body>
+    </html>
+  )
+}

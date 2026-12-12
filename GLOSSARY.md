@@ -1,19 +1,18 @@
 # Glossary
 
-Canonical vocabulary for the Dynamis Code Apps template and the applications
-generated from it. Use these terms in issues, docs, tests, and identifiers.
-Definitions point to the source that owns the behavior; when they disagree,
-the source wins and this file gets fixed.
+Canonical vocabulary for the Go-backed application and its frontend migration.
+Use these terms in issues, docs, tests, and identifiers. Definitions point to
+the source that owns the behavior; when they disagree, the source wins.
 
-## Template terms
+## Legacy generator terms
 
 | Term | Meaning | Source |
 |---|---|---|
-| Template | This repository: a Go modular monolith that generates applications. | [Architecture](docs/architecture.md) |
+| Legacy template | The former Go modular monolith and generator in this repository, replaced by the new application scaffold. | [Frontend migration decision](docs/decisions/0021-tanstack-start-frontend.md) |
 | Release checkout | A verified semantic-version checkout used as generator input. | [Template lifecycle](docs/template-lifecycle.md) |
-| Generated application | A project created by `template-init` from a release checkout. Inherits template terms; owns its product behavior. | [Template lifecycle](docs/template-lifecycle.md) |
-| Template lock | `template.lock`: committed provenance (source, version, commit, UTC time, profiles). Contains no credentials. | [Template lifecycle](docs/template-lifecycle.md) |
-| Profile | A selectable bundle of template content: `Core`, `Identity`, `Agent`, `Files`, or `Clients`. | [Template lifecycle](docs/template-lifecycle.md) |
+| Legacy generated application | A project created by legacy `template-init` from a release checkout; owns its product behavior. | [Template lifecycle](docs/template-lifecycle.md) |
+| Legacy template lock | `template.lock`: legacy provenance (source, version, commit, UTC time, profiles). Contains no credentials. | [Template lifecycle](docs/template-lifecycle.md) |
+| Profile | A selectable bundle of application capabilities: `Core`, `Identity`, `Agent`, `Files`, `Clients`, `Catalog`, and `Transactions`. `Core` and `Identity` are required; the target scaffold preserves the supported set and dependency graph. | [Template lifecycle](docs/template-lifecycle.md), [Frontend migration decision](docs/decisions/0021-tanstack-start-frontend.md) |
 | Core | Always composed. The base application foundation. | [Template lifecycle](docs/template-lifecycle.md) |
 | Identity | Always composed with Core. The shared authentication and authorization boundary. | [Authentication](docs/authentication.md) |
 | Agent | Optional. Adds the MCP server, the REST-only `appctl` client, a bootstrap route, and an Agent smoke test. | [Template lifecycle](docs/template-lifecycle.md) |
@@ -72,11 +71,16 @@ the source wins and this file gets fixed.
 | Exception | An approved, time-limited deviation from a normative standard. Security exceptions need security-owner approval. Expired exceptions are non-conforming. | [Exceptions](docs/decisions/exceptions/README.md) |
 | Decision record | A durable architecture choice in `docs/decisions/NNNN-title.md`. Status: proposed, accepted, or superseded. | [Decisions](docs/decisions/README.md) |
 
-## Application-owned terms
+## Target application terms
 
-Generated applications add their product and domain terms here. Template terms
-above stay canonical; do not redefine them.
+Vocabulary for the new reusable application scaffold and its UI/backend boundary.
 
 | Term | Meaning | Source |
 |---|---|---|
-| _Add product terms here as they are resolved._ | | |
+| Template | A reusable Go backend and TanStack Start application scaffold, built and maintained in this repository. | [Frontend migration decision](docs/decisions/0021-tanstack-start-frontend.md) |
+| Browser-facing BFF | The same-origin TanStack service that owns browser routes, SSR, and cookies, then calls Go's private UI API from server-side code. The browser never receives Go's private service address or credential. | [Frontend migration decision](docs/decisions/0021-tanstack-start-frontend.md) |
+| UI backend | The Go application that owns product rules, authorization, and persisted state for the user interface. | [Frontend migration decision](docs/decisions/0021-tanstack-start-frontend.md) |
+| Private UI API | The private TanStack-to-Go HTTP/JSON contract consumed by the server-side BFF; separate from public `/api/v1`. | [Private UI API contract](docs/private-ui-api.md) |
+| Go-issued session | An opaque session created and validated by Go. TanStack stores it in the host-only `__Host-session` cookie and forwards only its value over the private API; Go rechecks current authorization. | [Frontend migration decision](docs/decisions/0021-tanstack-start-frontend.md), [Authentication](docs/authentication.md) |
+| shadcn/ui | The styled React component base; the new app owns its local components and visual composition. | [Frontend migration decision](docs/decisions/0021-tanstack-start-frontend.md) |
+| Vercel UI SDK | Beta React UI behavior primitives supplied by `@ui-sdk/core` and `@ui-sdk/react`; distinct from Vercel AI SDK. | [Frontend migration decision](docs/decisions/0021-tanstack-start-frontend.md) |

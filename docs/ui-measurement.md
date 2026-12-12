@@ -1,5 +1,8 @@
 # UI measurement method and asset inventory
 
+This page records measurements of the retired Go-rendered interface. Its
+fixture commands and asset inventory do not describe the TanStack frontend.
+
 Issue #446 established the method for the screen baseline in #439. This page
 records the shared fixture and asset inventory; [administration evidence](ui-measurement-admin.md)
 contains settings and data-management screens, while [identity evidence](ui-measurement-identity.md)

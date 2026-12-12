@@ -96,7 +96,7 @@ func testRevisionMigrationUpgrade(t *testing.T, db *sql.DB, driver config.Databa
 		}
 		before[path] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, driver, before); err != nil {
+	if err := migrateFS(ctx, db, driver, MigrationSource{FS: before}); err != nil {
 		t.Fatal(err)
 	}
 	exec := func(query string, args ...any) {

@@ -1,0 +1,34 @@
+import { getCookies } from '@tanstack/react-start/server'
+import { csrfCookieName, sessionCookieName } from './private-ui'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, localeFromShell, loginRedirect, parseWorkspaceParam, requireSessionRedirect, retryPage } from './native-form'
+import { saveWorkspacePaymentMethod } from './payment-methods'
+import { loadShellContext } from './shell'
+
+export async function handlePaymentMethodForm(request: Request, workspace: string): Promise<Response> {
+  const headers = { ...SECURITY_HEADERS }
+  const workspaceId = parseWorkspaceParam(workspace, { safe: true })
+  const page = `/workspaces/${encodeURIComponent(workspace)}/settings/transactions/payment-methods`
+  const cookies = getCookies()
+  if (workspaceId === null) return new Response('Invalid workspace', { status: 400, headers })
+  const signedOut = requireSessionRedirect({ session: cookies[sessionCookieName], returnTo: page, headers })
+  if (signedOut) return signedOut
+  if (!checkOrigin(request)) return new Response('Forbidden', { status: 403, headers })
+  let form: FormData
+  try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
+  const value = (key: string) => { const item = form.get(key); return typeof item === 'string' ? item : '' }
+  const csrf = value('csrf'), action = value('action'), id = value('id'), name = value('name')
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers })
+  if ((action !== 'create' && action !== 'save') || (action === 'save' && !id)) return new Response('Invalid action', { status: 400, headers })
+  const enabled = action === 'create' || value('enabled') === 'on'
+  let outcome
+  try { outcome = await saveWorkspacePaymentMethod({ data: { workspaceId, csrf, body: { ...(action === 'save' ? { id } : {}), name, enabled } } }) } catch { /* Preserve the submitted draft below. */ }
+  if (outcome?.result && (outcome.status === 200 || outcome.status === 201)) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
+  if (outcome?.status === 401) return loginRedirect(page, headers)
+  const locale = localeFromShell(await loadShellContext({ data: { workspaceId } }).catch(() => null))
+  const t = locale === 'es'
+    ? { title: 'Error del método de pago', invalid: 'Introduce un nombre válido para el método de pago.', last: 'Debe quedar al menos un método de pago habilitado.', failure: 'No se pudo completar la solicitud. Revisa la información actual antes de volver a intentarlo.', name: 'Nombre', enabled: 'Habilitado', retry: 'Volver a intentar', back: 'Volver a métodos de pago' }
+    : { title: 'Payment method error', invalid: 'Enter a valid payment method name.', last: 'At least one payment method must remain enabled.', failure: 'The request could not be completed. Review the current information before retrying.', name: 'Name', enabled: 'Enabled', retry: 'Retry', back: 'Back to payment methods' }
+  const message = outcome?.problem?.code === 'payment-method-invalid' ? t.invalid : outcome?.problem?.code === 'payment-method-last-enabled' ? t.last : t.failure
+  const retry = outcome?.status === 403 ? '' : `<form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="id" value="${escapeHTML(id)}"><label>${t.name} <input name="name" maxlength="64" required value="${escapeHTML(name)}"></label>${action === 'save' ? `<label><input type="checkbox" name="enabled"${enabled ? ' checked' : ''}> ${t.enabled}</label>` : ''}<button name="action" value="${escapeHTML(action)}">${t.retry}</button></form>`
+  return retryPage({ lang: locale, title: t.title, message: escapeHTML(message), content: retry, backLink: { href: escapeHTML(page), label: t.back }, viewport: null, status: outcome?.status ?? 503, headers })
+}

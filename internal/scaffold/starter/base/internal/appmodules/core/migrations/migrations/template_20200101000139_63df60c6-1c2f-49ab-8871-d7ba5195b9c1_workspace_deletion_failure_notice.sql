@@ -1,0 +1,1 @@
+ALTER TABLE managed_workspace_deletion_schedules ADD COLUMN failure_notified_at TEXT;

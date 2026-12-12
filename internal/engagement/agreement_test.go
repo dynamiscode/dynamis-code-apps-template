@@ -1,15 +1,30 @@
-package engagement
+package engagement_test
 
 import (
 	"context"
 	"errors"
 	"testing"
 
+	"example.com/dynamis-code/apps-template/internal/appmodules/files"
 	"example.com/dynamis-code/apps-template/internal/clients"
+	engagementapp "example.com/dynamis-code/apps-template/internal/engagement"
+	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
+)
+
+type Service = engagementapp.Service
+type StageInput = engagementapp.StageInput
+type Input = engagementapp.Input
+type Agreement = engagementapp.Agreement
+type NextAction = engagementapp.NextAction
+
+var (
+	NewService          = engagementapp.NewService
+	ErrFilesUnavailable = engagementapp.ErrFilesUnavailable
+	ErrInvalidInput     = engagementapp.ErrInvalidInput
 )
 
 func TestAgreementCanBeRecordedAndCleared(t *testing.T) {
@@ -52,6 +67,11 @@ func TestAgreementCanBeRecordedAndCleared(t *testing.T) {
 		t.Fatal(err)
 	}
 	shortID := id.EncodeKey(id.TypeFile, fileID)
+	if err := svc.SetAgreement(ctx, actor, boot.WorkspaceID, e.ID, Agreement{FileID: shortID}, identity.AuditContext{}); !errors.Is(err, ErrFilesUnavailable) {
+		t.Fatalf("file attachment without Files module = %v, want %v", err, ErrFilesUnavailable)
+	}
+	fileService := appfiles.NewService(db, config.SQLite, auth, nil, 1<<20, 1<<20, 0, "")
+	files.AttachEngagement(svc, fileService)
 	var memberID identity.UserID
 	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "agreement-member@example.com", "2026-01-01T00:00:00Z").Scan(&memberID); err != nil {
 		t.Fatal(err)

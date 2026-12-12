@@ -58,7 +58,7 @@ function nonvisualUpdate(reviewed, head) {
         if (!["A", "M"].includes(status) ||
             !(/(?:^|\/)[^/]+_test\.go$/.test(path) ||
               /^scripts\/(?:[^/]+\/)*[^/]+\.(?:test|spec)\.(?:mjs|cjs|js)$/.test(path) ||
-              /^(?:\.githooks\/pre-push|Makefile|docs\/[^/]+\.md|scripts\/(?:profile-preflight\.sh|test-profile-preflight\.sh|webmcp-smoke\.sh|check-pr-ux-review\.mjs))$/.test(path) ||
+              /^(?:\.githooks\/pre-push|Makefile|docs\/[^/]+\.md|scripts\/(?:scaffold-smoke\.sh|webmcp-smoke\.sh|check-pr-ux-review\.mjs))$/.test(path) ||
               (path === "internal/bootstrap/app.go" && bootstrapShutdownOnly(parent, commit)) ||
               backendPath(path) ||
               /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path))) return false;

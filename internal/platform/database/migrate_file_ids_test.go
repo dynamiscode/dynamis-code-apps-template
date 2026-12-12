@@ -39,7 +39,7 @@ func TestSQLiteFileShortIDMigrationPreservesRowsAndProtectsKeys(t *testing.T) {
 		}
 		before["migrations/"+entry.Name()] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(context.Background(), db, config.SQLite, before); err != nil {
+	if err := migrateFS(context.Background(), db, config.SQLite, MigrationSource{FS: before}); err != nil {
 		t.Fatal(err)
 	}
 	const stamp = "2026-11-11T00:00:00Z"

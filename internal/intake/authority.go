@@ -39,6 +39,24 @@ func (s *Service) SetIntakeEmailAuthority(ctx context.Context, actor identity.Pr
 	return tx.Commit()
 }
 
+// IntakeEmailAuthority returns the currently designated token, or 0 when
+// intake email delivery is disabled. Gated on workspace_email:update, like
+// the legacy settings page.
+func (s *Service) IntakeEmailAuthority(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) (identity.APITokenID, error) {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, "workspace_email:update"); err != nil {
+		return 0, err
+	}
+	var token int64
+	err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT token_id FROM workspace_intake_email_authority WHERE workspace_id = ?`), workspace).Scan(&token)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return identity.APITokenID(token), nil
+}
+
 // FailedEmailDeliveries reports whether this workspace has retryable intake emails.
 func (s *Service) FailedEmailDeliveries(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) (bool, error) {
 	if s.queue == nil {

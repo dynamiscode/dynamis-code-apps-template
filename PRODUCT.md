@@ -15,16 +15,17 @@ application-owned decisions.
 ## Product Purpose
 
 Dynamis Code Apps Template provides a reusable foundation for Go applications
-with browser, API, and optional agent interfaces. Success means a generated
-application can be customized without losing the template's documented
-security, accessibility, and operational boundaries.
+with a React/TanStack Start browser UI and machine-facing APIs/protocols.
+Success means a generated application can be customized without losing the
+template's documented security, accessibility, and operational boundaries.
 
 ## Positioning
 
-The template combines a resource-conscious Go modular monolith with
-server-rendered HTML, shared application use cases, and optional agent
-interfaces. SQLite is the default for a single instance; PostgreSQL supports
-multiple instances.
+The template combines a resource-conscious Go modular monolith with a
+separately deployed React/TanStack Start SSR service. Go owns domain behavior,
+persisted state, and authorization; TanStack owns browser routes, SSR, and the
+BFF. SQLite is the default for a single instance; PostgreSQL supports multiple
+instances.
 
 ## Operating Context
 
@@ -39,8 +40,11 @@ manage workspace settings.
 
 ## Capabilities and Constraints
 
-- The web interface uses server-rendered HTML, ordinary forms, and progressive
-  enhancement; forms retain a non-JavaScript fallback.
+- The browser UI uses React/TanStack Start and shadcn/ui plus Vercel UI SDK.
+  Go serves a private UI API, not browser HTML or page routes.
+- Go exposes a private UI API separate from the public REST API; the BFF forwards
+  Go-issued opaque sessions, and Go rechecks permissions on protected operations.
+- No Vercel AI SDK or AI integration is included.
 - Web, REST, and optional MCP interfaces use shared application use cases; the
   remote CLI calls REST only.
 - Workspace scope and permissions apply to application operations.

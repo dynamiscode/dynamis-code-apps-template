@@ -93,3 +93,26 @@ func (s *Service) RegisterManagedWorkspaceInvitee(ctx context.Context, proof, pa
 	}
 	return userID, InvitationReturnHandoff{Token: token, Binding: binding, ExpiresAt: expires}, nil
 }
+
+// ManagedInvitationForEmailVerification peeks at a proof token without
+// consuming it, mirroring the validity query in
+// RegisterManagedWorkspaceInvitee. It returns the invited email.
+func (s *Service) ManagedInvitationForEmailVerification(ctx context.Context, proof string) (string, error) {
+	if proof == "" {
+		return "", ErrInvalidInvitation
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	now := s.now().UTC()
+	var email string
+	if err := s.queryRow(ctx, tx, `SELECT i.email FROM managed_workspace_invitation_verifications v JOIN managed_workspace_invitations i ON i.id = v.invitation_id AND i.secret_hash = v.invitation_secret_hash WHERE v.token_hash = ? AND v.expires_at > ? AND i.expires_at > ? AND i.accepted_at IS NULL AND i.declined_at IS NULL AND i.revoked_at IS NULL`, hashSecret(proof), timestamp(now), timestamp(now)).Scan(&email); err != nil {
+		return "", ErrInvalidInvitation
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return email, nil
+}

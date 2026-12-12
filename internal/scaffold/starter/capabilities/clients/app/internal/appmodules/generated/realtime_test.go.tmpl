@@ -1,0 +1,142 @@
+package generated
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/platform/config"
+)
+
+func TestPrivateClientStreamStopsAfterMembershipRemoval(t *testing.T) {
+	const origin = "http://localhost:8080"
+	const credential = "test-service-credential"
+	dir := t.TempDir()
+	environment := map[string]string{
+		"SQLITE_PATH": filepath.Join(dir, "app.db"),
+		"STORAGE_LOCAL_PATH": filepath.Join(dir, "files"),
+		"APP_PUBLIC_URL": origin,
+		"HTTP_SECURE": "false",
+	}
+	lookup := func(key string) (string, bool) { value, ok := environment[key]; return value, ok }
+	cfg, err := config.LoadSharedFrom(lookup)
+	if err != nil { t.Fatal(err) }
+	cfg.PrivateUIServiceCredential = credential
+	cfg.HTTP.SSEPollInterval = 10 * time.Millisecond
+	cfg.HTTP.SSEHeartbeat = time.Second
+	cfg.HTTP.SSEMaxLifetime = 5 * time.Second
+	agentConfig, err := config.LoadAgentFrom(lookup, cfg.PublicURL)
+	if err != nil { t.Fatal(err) }
+{{if .Files}}	filesConfig, err := config.LoadFilesFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{end}}	clientsConfig, err := config.LoadClientsFrom(lookup)
+	if err != nil { t.Fatal(err) }
+	app, err := bootstrap.New(context.Background(), cfg, Plan(agentConfig{{if .Files}}, filesConfig{{end}}, clientsConfig))
+	if err != nil { t.Fatal(err) }
+	t.Cleanup(func() { if err := app.Close(context.Background()); err != nil { t.Error(err) } })
+
+	request := func(method, path, body, cookie, csrf string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, origin+path, bytes.NewBufferString(body))
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Authorization", "Bearer "+credential)
+		if cookie != "" { req.Header.Set("Cookie", cookie) }
+		if csrf != "" { req.Header.Set("X-CSRF-Token", csrf) }
+		response := httptest.NewRecorder()
+		app.Handler.ServeHTTP(response, req)
+		return response
+	}
+	const prefix = "/_internal/ui/v1"
+	setup := request("GET", prefix+"/setup", "", "", "")
+	var setupBody struct { CSRFToken string `json:"csrfToken"` }
+	if setup.Code != http.StatusOK { t.Fatalf("setup: %d %s", setup.Code, setup.Body.String()) }
+	if err := json.Unmarshal(setup.Body.Bytes(), &setupBody); err != nil || setupBody.CSRFToken == "" { t.Fatalf("setup token: %v", err) }
+	ownerResponse := request("POST", prefix+"/setup", `{"email":"owner@example.com","password":"correct horse battery staple","passwordConfirmation":"correct horse battery staple","workspaceName":"Test","workspaceLocale":"en"}`, "setup_csrf="+setupBody.CSRFToken, setupBody.CSRFToken)
+	if ownerResponse.Code != http.StatusCreated { t.Fatalf("owner: %d %s", ownerResponse.Code, ownerResponse.Body.String()) }
+	var owner struct { SessionSecret string `json:"sessionSecret"`; CSRFSecret string `json:"csrfSecret"`; WorkspaceID string `json:"workspaceId"` }
+	if err := json.Unmarshal(ownerResponse.Body.Bytes(), &owner); err != nil { t.Fatal(err) }
+	workspace, err := identity.ParseWorkspaceID(owner.WorkspaceID)
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	ownerSession, err := app.Identity.AuthenticateSession(ctx, owner.SessionSecret)
+	if err != nil { t.Fatal(err) }
+	manager, err := app.Identity.Authorize(ctx, ownerSession.UserID, workspace, identity.MembersManage)
+	if err != nil { t.Fatal(err) }
+	if _, err := app.DB.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'stream-reader', 1, 'Stream reader', '[]', '[{"Permission":"workspace:read"},{"Permission":"clients:read"}]')`, workspace); err != nil { t.Fatal(err) }
+	var user identity.UserID
+	if err := app.DB.QueryRowContext(ctx, `INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) RETURNING id`, "stream-reader@example.com", "unused-hash", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&user); err != nil { t.Fatal(err) }
+	if err := app.Identity.AddMember(ctx, manager, user, identity.Member, identity.AuditContext{}, "stream-reader"); err != nil { t.Fatal(err) }
+	members, err := app.Identity.ListMembers(ctx, manager)
+	if err != nil { t.Fatal(err) }
+	var member identity.MemberID
+	for _, item := range members { if item.UserID == user { member = item.ID; break } }
+	if member == 0 { t.Fatal("stream reader membership missing") }
+	session, err := app.Identity.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil { t.Fatal(err) }
+	privatePath := fmt.Sprintf("%s/workspaces/%d/clients/events", prefix, workspace)
+	invalid := request("GET", privatePath, "", "session=invalid", "")
+	if invalid.Code != http.StatusUnauthorized || invalid.Header().Get("Content-Type") != "application/problem+json" || invalid.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("invalid session: %d %q %q", invalid.Code, invalid.Header().Get("Content-Type"), invalid.Header().Get("Cache-Control"))
+	}
+	legacy := request("GET", "/workspaces/"+workspace.String()+"/clients/events", "", "session="+session.Secret, "")
+	if legacy.Code != http.StatusSeeOther || legacy.Header().Get("Location") != "/login" {
+		t.Fatalf("legacy stream without csrf: %d %q", legacy.Code, legacy.Header().Get("Location"))
+	}
+	server := httptest.NewServer(app.Handler)
+	defer server.Close()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s%s/workspaces/%d/clients/events", server.URL, prefix, workspace), nil)
+	if err != nil { t.Fatal(err) }
+	req.Header.Set("Authorization", "Bearer "+credential)
+	req.AddCookie(&http.Cookie{Name: "session", Value: session.Secret})
+	response, err := server.Client().Do(req)
+	if err != nil { t.Fatal(err) }
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK { t.Fatalf("reader status = %d", response.StatusCode) }
+	if response.Header.Get("Cache-Control") != "private, no-store" { t.Fatalf("stream cache control = %q", response.Header.Get("Cache-Control")) }
+	reader := bufio.NewReader(response.Body)
+	readEvent := func(event string) string {
+		t.Helper()
+		var result strings.Builder
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil { t.Fatalf("reading %s: %v", event, err) }
+			result.WriteString(line)
+			if line == "\n" {
+				if strings.Contains(result.String(), "event: "+event+"\n") { return result.String() }
+				result.Reset()
+			}
+		}
+	}
+	readEvent("resync")
+	clientPath := fmt.Sprintf("%s/workspaces/%d/clients/new", prefix, workspace)
+	createClient := func(name string) string {
+		t.Helper()
+		body, err := json.Marshal(map[string]string{"displayName": name})
+		if err != nil { t.Fatal(err) }
+		created := request("POST", clientPath, string(body), "session="+owner.SessionSecret, owner.CSRFSecret)
+		if created.Code != http.StatusCreated { t.Fatalf("create client: %d %s", created.Code, created.Body.String()) }
+		var value struct { Client struct { ID string `json:"id"` } `json:"client"` }
+		if err := json.Unmarshal(created.Body.Bytes(), &value); err != nil || value.Client.ID == "" { t.Fatalf("client ID: %v", err) }
+		return value.Client.ID
+	}
+	created := createClient("Visible client")
+	if event := readEvent("client.changed"); !strings.Contains(event, created) { t.Fatalf("missing client event: %s", event) }
+	if err := app.Identity.RemoveMember(ctx, manager, member, identity.AuditContext{}); err != nil { t.Fatal(err) }
+	after := createClient("After removal")
+	remaining, err := io.ReadAll(reader)
+	if err != nil { t.Fatalf("stream did not close after membership removal: %v", err) }
+	if strings.Contains(string(remaining), after) || strings.Contains(string(remaining), "After removal") { t.Fatalf("removed member received event: %s", remaining) }
+}

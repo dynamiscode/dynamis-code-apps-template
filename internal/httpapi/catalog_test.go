@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"context"
@@ -11,8 +11,11 @@ import (
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/catalog"
+	httpapi "example.com/dynamis-code/apps-template/internal/httpapi"
+	httpcatalog "example.com/dynamis-code/apps-template/internal/httpapi/catalog"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	schedulingcatalog "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
 )
 
 func TestCatalogArchiveAndDelete(t *testing.T) {
@@ -63,10 +66,19 @@ func TestCatalogDeleteInUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := catalog.NewService(db, auth, func(context.Context, *sql.Tx, identity.WorkspaceID, catalog.EntryID) (bool, error) { return true, nil })
-	h := &handler{identity: auth, catalogService: service}
-	mux := http.NewServeMux()
-	mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/catalog/{entryId}", h.deleteCatalog)
-	response := serveAuthorized(mux, http.MethodDelete, path+"/"+entry.ID, "", token, nil)
+	router := httpapi.NewRouter(httpapi.Core{DB: db, Identity: auth, Config: config.HTTP{
+		RequestsPerMinute: 100, AuthRequestsPerMin: 20, MaxConcurrent: 10, RequestTimeout: time.Second,
+	}})
+	if err := httpcatalog.Register(router, &httpcatalog.Services{
+		Catalog:    service,
+		Scheduling: schedulingcatalog.NewService(db, auth),
+		ScheduleList: httpcatalog.ScheduleListFunc(func(context.Context, identity.Principal, identity.WorkspaceID, schedulingcatalog.ResourceID) ([]httpcatalog.ScheduleBooking, string, error) {
+			return nil, "UTC", nil
+		}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	response := serveAuthorized(router.Handler(), http.MethodDelete, path+"/"+entry.ID, "", token, nil)
 	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "archive") {
 		t.Fatalf("delete = %d %s", response.Code, response.Body.String())
 	}

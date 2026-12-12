@@ -1,0 +1,170 @@
+package agent
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"{{.Module}}/internal/appmodules/base"
+	"{{.Module}}/internal/appmodules/core"
+	coremigrations "{{.Module}}/internal/appmodules/core/migrations"
+	clientmigrations "{{.Module}}/internal/appmodules/clients/migrations"
+	transactionmigrations "{{.Module}}/internal/appmodules/transactions/migrations"
+	"{{.Module}}/internal/clients"
+	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/platform/config"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/transactions"
+)
+
+func TestOptionalAdaptersExposeOnlyTheirMCPTools(t *testing.T) {
+	ctx := context.Background()
+	lookup := config.LookupEnv(func(string) (string, bool) { return "", false })
+	sharedConfig, err := config.LoadSharedFrom(lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agentConfig, err := config.LoadAgentFrom(lookup, sharedConfig.PublicURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientsConfig, err := config.LoadClientsFrom(lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedConfig.Database.SQLitePath = ":memory:"
+	sharedConfig.Database.MaxOpenConns, sharedConfig.Database.MaxIdleConns = 1, 1
+	db, err := database.Open(ctx, sharedConfig.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.MigrateFrom(
+		ctx,
+		db,
+		sharedConfig.Database.Driver,
+		coremigrations.Migrations(),
+		clientmigrations.Migrations(),
+		transactionmigrations.Migrations(),
+	); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.NewService(db, sharedConfig.Database.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "owner@example.com", Password: "long-enough-password", WorkspaceName: "Agent module test",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.CreateAPIToken(ctx, actor, "Agent module test", []identity.Permission{
+		identity.ResourcesRead, identity.ResourcesWrite, identity.MembersRead,
+	}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	clientService := clients.NewService(db, sharedConfig.Database.Driver, auth, clientsConfig.ClientFieldsMaxPerWorkspace)
+	transactionsService := transactions.NewService(db, auth)
+	entry, err := transactionsService.Create(ctx, actor, owner.WorkspaceID, transactions.Input{
+		Description: "Audited sale", Direction: "in", AmountMinor: 1250, Currency: "USD", PaymentMethod: "cash",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Description != "Audited sale" || entry.Direction != "in" || entry.AmountMinor != 1250 || entry.Currency != "USD" || entry.CreatedBy != owner.UserID || entry.ID.String() == "" {
+		t.Fatalf("created transaction = %+v", entry)
+	}
+	entries, err := transactionsService.List(ctx, actor, owner.WorkspaceID, transactions.ListFilter{Page: 1})
+	if err != nil || len(entries) != 1 || entries[0].ID != entry.ID {
+		t.Fatalf("listed transactions = %+v, %v", entries, err)
+	}
+	var auditCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type = 'transactions.entry.created'`, owner.WorkspaceID).Scan(&auditCount); err != nil || auditCount != 1 {
+		t.Fatalf("transaction audit events = %d, %v", auditCount, err)
+	}
+	cases := []struct {
+		name        string
+		withClients bool
+		withTx      bool
+		wantClients bool
+		wantTrans   bool
+	}{
+		{name: "agent only"},
+		{name: "agent and clients", withClients: true, wantClients: true},
+		{name: "agent and clients and transactions", withClients: true, withTx: true, wantClients: true, wantTrans: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			shared := base.NewServices(db, nil, sharedConfig, auth, nil, nil, nil)
+			services, err := Compose(shared, &core.Services{}, agentConfig)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.withClients {
+				if err := ComposeClients(services, clientService); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.withTx {
+				if err := ComposeTransactions(services, transactionsService); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := Register(shared, services); err != nil {
+				t.Fatal(err)
+			}
+			tools := listAgentTools(t, shared.Router.Handler(), token.Secret)
+			hasClients, hasTransactions := false, false
+			for _, tool := range tools {
+				hasClients = hasClients || tool.Name == "clients_list_v1"
+				hasTransactions = hasTransactions || tool.Name == "transactions_list_v1"
+			}
+			if hasClients != tc.wantClients {
+				t.Errorf("clients_list_v1 present = %t, want %t", hasClients, tc.wantClients)
+			}
+			if hasTransactions != tc.wantTrans {
+				t.Errorf("transactions_list_v1 present = %t, want %t", hasTransactions, tc.wantTrans)
+			}
+		})
+	}
+}
+
+func listAgentTools(t *testing.T, handler http.Handler, token string) []*mcp.Tool {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	client := mcp.NewClient(&mcp.Implementation{Name: "agent-module-test", Version: "1"}, nil)
+	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
+		Endpoint:             server.URL + "/mcp",
+		HTTPClient:           &http.Client{Transport: agentAuthTransport{token: token}},
+		DisableStandaloneSSE: true,
+		MaxRetries:           -1,
+	}, nil)
+	if err != nil {
+		t.Fatalf("connect MCP client: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	result, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("list MCP tools: %v", err)
+	}
+	return result.Tools
+}
+
+type agentAuthTransport struct{ token string }
+
+func (transport agentAuthTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	clone := request.Clone(request.Context())
+	clone.Header.Set("Authorization", "Bearer "+transport.token)
+	return http.DefaultTransport.RoundTrip(clone)
+}

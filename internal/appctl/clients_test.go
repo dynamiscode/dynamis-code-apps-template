@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"example.com/dynamis-code/apps-template/internal/appmodules/root"
 	"example.com/dynamis-code/apps-template/internal/bootstrap"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -130,7 +131,7 @@ func newClientsCLI(t *testing.T) (string, func(string) string) {
 	}
 	cfg.Database.SQLitePath = ":memory:"
 	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = 1, 1
-	app, err := bootstrap.New(ctx, cfg)
+	app, err := bootstrap.New(ctx, cfg.Config, root.Plan(cfg))
 	if err != nil {
 		t.Fatal(err)
 	}

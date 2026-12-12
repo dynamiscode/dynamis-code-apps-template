@@ -1,6 +1,6 @@
 # 0001: Go Modular Monolith
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-08-25
 - Owners: template maintainers
 

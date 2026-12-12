@@ -269,6 +269,38 @@ func (s *Service) invitationByID(ctx context.Context, queryer rowQueryer, invita
 	return invitation, nil
 }
 
+// InvitationEmailAvailable is a peek, not a mutation: it reports whether
+// creating an invitation for email would collide with an active one (the
+// ErrActiveInvitation check in createInvitation), excluding excludeID for
+// the replace flow. It writes nothing and audits nothing — in particular it
+// does not expire stale rows the way createInvitation does — so a row past
+// its expiry reads as available here while remaining untouched in storage.
+// Denied actors get ErrForbidden with no audit row, unlike create.
+func (s *Service) InvitationEmailAvailable(
+	ctx context.Context,
+	actor Principal,
+	email string,
+	excludeID InvitationID,
+) (bool, error) {
+	if s.require(ctx, actor, "invitations:create") != nil {
+		return false, ErrForbidden
+	}
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return false, err
+	}
+	var active bool
+	if err := s.queryRow(ctx, s.db, `
+		SELECT EXISTS(SELECT 1 FROM invitations
+		WHERE workspace_id = ? AND lower(active_email) = lower(?)
+		AND id <> ? AND accepted_at IS NULL AND revoked_at IS NULL
+		AND expired_at IS NULL AND expires_at > ?)
+	`, actor.WorkspaceID, email, excludeID, timestamp(s.now().UTC())).Scan(&active); err != nil {
+		return false, err
+	}
+	return !active, nil
+}
+
 func (s *Service) CreateInvitation(
 	ctx context.Context,
 	actor Principal,

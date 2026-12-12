@@ -33,9 +33,8 @@ type Export struct {
 	Excluded    []string     `json:"excluded"`
 }
 
-// ClientSource supplies the client section of an export. Only the Clients
-// profile implements it. Bootstrap passes it to NewService, and generation
-// without that profile passes nil.
+// ClientSource supplies the client section of an export. The Clients module
+// attaches its implementation after Core constructs the shared exporter.
 type ClientSource interface {
 	ExportClients(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (ClientExport, error)
 }
@@ -134,8 +133,8 @@ type Service struct {
 	now        func() time.Time
 }
 
-// NewService takes clients as the client section source for exports. Apps
-// without the Clients profile pass nil, and exports then omit the section.
+// NewService constructs the shared exporter. Apps without Clients pass nil and
+// omit the client section; the Clients module may attach a source with SetClientSource.
 func NewService(
 	db *sql.DB,
 	driver config.DatabaseDriver,
@@ -149,6 +148,10 @@ func NewService(
 		maxRecords: maxRecords, maxBytes: maxBytes,
 		clients: clients, now: time.Now,
 	}
+}
+
+func (s *Service) SetClientSource(source ClientSource) {
+	s.clients = source
 }
 
 func (s *Service) Export(

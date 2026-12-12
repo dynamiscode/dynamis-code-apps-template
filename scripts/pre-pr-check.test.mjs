@@ -23,7 +23,7 @@ test("collects failures, refuses dirty trees, and reports successful checks", (t
   let result = run({ FAIL: "lint" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Failed checks: lint/);
-  assert.match(readFileSync(calls, "utf8"), /template-smoke/);
+  assert.match(readFileSync(calls, "utf8"), /scaffold-smoke/);
   result = run({ DIRTY: "1" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /clean working tree/);

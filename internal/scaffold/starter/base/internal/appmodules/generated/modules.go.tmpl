@@ -1,0 +1,143 @@
+package generated
+
+import (
+	"net/http"
+
+	"{{.Module}}/internal/appmodules/base"
+	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/i18n"
+	appmail "{{.Module}}/internal/platform/mail"
+	"{{.Module}}/internal/realtime"
+	"{{.Module}}/internal/uiapi"
+{{if or .Agent .Files .Clients}}	"{{.Module}}/internal/platform/config"
+{{end}}	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/appmodules/core"
+	coremigrations "{{.Module}}/internal/appmodules/core/migrations"
+{{if .Agent}}	"{{.Module}}/internal/appmodules/agent"
+{{end}}{{if .Clients}}	"{{.Module}}/internal/appmodules/clients"
+	clientsmigrations "{{.Module}}/internal/appmodules/clients/migrations"
+{{end}}{{if .Catalog}}	"{{.Module}}/internal/appmodules/catalog"
+	catalogmigrations "{{.Module}}/internal/appmodules/catalog/migrations"
+{{end}}{{if and .Clients .Catalog}}	catalogclients "{{.Module}}/internal/appmodules/catalog/clients"
+	catalogclientmigrations "{{.Module}}/internal/appmodules/catalog/clients/migrations"
+{{end}}{{if .Files}}	"{{.Module}}/internal/appmodules/files"
+	filesmigrations "{{.Module}}/internal/appmodules/files/migrations"
+{{end}}{{if .Transactions}}	"{{.Module}}/internal/appmodules/transactions"
+	transactionmigrations "{{.Module}}/internal/appmodules/transactions/migrations"
+{{end}})
+
+func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentConfig{{end}}{{if .Files}}, filesConfig config.FilesConfig{{end}}{{if .Clients}}, clientsConfig config.ClientsConfig{{end}}) error {
+{{if .Catalog}}	catalogServices, err := catalog.Compose(baseServices)
+	if err != nil {
+		return err
+	}
+{{end}}	coreServices, err := core.Compose(baseServices)
+	if err != nil {
+		return err
+	}
+{{if .Files}}	fileServices, err := files.Compose(baseServices, filesConfig)
+	if err != nil {
+		return err
+	}
+{{end}}{{if .Clients}}	clientServices, err := clients.Compose(baseServices, coreServices, clientsConfig)
+	if err != nil {
+		return err
+	}
+{{if .Files}}	files.AttachEngagement(clientServices.Engagement, fileServices.Files)
+{{end}}{{end}}{{if and .Clients .Catalog}}	clientCatalogScheduling, err := catalogclients.Compose(baseServices, coreServices, catalogServices, clientServices)
+	if err != nil {
+		return err
+	}
+{{end}}{{if .Catalog}}{{if .Clients}}	scheduleList := catalogclients.NewScheduleListAdapter(clientCatalogScheduling)
+{{else}}	scheduleList := catalog.NewScheduleListAdapter(catalogServices.Scheduling)
+{{end}}	if err := catalog.Register(baseServices, catalogServices, scheduleList); err != nil {
+		return err
+	}
+{{end}}
+{{if .Transactions}}	transactionServices, err := transactions.Compose(baseServices)
+	if err != nil {
+		return err
+	}
+{{end}}{{if .Agent}}	agentServices, err := agent.Compose(baseServices, coreServices, agentConfig)
+	if err != nil {
+		return err
+	}
+{{if .Clients}}	if err := agent.ComposeClients(agentServices, clientServices.Clients); err != nil {
+		return err
+	}
+{{end}}{{if .Transactions}}	if err := agent.ComposeTransactions(agentServices, transactionServices.Transactions); err != nil {
+		return err
+	}
+{{end}}	if err := agent.Register(baseServices, agentServices); err != nil {
+		return err
+	}
+{{end}}	catalog, err := i18n.New()
+	if err != nil {
+		return err
+	}
+	streams := realtime.New(baseServices.Identity, baseServices.Config.HTTP)
+	if err := baseServices.Router.Handle("/notifications/events", http.HandlerFunc(streams.Notifications)); err != nil {
+		return err
+	}
+{{if .Clients}}	if err := baseServices.Router.Handle("/workspaces/{workspaceId}/clients/events", streams.Clients(clientServices.Clients)); err != nil {
+		return err
+	}
+{{end}}
+	opts := []uiapi.Option{
+		uiapi.WithRealtime(streams.Notifications, {{if .Clients}}streams.Clients(clientServices.Clients){{else}}nil{{end}}),
+		uiapi.WithSetupToken(baseServices.Config.Bootstrap.SetupToken),
+		uiapi.WithOIDC(baseServices.OIDC),
+		uiapi.WithPasswordResetDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),
+		uiapi.WithPresetInvitationDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL, appmail.Enabled(baseServices.Mailer)),
+		uiapi.WithInvitationDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),
+		uiapi.WithManagedConnections(coreServices.Mailer),
+		uiapi.WithWebhooks(coreServices.Webhooks),
+		uiapi.WithWorkspaceEmail(coreServices.Mailer),
+		uiapi.WithWorkspaceExport(coreServices.Portability),
+		uiapi.WithProvisioningPublicURL(baseServices.Config.PublicURL),
+		uiapi.WithCurrencySettings(coreServices.Currency),
+		uiapi.WithListViews(coreServices.ListViews, coreServices.ListPreferences),
+		uiapi.WithRoleDetail(baseServices.Identity),
+{{if .Files}}		uiapi.WithFiles(fileServices.Files),
+{{end}}{{if .Clients}}		uiapi.WithIntake(clientServices.Intake),
+		uiapi.WithNewClient(clientServices.Clients),
+		uiapi.WithClientsList(clientServices.Clients),
+		uiapi.WithClientDetail(clientServices.Clients),
+		uiapi.WithClientFields(clientServices.Clients),
+		uiapi.WithNewEngagement(clientServices.Engagement, clientServices.Clients),
+		uiapi.WithEngagementsList(clientServices.Engagement),
+		uiapi.WithEngagementDetail(clientServices.Engagement, clientServices.Clients{{if .Files}}, fileServices.Files{{end}}),
+{{end}}{{if .Catalog}}		uiapi.WithCatalog(catalogServices.Catalog, coreServices.Currency),
+{{end}}{{if .Transactions}}		uiapi.WithPaymentMethods(transactionServices.Transactions),
+		uiapi.WithTransactionSettings(transactionServices.Transactions),
+		uiapi.WithExpenseCategories(transactionServices.Transactions),
+		uiapi.WithTransactions(transactionServices.Transactions, clientServices.Clients),
+{{end}}{{if and .Clients .Catalog}}		uiapi.WithReminderAuthority(clientCatalogScheduling),
+{{end}}{{if .Catalog}}		uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, {{if .Clients}}clientCatalogScheduling{{else}}nil{{end}}, catalogServices.Catalog),
+{{end}}	}
+{{if .Agent}}	if agentConfig.MCP.OAuthBuiltIn {
+		opts = append(opts, uiapi.WithMCPOAuth(agentConfig.MCP.OAuthResourceURL))
+	}
+{{end}}{{if .Clients}}	handler := uiapi.NewWithEngagement(baseServices.Identity, clientServices.Engagement, baseServices.Config.PrivateUIServiceCredential, baseServices.Config.PublicURL, opts...)
+{{else}}	handler := uiapi.New(baseServices.Identity, baseServices.Config.PrivateUIServiceCredential, baseServices.Config.PublicURL, opts...)
+{{end}}	if err := baseServices.Router.Handle("/_internal/ui/v1/", handler); err != nil {
+		return err
+	}
+	return nil
+}
+
+func Plan({{if .Agent}}agentConfig config.AgentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig config.FilesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig config.ClientsConfig{{end}}) bootstrap.Plan {
+	return bootstrap.Plan{
+		Migrations: []database.MigrationSource{
+			coremigrations.Migrations(),
+{{if .Catalog}}			catalogmigrations.Migrations(),
+{{end}}{{if .Files}}			filesmigrations.Migrations(),
+{{end}}{{if .Clients}}			clientsmigrations.Migrations(),
+{{end}}{{if and .Clients .Catalog}}			catalogclientmigrations.Migrations(),
+{{end}}{{if .Transactions}}			transactionmigrations.Migrations(),
+{{end}}		},
+		Compose: func(baseServices *base.Services) error {
+			return Compose(baseServices{{if .Agent}}, agentConfig{{end}}{{if .Files}}, filesConfig{{end}}{{if .Clients}}, clientsConfig{{end}})
+		},
+	}
+}

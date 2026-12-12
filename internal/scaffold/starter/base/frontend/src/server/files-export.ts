@@ -1,0 +1,37 @@
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { privateUIFetch, sessionCookieName } from './private-ui'
+import type { components } from './private-ui-schema'
+import { clearSessionCookies } from './session'
+
+type ExportPage = components['schemas']['FilesExportPage']
+type ExportResult = { status: 'ok'; page: ExportPage } | { status: 'signed-out' | 'denied' | 'unavailable' | 'invalid' }
+
+export const loadFilesExport = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId: number; page: string }) => input)
+  .handler(async ({ data }): Promise<ExportResult> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const response = await privateUIFetch({
+      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/files/export?page=${encodeURIComponent(data.page)}`,
+      method: 'GET', session: getCookies()[sessionCookieName], requestId: getRequestHeader('x-request-id'),
+    })
+    if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
+    if (response.status === 403) return { status: 'denied' }
+    if (response.status === 400) return { status: 'invalid' }
+    if (!response.ok) return { status: 'unavailable' }
+    return { status: 'ok', page: (await response.json()) as ExportPage }
+  })
+
+export const fetchExportFile = createServerOnlyFn(async (workspaceId: number, fileId: string): Promise<Response> => {
+  const response = await privateUIFetch({
+    path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/files/export/${encodeURIComponent(fileId)}/download`,
+    method: 'GET', session: getCookies()[sessionCookieName], requestId: getRequestHeader('x-request-id'),
+  })
+  if (response.status === 401) clearSessionCookies()
+  const headers = new Headers({ 'Cache-Control': 'private, no-store' })
+  if (response.ok) for (const name of ['Content-Type', 'Content-Disposition', 'Content-Length']) {
+    const value = response.headers.get(name)
+    if (value) headers.set(name, value)
+  }
+  return new Response(response.ok ? response.body : null, { status: response.status, headers })
+})

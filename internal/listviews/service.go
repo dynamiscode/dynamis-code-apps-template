@@ -372,6 +372,10 @@ func (s *Service) authorizeList(ctx context.Context, actor identity.Principal, w
 		_, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "files:read")
 		return err
 	}
+	if listKey == ListMembers {
+		_, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.MembersRead)
+		return err
+	}
 	_, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead)
 	return err
 }
@@ -387,6 +391,10 @@ func (s *Service) authorizeListInTx(ctx context.Context, tx *sql.Tx, actor ident
 	}
 	if listKey == ListFiles {
 		_, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:read")
+		return err
+	}
+	if listKey == ListMembers {
+		_, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.MembersRead)
 		return err
 	}
 	_, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead)

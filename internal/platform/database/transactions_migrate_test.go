@@ -34,7 +34,7 @@ func TestTransactionsClientErasureMigrationPreservesEntries(t *testing.T) {
 		}
 		legacy[path] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, config.SQLite, legacy); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: legacy}); err != nil {
 		t.Fatal(err)
 	}
 	for _, query := range []string{
