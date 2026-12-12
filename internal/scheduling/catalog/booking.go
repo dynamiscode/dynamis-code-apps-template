@@ -46,9 +46,9 @@ func (s *Service) requireFeatureInTx(ctx context.Context, tx *sql.Tx, workspace 
 }
 
 var (
-	ErrNoDuration       = errors.New("catalog entry has no duration")
-	ErrOverlap          = errors.New("booking overlaps another booking")
-	ErrOutsideHours     = errors.New("booking is outside working hours")
+	ErrNoDuration        = errors.New("catalog entry has no duration")
+	ErrOverlap           = errors.New("booking overlaps another booking")
+	ErrOutsideHours      = errors.New("booking is outside working hours")
 	ErrInvalidTransition = errors.New("invalid booking transition")
 	ErrInvalidInput      = schedulingmodel.ErrInvalidInput
 	ErrNotFound          = schedulingmodel.ErrNotFound
@@ -80,13 +80,13 @@ func ParseBookingID(value string) BookingID {
 }
 
 type Booking struct {
-	ID         BookingID          `json:"id"`
+	ID         BookingID                  `json:"id"`
 	ResourceID schedulingmodel.ResourceID `json:"resourceId"`
-	EntryID    catalogmodel.EntryID `json:"entryId,omitempty"`
-	EntryName  string             `json:"entryName,omitempty"`
-	Start      time.Time          `json:"start"`
-	End        time.Time          `json:"end"`
-	Status     BookingStatus      `json:"status"`
+	EntryID    catalogmodel.EntryID       `json:"entryId,omitempty"`
+	EntryName  string                     `json:"entryName,omitempty"`
+	Start      time.Time                  `json:"start"`
+	End        time.Time                  `json:"end"`
+	Status     BookingStatus              `json:"status"`
 }
 
 const bookingTimeLayout = "2006-01-02T15:04:05.000000000Z"
