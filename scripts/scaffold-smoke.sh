@@ -263,7 +263,7 @@ PRIVATE_UI_API_URL="http://127.0.0.1:$(cat "$work/api-port")" \
   npm --prefix "$root/frontend" run dev -- --host 127.0.0.1 --port 3002 >"$work/ssr-frontend.log" 2>&1 &
 front_pid=$!
 for attempt in $(seq 1 40); do
-  if curl --fail --silent --include --cookie '__Host-session=ssr-session-secret; __Host-csrf=csrf-secret; unrelated=private-marker' \
+  if curl --fail --silent --include --cookie 'session=ssr-session-secret; csrf=csrf-secret; unrelated=private-marker' \
     http://127.0.0.1:3002/ >"$work/ssr-response"; then break; fi
   kill -0 "$front_pid" 2>/dev/null || { cat "$work/ssr-frontend.log" >&2; exit 1; }
   sleep 0.25
