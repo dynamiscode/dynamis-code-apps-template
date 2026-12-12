@@ -848,6 +848,24 @@ func validateEvents(values []string) ([]string, error) {
 	return result, nil
 }
 
+// InputFieldErrors names the create fields that fail the same validation
+// Create applies, in name, url, events order. Empty means valid. Adapters
+// use it to report per-field errors; Create stays authoritative.
+func InputFieldErrors(name, rawURL string, events []string) []string {
+	var fields []string
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" || len(trimmed) > maxWebhookNameLength {
+		fields = append(fields, "name")
+	}
+	if _, err := validateURL(rawURL); err != nil {
+		fields = append(fields, "url")
+	}
+	if _, err := validateEvents(events); err != nil {
+		fields = append(fields, "events")
+	}
+	return fields
+}
+
 func encodeEvents(values []string) string {
 	encoded, _ := json.Marshal(values)
 	return string(encoded)

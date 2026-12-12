@@ -39,14 +39,22 @@ type StageInput struct {
 	Kind string `json:"kind"`
 }
 
+type AgreementFileLookup func(context.Context, *sql.Tx, identity.WorkspaceID, string) (int64, error)
+
 type Service struct {
-	db     *sql.DB
-	driver config.DatabaseDriver
-	auth   *identity.Service
+	db                  *sql.DB
+	driver              config.DatabaseDriver
+	auth                *identity.Service
+	agreementFileLookup AgreementFileLookup
 }
 
 func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service) *Service {
 	return &Service{db: db, driver: driver, auth: auth}
+}
+
+// SetAgreementFileLookup attaches the optional Files capability.
+func (s *Service) SetAgreementFileLookup(lookup AgreementFileLookup) {
+	s.agreementFileLookup = lookup
 }
 
 func (s *Service) CreateStage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input StageInput, audit identity.AuditContext) (Stage, error) {

@@ -1,0 +1,88 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import type {
+  CreateProvisioningCredentialRequest,
+  ProvisioningCredentialResult,
+  RevokeProvisioningCredentialRequest,
+  SetProvisioningDefaultRoleRequest,
+  WorkspaceProvisioningContext,
+} from './private-ui-types'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionCookies } from './session'
+
+export type WorkspaceProvisioningLoadResult =
+  | { status: 'ok'; context: WorkspaceProvisioningContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+const provisioningPath = (workspaceId: number) =>
+  `/_internal/ui/v1/workspaces/${workspaceId}/settings/provisioning`
+
+export const loadWorkspaceProvisioning = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data }): Promise<WorkspaceProvisioningLoadResult> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const cookies = getCookies()
+    const response = await privateUIFetch({
+      path: provisioningPath(data.workspaceId),
+      method: 'GET',
+      session: cookies[sessionCookieName],
+      requestId: getRequestHeader('x-request-id'),
+    })
+    if (response.status === 401) {
+      clearSessionCookies()
+      return { status: 'signed-out' }
+    }
+    if (response.status === 403) return { status: 'denied' }
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      throw new Error(problem?.detail ?? 'Unable to load SCIM provisioning')
+    }
+    return {
+      status: 'ok',
+      context: (await response.json()) as WorkspaceProvisioningContext,
+      csrf: cookies[csrfCookieName] ?? null,
+    }
+  })
+
+export type WorkspaceProvisioningOutcome =
+  | { status: number; result: ProvisioningCredentialResult | null; problem: { code?: string; detail?: string } | null }
+
+async function provisioningPost(
+  path: string,
+  csrf: string,
+  body: CreateProvisioningCredentialRequest | RevokeProvisioningCredentialRequest | SetProvisioningDefaultRoleRequest,
+): Promise<WorkspaceProvisioningOutcome> {
+  setResponseHeader('Cache-Control', 'private, no-store')
+  const response = await privateUIFetch({
+    path,
+    method: 'POST',
+    session: getCookies()[sessionCookieName],
+    csrf,
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+    body: JSON.stringify(body),
+  })
+  if (response.status === 401) clearSessionCookies()
+  if (!response.ok)
+    return { status: response.status, result: null, problem: ((await readProblem(response)) ?? null) as WorkspaceProvisioningOutcome['problem'] }
+  return { status: response.status, result: (await response.json()) as ProvisioningCredentialResult, problem: null }
+}
+
+export const createProvisioningCredential = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; body: CreateProvisioningCredentialRequest; csrf: string }) => input)
+  .handler(async ({ data }): Promise<WorkspaceProvisioningOutcome> =>
+    provisioningPost(`${provisioningPath(data.workspaceId)}/create`, data.csrf, data.body),
+  )
+
+export const revokeProvisioningCredential = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; body: RevokeProvisioningCredentialRequest; csrf: string }) => input)
+  .handler(async ({ data }): Promise<WorkspaceProvisioningOutcome> =>
+    provisioningPost(`${provisioningPath(data.workspaceId)}/revoke`, data.csrf, data.body),
+  )
+
+export const setProvisioningDefaultRole = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; body: SetProvisioningDefaultRoleRequest; csrf: string }) => input)
+  .handler(async ({ data }): Promise<WorkspaceProvisioningOutcome> =>
+    provisioningPost(`${provisioningPath(data.workspaceId)}/default-role`, data.csrf, data.body),
+  )

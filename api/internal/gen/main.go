@@ -10,6 +10,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"example.com/dynamis-code/apps-template/api"
 )
 
 type document struct {
@@ -28,8 +30,16 @@ type route struct {
 }
 
 func main() {
-	raw, err := os.ReadFile("openapi.json")
+	names := os.Args[1:]
+	if len(names) == 0 {
+		names = []string{"core", "files", "clients", "catalog", "transactions"}
+	}
+	raw, err := api.Compose(names...)
 	if err != nil {
+		fail(err)
+	}
+	raw = append(raw, '\n')
+	if err := os.WriteFile("openapi.json", raw, 0o644); err != nil {
 		fail(err)
 	}
 	var spec document

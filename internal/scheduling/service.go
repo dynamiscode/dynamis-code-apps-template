@@ -1,30 +1,23 @@
-// Package scheduling owns workspace bookable resources.
+// Package scheduling owns workspace resource and working-hours management.
 package scheduling
 
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"errors"
 	"strings"
 	"time"
 	_ "time/tzdata"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
-	"example.com/dynamis-code/apps-template/internal/platform/id"
+	schedulingmodel "example.com/dynamis-code/apps-template/internal/scheduling/model"
 )
 
-var ErrInvalidInput = errors.New("invalid scheduling resource")
-var ErrNotFound = errors.New("scheduling resource not found")
+var ErrInvalidInput = schedulingmodel.ErrInvalidInput
+var ErrNotFound = schedulingmodel.ErrNotFound
 
-type ResourceID int64
+type ResourceID = schedulingmodel.ResourceID
 
-func (v ResourceID) String() string               { return id.EncodeKey(id.TypeSchedulingResource, int64(v)) }
-func (v ResourceID) MarshalJSON() ([]byte, error) { return json.Marshal(v.String()) }
-func ParseResourceID(s string) ResourceID {
-	v, _ := id.DecodeKey(id.TypeSchedulingResource, s)
-	return ResourceID(v)
-}
+func ParseResourceID(value string) ResourceID { return schedulingmodel.ParseResourceID(value) }
 
 type Resource struct {
 	ID           ResourceID       `json:"id"`
@@ -146,9 +139,6 @@ func (s *Service) write(ctx context.Context, actor identity.Principal, workspace
 		return err
 	}
 	defer tx.Rollback()
-	if err := s.requireFeatureInTx(ctx, tx, workspace, "catalog"); err != nil {
-		return err
-	}
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, permission); err != nil {
 		return err
 	}
@@ -156,17 +146,6 @@ func (s *Service) write(ctx context.Context, actor identity.Principal, workspace
 		return err
 	}
 	return tx.Commit()
-}
-
-func (s *Service) requireFeatureInTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, feature string) error {
-	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, feature)
-	if err != nil {
-		return err
-	}
-	if !available {
-		return identity.ErrForbidden
-	}
-	return nil
 }
 
 func validResource(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, name string, user *identity.UserID) error {

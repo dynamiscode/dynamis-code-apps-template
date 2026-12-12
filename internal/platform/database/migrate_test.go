@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"io/fs"
 	"path/filepath"
 	"strconv"
@@ -87,7 +88,7 @@ func TestSQLiteBackgroundJobsMigrationBackfillsPendingWebhook(t *testing.T) {
 		legacy[name] = &fstest.MapFile{Data: data}
 	}
 	ctx := context.Background()
-	if err := migrateFS(ctx, db, config.SQLite, legacy); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: legacy}); err != nil {
 		t.Fatal(err)
 	}
 	var workspaceID int64
@@ -139,6 +140,70 @@ func TestSQLiteBackgroundJobsMigrationBackfillsPendingWebhook(t *testing.T) {
 		t.Fatalf("backfilled job = %d, %d, %q, %q, %q, %q, %d", jobID, gotWorkspaceID, kind, key, payload, status, attempts)
 	}
 }
+func TestMigrateFromSelectedMigrationSource(t *testing.T) {
+	t.Parallel()
+
+	db, err := Open(context.Background(), config.Database{
+		Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "app.db"),
+		MaxOpenConns: 1, MaxIdleConns: 1,
+	})
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+
+	const migrationID = "11111111-1111-4111-8111-111111111111"
+	selected := MigrationSource{
+		FS: fstest.MapFS{
+			"migration_reviews.json": {Data: []byte(`{"reviews":[]}`)},
+			streamFile("template", "20260101000000", migrationID, "selected"): {
+				Data: []byte("CREATE TABLE selected_feature (id INTEGER PRIMARY KEY, hook TEXT);"),
+			},
+		},
+		Hooks: []MigrationHook{{
+			ID: migrationID,
+			Apply: func(ctx context.Context, tx *sql.Tx, _ config.DatabaseDriver) error {
+				_, err := tx.ExecContext(ctx, "INSERT INTO selected_feature (id, hook) VALUES (1, 'applied')")
+				return err
+			},
+		}},
+	}
+	if err := MigrateFrom(context.Background(), db, config.SQLite, selected); err != nil {
+		t.Fatalf("MigrateFrom() error = %v", err)
+	}
+
+	var got string
+	if err := db.QueryRow("SELECT hook FROM selected_feature WHERE id = 1").Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "applied" {
+		t.Fatalf("hook value = %q, want applied", got)
+	}
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'omitted_feature'").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("omitted feature table count = %d, want 0", count)
+	}
+}
+
+func TestMigrateFromRejectsDuplicateMigrationID(t *testing.T) {
+	t.Parallel()
+
+	first := MigrationSource{FS: fstest.MapFS{
+		"migration_reviews.json": {Data: []byte(`{"reviews":[]}`)},
+		streamFile("template", "20240101000000", identityA, "first"): migrationSQL("SELECT 1"),
+	}}
+	second := MigrationSource{FS: fstest.MapFS{
+		"migration_reviews.json": {Data: []byte(`{"reviews":[]}`)},
+		streamFile("company", "20240102000000", identityA, "second"): migrationSQL("SELECT 2"),
+	}}
+	err := MigrateFrom(context.Background(), nil, config.SQLite, first, second)
+	if err == nil {
+		t.Fatal("MigrateFrom() accepted duplicate migration ID")
+	}
+}
 
 func TestLoadMigrationsRejectsDuplicateID(t *testing.T) {
 	t.Parallel()
@@ -164,11 +229,11 @@ func TestSQLiteMigrationFailureRollsBack(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	err = migrateFS(context.Background(), db, config.SQLite, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
+	err = migrateFS(context.Background(), db, config.SQLite, MigrationSource{FS: fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
 		"migrations/template_20260101000000_11111111-1111-4111-8111-111111111111_interrupted.sql": {Data: []byte(
 			"CREATE TABLE interrupted (id TEXT); INSERT INTO missing_table VALUES (1);",
 		)},
-	})
+	}})
 	if err == nil {
 		t.Fatal("migrateFS() error = nil, want failure")
 	}

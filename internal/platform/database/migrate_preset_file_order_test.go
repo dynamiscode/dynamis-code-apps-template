@@ -78,7 +78,7 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 			first[path] = &fstest.MapFile{Data: data}
 		}
 	}
-	if err := migrateFS(ctx, db, driver, base); err != nil {
+	if err := migrateFS(ctx, db, driver, MigrationSource{FS: base}); err != nil {
 		t.Fatal(err)
 	}
 	var workspace int64
@@ -118,7 +118,7 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	if err := db.QueryRowContext(ctx, Rebind(driver, `INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, secret_hash, created_at, expires_at) VALUES (?, ?, 'recipient@example.com', 'hash', '2026', '2030') RETURNING id`), workspace, user).Scan(&invitation); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrateFS(ctx, db, driver, first); err != nil {
+	if err := migrateFS(ctx, db, driver, MigrationSource{FS: first}); err != nil {
 		t.Fatal(err)
 	}
 	if presetsFirst {

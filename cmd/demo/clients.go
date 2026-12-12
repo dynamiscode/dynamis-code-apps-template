@@ -9,12 +9,12 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
-func seedClients(ctx context.Context, db *sql.DB, cfg config.Config, auth *identity.Service, workspaceID identity.WorkspaceID, userID identity.UserID) error {
+func seedClients(ctx context.Context, db *sql.DB, cfg config.Config, clientsConfig config.ClientsConfig, auth *identity.Service, workspaceID identity.WorkspaceID, userID identity.UserID) error {
 	actor, err := auth.Authorize(ctx, userID, workspaceID, identity.WorkspaceUpdate)
 	if err != nil {
 		return err
 	}
-	return seedLeadSource(ctx, clients.NewService(db, cfg.Database.Driver, auth, cfg.Data.ClientFieldsMaxPerWorkspace), actor, workspaceID)
+	return seedLeadSource(ctx, clients.NewService(db, cfg.Database.Driver, auth, clientsConfig.ClientFieldsMaxPerWorkspace), actor, workspaceID)
 }
 
 func seedLeadSource(ctx context.Context, service *clients.Service, actor identity.Principal, workspaceID identity.WorkspaceID) error {

@@ -57,7 +57,7 @@ func testFileAccountingUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseD
 		}
 		before[path] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, driver, before); err != nil {
+	if err := migrateFS(ctx, db, driver, MigrationSource{FS: before}); err != nil {
 		t.Fatal(err)
 	}
 	var workspace, file int64
@@ -147,7 +147,7 @@ func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 		}
 		before[path] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, driver, before); err != nil {
+	if err := migrateFS(ctx, db, driver, MigrationSource{FS: before}); err != nil {
 		t.Fatal(err)
 	}
 	var user, workspace int64
@@ -175,7 +175,7 @@ func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 		}
 	}
 	before[streamFile("template", "20210101000000", "11111111-1111-4111-8111-111111111111", "interrupted")] = migrationSQL("UPDATE workspace_members SET role = 'viewer'; INSERT INTO missing_table VALUES (1);")
-	if err := migrateFS(ctx, db, driver, before); err == nil {
+	if err := migrateFS(ctx, db, driver, MigrationSource{FS: before}); err == nil {
 		t.Fatal("interrupted upgrade unexpectedly succeeded")
 	}
 	var preserved int

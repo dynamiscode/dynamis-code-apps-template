@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --shadcn-background: oklch(100% 0 0);
+  --shadcn-foreground: oklch(21% 0.006 285.885);
+  --shadcn-muted: oklch(98% 0 0);
+  --shadcn-border: oklch(95% 0 0);
+  --shadcn-primary: oklch(45% 0.24 277.023);
+  --shadcn-primary-foreground: oklch(93% 0.034 272.788);
+  --shadcn-secondary: oklch(54% 0.241 354.308);
+  --shadcn-secondary-foreground: oklch(94% 0.028 342.258);
+  --shadcn-accent: oklch(77% 0.152 181.912);
+  --shadcn-accent-foreground: oklch(38% 0.063 188.416);
+  --shadcn-destructive: oklch(71% 0.194 13.428);
+  --shadcn-destructive-foreground: oklch(27% 0.105 12.094);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --shadcn-background: oklch(25.33% 0.016 252.42);
+    --shadcn-foreground: oklch(97.807% 0.029 256.847);
+    --shadcn-muted: oklch(23.26% 0.014 253.1);
+    --shadcn-border: oklch(21.15% 0.012 254.09);
+    --shadcn-primary: oklch(66% 0.233 277.117);
+    --shadcn-primary-foreground: oklch(18% 0.03 272.314);
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --shadcn-background: oklch(25.33% 0.016 252.42);
+  --shadcn-foreground: oklch(97.807% 0.029 256.847);
+  --shadcn-muted: oklch(23.26% 0.014 253.1);
+  --shadcn-border: oklch(21.15% 0.012 254.09);
+  --shadcn-primary: oklch(66% 0.233 277.117);
+  --shadcn-primary-foreground: oklch(18% 0.03 272.314);
+  --shadcn-secondary: oklch(54% 0.241 354.308);
+  --shadcn-secondary-foreground: oklch(94% 0.028 342.258);
+  --shadcn-accent: oklch(77% 0.152 181.912);
+  --shadcn-accent-foreground: oklch(38% 0.063 188.416);
+  --shadcn-destructive: oklch(71% 0.194 13.428);
+  --shadcn-destructive-foreground: oklch(27% 0.105 12.094);
+}
+
+@theme inline {
+  --color-background: var(--shadcn-background);
+  --color-foreground: var(--shadcn-foreground);
+  --color-card: var(--shadcn-background);
+  --color-card-foreground: var(--shadcn-foreground);
+  --color-muted: var(--shadcn-muted);
+  --color-border: var(--shadcn-border);
+  --color-primary: var(--shadcn-primary);
+  --color-primary-foreground: var(--shadcn-primary-foreground);
+  --color-secondary: var(--shadcn-secondary);
+  --color-secondary-foreground: var(--shadcn-secondary-foreground);
+  --color-destructive: var(--shadcn-destructive);
+  --color-destructive-foreground: var(--shadcn-destructive-foreground);
+  --color-success: oklch(76% 0.177 163.223);
+  --color-success-content: oklch(37% 0.077 168.94);
+  --color-warning: oklch(82% 0.189 84.429);
+  --color-warning-content: oklch(41% 0.112 45.904);
+  --color-muted-foreground: color-mix(in oklab, var(--shadcn-foreground) 65%, transparent);
+  --color-accent: var(--shadcn-accent);
+  --color-accent-foreground: var(--shadcn-accent-foreground);
+  --color-input: color-mix(in oklab, var(--shadcn-foreground) 60%, var(--shadcn-background));
+  --color-ring: var(--shadcn-primary);
+}
+
+body {
+  background: var(--shadcn-background);
+  color: var(--shadcn-foreground);
+}
+
+/* Skip link: visually hidden until focused, then first in tab order. */
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: 60;
+  transition: top 0.15s ease-out;
+}
+.skip-link:focus-visible {
+  top: 0.75rem;
+}
+
+/* Marker classes used by settings and invitation pages. These classes were
+   dead before ac79941d (no CSS definition, verified pre-change); the
+   definitions below intentionally match the sibling utility bundles
+   (.eyebrowClass etc.). Deliberate visual fix, not byte-identical. */
+.settings-panel {
+  background: var(--shadcn-background);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
+.eyebrow {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--shadcn-foreground) 70%, transparent);
+}
+.settings-intro {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: color-mix(in oklab, var(--shadcn-foreground) 80%, transparent);
+}
+.status-line {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: color-mix(in oklab, var(--shadcn-foreground) 80%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--shadcn-foreground);
+  outline-offset: 2px;
+}
+
+/* Headings focused programmatically on mount/navigation get no focus box;
+   the global :focus-visible rule above otherwise overrides outline-none. */
+h1[tabindex="-1"]:focus-visible,
+h2[tabindex="-1"]:focus-visible,
+h3[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

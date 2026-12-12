@@ -18,6 +18,13 @@ var numericHistory = regexp.MustCompile(`(?i)\bschema_migrations\b`)
 
 const migrationRunner = "internal/platform/database/migrate.go"
 const foundation = "internal/platform/database/migrations/template_20200101000001_88b68a73-fa0c-4a31-bbb5-fff5b05284b5_foundation.sql"
+
+// The synced template copies carry identical legacy foundation content.
+var foundationCopies = map[string]bool{
+	"internal/appmodules/core/migrations/migrations/template_20200101000001_88b68a73-fa0c-4a31-bbb5-fff5b05284b5_foundation.sql":                                true,
+	"internal/scaffold/starter/base/internal/appmodules/core/migrations/migrations/template_20200101000001_88b68a73-fa0c-4a31-bbb5-fff5b05284b5_foundation.sql": true,
+}
+
 const foundationSQL = "CREATE TABLE IF NOT EXISTS schema_migrations (\n    version BIGINT PRIMARY KEY,\n    applied_at TEXT NOT NULL\n);"
 
 func literalString(expr ast.Expr) (string, bool) {
@@ -99,7 +106,7 @@ func check(root string) error {
 			if err != nil {
 				return err
 			}
-			if numericHistory.Match(data) && !(rel == foundation && strings.TrimSpace(string(data)) == foundationSQL) {
+			if numericHistory.Match(data) && !((rel == foundation || foundationCopies[rel]) && strings.TrimSpace(string(data)) == foundationSQL) {
 				violations = append(violations, rel)
 			}
 			return nil

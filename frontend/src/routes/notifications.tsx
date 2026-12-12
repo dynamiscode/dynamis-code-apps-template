@@ -1,0 +1,381 @@
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { z } from 'zod'
+import { useMutation, useQueryClient, useSuspenseInfiniteQuery } from '@tanstack/react-query'
+import { useServerFn } from '@tanstack/react-start'
+import { useAsyncThrottler } from '@tanstack/react-pacer'
+import { markNotificationRead, NOTIFICATIONS_MAX_PAGES, notificationsInfiniteOptions } from '../server/notifications'
+import type { NotificationFilter, NotificationsLoadResult } from '../server/notifications'
+import type { Notification, NotificationsContext } from '../server/private-ui-types'
+import { Alert } from '../components/ui/alert'
+import { Badge } from '../components/ui/badge'
+import { Button, buttonVariants } from '../components/ui/button'
+import { RoutePending } from '../lib/route-boundaries'
+import { createLabels, useLocale, formatDateTimeMedium, type Locale } from '../lib/locale'
+import { loginReturnTo, throwSignedOut } from '../lib/auth-redirects'
+import { headingPageClass, eyebrowClass, headingSectionClass } from '../lib/table-classes'
+
+
+const LABELS = createLabels({
+    eyebrow: 'Account', title: 'Notifications',
+    description: 'Recent account, workspace, and security updates appear here.',
+    unread: 'Unread', read: 'Read', all: 'All',
+    markRead: 'Mark as read', markingRead: 'Marking as read…',
+    markedRead: 'Notification marked as read.',
+    markReadUnavailable: 'This notification is no longer available.',
+    unableMarkRead: 'Unable to mark this notification as read. Please try again.',
+    emptyAll: 'No notifications.',
+    emptyUnread: 'No unread notifications.',
+    emptyRead: 'No read notifications.',
+    emptyDescription: 'Updates you receive will appear here. You can change delivery preferences in your account.',
+    managePreferences: 'Manage notification preferences',
+    viewClient: 'View client',
+    previous: 'Previous', next: 'Next',
+    page: 'Page', of: 'of',
+    loadMore: 'Load more', loadingMore: 'Loading…',
+    unableLoadMore: 'Unable to load more notifications. Please try again.',
+    capNotice: 'Showing the 100 most recent — reload to load older.',
+    notificationsNav: 'Notification filters', paginationNav: 'Notification pages',
+}, {
+    eyebrow: 'Cuenta', title: 'Notificaciones',
+    description: 'Aquí aparecen las actualizaciones recientes de tu cuenta y tus espacios de trabajo.',
+    unread: 'No leídas', read: 'Leídas', all: 'Todas',
+    markRead: 'Marcar como leída', markingRead: 'Marcando como leída…',
+    markedRead: 'Notificación marcada como leída.',
+    markReadUnavailable: 'Esta notificación ya no está disponible.',
+    unableMarkRead: 'No se pudo marcar esta notificación como leída. Inténtalo de nuevo.',
+    emptyAll: 'No hay notificaciones.',
+    emptyUnread: 'No hay notificaciones no leídas.',
+    emptyRead: 'No hay notificaciones leídas.',
+    emptyDescription: 'Las actualizaciones que recibas aparecerán aquí. Puedes cambiar tus preferencias de entrega en tu cuenta.',
+    managePreferences: 'Administrar preferencias de notificaciones',
+    viewClient: 'Ver cliente',
+    previous: 'Anterior', next: 'Siguiente',
+    page: 'Página', of: 'de',
+    loadMore: 'Cargar más', loadingMore: 'Cargando…',
+    unableLoadMore: 'No se pudieron cargar más notificaciones. Inténtalo de nuevo.',
+    capNotice: 'Mostrando las 100 más recientes: recarga para cargar las anteriores.',
+    notificationsNav: 'Filtros de notificaciones', paginationNav: 'Páginas de notificaciones',
+  })
+
+const PAGE_SIZE = 20
+
+
+// catch+prefault: missing/invalid -> default (key always present, as manual validator).
+// page: manual typeof guard accepted only number|string; booleans/arrays fell back to 1.
+const notificationsSearchSchema = z.object({
+  filter: z.enum(['all', 'unread', 'read']).catch('all').prefault('all'),
+  page: z.union([z.number(), z.string()]).transform((value) => {
+    const page = Number(value)
+    return Number.isInteger(page) && page > 0 ? page : 1
+  }).catch(1).prefault(1),
+})
+
+
+export const Route = createFileRoute('/notifications')({
+  validateSearch: notificationsSearchSchema,
+
+  loaderDeps: ({ search }) => ({ filter: search.filter, page: search.page }),
+  loader: async ({ deps, context }) => {
+    // QUERY-10/11/17 + ADR0028: mandatory awaited infiniteQuery prefetch of
+    // the first page (the SSR ?page=N page, 1 by default) so SSR/no-JS
+    // render is unchanged and the suspense read in the component resolves
+    // synchronously at commit; later pages append client-side only.
+    // Signed-out first page still redirects here (never reaches the
+    // component); a failed load propagates to the error boundary as before.
+    const result = await context.queryClient.infiniteQuery(
+      notificationsInfiniteOptions({ filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE }),
+    )
+    if (result.pages[0]?.status === 'signed-out') throwSignedOut({ returnTo: '/notifications' })
+    return result
+  },
+  head: () => ({ meta: [{ title: 'Notifications' }] }),
+  pendingComponent: RoutePending,
+  component: NotificationsPage,
+})
+
+function formatDate(locale: Locale, iso: string): string {
+  return formatDateTimeMedium(locale, iso)
+}
+
+
+function NotificationsPage() {
+  const loaderData = Route.useLoaderData()
+  const search = Route.useSearch()
+  // QUERY-10/11 (this route): useSuspenseInfiniteQuery over the same options
+  // the loader prefetched via queryClient.infiniteQuery (mandatory, awaited),
+  // so the dehydrated cache entry renders identically. Search params stay
+  // the source of truth for the feed's first page; appended pages are cache
+  // state only. placeholderData/keepPreviousData is not offered by the
+  // suspense hook (QUERY-12's previous-page painting): a filter/page switch
+  // suspends to the route pendingComponent inside the shell instead. The
+  // loader's signed-out redirect above means a signed-out first page never
+  // commits here; a later refetch returning it keeps the loader-provided
+  // ok view (no ok pages in the query result -> loader pages), as before.
+  const infiniteQuery = useSuspenseInfiniteQuery(
+    notificationsInfiniteOptions({ filter: search.filter, page: search.page, pageSize: PAGE_SIZE }),
+  )
+  type OkPage = Extract<NotificationsLoadResult, { status: 'ok' }>
+  const okQueryPages = infiniteQuery.data.pages.filter(
+    (page): page is OkPage => page.status === 'ok',
+  )
+  const okPages = okQueryPages.length > 0
+    ? okQueryPages
+    : loaderData.pages.filter((page): page is OkPage => page.status === 'ok')
+  // ADR0028 term 4: page-param fetching over a live feed can repeat a row
+  // across a boundary; never render duplicate ids.
+  const notifications: Notification[] = []
+  const seenIds = new Set<string>()
+  for (const okPage of okPages) {
+    for (const notification of okPage.context.notifications) {
+      if (!seenIds.has(notification.id)) {
+        seenIds.add(notification.id)
+        notifications.push(notification)
+      }
+    }
+  }
+  const firstContext = okPages[0]?.context
+  const lastContext = okPages[okPages.length - 1]?.context ?? firstContext
+  const locale = useLocale()
+  const labels = LABELS[locale]
+  const queryClient = useQueryClient()
+  const csrf = okPages[0]?.csrf ?? ''
+  // Load-more is JS-only enhancement: render it only after hydration so
+  // SSR/no-JS markup stays byte-identical to the links-only page.
+  const [hydrated, setHydrated] = useState(false)
+  useEffect(() => { setHydrated(true) }, [])
+
+  // QUERY-21: JS-enhancement mutation over the server fn (useServerFn).
+  // Button stays type=button exactly as before; no native form exists on
+  // this route, so no-JS path is unchanged. Busy derives from mutation.
+  const markReadFn = useServerFn(markNotificationRead)
+  const markReadMutation = useMutation({
+    mutationFn: (notification: Notification) => markReadFn({ data: { notificationId: notification.id, csrf } }),
+  })
+  const markingID = markReadMutation.isPending ? (markReadMutation.variables?.id ?? null) : null
+  const [error, setError] = useState<string | null>(null)
+  const [markedRead, setMarkedRead] = useState(false)
+  const errorRef = useRef<HTMLDivElement>(null)
+  const successRef = useRef<HTMLDivElement>(null)
+  // Cursor starts null on an empty first page (never 'invalid'); it is
+  // seeded from the first id that appears, and the SSE effect below
+  // reconnects then instead of streaming after=invalid until remount.
+  const [cursor, setCursor] = useState<string | null>(
+    loaderData.pages.find((page) => page.status === 'ok')?.context.notifications[0]?.id ?? null,
+  )
+  const firstId = notifications[0]?.id ?? null
+  // Re-seed on ?page/filter change: Link navigation keeps this mounted, so
+  // the initial cursor would go stale. Guarded to loader data matching the
+  // current search; the loaderData dep re-runs this once the new loader
+  // result lands (a suspended switch commits only after it does).
+  const loaderFirstPage = loaderData.pages.find((page) => page.status === 'ok')
+  useEffect(() => {
+    if (loaderFirstPage && loaderFirstPage.context.page === search.page && loaderFirstPage.context.filter === search.filter) {
+      setCursor(loaderFirstPage.context.notifications[0]?.id ?? null)
+    }
+  }, [search.page, search.filter, loaderData, loaderFirstPage])
+  useEffect(() => {
+    if (cursor === null && firstId !== null && firstContext?.page === search.page && firstContext?.filter === search.filter) setCursor(firstId)
+  }, [cursor, firstId, firstContext, search.page, search.filter])
+
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
+  // PACER-03: trailing-only throttle (500ms, no leading) collapses an SSE burst
+  // to one invalidateQueries; a single event refreshes after <=500ms. The hook
+  // cancels/aborts a pending trailing run on unmount.
+  const { maybeExecute: throttledRefresh } = useAsyncThrottler(
+    // ADR0028 term 5: SSE resets the feed (drops appended pages) and
+    // refetches from initialPageParam — the URL page, 1 by default.
+    async () => { await queryClient.resetQueries({ queryKey: ['notifications'] }) },
+    { wait: 500, leading: false, trailing: true, onError: () => undefined },
+  )
+  useEffect(() => {
+    if (cursor === null) return
+    const events = new EventSource(`/notifications/events?after=${encodeURIComponent(cursor)}`)
+    // QUERY-28 (this route): SSE resets only this query (key prefix);
+    // transport unchanged. Mark-read mutation invalidates the same prefix
+    // (refetches loaded pages in place, keeping the appended window).
+    const refresh = () => { void throttledRefresh() }
+    events.addEventListener('notification.created', refresh)
+    events.addEventListener('resync', refresh)
+    return () => events.close()
+  }, [cursor, throttledRefresh])
+
+  async function onLoadMore() {
+    setError(null)
+    // fetchNextPage resolves (never rejects) on query error unless
+    // throwOnError, so the result — not a .catch — carries the failure.
+    const result = await infiniteQuery.fetchNextPage()
+    if (result.isError) setError(labels.unableLoadMore)
+  }
+
+  async function onMarkRead(notification: Notification) {
+    if (markReadMutation.isPending) return
+    setError(null)
+    setMarkedRead(false)
+    try {
+      const result = await markReadMutation.mutateAsync(notification)
+      if (result.status === 401) { window.location.href = loginReturnTo('/notifications'); return }
+      if (result.problem === null) {
+        setMarkedRead(true)
+        await queryClient.invalidateQueries({ queryKey: ['notifications'] })
+        return
+      }
+      setError(result.problem.code === 'notification-forbidden' ? labels.markReadUnavailable : labels.unableMarkRead)
+      await queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    } catch {
+      setError(labels.unableMarkRead)
+    }
+  }
+
+  // Meta follows the last loaded page (freshest counts); native prev/next
+  // bracket the loaded window (Previous = first-1, Next = last+1), which is
+  // exactly today's single-page semantics before any append.
+  const fallbackContext: NotificationsContext = {
+    notifications: [], total: 0, unreadCount: 0, page: search.page, pageSize: PAGE_SIZE, totalPages: 1, filter: search.filter,
+  }
+  const { total, unreadCount, totalPages, filter } = lastContext ?? fallbackContext
+  const page = firstContext?.page ?? search.page
+  const lastLoadedPage = lastContext?.page ?? page
+  const atCap = okPages.length >= NOTIFICATIONS_MAX_PAGES
+  const filters: Array<{ value: NotificationFilter; label: string }> = [
+    { value: 'all', label: labels.all },
+    { value: 'unread', label: labels.unread },
+    { value: 'read', label: labels.read },
+  ]
+  const emptyTitle = filter === 'unread' ? labels.emptyUnread : filter === 'read' ? labels.emptyRead : labels.emptyAll
+
+  return (
+    <div className="flex flex-col gap-8">
+      <header>
+        <p className={eyebrowClass}>{labels.eyebrow}</p>
+        <h1 className={headingPageClass}>{labels.title}</h1>
+        <p className="mt-1">{labels.description}</p>
+      </header>
+
+      <p className="flex w-fit items-center gap-3 rounded-lg border border-input bg-background px-3 py-2 text-sm" role="status">
+        <span>{labels.unread}</span>
+        <Badge>{unreadCount}</Badge>
+      </p>
+
+      {error ? (
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
+          <span>{error}</span>
+        </Alert>
+      ) : null}
+      {markedRead && !error ? (
+        <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
+          <span>{labels.markedRead}</span>
+        </Alert>
+      ) : null}
+
+      <nav aria-label={labels.notificationsNav}>
+        <div className="flex flex-wrap gap-1" role="group">
+          {filters.map((item) => (
+            <Link
+              key={item.value}
+              to="/notifications"
+              search={{ filter: item.value, page: 1 }}
+              aria-current={filter === item.value ? 'page' : undefined}
+              className={buttonVariants({ variant: filter === item.value ? 'secondary' : 'outline', size: 'sm' })}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+      </nav>
+
+      {notifications.length === 0 ? (
+        <section aria-labelledby="notifications-empty-title" className="rounded-lg border border-input border-l-4 border-l-primary bg-background p-5 shadow-xl">
+          <h2 id="notifications-empty-title" className={headingSectionClass}>{emptyTitle}</h2>
+          <p className="mt-1">{labels.emptyDescription}</p>
+          <p className="mt-3">
+            <Link to="/account" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'h-auto whitespace-normal py-2 text-center' })}>{labels.managePreferences}</Link>
+          </p>
+        </section>
+      ) : (
+        <>
+        <ul className="flex flex-col gap-4">
+          {notifications.map((notification) => (
+            <li key={notification.id} className="rounded-lg border border-input bg-background p-5 shadow-xl">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h2 className="text-lg font-semibold break-words">{notification.title}</h2>
+                    {notification.read ? (
+                      <Badge variant="outline">{labels.read}</Badge>
+                    ) : (
+                      <Badge>{labels.unread}</Badge>
+                    )}
+                  </div>
+                  {notification.notificationType === 'public_intake' && notification.body.startsWith('/') && !notification.body.startsWith('//') && !notification.body.includes('\\') ? (
+                    <p className="mt-2">
+                      <Link to={notification.body} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{labels.viewClient}</Link>
+                    </p>
+                  ) : notification.body ? (
+                    <p className="mt-2 break-words">{notification.body}</p>
+                  ) : null}
+                  <p className="mt-2 text-sm opacity-70">
+                    <time dateTime={notification.createdAt}>{formatDate(locale, notification.createdAt)}</time>
+                  </p>
+                </div>
+                {!notification.read ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => void onMarkRead(notification)}
+                    disabled={markingID !== null}
+                    aria-label={`${labels.markRead}: ${notification.title}`}
+                  >
+                    {markingID === notification.id ? labels.markingRead : labels.markRead}
+                  </Button>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+        {hydrated && atCap && infiniteQuery.hasNextPage ? (
+          <p className="text-sm opacity-70">{labels.capNotice}</p>
+        ) : null}
+        {hydrated && infiniteQuery.hasNextPage && !atCap ? (
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => { void onLoadMore() }}
+              disabled={infiniteQuery.isFetchingNextPage}
+            >
+              {infiniteQuery.isFetchingNextPage ? labels.loadingMore : labels.loadMore}
+            </Button>
+          </div>
+        ) : null}
+        </>
+      )}
+
+      {totalPages > 1 ? (
+        <nav aria-label={labels.paginationNav} className="flex flex-wrap items-center gap-4">
+          {page > 1 ? (
+            <Link to="/notifications" search={{ filter: search.filter, page: page - 1 }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              {labels.previous}
+            </Link>
+          ) : (
+            <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none opacity-50' })} aria-disabled="true">{labels.previous}</span>
+          )}
+          <span aria-current="page">
+            {labels.page} {page} {labels.of} {totalPages}
+          </span>
+          {lastLoadedPage < totalPages ? (
+            <Link to="/notifications" search={{ filter: search.filter, page: lastLoadedPage + 1 }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              {labels.next}
+            </Link>
+          ) : (
+            <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none opacity-50' })} aria-disabled="true">{labels.next}</span>
+          )}
+          <span className="text-sm opacity-70">({total})</span>
+        </nav>
+      ) : null}
+    </div>
+  )
+}

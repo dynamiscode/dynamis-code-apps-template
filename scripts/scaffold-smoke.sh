@@ -1,0 +1,285 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/dynamis-scaffold.XXXXXX")
+go_pid=
+front_pid=
+api_pid=
+cleanup() {
+  [ -z "$go_pid" ] || kill "$go_pid" 2>/dev/null || true
+  [ -z "$front_pid" ] || kill "$front_pid" 2>/dev/null || true
+  [ -z "$api_pid" ] || kill "$api_pid" 2>/dev/null || true
+  rm -rf "$work"
+}
+trap cleanup EXIT HUP INT TERM
+
+common="-name Ledger -module example.com/acme/ledger -repository https://github.com/acme/ledger -security-url https://github.com/acme/ledger/security/advisories/new -maintainer @acme/platform -source https://github.com/dynamiscode/dynamis-code-apps-template -version 0.1.0 -commit 0123456789abcdef0123456789abcdef01234567"
+generate() {
+  # shellcheck disable=SC2086
+  go run "$root/cmd/scaffold" -output "$1" $common -capabilities "$2"
+}
+
+generate "$work/minimal" Core,Identity
+generate "$work/files-only" Core,Identity,Files
+generate "$work/catalog-only" Core,Identity,Catalog
+generate "$work/agent-only" Core,Identity,Agent
+generate "$work/agent-clients" Core,Identity,Agent,Clients
+generate "$work/clients-catalog" Core,Identity,Agent,Clients,Catalog
+generate "$work/transactions" Core,Identity,Agent,Clients,Transactions
+generate "$work/full" Core,Identity,Agent,Files,Clients,Catalog,Transactions
+
+for adapter in clients transactions; do
+  test ! -e "$work/agent-only/internal/appmodules/agent/$adapter.go"
+  test ! -e "$work/agent-only/internal/mcpserver/$adapter.go"
+done
+test -e "$work/agent-clients/internal/appmodules/agent/clients.go"
+test -e "$work/agent-clients/internal/mcpserver/clients.go"
+test ! -e "$work/agent-clients/internal/appmodules/agent/transactions.go"
+test ! -e "$work/agent-clients/internal/mcpserver/transactions.go"
+for adapter in clients transactions; do
+  test -e "$work/transactions/internal/appmodules/agent/$adapter.go"
+  test -e "$work/transactions/internal/mcpserver/$adapter.go"
+done
+
+for path in \
+  internal/appmodules/agent \
+  internal/appmodules/files \
+  internal/appmodules/clients \
+  internal/appmodules/catalog \
+  internal/appmodules/transactions \
+  internal/httpapi/files \
+  internal/httpapi/clients \
+  internal/httpapi/catalog \
+  internal/httpapi/transactions \
+  internal/appmodules/root \
+  internal/appmodules/rootweb \
+  internal/web \
+  templates \
+  cmd/template-init
+do
+  test ! -e "$work/minimal/$path"
+done
+
+for app in minimal files-only catalog-only agent-only agent-clients clients-catalog transactions full; do
+  (
+    cd "$work/$app"
+    go build ./cmd/...
+    go test ./internal/...
+    go build -o "$work/$app-server" ./cmd/server
+  )
+done
+
+start_go() {
+  app=$1
+  port=$2
+  cd "$work/$app"
+  HTTP_SECURE=false \
+    HTTP_ADDRESS="127.0.0.1:$port" \
+    SQLITE_PATH="$work/$app.db" \
+    "$work/$app-server" >"$work/$app.log" 2>&1 &
+  go_pid=$!
+  cd "$root"
+  for attempt in $(seq 1 40); do
+    if curl --fail --silent "http://127.0.0.1:$port/api/openapi.json" >"$work/$app-openapi.json"; then
+      return
+    fi
+    kill -0 "$go_pid" 2>/dev/null || { cat "$work/$app.log" >&2; exit 1; }
+    sleep 0.25
+  done
+  cat "$work/$app.log" >&2
+  exit 1
+}
+
+expect_route_status() {
+  app=$1
+  port=$2
+  method=$3
+  route=$4
+  expected=$5
+  actual=$(curl --silent --show-error --output "$work/$app-route-response" \
+    --write-out '%{http_code}' --max-time 5 -X "$method" \
+    "http://127.0.0.1:$port$route")
+  if [ "$actual" != "$expected" ]; then
+    echo "$app $method $route returned HTTP $actual, want $expected" >&2
+    exit 1
+  fi
+}
+
+start_go minimal 8080
+expect_route_status minimal 8080 GET /health/live 200
+expect_route_status minimal 8080 GET /health/ready 200
+grep -q '"paths"' "$work/minimal-openapi.json"
+if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/minimal-openapi.json" ||
+  grep -q '"/api/v1/workspaces/{workspaceId}/files' "$work/minimal-openapi.json" ||
+  grep -q '"/api/v1/workspaces/{workspaceId}/catalog' "$work/minimal-openapi.json" ||
+  grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/minimal-openapi.json"; then
+  echo "minimal app exposes optional capability routes" >&2
+  exit 1
+fi
+expect_route_status minimal 8080 PATCH "/api/v1/workspaces/test-workspace/clients" 404
+expect_route_status minimal 8080 POST /mcp 404
+kill "$go_pid"
+if ! wait "$go_pid" 2>/dev/null; then
+  cat "$work/minimal.log" >&2
+  echo "minimal Go service did not shut down cleanly" >&2
+  exit 1
+fi
+go_pid=
+
+start_go agent-only 8081
+if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/agent-only-openapi.json" ||
+  grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/agent-only-openapi.json"; then
+  echo "Agent-only app exposes omitted Clients or Transactions routes" >&2
+  exit 1
+fi
+expect_route_status agent-only 8081 POST /mcp 401
+expect_route_status agent-only 8081 PATCH "/api/v1/workspaces/test-workspace/clients" 404
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+
+start_go agent-clients 8082
+grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/agent-clients-openapi.json"
+if grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/agent-clients-openapi.json"; then
+  echo "Agent+Clients app exposes omitted Transactions routes" >&2
+  exit 1
+fi
+expect_route_status agent-clients 8082 PATCH "/api/v1/workspaces/test-workspace/clients" 405
+expect_route_status agent-clients 8082 PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 404
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+start_go files-only 8087
+grep -q '"/api/v1/workspaces/{workspaceId}/files' "$work/files-only-openapi.json"
+expect_route_status files-only 8087 PATCH "/api/v1/workspaces/test-workspace/files" 405
+expect_route_status files-only 8087 PATCH "/api/v1/workspaces/test-workspace/clients" 404
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+
+start_go catalog-only 8083
+grep -q '"/api/v1/workspaces/{workspaceId}/catalog' "$work/catalog-only-openapi.json"
+grep -q 'listSchedulingBookings' "$work/catalog-only-openapi.json"
+if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/catalog-only-openapi.json" ||
+  grep -q 'setSchedulingEngagement' "$work/catalog-only-openapi.json"; then
+  echo "Catalog-only app exposes Clients or composite scheduling routes" >&2
+  exit 1
+fi
+expect_route_status catalog-only 8083 PATCH "/api/v1/workspaces/test-workspace/catalog" 405
+expect_route_status catalog-only 8083 PATCH "/api/v1/workspaces/test-workspace/clients" 404
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+
+start_go clients-catalog 8084
+grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/clients-catalog-openapi.json"
+grep -q 'listSchedulingBookings' "$work/clients-catalog-openapi.json"
+grep -q 'setSchedulingEngagement' "$work/clients-catalog-openapi.json"
+expect_route_status clients-catalog 8084 PATCH "/api/v1/workspaces/test-workspace/clients" 405
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+
+start_go transactions 8085
+grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/transactions-openapi.json"
+grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/transactions-openapi.json"
+if grep -q 'listSchedulingBookings' "$work/transactions-openapi.json" ||
+  grep -q 'setSchedulingEngagement' "$work/transactions-openapi.json"; then
+  echo "Transactions app without Catalog exposes Catalog scheduling operations" >&2
+  exit 1
+fi
+expect_route_status transactions 8085 PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 405
+expect_route_status transactions 8085 PATCH "/api/v1/workspaces/test-workspace/catalog" 404
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+
+start_go full 8086
+grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/full-openapi.json"
+grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/full-openapi.json"
+grep -q '"/api/v1/workspaces/{workspaceId}/files' "$work/full-openapi.json"
+grep -q '"/api/v1/workspaces/{workspaceId}/catalog' "$work/full-openapi.json"
+grep -q 'listSchedulingBookings' "$work/full-openapi.json"
+grep -q 'setSchedulingEngagement' "$work/full-openapi.json"
+expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/files" 405
+expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/clients" 405
+expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/catalog" 405
+expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 405
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+
+(cd "$work/full/frontend" && npm ci && npm run build)
+(cd "$work/full/frontend" && PUBLIC_ORIGIN=http://127.0.0.1:3001 npm run dev -- --host 127.0.0.1 --port 3001 >"$work/frontend.log" 2>&1) &
+front_pid=$!
+for attempt in $(seq 1 40); do
+  if curl --fail --silent http://127.0.0.1:3001/ >"$work/frontend-response"; then break; fi
+  kill -0 "$front_pid" 2>/dev/null || { cat "$work/frontend.log" >&2; exit 1; }
+  sleep 0.25
+done
+grep -q 'Cue Ledger' "$work/frontend-response"
+kill "$front_pid"
+wait "$front_pid" 2>/dev/null || true
+front_pid=
+
+# Exercise the real SSR route against an unauthenticated private API response.
+cat >"$work/private-ui.js" <<'EOF'
+import { createServer } from 'node:http'
+import { writeFileSync } from 'node:fs'
+
+const server = createServer((request, response) => {
+  if (!request.url.startsWith('/_internal/ui/v1/session') && !request.url.startsWith('/_internal/ui/v1/shell-context') ||
+      request.headers.authorization !== 'Bearer ssr-service-secret' ||
+      request.headers.cookie !== 'session=ssr-session-secret') {
+    response.writeHead(500).end()
+    return
+  }
+  writeFileSync(process.env.PRIVATE_UI_SEEN, 'yes')
+  response.writeHead(401, {
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/problem+json',
+  }).end('{"status":401,"detail":"signed out"}')
+})
+server.listen(0, '127.0.0.1', () => {
+  writeFileSync(process.env.PRIVATE_UI_PORT_FILE, String(server.address().port))
+})
+EOF
+PRIVATE_UI_PORT_FILE="$work/api-port" PRIVATE_UI_SEEN="$work/api-seen" \
+  node "$work/private-ui.js" &
+api_pid=$!
+for attempt in $(seq 1 40); do
+  [ -s "$work/api-port" ] && break
+  sleep 0.25
+done
+test -s "$work/api-port"
+(cd "$root/frontend" && npm ci && npm run build)
+PRIVATE_UI_API_URL="http://127.0.0.1:$(cat "$work/api-port")" \
+  PRIVATE_UI_SERVICE_CREDENTIAL=ssr-service-secret PUBLIC_ORIGIN=http://127.0.0.1:3002 \
+  npm --prefix "$root/frontend" run dev -- --host 127.0.0.1 --port 3002 >"$work/ssr-frontend.log" 2>&1 &
+front_pid=$!
+for attempt in $(seq 1 40); do
+  if curl --fail --silent --include --cookie '__Host-session=ssr-session-secret; __Host-csrf=csrf-secret; unrelated=private-marker' \
+    http://127.0.0.1:3002/ >"$work/ssr-response"; then break; fi
+  kill -0 "$front_pid" 2>/dev/null || { cat "$work/ssr-frontend.log" >&2; exit 1; }
+  sleep 0.25
+done
+test -s "$work/api-seen"
+grep -q 'Dynamis Code Apps Template' "$work/ssr-response"
+grep -q 'shell:null,csrf:null' "$work/ssr-response"
+grep -qi 'cache-control: private, no-store' "$work/ssr-response"
+for secret in ssr-session-secret csrf-secret ssr-service-secret private-marker; do
+  if grep -q "$secret" "$work/ssr-response"; then
+    echo "SSR response leaked $secret" >&2
+    exit 1
+  fi
+done
+kill "$front_pid"
+wait "$front_pid" 2>/dev/null || true
+front_pid=
+kill "$api_pid"
+wait "$api_pid" 2>/dev/null || true
+api_pid=
+printf '%s\n' 'Scaffold and signed-out SSR smoke passed.'

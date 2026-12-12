@@ -1,0 +1,228 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { z } from 'zod'
+import { Alert } from '../../components/ui/alert'
+import { mismatchError, PasswordConfirmField, PasswordField, passwordMismatchMessage } from '../../components/password-fields'
+import { busyFormOptions, useAppForm } from '../../lib/app-form'
+import { completePasswordReset, handlePasswordResetTokenForm, passwordResetTokenOptions } from '../../server/password-reset-token'
+import { RoutePending } from '../../lib/route-boundaries'
+import { CardShell, StatePage } from '../../lib/state-page'
+
+type FieldErrors = {
+  password?: string
+  passwordConfirmation?: string
+}
+
+const unavailableMessage = 'This password reset link is invalid or has expired.'
+const passwordLengthMessage = 'The password must be 12 to 1024 characters.'
+
+// required + minLength=12 + maxLength=1024 (HTML attrs stay for the no-JS path)
+function validatePasswordLength(value: string): string | undefined {
+  return value.length < 12 || value.length > 1024 ? passwordLengthMessage : undefined
+}
+
+// catch+prefault: missing/invalid -> '' (key always present, as manual validator)
+const passwordResetSearchSchema = z.object({
+  state: z.string().catch('').prefault(''),
+})
+
+
+export const Route = createFileRoute('/password-reset/$token')({
+  validateSearch: passwordResetSearchSchema,
+  server: { handlers: { POST: ({ request, params }) => handlePasswordResetTokenForm(request, params.token) } },
+  // QUERY-17: critical page data, awaited via queryClient.query; a failed
+  // load propagates to the error boundary as before.
+  loader: ({ params, context }) => context.queryClient.query(passwordResetTokenOptions(params.token)),
+  pendingComponent: RoutePending,
+  head: () => ({ meta: [{ title: 'Choose a new password' }] }),
+  component: PasswordResetTokenPage,
+})
+
+function PasswordResetTokenPage() {
+  const loaderData = Route.useLoaderData()
+  const { token } = Route.useParams()
+  // QUERY-10: useSuspenseQuery over same options loader prefetched via
+  // queryClient.query (mandatory, awaited). Signed-out/invalid resolved
+  // values unchanged; loader data kept only as pre-hydration fallback.
+  const { data: queryData } = useSuspenseQuery(passwordResetTokenOptions(token))
+  const { valid } = queryData ?? loaderData
+  const { state } = Route.useSearch()
+  if (!valid || state === 'unavailable') {
+    return (
+      <StatePage headingId="reset-heading" title="Reset link unavailable" text="This password reset link is invalid or has expired. It may already have been used." sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+        <p className="mt-4">
+          <Link className="underline underline-offset-4" to="/password-reset">
+            Request a new password reset link
+          </Link>
+        </p>
+        <p className="mt-4">
+          <Link className="underline underline-offset-4" to="/login">
+            Back to sign in
+          </Link>
+        </p>
+      </StatePage>
+    )
+  }
+  return <ResetForm />
+}
+
+function ResetForm() {
+  const { token } = Route.useParams()
+  const { state } = Route.useSearch()
+  const [formError, setFormError] = useState<string | null>(state === 'error' ? 'Unable to reset the password. Please try again.' : null)
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>(
+    state === 'mismatch'
+      ? { password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage }
+      : state === 'invalid' ? { password: passwordLengthMessage } : {},
+  )
+  const [unavailable, setUnavailable] = useState(false)
+  const submittingRef = useRef(false)
+  const formErrorRef = useRef<HTMLDivElement>(null)
+
+  const [submitBusy, setSubmitBusyState] = useState<string | null>(null)
+  const setBusyKey = (key: string | null) => { if (!submittingRef.current) setSubmitBusyState(key) }
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setBusyKey,
+    defaultValues: { password: '', passwordConfirmation: '' },
+    onSubmit: async (value) => {
+      if (submittingRef.current) return
+      submittingRef.current = true
+      setFormError(null)
+      setFieldErrors({})
+      try {
+        const result = await completePasswordReset({ data: { token, password: value.password, passwordConfirmation: value.passwordConfirmation } })
+        switch (result.outcome) {
+          case 'reset':
+            window.location.href = '/login'
+            return
+          case 'token_invalid':
+            setUnavailable(true)
+            return
+          case 'password_mismatch':
+            setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
+            document.getElementById('password')?.focus()
+            return
+          case 'password_invalid':
+            setFieldErrors({ password: result.detail })
+            document.getElementById('password')?.focus()
+            return
+          default:
+            setFormError(result.detail ?? 'Unable to reset the password. Please try again.')
+        }
+      } catch {
+        setFormError('Unable to reset the password. Please try again.')
+      } finally {
+        submittingRef.current = false
+      }
+    },
+  }))
+  const submitting = submitBusy !== null
+
+  useEffect(() => {
+    if (formError) formErrorRef.current?.focus()
+  }, [formError])
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    void form.handleSubmit().then(() => {
+      if (!form.state.isValid) {
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus())
+      }
+    })
+  }
+
+  if (unavailable) {
+    return (
+      <StatePage headingId="reset-heading" title="Reset link unavailable" text={unavailableMessage} sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+        <p className="mt-4">
+          <Link className="underline underline-offset-4" to="/password-reset">
+            Request a new password reset link
+          </Link>
+        </p>
+        <p className="mt-4">
+          <Link className="underline underline-offset-4" to="/login">
+            Back to sign in
+          </Link>
+        </p>
+      </StatePage>
+    )
+  }
+
+  return (
+    <CardShell headingId="reset-heading" title="Choose a new password" sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
+          <p className="mt-1">Enter a new password for your account.</p>
+
+          {formError ? (
+            <Alert ref={formErrorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
+              <span>{formError}</span>
+            </Alert>
+          ) : null}
+
+          <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
+            <form.AppForm>
+              <form.AppField
+                name="password"
+                validators={{
+                  onChange: ({ value, fieldApi }) => mismatchError(value, fieldApi.form.getFieldValue('passwordConfirmation')),
+                  onChangeListenTo: ['passwordConfirmation'],
+                  onBlur: ({ value }) => validatePasswordLength(value),
+                  onSubmit: ({ value, fieldApi }) =>
+                    validatePasswordLength(value) ?? mismatchError(value, fieldApi.form.getFieldValue('passwordConfirmation')),
+                }}
+                listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, password: undefined })) }}
+              >
+                {() => (
+                  <PasswordField
+                    minLength={12}
+                    maxLength={1024}
+                    label="New password"
+                    labelClassName="mt-4 block pb-1 font-semibold"
+                    help={passwordLengthMessage}
+                    helpId="password-hint"
+                    helpClassName="mt-1 block text-sm"
+                    error={fieldErrors.password ?? null}
+                    errorClassName="mt-1 block text-sm"
+                    className="min-h-11 w-full"
+                  />
+                )}
+              </form.AppField>
+
+              <form.AppField
+                name="passwordConfirmation"
+                validators={{
+                  onChange: ({ value, fieldApi }) => mismatchError(fieldApi.form.getFieldValue('password'), value),
+                  onChangeListenTo: ['password'],
+                  onSubmit: ({ value, fieldApi }) =>
+                    mismatchError(fieldApi.form.getFieldValue('password'), value) ??
+                    (value.length > 1024 ? passwordLengthMessage : undefined),
+                }}
+                listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, passwordConfirmation: undefined })) }}
+              >
+                {() => (
+                  <PasswordConfirmField
+                    id="password-confirmation"
+                    maxLength={1024}
+                    label="Confirm new password"
+                    labelClassName="mt-4 block pb-1 font-semibold"
+                    error={fieldErrors.passwordConfirmation ?? null}
+                    errorClassName="mt-1 block text-sm"
+                    className="min-h-11 w-full"
+                  />
+                )}
+              </form.AppField>
+
+              <form.SubmitButton className="mt-6 min-h-11 w-full" pendingChildren="Resetting password…">
+                Reset password
+              </form.SubmitButton>
+            </form.AppForm>
+          </form>
+
+          <p className="mt-4">
+            <Link className="underline underline-offset-4" to="/login">
+              Back to sign in
+            </Link>
+          </p>
+    </CardShell>
+  )
+}

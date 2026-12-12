@@ -1,0 +1,100 @@
+import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
+
+import type {
+  CreateWorkspaceWebhookRequest,
+  CreateWorkspaceWebhookResult,
+  DeleteWorkspaceWebhookResult,
+  MutationOutcome,
+  PostSelectView,
+  Problem,
+  RotateWorkspaceWebhookSecretResult,
+  WorkspaceWebhooksContext,
+} from './private-ui-types'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
+import { sessionMiddleware } from './middleware'
+import { clearSessionCookies } from './session'
+
+export type WorkspaceWebhooksLoadResult = PostSelectView<{ context: WorkspaceWebhooksContext; csrf: string | null }>
+
+const webhooksPath = (workspaceId: number) =>
+  `/_internal/ui/v1/workspaces/${workspaceId}/settings/webhooks`
+
+export const loadWorkspaceWebhooks = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceWebhooksLoadResult> => {
+    const result = await loadAuthedGet<WorkspaceWebhooksContext>(
+      context,
+      {
+        path: webhooksPath(data.workspaceId),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load webhooks',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
+  })
+
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WorkspaceWebhooksView = PostSelectView<{ context: WorkspaceWebhooksContext; csrf: string | null }>
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId only: loader input is { workspaceId }
+// with no validateSearch/filters/page, so no filter or page identity
+// exists to add. Key holds no session/CSRF/token values.
+export function workspaceWebhooksOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-webhooks', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceWebhooks({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceWebhooksView =>
+      result.status === 'ok' ? { status: 'ok', context: result.context, csrf: result.csrf } : result,
+  })
+}
+
+export type WorkspaceWebhookOutcome<T> = MutationOutcome<T>
+
+async function webhookPost<T>(
+  context: PrivateUIContext,
+  path: string,
+  csrf: string,
+  body: CreateWorkspaceWebhookRequest | { confirm: boolean } | Record<string, never>,
+): Promise<WorkspaceWebhookOutcome<T>> {
+  return mutateAuthed<T>(
+    context,
+    { path, csrf, body },
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+}
+
+export const createWorkspaceWebhook = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; body: CreateWorkspaceWebhookRequest; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceWebhookOutcome<CreateWorkspaceWebhookResult>> =>
+    webhookPost<CreateWorkspaceWebhookResult>(context, `${webhooksPath(data.workspaceId)}/create`, data.csrf, data.body),
+  )
+
+export const rotateWorkspaceWebhookSecret = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; webhookId: string; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceWebhookOutcome<RotateWorkspaceWebhookSecretResult>> =>
+    webhookPost<RotateWorkspaceWebhookSecretResult>(context,
+      `${webhooksPath(data.workspaceId)}/${encodeURIComponent(data.webhookId)}/rotate`,
+      data.csrf,
+      {},
+    ),
+  )
+
+export const deleteWorkspaceWebhook = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; webhookId: string; confirm: boolean; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceWebhookOutcome<DeleteWorkspaceWebhookResult>> =>
+    webhookPost<DeleteWorkspaceWebhookResult>(context,
+      `${webhooksPath(data.workspaceId)}/${encodeURIComponent(data.webhookId)}/delete`,
+      data.csrf,
+      { confirm: data.confirm },
+    ),
+  )

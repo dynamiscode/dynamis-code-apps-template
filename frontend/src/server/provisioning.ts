@@ -1,0 +1,95 @@
+import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
+import type {
+  CreateProvisioningCredentialRequest,
+  ProvisioningCredentialResult,
+  RevokeProvisioningCredentialRequest,
+  SetProvisioningDefaultRoleRequest,
+  MutationOutcome,
+  PostSelectView,
+  WorkspaceProvisioningContext,
+} from './private-ui-types'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
+import { sessionMiddleware } from './middleware'
+import { clearSessionCookies } from './session'
+
+export type WorkspaceProvisioningLoadResult = PostSelectView<{ context: WorkspaceProvisioningContext; csrf: string | null }>
+
+const provisioningPath = (workspaceId: number) =>
+  `/_internal/ui/v1/workspaces/${workspaceId}/settings/provisioning`
+
+export const loadWorkspaceProvisioning = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceProvisioningLoadResult> => {
+    const result = await loadAuthedGet<WorkspaceProvisioningContext>(
+      context,
+      {
+        path: provisioningPath(data.workspaceId),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load SCIM provisioning',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
+  })
+
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WorkspaceProvisioningView = PostSelectView<{ context: WorkspaceProvisioningContext; csrf: string | null }>
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId only; the query input holds no session/CSRF/token
+// values (those stay server-side in the fn).
+export function workspaceProvisioningOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-provisioning', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceProvisioning({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceProvisioningView =>
+      result.status === 'ok'
+        ? { status: 'ok', context: result.context, csrf: result.csrf }
+        : result,
+  })
+}
+
+export type WorkspaceProvisioningOutcome = MutationOutcome<
+  ProvisioningCredentialResult,
+  { code?: string; detail?: string }
+>
+
+async function provisioningPost(
+  context: PrivateUIContext,
+  path: string,
+  csrf: string,
+  body: CreateProvisioningCredentialRequest | RevokeProvisioningCredentialRequest | SetProvisioningDefaultRoleRequest,
+): Promise<WorkspaceProvisioningOutcome> {
+  const outcome = await mutateAuthed<ProvisioningCredentialResult>(
+    context,
+    { path, csrf, body },
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+  return { ...outcome, problem: outcome.problem as WorkspaceProvisioningOutcome['problem'] }
+}
+
+export const createProvisioningCredential = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; body: CreateProvisioningCredentialRequest; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceProvisioningOutcome> =>
+    provisioningPost(context, `${provisioningPath(data.workspaceId)}/create`, data.csrf, data.body),
+  )
+
+export const revokeProvisioningCredential = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; body: RevokeProvisioningCredentialRequest; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceProvisioningOutcome> =>
+    provisioningPost(context, `${provisioningPath(data.workspaceId)}/revoke`, data.csrf, data.body),
+  )
+
+export const setProvisioningDefaultRole = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; body: SetProvisioningDefaultRoleRequest; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceProvisioningOutcome> =>
+    provisioningPost(context, `${provisioningPath(data.workspaceId)}/default-role`, data.csrf, data.body),
+  )

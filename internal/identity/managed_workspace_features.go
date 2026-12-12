@@ -243,8 +243,7 @@ func featureForPermission(permission Permission) string {
 		"engagement_stages:read", "engagement_stages:create", "engagement_stages:update", "engagement_stages:archive",
 		"public_intake:manage":
 		return "clients"
-	case "scheduling_resources:read", "scheduling_resources:create", "scheduling_resources:update",
-		"working_hours:read", "working_hours:update", "bookings:read", "bookings:create", "bookings:update",
+	case "bookings:read", "bookings:create", "bookings:update",
 		"catalog_entries:read", "catalog_entries:create", "catalog_entries:update", "catalog_entries:archive", "catalog_entries:restore", "catalog_entries:delete",
 		"prices:read", "prices:create", "prices:update", "prices:delete":
 		return "catalog"

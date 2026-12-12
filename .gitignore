@@ -2,6 +2,9 @@
 /data/
 /node_modules/
 /test-results/
+/frontend/node_modules/
+/frontend/.output/
+/frontend/dist/
 
 # Generated statechart output (regenerate with the statechart script)
 docs/statecharts/*/chart/tlc.out

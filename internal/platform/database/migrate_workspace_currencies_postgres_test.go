@@ -43,7 +43,7 @@ func TestPostgresWorkspaceCurrenciesUpgrade(t *testing.T) {
 		}
 		before[name] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, config.Postgres, before); err != nil {
+	if err := migrateFS(ctx, db, config.Postgres, MigrationSource{FS: before}); err != nil {
 		t.Fatal(err)
 	}
 	var workspace int64

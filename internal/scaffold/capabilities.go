@@ -1,0 +1,88 @@
+package scaffold
+
+type CapabilityID string
+
+const (
+	CapabilityCore         CapabilityID = "Core"
+	CapabilityIdentity     CapabilityID = "Identity"
+	CapabilityAgent        CapabilityID = "Agent"
+	CapabilityFiles        CapabilityID = "Files"
+	CapabilityClients      CapabilityID = "Clients"
+	CapabilityCatalog      CapabilityID = "Catalog"
+	CapabilityTransactions CapabilityID = "Transactions"
+)
+
+type capabilityDefinition struct {
+	id        CapabilityID
+	required  bool
+	requires  []CapabilityID
+	assetTree string
+}
+
+type capabilityComposition struct {
+	requires  []CapabilityID
+	assetTree string
+}
+
+var capabilityCatalog = []capabilityDefinition{
+	{id: CapabilityCore, required: true},
+	{id: CapabilityIdentity, required: true},
+	{id: CapabilityAgent, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/agent/app"},
+	{id: CapabilityFiles, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/files/app"},
+	{id: CapabilityClients, requires: []CapabilityID{CapabilityIdentity, CapabilityAgent}, assetTree: "starter/capabilities/clients/app"},
+	{id: CapabilityCatalog, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/catalog/app"},
+	{id: CapabilityTransactions, requires: []CapabilityID{CapabilityIdentity, CapabilityClients}, assetTree: "starter/capabilities/transactions/app"},
+}
+
+var capabilityCompositions = []capabilityComposition{
+	{
+		requires:  []CapabilityID{CapabilityClients, CapabilityFiles},
+		assetTree: "starter/compositions/clients-files/app",
+	},
+	{
+		requires:  []CapabilityID{CapabilityClients, CapabilityCatalog},
+		assetTree: "starter/compositions/clients-catalog/app",
+	},
+	{
+		requires:  []CapabilityID{CapabilityAgent, CapabilityClients},
+		assetTree: "starter/compositions/agent-clients/app",
+	},
+	{
+		requires:  []CapabilityID{CapabilityAgent, CapabilityTransactions},
+		assetTree: "starter/compositions/agent-transactions/app",
+	},
+}
+
+func knownCapability(id CapabilityID) bool {
+	for _, definition := range capabilityCatalog {
+		if definition.id == id {
+			return true
+		}
+	}
+	return false
+}
+
+func capabilityTreeFor(id CapabilityID) string {
+	for _, definition := range capabilityCatalog {
+		if definition.id == id {
+			return definition.assetTree
+		}
+	}
+	return ""
+}
+
+func selectionIncludes(selected selection, required []CapabilityID) bool {
+	for _, id := range required {
+		found := false
+		for _, selectedID := range selected {
+			if selectedID == id {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}

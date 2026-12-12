@@ -57,7 +57,7 @@ func testRemoveItemsUpgrade(t *testing.T, cfg config.Database) {
 		}
 		legacy[name] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, cfg.Driver, legacy); err != nil {
+	if err := migrateFS(ctx, db, cfg.Driver, MigrationSource{FS: legacy}); err != nil {
 		t.Fatal(err)
 	}
 	for _, query := range []string{

@@ -6,11 +6,9 @@ This project is licensed under MIT (`SPDX-License-Identifier: MIT`). The
 copyright holder is David Londono; the complete license text is in
 [`LICENSE`](../LICENSE).
 
-`template-init` copies `LICENSE`, `NOTICE`, and the package SPDX metadata into
-generated applications. It keeps the MIT terms and changes the copyright line
-to the generated application name followed by `contributors`; application
-maintainers must update that attribution for their actual contributors before
-distribution.
+The new scaffold does not copy `LICENSE`, `NOTICE`, or package SPDX metadata
+into generated applications. Add the appropriate license and dependency
+attribution before distributing an application.
 
 ## Maintainers
 

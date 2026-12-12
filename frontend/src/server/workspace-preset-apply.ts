@@ -1,0 +1,94 @@
+import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
+import type {
+  ManagementPresetControls,
+  PresetApplyContext,
+  PresetApplyResult,
+  PresetPreviewResult,
+  MutationOutcome,
+  PostSelectView,
+  Problem,
+} from './private-ui-types'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import { sessionMiddleware } from './middleware'
+import { clearSessionCookies } from './session'
+
+export type PresetApplyLoadResult = PostSelectView<{ context: PresetApplyContext; csrf: string | null }, 'invalid-target'>
+
+const applyPath = (workspaceId: number, targetId: number) =>
+  `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/presets/apply/${targetId}`
+
+export const loadPresetApply = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; targetId: number }) => input)
+  .handler(async ({ data, context }): Promise<PresetApplyLoadResult> => {
+    const result = await loadAuthedGet<PresetApplyContext, false, { status: 'invalid-target' } | { status: 'denied' }>(
+      context,
+      {
+        path: applyPath(data.workspaceId, data.targetId),
+        mapStatus: (status, problem, parseError) => {
+          if (status === 403 && parseError) throw parseError
+          return status === 403
+            ? { status: problem?.code === 'target-invalid' ? 'invalid-target' : 'denied' }
+            : status === 400
+              ? { status: 'invalid-target' }
+              : null
+        },
+        errorMessage: 'Unable to load the preset editor',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
+  })
+
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type PresetApplyView = PostSelectView<{ context: PresetApplyContext; csrf: string | null }, 'invalid-target'>
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + targetId only; no session/CSRF/token values.
+export function presetApplyOptions(query: { workspaceId: number; targetId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['preset-apply', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
+    queryFn: () => loadPresetApply({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),
+    select: (result): PresetApplyView =>
+      result.status === 'ok' ? { status: 'ok', context: result.context, csrf: result.csrf } : result,
+  })
+}
+
+export type PresetPreviewOutcome =
+  | { status: number; review: PresetPreviewResult | null; problem: Problem | null }
+
+export const previewPresetApply = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; targetId: number; controls: ManagementPresetControls; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<PresetPreviewOutcome> => {
+    const outcome = await mutateAuthed<PresetPreviewResult>(
+      context,
+      { path: `${applyPath(data.workspaceId, data.targetId)}/preview`, csrf: data.csrf, body: { controls: data.controls } },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, review: outcome.result, problem: outcome.problem }
+  })
+
+export type PresetApplyOutcome = MutationOutcome<PresetApplyResult>
+
+export const applyPreset = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator(
+    (input: { workspaceId: number; targetId: number; controls: ManagementPresetControls; reviewToken: string; csrf: string }) =>
+      input,
+  )
+  .handler(async ({ data, context }): Promise<PresetApplyOutcome> => {
+    return mutateAuthed<PresetApplyResult>(
+      context,
+      {
+        path: `${applyPath(data.workspaceId, data.targetId)}/apply`,
+        csrf: data.csrf,
+        body: { controls: data.controls, reviewToken: data.reviewToken },
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+  })

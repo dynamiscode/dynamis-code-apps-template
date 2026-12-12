@@ -1,0 +1,101 @@
+import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
+
+import type {
+  CreateMemberTokenRequest,
+  MemberTokenActionResult,
+  MutationOutcome,
+  PostSelectView,
+  Problem,
+  RevokeMemberTokenRequest,
+  UpdateMemberTokenScopesRequest,
+  WorkspaceMemberTokensContext,
+} from './private-ui-types'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
+import { sessionMiddleware } from './middleware'
+import { clearSessionCookies } from './session'
+
+export type WorkspaceMemberTokensLoadResult = PostSelectView<{ memberTokens: WorkspaceMemberTokensContext; csrf: string | null }>
+
+const memberTokensBase = (workspaceId: number) =>
+  `/_internal/ui/v1/workspaces/${workspaceId}/settings/member-tokens`
+
+export const loadWorkspaceMemberTokens = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; memberId?: number }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceMemberTokensLoadResult> => {
+    const suffix = data.memberId ? `?member_id=${data.memberId}` : ''
+    const result = await loadAuthedGet<WorkspaceMemberTokensContext>(
+      context,
+      {
+        path: `${memberTokensBase(data.workspaceId)}${suffix}`,
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load member tokens',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', memberTokens: result.data, csrf: context.csrfCookie }
+  })
+
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WorkspaceMemberTokensView = PostSelectView<{ memberTokens: WorkspaceMemberTokensContext; csrf: string | null }>
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + validated member_id identity only; the
+// query input holds no session/CSRF/token values (those stay server-side
+// in the fn).
+export function workspaceMemberTokensOptions(query: { workspaceId: number; memberId?: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-member-tokens', { workspaceId: query.workspaceId, memberId: query.memberId }] as const,
+    queryFn: () => loadWorkspaceMemberTokens({ data: { workspaceId: query.workspaceId, memberId: query.memberId } }),
+    select: (result): WorkspaceMemberTokensView =>
+      result.status === 'ok'
+        ? { status: 'ok', memberTokens: result.memberTokens, csrf: result.csrf }
+        : result,
+  })
+}
+
+export type WorkspaceMemberTokenActionOutcome = MutationOutcome<MemberTokenActionResult>
+
+async function postMemberTokenAction(
+  context: PrivateUIContext,
+  path: string,
+  body: CreateMemberTokenRequest | UpdateMemberTokenScopesRequest | RevokeMemberTokenRequest,
+  csrf: string,
+): Promise<WorkspaceMemberTokenActionOutcome> {
+  return mutateAuthed<MemberTokenActionResult>(
+    context,
+    { path, csrf, body },
+    { onUnauthorized: () => clearSessionCookies() },
+  )
+}
+
+export const createWorkspaceMemberToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator(
+    (input: { workspaceId: number; body: CreateMemberTokenRequest; csrf: string }) => input,
+  )
+  .handler(async ({ data, context }): Promise<WorkspaceMemberTokenActionOutcome> =>
+    postMemberTokenAction(context, `${memberTokensBase(data.workspaceId)}/create`, data.body, data.csrf),
+  )
+
+export const updateWorkspaceMemberToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator(
+    (input: { workspaceId: number; body: UpdateMemberTokenScopesRequest; csrf: string }) => input,
+  )
+  .handler(async ({ data, context }): Promise<WorkspaceMemberTokenActionOutcome> =>
+    postMemberTokenAction(context, `${memberTokensBase(data.workspaceId)}/update`, data.body, data.csrf),
+  )
+
+export const revokeWorkspaceMemberToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator(
+    (input: { workspaceId: number; body: RevokeMemberTokenRequest; csrf: string }) => input,
+  )
+  .handler(async ({ data, context }): Promise<WorkspaceMemberTokenActionOutcome> =>
+    postMemberTokenAction(context, `${memberTokensBase(data.workspaceId)}/revoke`, data.body, data.csrf),
+  )

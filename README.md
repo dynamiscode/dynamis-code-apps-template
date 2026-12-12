@@ -46,6 +46,13 @@ set -a; . ./.env; set +a
 go run ./cmd/server
 ```
 
+The separate `frontend/` service is a minimal TanStack Start sample. Run it in
+another terminal with `make frontend-dev`. It is not yet connected to the Go
+service.
+The frontend defaults to `http://127.0.0.1:5173` in development. If you change
+the host or port, set `PUBLIC_ORIGIN` to the matching origin. Production
+requires `PUBLIC_ORIGIN` to be the exact public origin.
+
 Create the first owner through environment bootstrap:
 
 ```sh
@@ -85,37 +92,38 @@ works. See [configuration](docs/configuration.md#invitation-email).
 
 ## Generate an application
 
-Run from a verified release checkout and supply its immutable identity:
+Generate from a verified semantic release checkout into a new directory:
 
 ```sh
-go run ./cmd/template-init \
-  -output ../my-app -name 'My App' -module example.com/acme/my-app \
-  -repository https://github.com/acme/my-app \
-  -security-url https://github.com/acme/my-app/security/advisories/new \
-  -maintainer @acme/platform -profiles Core,Identity,Agent \
-  -source https://github.com/OWNER/REPOSITORY \
-  -commit 0123456789abcdef0123456789abcdef01234567
+go run ./cmd/scaffold \
+  -output ../ledger -name Ledger -module example.com/acme/ledger \
+  -repository https://github.com/acme/ledger \
+  -security-url https://github.com/acme/ledger/security/advisories/new \
+  -maintainer @acme/platform -capabilities Core,Identity,Agent,Clients \
+  -source https://github.com/dynamiscode/dynamis-code-apps-template \
+  -version 0.1.0 -commit 0123456789abcdef0123456789abcdef01234567
 ```
 
-Generation refuses an existing output directory and writes `template.lock`.
-Repository, security-reporting, maintainer, and profile inputs become
-application-owned metadata; the lock retains template provenance and selected
-profiles. Identity is required because it is shared by Core. Clients requires
-Identity and Agent. Catalog requires Identity and adds the initially empty catalog list.
-Selecting Agent
-also composes the MCP server and REST-only CLI; omitting Agent removes those
-implementation packages from the generated tree. The output README is an
-application-specific handoff that links implemented setup, architecture,
-interfaces, operations, security, contribution, release, and sample-feature
-guidance.
-See [template lifecycle](docs/template-lifecycle.md) before updating a
-generated application.
+`Core` and `Identity` are required. `Clients` requires `Agent`; `Transactions`
+requires `Clients`. The generator rejects missing dependencies and refuses to
+overwrite an existing destination.
+
+The generated Go service runs with `go run ./cmd/server`. The frontend runs
+with `cd frontend && npm ci && npm run dev`. Each service builds without the
+other service's runtime.
+
+`template.lock` records the source, semantic version, full commit, UTC
+generation time, and canonical capability selection. It records supplied
+provenance, not remote verification. To update an application, generate a
+fresh directory and port desired changes in reviewed commits. The generator
+does not update or merge customized trees.
+See [template lifecycle](docs/template-lifecycle.md) for the update procedure.
 
 ## Verify
 
 ```sh
 make verify
-npm ci && make accessibility-smoke
+make accessibility-smoke
 make docker-smoke
 ```
 

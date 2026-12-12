@@ -1,0 +1,24 @@
+:8080 {
+	@private path /_internal/ui/v1 /_internal/ui/v1/*
+	handle @private {
+		respond 404
+	}
+
+	handle /healthz {
+		respond 204
+	}
+
+	@api path /api/v1 /api/v1/*
+	handle @api {
+		reverse_proxy go:8081
+	}
+
+	@go_protocol path /mcp /oauth/token /oauth/revoke /oauth/register /.well-known/oauth-authorization-server /.well-known/oauth-protected-resource/*
+	handle @go_protocol {
+		reverse_proxy go:8081
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

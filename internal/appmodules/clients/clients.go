@@ -1,0 +1,48 @@
+package clients
+
+import (
+	"fmt"
+
+	"example.com/dynamis-code/apps-template/internal/appmodules/base"
+	"example.com/dynamis-code/apps-template/internal/appmodules/core"
+	appclients "example.com/dynamis-code/apps-template/internal/clients"
+	"example.com/dynamis-code/apps-template/internal/engagement"
+	httpapiclients "example.com/dynamis-code/apps-template/internal/httpapi/clients"
+	"example.com/dynamis-code/apps-template/internal/intake"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+)
+
+type Services struct {
+	Clients    *appclients.Service
+	Engagement *engagement.Service
+	Intake     *intake.Service
+}
+
+func Compose(shared *base.Services, coreServices *core.Services, cfg config.ClientsConfig) (*Services, error) {
+	if shared == nil {
+		return nil, fmt.Errorf("compose clients: nil base services")
+	}
+	if coreServices == nil {
+		return nil, fmt.Errorf("compose clients: nil core services")
+	}
+
+	clientService := appclients.NewService(
+		shared.DB, shared.Config.Database.Driver, shared.Identity,
+		cfg.ClientFieldsMaxPerWorkspace, coreServices.Webhooks,
+	)
+	coreServices.Portability.SetClientSource(clientService)
+
+	engagementService := engagement.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity)
+	intakeService := intake.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity, clientService)
+	intakeService.ConfigureEncryption(secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary))
+	intakeService.ConfigureNotifications(shared.Jobs, shared.Config.PublicURL)
+
+	services := &Services{Clients: clientService, Engagement: engagementService, Intake: intakeService}
+	if err := httpapiclients.Register(shared.Router, httpapiclients.Services{
+		Clients: clientService, Engagement: engagementService, Intake: intakeService,
+	}); err != nil {
+		return nil, fmt.Errorf("compose clients HTTP: %w", err)
+	}
+	return services, nil
+}

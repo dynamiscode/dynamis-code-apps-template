@@ -1,0 +1,100 @@
+import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, jsonOrNull, localeFromShell, parseWorkspaceParam, retryPage } from './native-form'
+import type { ManagedGrantsContext, ManagedGrantsPreviewResult, ManagedLimitsContext, ManagementGrants, ShellContext } from './private-ui-types'
+import type { ManagedLimitsPreviewResult } from './managed-limits'
+
+type Kind = 'limits' | 'grants'
+type Locale = 'en' | 'es'
+const categories = ['limits', 'features', 'connections'] as const
+const limitNames = ['descendants', 'memberships', 'clients', 'retainedBytes'] as const
+const text = {
+  en: { limits: 'Workspace limits', grants: 'Management grants', descendants: 'Managed workspaces', memberships: 'Memberships', clients: 'Clients', retainedBytes: 'Retained bytes', features: 'Features', connections: 'Connections', exercise: 'Exercise', delegate: 'Delegate', review: 'Review', edit: 'Edit', confirm: 'Confirm', unlimited: 'Unlimited', current: 'Current values', proposed: 'Proposed values', impact: 'Downstream impact', warning: 'Review these changes carefully before confirming.', expansion: 'Expanded grants require approval; reductions take effect immediately.', stale: 'The current settings changed. Review the current values and your draft again.', failed: 'Unable to complete the request. Your draft is preserved below.', invalid: 'Check the values and try again.', denied: 'You are not authorized to make this change.', signedOut: 'Your session has ended. Sign in again.', back: 'Back to settings', saved: 'Changes saved.', requested: 'Approval requested.' },
+  es: { limits: 'Límites del espacio', grants: 'Derechos de gestión', descendants: 'Espacios gestionados', memberships: 'Membresías', clients: 'Clientes', retainedBytes: 'Bytes retenidos', features: 'Funciones', connections: 'Conexiones', exercise: 'Ejercer', delegate: 'Delegar', review: 'Revisar', edit: 'Editar', confirm: 'Confirmar', unlimited: 'Sin límite', current: 'Valores actuales', proposed: 'Valores propuestos', impact: 'Impacto posterior', warning: 'Revisa estos cambios antes de confirmar.', expansion: 'Ampliar derechos requiere aprobación; reducirlos tiene efecto inmediato.', stale: 'La configuración cambió. Revisa los valores actuales y tu borrador de nuevo.', failed: 'No se pudo completar la solicitud. Tu borrador se conserva abajo.', invalid: 'Comprueba los valores e inténtalo de nuevo.', denied: 'No tienes autorización para realizar este cambio.', signedOut: 'Tu sesión terminó. Inicia sesión de nuevo.', back: 'Volver a configuración', saved: 'Cambios guardados.', requested: 'Aprobación solicitada.' },
+}
+
+export async function handleManagedControlsForm(request: Request, workspaceParam: string, targetParam: string, kind: Kind): Promise<Response> {
+  const workspaceId = parseWorkspaceParam(workspaceParam, { safe: true })
+  const targetId = parseWorkspaceParam(targetParam, { safe: true })
+  let locale: Locale = 'en'
+  const page = (body: string, status = 200) => retryPage({ lang: locale, title: escapeHTML(text[locale][kind]), content: body, status, headers: { ...SECURITY_HEADERS } })
+  const fail = (message: string, status: number) => page(`<p role="alert">${escapeHTML(message)}</p>`, status)
+  if (workspaceId === null || targetId === null) return fail(text.en.invalid, 400)
+  const cookies: Record<string, string> = {}
+  for (const part of (request.headers.get('cookie') ?? '').split(';')) {
+    const separator = part.indexOf('=')
+    if (separator < 0) continue
+    const name = part.slice(0, separator).trim()
+    if ((name !== sessionCookieName && name !== csrfCookieName) || name in cookies) continue
+    const raw = part.slice(separator + 1).trim()
+    try { cookies[name] = decodeURIComponent(raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw) } catch { continue }
+  }
+  const session = cookies[sessionCookieName]
+  if (!session) return fail(text.en.signedOut, 401)
+  if (request.method !== 'POST' || !checkOrigin(request)) return fail(text.en.denied, 403)
+  let form: FormData
+  try { form = await request.formData() } catch { return fail(text.en.invalid, 400) }
+  const value = (name: string) => { const item = form.get(name); return typeof item === 'string' ? item : '' }
+  const csrf = value('csrf')
+  if (!csrf || csrf !== cookies[csrfCookieName]) return fail(text.en.denied, 403)
+  const revisionText = value('revision')
+  const revision = Number(revisionText)
+  const command = value('action') || 'review'
+  if (!/^\d+$/.test(revisionText) || !Number.isSafeInteger(revision) || !['review', 'edit', 'apply'].includes(command)) return fail(text.en.invalid, 400)
+  const action = `/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}`
+  const path = `/_internal/ui/v1${action}`
+  const requestId = request.headers.get('x-request-id') ?? undefined
+  const authContext = { session, origin: request.headers.get('origin') ?? undefined, requestId }
+  const get = (url: string) => fetchAuthed(authContext, { path: url, method: 'GET' })
+  const [response, shellResponse] = await Promise.all([get(path), get(`/_internal/ui/v1/shell-context?workspaceId=${workspaceId}`)])
+  locale = localeFromShell(await jsonOrNull<ShellContext>(shellResponse))
+  const t = text[locale]
+  if (!response.ok) return fail(response.status === 401 ? t.signedOut : response.status === 403 ? t.denied : t.failed, response.status)
+  const context = await response.json() as ManagedLimitsContext | ManagedGrantsContext
+  if (kind === 'limits' ? !('editable' in context && context.editable) : !('manager' in context && context.manager)) return fail(t.denied, 403)
+  const names = limitNames.filter((name) => kind === 'limits' && 'editable' in context && (name !== 'clients' || context.clientsEnabled) && (name !== 'retainedBytes' || context.filesEnabled))
+  const grants: ManagementGrants = {
+    limits: { exercise: value('limits.exercise') === 'on', delegate: value('limits.delegate') === 'on' },
+    features: { exercise: value('features.exercise') === 'on', delegate: value('features.delegate') === 'on' },
+    connections: { exercise: value('connections.exercise') === 'on', delegate: value('connections.delegate') === 'on' },
+  }
+  const fields = hiddenField('csrf', csrf) + hiddenField('revision', revision)
+  const draftFields = kind === 'limits' ? names.map((name) => hiddenField(name, value(name))).join('') : categories.flatMap((category) => (['exercise', 'delegate'] as const).filter((right) => grants[category][right]).map((right) => hiddenField(`${category}.${right}`, 'on'))).join('')
+  const grantSummary = (items: ManagementGrants) => `<ul>${categories.map((category) => `<li>${escapeHTML(t[category])}: ${(['exercise', 'delegate'] as const).filter((right) => items[category][right]).map((right) => escapeHTML(t[right])).join(', ') || '—'}</li>`).join('')}</ul>`
+  const currentValues = (source: ManagedLimitsContext | ManagedGrantsContext) => 'editable' in source ? `<ul>${names.map((name) => `<li>${escapeHTML(t[name])}: ${escapeHTML(source.direct[name] ?? t.unlimited)}</li>`).join('')}</ul>` : grantSummary(source.direct)
+  const current = currentValues(context)
+  const editor = (message = '', status = 200, freshRevision = revision, currentHTML = current) => {
+    const inputs = kind === 'limits' ? names.map((name) => `<p><label>${escapeHTML(t[name])} <input name="${name}" inputmode="numeric" value="${escapeHTML(value(name))}"></label></p>`).join('') : categories.map((category) => `<fieldset><legend>${escapeHTML(t[category])}</legend>${(['exercise', 'delegate'] as const).map((right) => `<label><input type="checkbox" name="${category}.${right}"${grants[category][right] ? ' checked' : ''}> ${escapeHTML(t[right])}</label>`).join(' ')}</fieldset>`).join('')
+    return page(`${message ? `<p role="alert">${escapeHTML(message)}</p>` : ''}<h2>${escapeHTML(t.current)}</h2>${currentHTML}<form method="post" action="${escapeHTML(action)}">${hiddenField('csrf', csrf)}${hiddenField('revision', freshRevision)}<h2>${escapeHTML(t.proposed)}</h2>${inputs}<button name="action" value="review">${escapeHTML(t.review)}</button></form><p><a href="${escapeHTML(action)}">${escapeHTML(t.back)}</a></p>`, status)
+  }
+  if (command === 'edit') return editor()
+  if (revision !== context.revision) return editor(t.stale, 409, context.revision)
+  if (kind === 'limits' && names.some((name) => value(name).trim() !== '' && !/^\d+$/.test(value(name).trim()))) return editor(t.invalid, 422)
+  const token = value('reviewToken')
+  if (command === 'apply' && !token) return editor(t.invalid, 400)
+  const baseBody = kind === 'limits' ? { revision, ...Object.fromEntries(names.map((name) => [name, value(name)])) } : { revision, grants }
+  const body = command === 'apply' ? { ...baseBody, reviewToken: token } : baseBody
+  const result = await fetchAuthed(authContext, { path: `${path}/${command === 'apply' ? 'apply' : 'preview'}`, method: 'POST', csrf, body })
+  if (!result.ok) {
+    const problem = await readProblem(result)
+    if (result.status === 401) return fail(t.signedOut, 401)
+    if (result.status === 409) {
+      const fresh = await get(path)
+      if (fresh.ok) {
+        const latest = await fresh.json() as ManagedLimitsContext | ManagedGrantsContext
+        if (kind === 'limits' ? !('editable' in latest && latest.editable) : !('manager' in latest && latest.manager)) return fail(t.denied, 403)
+        return editor(t.stale, 409, latest.revision, currentValues(latest))
+      }
+    }
+    return editor(result.status === 403 ? t.denied : result.status === 422 ? (problem?.detail || t.invalid) : t.failed, result.status)
+  }
+  if (command === 'review') {
+    const review = await result.json() as ManagedGrantsPreviewResult | ManagedLimitsPreviewResult
+    const proposed = kind === 'limits' && 'limits' in review
+      ? `<ul>${names.map((name) => `<li>${escapeHTML(t[name])}: ${escapeHTML(review.limits[name] ?? t.unlimited)}</li>`).join('')}</ul>`
+      : grantSummary(grants)
+    const impact = kind === 'grants' && 'impact' in review ? `<p>${escapeHTML(t.expansion)}</p><h2>${escapeHTML(t.impact)}</h2>${grantSummary(review.impact)}` : ''
+    return page(`<h2>${escapeHTML(t.current)}</h2>${current}<h2>${escapeHTML(t.proposed)}</h2>${proposed}${impact}<p>${escapeHTML(t.warning)}</p><form method="post" action="${escapeHTML(action)}">${fields}${draftFields}${hiddenField('reviewToken', review.reviewToken)}<button name="action" value="edit">${escapeHTML(t.edit)}</button><button name="action" value="apply">${escapeHTML(t.confirm)}</button></form>`)
+  }
+  const outcome = kind === 'grants' ? await result.json() as { status: string } : null
+  return page(`<p role="status">${escapeHTML(outcome?.status === 'pending-approval' ? t.requested : t.saved)}</p><p><a href="${escapeHTML(action)}">${escapeHTML(t.back)}</a></p>`)
+}

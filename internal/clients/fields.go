@@ -127,6 +127,113 @@ func (s *Service) DefineField(
 	return field, nil
 }
 
+// DefineFieldWithOptions adds a field and, for a single-choice field, its
+// options in one transaction: every option label and both caps (field slots,
+// options per field) are checked before anything is written, and any failure
+// rolls the whole batch back. Options on a non-single-choice field are
+// refused. A caller without client_fields:read gets the same blind success
+// as DefineField: an empty field and no options, after the commit.
+func (s *Service) DefineFieldWithOptions(
+	ctx context.Context,
+	actor identity.Principal,
+	workspaceID identity.WorkspaceID,
+	input FieldInput,
+	optionLabels []string,
+	audit identity.AuditContext,
+) (Field, []Option, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return Field{}, nil, err
+	}
+	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Field{}, nil, err
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(
+		ctx, tx, actor, workspaceID, identity.Permission("client_fields:create"),
+	); err != nil {
+		return Field{}, nil, identity.ErrForbidden
+	}
+	label, err := validFieldLabel(input.Label)
+	if err != nil {
+		return Field{}, nil, err
+	}
+	if !validFieldType(input.Type) {
+		return Field{}, nil, ErrInvalidInput
+	}
+	if len(optionLabels) > maxFieldOptions {
+		return Field{}, nil, ErrOptionLimit
+	}
+	if len(optionLabels) > 0 && input.Type != FieldTypeSingleChoice {
+		return Field{}, nil, ErrNotChoiceField
+	}
+	labels := make([]string, len(optionLabels))
+	for i, optionLabel := range optionLabels {
+		labels[i], err = validOptionLabel(optionLabel)
+		if err != nil {
+			return Field{}, nil, err
+		}
+	}
+	var count int
+	if err := s.queryRow(ctx, tx,
+		"SELECT COUNT(*) FROM client_fields WHERE workspace_id = ?", workspaceID,
+	).Scan(&count); err != nil {
+		return Field{}, nil, err
+	}
+	if count >= s.maxFields {
+		return Field{}, nil, ErrLimit
+	}
+	slot, err := s.lowestFreeSlot(ctx, tx, workspaceID)
+	if err != nil {
+		return Field{}, nil, err
+	}
+	now := s.now().UTC()
+	field := Field{
+		WorkspaceID: workspaceID, Label: label, Type: input.Type,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	var key int64
+	if err := s.queryRow(ctx, tx, `
+		INSERT INTO client_fields (
+			workspace_id, created_by_user_id, label, field_type, slot, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?)
+		RETURNING id
+	`, workspaceID, actor.UserID, label, input.Type, slot,
+		formatTime(now), formatTime(now)).Scan(&key); err != nil {
+		return Field{}, nil, err
+	}
+	field.ID = FieldID(key)
+	if err := s.recordFieldAudit(ctx, tx, actor, workspaceID, field.ID, "client_field.created", "client_field.create", audit, now); err != nil {
+		return Field{}, nil, err
+	}
+	options := make([]Option, len(labels))
+	for i, optionLabel := range labels {
+		option := Option{FieldID: field.ID, Label: optionLabel, CreatedAt: now}
+		var optionKey int64
+		if err := s.queryRow(ctx, tx, `
+			INSERT INTO client_field_options (workspace_id, field_id, slot, label, created_at)
+			VALUES (?, ?, ?, ?, ?)
+			RETURNING id
+		`, workspaceID, field.ID, i+1, optionLabel, formatTime(now)).Scan(&optionKey); err != nil {
+			return Field{}, nil, err
+		}
+		option.ID = OptionID(optionKey)
+		if err := s.recordOptionAudit(ctx, tx, actor, workspaceID, option.ID,
+			"client_field_option.created", "client_field_option.create", audit, now, "{}"); err != nil {
+			return Field{}, nil, err
+		}
+		options[i] = option
+	}
+	_, readErr := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead)
+	if err := tx.Commit(); err != nil {
+		return Field{}, nil, err
+	}
+	if readErr != nil {
+		return Field{}, nil, nil
+	}
+	return field, options, nil
+}
+
 // ArchiveField hides a field from forms and keeps its values. Archiving an
 // archived field changes nothing. Owners and admins only.
 func (s *Service) ArchiveField(

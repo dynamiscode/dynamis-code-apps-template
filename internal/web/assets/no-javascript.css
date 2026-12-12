@@ -1,9 +1,0 @@
-@media (max-width: 63.999rem) {
-  .dashboard-workspace .drawer-button {
-    display: none;
-  }
-}
-
-.file-recovery-active .file-upload-form {
-  display: none;
-}

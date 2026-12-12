@@ -16,7 +16,7 @@ make secret-check
 make vuln-check
 ```
 
-Run `npm ci && make accessibility-smoke`, PostgreSQL, container, restore, or
+Run `make accessibility-smoke`, PostgreSQL, container, restore, or
 security checks when the
 change touches those paths. Update generated contracts, migrations, behavior
 docs, capability evidence, and `CHANGELOG.md` only when affected. Explain

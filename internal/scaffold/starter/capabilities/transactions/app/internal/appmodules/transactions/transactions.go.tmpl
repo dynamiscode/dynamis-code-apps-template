@@ -1,0 +1,25 @@
+package transactions
+
+import (
+	"fmt"
+
+	"{{.Module}}/internal/appmodules/base"
+	httptransactions "{{.Module}}/internal/httpapi/transactions"
+	apptransactions "{{.Module}}/internal/transactions"
+)
+
+type Services struct {
+	Transactions *apptransactions.Service
+}
+
+func Compose(shared *base.Services) (*Services, error) {
+	if shared == nil {
+		return nil, fmt.Errorf("compose transactions: nil base services")
+	}
+
+	service := apptransactions.NewService(shared.DB, shared.Identity)
+	if err := httptransactions.Register(shared.Router, service); err != nil {
+		return nil, fmt.Errorf("compose transactions HTTP: %w", err)
+	}
+	return &Services{Transactions: service}, nil
+}

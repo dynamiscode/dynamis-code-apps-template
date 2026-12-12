@@ -42,9 +42,9 @@ func TestSeedLeadSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Config{Database: config.Database{Driver: config.SQLite}}
-	cfg.Data.ClientFieldsMaxPerWorkspace = 50
+	clientsConfig := config.ClientsConfig{ClientFieldsMaxPerWorkspace: 50}
 	for i := 0; i < 2; i++ {
-		if err := seedClients(ctx, db, cfg, auth, workspaceID, userID); err != nil {
+		if err := seedClients(ctx, db, cfg, clientsConfig, auth, workspaceID, userID); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -8,9 +8,9 @@ set -a; . ./.env; set +a
 go run ./cmd/server
 ```
 
-Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and check reviewed browser scripts and profile constraints before push. `make lint` tests the commit-message hook and profile preflight.
+Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run the scaffold preflight before push. `make lint` tests the commit-message hook.
 
-Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint`, `test-unit`, `race`, `deps-check`, `generate-check`, `templ-check`, `css-check`, `notes-check`, `build`, `secret-check`). CI-only targets are listed in the Makefile comment above `ci-local`.
+Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint`, `test-unit`, `race`, `deps-check`, `generate-check`, `build`, `frontend-build`, `secret-check`). CI-only targets are listed in the Makefile comment above `ci-local`.
 
 Before opening a PR, run `make pre-pr` on a clean committed tree. It runs local verification targets independently, reports every failed target and excluded CI check, and invalidates results if HEAD or the working tree changes. It does not replace hosted CI or rendered UX review.
 `make setup` also enables git rerere for this repo (`rerere.enabled`), which records conflict resolutions and replays them when the same conflict recurs, such as when rebasing stacked branches.
@@ -98,39 +98,20 @@ New browser journeys and meaningful interaction or visual changes require
 [rendered UX review](ux-review.md). Report missing browser evidence as blocked;
 a passing automated check does not substitute for the review.
 
-The pre-push hook always checks reviewed browser scripts. For application
-changes it also runs the fast profile-constraint tests, not generated builds.
-It compares committed, staged, unstaged, and untracked changes with
-`origin/main`. Fetch the base first; a missing base blocks the push. For another
-base use `BASE=<commit> git push`. The hook checks the current working tree,
-not the exact pushed commits; check other pushed branches separately.
-
-For local generated-profile checks:
+The pre-push hook runs `make scaffold-preflight-quick`. That check covers the generator and capability resolver. Run `make scaffold-smoke` to build and start the generated Go and frontend services independently.
 
 ```sh
-make profile-preflight BASE=origin/main
-make profile-preflight-profile PROFILE=catalog  # catalog, files, clients, agent, or transactions
-make profile-preflight-full
+make scaffold-preflight-quick
+make scaffold-smoke
 ```
 
-The affected-code check skips unrelated changes and runs all template tests for
-application changes: shared code can affect every profile. The explicit profile
-command selects tests by profile-related names for iteration; it cannot identify
-every affected test or interaction. Run the full
-command before release or merge. CI's required Go race gate also runs the entire
-template test package across its profile matrix on pull requests, merge groups,
-and main.
-
-These commands use the working tree, including uncommitted files. Rerun after
-changes. The hook does not replace `make verify` or CI. Git hooks execute code
-from the checkout: enable them only for trusted checkouts, and note that
-`git push --no-verify` bypasses the local gate. Run `make test-profile-preflight`
-for its offline deterministic self-check, including the push hook.
+Run `make verify` before release or merge. The scaffold smoke check also
+verifies that the core-only selection omits optional capability files.
 
 ## Catalog verification ladder
 
-1. Run `go test ./internal/catalog ./internal/httpapi ./internal/web ./api` for service invariants, authorization, REST, web, and contract behavior.
-2. Run `go test ./cmd/template-init -run Catalog -count=1` for included and omitted profiles.
+1. Run `go test ./internal/catalog ./internal/httpapi ./internal/uiapi ./api` for service invariants, authorization, REST, private UI API, and contract behavior.
+2. Run `go test ./internal/scaffold ./cmd/scaffold` for capability validation and generated output.
 3. Run `make ci-local` for repository checks, then `make verify` for the full local verification gate.
 4. Run PostgreSQL catalog tests in a disposable container: `make test-postgres POSTGRES_PACKAGES=./internal/catalog`.
 5. Run browser and accessibility smoke checks when changing catalog forms; record unavailable environments rather than claiming a pass.
@@ -244,7 +225,7 @@ conformance test fails if the link changes.
    conflict markers, ensuring no entries are dropped or duplicated.
 6. Rebase onto `origin/main`, commit the candidate, then run
    `sh scripts/verify-commit.sh HEAD`. This clones the exact commit into a temporary
-   directory, runs `npm ci` and the existing `make verify` gate, and removes the
+   directory, runs the existing `make verify` gate, and removes the
    temporary clone. It does not include staged, unstaged, untracked, or ignored
    files. Record the printed commit ID; rerun after any commit change. Use only
    a development environment: checks inherit environment variables and can use
@@ -267,21 +248,21 @@ avoid publishing sensitive output.
 ```sh
 make lint
 make verify
-npm ci && make accessibility-smoke
+make accessibility-smoke
 make webmcp-smoke
 make docker-smoke
 ```
 
 `make verify` checks formatting, tests, vet, race behavior, module checks,
-workflow syntax and action pins, generated OpenAPI, templ, CSS, and notes bundle drift,
-command builds, and generation of a clean application. During active iteration, run package-focused
-tests (such as `go test ./internal/web/...`) to avoid the integration and
-template-smoke overhead; run full `go test ./...` and `make verify` once the change
-is bounded. Run `node --check internal/web/assets/*.js` when modifying browser
-scripts. Run `make secret-check`, `make vuln-check`,
-and `make fuzz-smoke` for the source security gates, plus the full suite with
-`POSTGRES_TEST_URL` for data or release changes. CI also runs CodeQL for Go and
-JavaScript/TypeScript.
+workflow syntax and action pins, generated OpenAPI, Go and frontend builds, and
+the generated app's independent service smoke. During active iteration, run
+package-focused tests, such as `go test ./internal/scaffold ./cmd/scaffold` or
+`go test ./internal/uiapi`. Run `make scaffold-smoke` when changing the
+generator or starter. Run full `go test ./...` and `make verify` before merge.
+Run frontend tests when modifying browser behavior. Run
+`make secret-check`, `make vuln-check`, and `make fuzz-smoke` for source
+security gates. Run the full suite with `POSTGRES_TEST_URL` for data or release
+changes. CI also runs CodeQL for Go and JavaScript/TypeScript.
 
 ### Test and CI practices
 
@@ -337,7 +318,7 @@ Prior to PR creation, verify changes with the following checklist:
 - Run focused tests and `go test ./...` across affected packages.
 - Run `make verify` before submitting changes for review.
 - When adding, changing, or removing a mock, example, sample, demo, or fake, update the map in `.agents/skills/setup-generated-app/SKILL.md` and run `make doc-links`.
-- Run `npm ci && make accessibility-smoke`, `make webmcp-smoke`, `make browser-smoke`, and `make docker-smoke` when interface or container delivery are affected. `make browser-smoke` drives the form patterns in headless Chrome against a fresh server (set `UX_PORT` if 58093 is taken).
+- Run `make accessibility-smoke`, `make webmcp-smoke`, `make browser-regression`, and `make docker-smoke` when interface or container delivery are affected.
 - Run security gates (`make secret-check`, `make vuln-check`, `make fuzz-smoke`) and database tests against PostgreSQL when applicable.
 
 ## Worktree and branch lifecycle

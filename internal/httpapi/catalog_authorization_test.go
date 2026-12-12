@@ -1,13 +1,13 @@
-package httpapi
+package httpapi_test
 
 import (
 	"context"
 	"encoding/json"
+	"example.com/dynamis-code/apps-template/internal/httpapi"
+	"example.com/dynamis-code/apps-template/internal/identity"
 	"net/http"
 	"testing"
 	"time"
-
-	"example.com/dynamis-code/apps-template/internal/identity"
 )
 
 func TestCatalogRESTCompleteRoleMatrix(t *testing.T) {
@@ -110,7 +110,7 @@ func TestCatalogRESTCompleteRoleMatrix(t *testing.T) {
 					}
 					before = list.Body.String()
 				}
-				result := serveAuthorized(routes, op.method, op.target, op.body, token.Secret, map[string]string{"If-Match": etag(entry.Revision)})
+				result := serveAuthorized(routes, op.method, op.target, op.body, token.Secret, map[string]string{"If-Match": httpapi.ETag(entry.Revision)})
 				if result.Code != want {
 					t.Errorf("%s %s: %d want %d", op.method, op.target, result.Code, want)
 				}

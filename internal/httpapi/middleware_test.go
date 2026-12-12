@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -10,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -184,5 +187,98 @@ func TestRequestIDTokenBounds(t *testing.T) {
 		if !test.kept && (got == test.header || err != nil || len(decoded) != 16 || len(got) != 22) {
 			t.Fatalf("%s: request ID = %q, want a minted 22-char token", name, got)
 		}
+	}
+}
+func TestPublicSharePathIsRedactedFromLogs(t *testing.T) {
+	if got := logPath("/share/secret-token"); got != "/share/[redacted]" {
+		t.Fatalf("logPath() = %q", got)
+	}
+	if got := logPath("/workspaces/example/items"); got != "/workspaces/example/items" {
+		t.Fatalf("ordinary logPath() = %q", got)
+	}
+	for path, want := range map[string]string{
+		"/intake/intake-secret":                    "/intake/[redacted]",
+		"/api/v1/intake/intake-secret":             "/api/v1/intake/[redacted]",
+		"/invitations/invite-secret":               "/invitations/[redacted]",
+		"/invitations/invite-secret/sign-in":       "/invitations/[redacted]/sign-in",
+		"/invitations/proof-secret/verify":         "/invitations/[redacted]",
+		"/invitations/continue":                    "/invitations/continue",
+		"/invitations/continue/unexpected":         "/invitations/[redacted]",
+		"/invitations/another-secret/register":     "/invitations/[redacted]/register",
+		"/managed-invitations/invite-secret":       "/managed-invitations/[redacted]",
+		"/managed-invitations/verify/proof-secret": "/managed-invitations/verify/[redacted]",
+		"/managed-invitations/continue":            "/managed-invitations/continue",
+	} {
+		if got := logPath(path); got != want {
+			t.Errorf("logPath(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestTimeoutMiddlewareContextDoneRace(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	timed := requestIDMiddleware(timeoutMiddleware(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		<-request.Context().Done()
+	}), time.Nanosecond, logger))
+	var wg sync.WaitGroup
+	for worker := 0; worker < 20; worker++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 50; i++ {
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+				request := httptest.NewRequest(http.MethodGet, "/slow", nil).WithContext(ctx)
+				response := httptest.NewRecorder()
+				timed.ServeHTTP(response, request)
+				assertTimeoutProblem(t, response, http.StatusGatewayTimeout, "request-timeout")
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func assertTimeoutProblem(t *testing.T, response *httptest.ResponseRecorder, status int, code string) {
+	t.Helper()
+	if response.Code != status || response.Header().Get("Content-Type") != "application/problem+json" {
+		t.Fatalf("problem response = %d %s, %s", response.Code, response.Header().Get("Content-Type"), response.Body.String())
+	}
+	var value problem
+	if err := json.Unmarshal(response.Body.Bytes(), &value); err != nil {
+		t.Fatal(err)
+	}
+	if value.Status != status || value.Code != code || value.RequestID == "" || value.Type == "" || value.Instance == "" {
+		t.Fatalf("problem = %+v", value)
+	}
+}
+
+func TestSimilarPrivatePathsKeepRequestTimeout(t *testing.T) {
+	handler := requestIDMiddleware(timeoutMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}), 10*time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	for _, path := range []string{
+		"/_internal/ui/v1/notifications/events/extra",
+		"/_internal/ui/v1/notifications/events-extra",
+		"/_internal/ui/v1/workspaces/1/clients/events/extra",
+		"/_internal/ui/v1/workspaces/1/nested/clients/events",
+		"/_internal/ui/v1/workspaces//clients/events",
+	} {
+		t.Run(path, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+			defer cancel()
+			request := httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusGatewayTimeout {
+				t.Fatalf("status = %d, want 504: %s", response.Code, response.Body.String())
+			}
+			var value problem
+			if err := json.Unmarshal(response.Body.Bytes(), &value); err != nil {
+				t.Fatal(err)
+			}
+			if value.Code != "request-timeout" {
+				t.Fatalf("problem code = %q, want request-timeout", value.Code)
+			}
+		})
 	}
 }

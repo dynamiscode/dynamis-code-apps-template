@@ -1,0 +1,4 @@
+-- Intentionally empty. The nullable creator (created_by_user_id) is declared in
+-- 000003_items_http.sql. Rebuilding items here would copy explicit IDs into
+-- PostgreSQL identity columns, which GENERATED ALWAYS rejects. See
+-- docs/decisions/exceptions/2026-11-11-workspace-short-id-migration-rewrite.md.

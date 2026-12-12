@@ -40,7 +40,7 @@ func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.Database
 		}
 		before[path] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, driver, before); err != nil {
+	if err := migrateFS(ctx, db, driver, MigrationSource{FS: before}); err != nil {
 		t.Fatal(err)
 	}
 	var creator, currentOwner int64
@@ -76,7 +76,7 @@ func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.Database
 		}
 		after[path] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, driver, after); err != nil {
+	if err := migrateFS(ctx, db, driver, MigrationSource{FS: after}); err != nil {
 		t.Fatal(err)
 	}
 	var got int64

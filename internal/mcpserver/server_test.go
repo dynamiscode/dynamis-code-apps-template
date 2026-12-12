@@ -194,7 +194,7 @@ func newTestStateWith(t *testing.T, mcpConfig config.MCP, withClients bool) *tes
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var options []Option
 	if withClients {
-		options = append(options, WithClients(clients.NewService(db, cfg.Database.Driver, authService, cfg.Data.ClientFieldsMaxPerWorkspace)))
+		options = append(options, WithClients(clients.NewService(db, cfg.Database.Driver, authService, cfg.ClientFieldsMaxPerWorkspace)))
 	}
 	return &testState{
 		db: db, auth: authService, actor: actor, workspaceID: owner.WorkspaceID.String(), workspaceKey: owner.WorkspaceID, token: token,
