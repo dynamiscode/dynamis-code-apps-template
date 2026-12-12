@@ -210,12 +210,9 @@ expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/files" 40
 expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/clients" 405
 expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/catalog" 405
 expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 405
-kill "$go_pid"
-wait "$go_pid" 2>/dev/null || true
-go_pid=
 
 (cd "$work/full/frontend" && npm ci && npm run build)
-(cd "$work/full/frontend" && PORT=3001 HOST=127.0.0.1 PUBLIC_ORIGIN=http://127.0.0.1:3001 exec node .output/server/index.mjs >"$work/frontend.log" 2>&1) &
+(cd "$work/full/frontend" && PORT=3001 HOST=127.0.0.1 PUBLIC_ORIGIN=http://127.0.0.1:3001 PRIVATE_UI_API_URL=http://127.0.0.1:8086 PRIVATE_UI_SERVICE_CREDENTIAL=scaffold-smoke-service-token exec node .output/server/index.mjs >"$work/frontend.log" 2>&1) &
 front_pid=$!
 for attempt in $(seq 1 600); do
   if curl --fail --silent --max-time 30 http://127.0.0.1:3001/ >"$work/frontend-response"; then break; fi
@@ -230,6 +227,9 @@ fi
 kill "$front_pid"
 wait "$front_pid" 2>/dev/null || true
 front_pid=
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
 
 # Exercise the real SSR route against an unauthenticated private API response.
 cat >"$work/private-ui.js" <<'EOF'
