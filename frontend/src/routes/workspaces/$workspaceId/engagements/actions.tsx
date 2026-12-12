@@ -188,7 +188,7 @@ function RescheduleForm({ engagementId, version, initialDueDate, actionText, csr
     },
   })
   return (
-    <form method="post" className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form method="post" className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="operation" value="reschedule" />
       <input type="hidden" name="engagementId" value={engagementId} />
@@ -216,7 +216,7 @@ function RescheduleForm({ engagementId, version, initialDueDate, actionText, csr
           {error}
         </p>
       ) : null}
-    </form>
+    </form.AppForm></form>
   )
 }
 

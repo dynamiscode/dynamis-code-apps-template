@@ -243,7 +243,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
         </div>
       ) : null}
 
-      <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}>
+      <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}><form.AppForm>
         <CsrfHidden token={csrfToken} />
         <input type="hidden" name="revision" value={baselineRevision} />
         <input type="hidden" name="current" value={JSON.stringify(context.canRead ? rows.map(({ code, decimals, default: isDefault }) => ({ code, decimals, default: isDefault })) : [])} />
@@ -300,7 +300,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
             ) : null}
           </div>
         </div>
-      </form>
+      </form.AppForm></form>
     </div>
   )
 }

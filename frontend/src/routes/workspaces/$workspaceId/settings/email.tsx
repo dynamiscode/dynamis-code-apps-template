@@ -295,7 +295,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
 
       <section className="flex flex-col rounded-2xl bg-background shadow-xl" aria-label={labels.title}>
         <div className="flex flex-col gap-2 p-5">
-          <form method="post" action={`${base}/settings/email`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}>
+          <form method="post" action={`${base}/settings/email`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}><form.AppForm>
             <input type="hidden" name="csrf" value={csrfToken} />
             <fieldset disabled={formDisabled}>
               <form.AppField name="provider">
@@ -360,7 +360,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
             {email.canUpdate && !locked ? (
               <form.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</form.SubmitButton>
             ) : null}
-          </form>
+          </form.AppForm></form>
         </div>
       </section>
     </div>

@@ -366,7 +366,7 @@ function MemberTokensContent() {
             {labels.createTitle}
           </h2>
           {errorAlert('create')}
-          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
+          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
             <CsrfHidden token={csrfToken} />
             <input type="hidden" name="action" value="create" />
             <div className="mt-4">
@@ -401,7 +401,7 @@ function MemberTokensContent() {
             <createForm.SubmitButton className="mt-4 min-h-11 w-full sm:w-auto">
               {labels.create}
             </createForm.SubmitButton>
-          </form>
+          </createForm.AppForm></form>
         </div>
       </section>
 
@@ -411,7 +411,7 @@ function MemberTokensContent() {
             {labels.updateTitle}
           </h2>
           {errorAlert('update')}
-          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void updateForm.handleSubmit() }}>
+          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void updateForm.handleSubmit() }}><updateForm.AppForm>
             <CsrfHidden token={csrfToken} />
             <input type="hidden" name="action" value="update" />
             <div className="mt-4">
@@ -441,7 +441,7 @@ function MemberTokensContent() {
             <updateForm.SubmitButton className="mt-4 min-h-11 w-full sm:w-auto">
               {labels.update}
             </updateForm.SubmitButton>
-          </form>
+          </updateForm.AppForm></form>
         </div>
       </section>
 
@@ -451,7 +451,7 @@ function MemberTokensContent() {
             {labels.revokeTitle}
           </h2>
           {errorAlert('revoke')}
-          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void revokeForm.handleSubmit() }}>
+          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void revokeForm.handleSubmit() }}><revokeForm.AppForm>
             <CsrfHidden token={csrfToken} />
             <input type="hidden" name="action" value="revoke" />
             <div className="mt-4">
@@ -476,7 +476,7 @@ function MemberTokensContent() {
             <revokeForm.SubmitButton variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">
               {labels.revoke}
             </revokeForm.SubmitButton>
-          </form>
+          </revokeForm.AppForm></form>
         </div>
       </section>
     </div>

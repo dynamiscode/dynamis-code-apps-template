@@ -128,6 +128,7 @@ function VerifyTokenFormInner({ token, email, headingId, title, unavailableMessa
           ) : null}
 
           <form className="mt-4" method="post" action={formAction} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting}>
+          <form.AppForm>
             <form.AppField name="password" listeners={{ onChange: () => setPasswordError(null) }}>
               {() => (
                 <PasswordField
@@ -147,6 +148,7 @@ function VerifyTokenFormInner({ token, email, headingId, title, unavailableMessa
             <form.SubmitButton size="touch" className="mt-6 w-full" pendingChildren="Creating account…">
               {title}
             </form.SubmitButton>
+          </form.AppForm>
           </form>
           {footer}
     </CardShell>

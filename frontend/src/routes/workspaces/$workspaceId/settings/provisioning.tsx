@@ -284,7 +284,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
               action={`/workspaces/${workspaceId}/settings/provisioning`}
               onSubmit={(event) => { event.preventDefault(); void roleForm.handleSubmit() }}
               aria-busy={savingRole}
-            >
+            ><roleForm.AppForm>
               <CsrfHidden token={csrf} />
               <input type="hidden" name="operation" value="default-role" />
               <div>
@@ -314,7 +314,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
                   {labels.defaultRoleSave}
                 </roleForm.SubmitButton>
               </div>
-            </form>
+            </roleForm.AppForm></form>
           )}
         </div>
       </section>

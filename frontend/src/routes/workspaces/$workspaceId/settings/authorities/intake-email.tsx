@@ -262,10 +262,10 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
             {retryError ? (
               <Alert variant="destructive" ref={retryErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{retryError}</span></Alert>
             ) : null}
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void retryForm.handleSubmit() }} aria-busy={retrying} className="mt-4">
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void retryForm.handleSubmit() }} aria-busy={retrying} className="mt-4"><retryForm.AppForm>
               <CsrfHidden token={csrfToken} />
               <retryForm.SubmitButton disabled={busy} className="min-h-11 w-full sm:w-auto" pendingChildren={labels.retrying}>{labels.retry}</retryForm.SubmitButton>
-            </form>
+            </retryForm.AppForm></form>
           </div>
         </section>
       ) : null}
@@ -284,7 +284,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
           {context.tokens.length === 0 ? (
             <p className="mt-4 text-sm opacity-80">{labels.empty}</p>
           ) : (
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}>
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}><saveForm.AppForm>
               <CsrfHidden token={csrfToken} />
               <saveForm.AppField name="tokenId">
                 {(field) => (
@@ -310,13 +310,13 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
                 {/* SSR-enabled: required select gates natively; aria-disabled keeps JS UX. */}
                 <saveForm.SubmitButton disabled={busy} aria-disabled={busy || !choice} className="min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</saveForm.SubmitButton>
               </div>
-            </form>
+            </saveForm.AppForm></form>
           )}
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing} className="mt-6">
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing} className="mt-6"><clearForm.AppForm>
             <CsrfHidden token={csrfToken} />
             <clearForm.SubmitButton disabled={busy || !context.currentTokenId} variant="outline" className="min-h-11 w-full sm:w-auto">{labels.clear}</clearForm.SubmitButton>
-          </form>
+          </clearForm.AppForm></form>
         </div>
       </section>
     </div>

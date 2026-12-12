@@ -250,7 +250,7 @@ function MemberRoleForm({ member, labels, csrfToken, pagePath, onRoleChange }: {
   return (
     <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
       data-webmcp-tool="member-role-update-v1"
-      data-webmcp-id={member.shortId}>
+      data-webmcp-id={member.shortId}><form.AppForm>
       <CsrfHidden token={csrfToken} />
       <input type="hidden" name="action" value="role" />
       <input type="hidden" name="member_id" value={member.id} />
@@ -273,7 +273,7 @@ function MemberRoleForm({ member, labels, csrfToken, pagePath, onRoleChange }: {
           {labels.changeRole}
         </form.SubmitButton>
       </fieldset>
-    </form>
+    </form.AppForm></form>
   )
 }
 
@@ -293,7 +293,7 @@ function MemberRemoveForm({ member, labels, csrfToken, pagePath, onRemove }: {
   return (
     <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
       data-webmcp-tool="member-remove-v1"
-      data-webmcp-id={member.shortId}>
+      data-webmcp-id={member.shortId}><form.AppForm>
       <CsrfHidden token={csrfToken} />
       <input type="hidden" name="action" value="remove" />
       <input type="hidden" name="member_id" value={member.id} />
@@ -308,7 +308,7 @@ function MemberRemoveForm({ member, labels, csrfToken, pagePath, onRemove }: {
       <form.SubmitButton data-webmcp-control="" variant="destructive" className="mt-2 min-h-11 w-full sm:w-auto">
         {labels.remove}
       </form.SubmitButton>
-    </form>
+    </form.AppForm></form>
   )
 }
 
@@ -326,7 +326,7 @@ function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
     },
   })
   return (
-    <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <CsrfHidden token={csrfToken} />
       <input type="hidden" name="action" value="remove" />
       <input type="hidden" name="blind" value="1" />
@@ -344,7 +344,7 @@ function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
       <form.SubmitButton variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">
         {labels.remove}
       </form.SubmitButton>
-    </form>
+    </form.AppForm></form>
   )
 }
 

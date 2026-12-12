@@ -99,7 +99,7 @@ func check(root string) error {
 			if err != nil {
 				return err
 			}
-			if numericHistory.Match(data) && !(rel == foundation && strings.TrimSpace(string(data)) == foundationSQL) {
+			if numericHistory.Match(data) && !((rel == foundation || foundationCopies[rel]) && strings.TrimSpace(string(data)) == foundationSQL) {
 				violations = append(violations, rel)
 			}
 			return nil

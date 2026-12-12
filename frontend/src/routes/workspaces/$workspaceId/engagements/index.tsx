@@ -601,7 +601,7 @@ function WorkspaceEngagementsPage() {
                 <form
                   onSubmit={(event) => { event.preventDefault(); void bulkForm.handleSubmit() }}
                   className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end"
-                >
+                ><bulkForm.AppForm>
                   <span className="text-sm" role="status" aria-live="polite">
                     {labels.bulkSelected.replace('{count}', String(selectedIds.length))}
                   </span>
@@ -642,7 +642,7 @@ function WorkspaceEngagementsPage() {
                       {moveError}
                     </p>
                   ) : null}
-                </form>
+                </bulkForm.AppForm></form>
               ) : null}
 
               <div className="overflow-x-auto rounded-2xl">

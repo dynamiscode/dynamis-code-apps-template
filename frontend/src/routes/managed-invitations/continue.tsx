@@ -266,7 +266,7 @@ function ManagedInvitationContinuationPage() {
             </Alert>
           ) : null}
 
-          <form className="mt-4" method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting}>
+          <form className="mt-4" method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting}><form.AppForm>
             <form.AppField name="name">
               {(field) => (
                 <field.TextField
@@ -306,7 +306,7 @@ function ManagedInvitationContinuationPage() {
                 {labels.decline}
               </Button>
             </div>
-          </form>
+          </form.AppForm></form>
     </CardShell>
   )
 }

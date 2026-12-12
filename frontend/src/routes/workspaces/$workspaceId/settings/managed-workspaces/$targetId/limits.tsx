@@ -322,7 +322,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
               ))}
             </ul>
             <p role="alert">{labels.warning}</p>
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={busy} className="flex flex-col gap-4">
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={busy} className="flex flex-col gap-4"><applyForm.AppForm>
               <CsrfHidden token={csrf} />
               <input type="hidden" name="revision" value={context.revision} />
               {names.map((name) => (
@@ -335,10 +335,10 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
                 <Button type="button" variant="outline" disabled={busy} onClick={() => { setReview(false); setPreview(null); setError(null) }}>{labels.edit}</Button>
                 <applyForm.SubmitButton name="action" value="apply" disabled={busy} pendingChildren={labels.saving}>{labels.save}</applyForm.SubmitButton>
               </div>
-            </form>
+            </applyForm.AppForm></form>
           </section>
         ) : (
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} noValidate className="mt-4 flex flex-col gap-4">
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} noValidate className="mt-4 flex flex-col gap-4"><reviewForm.AppForm>
             <CsrfHidden token={csrf} />
             <input type="hidden" name="revision" value={context.revision} />
             <p>{labels.help}</p>
@@ -363,7 +363,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
             <div>
               <reviewForm.SubmitButton disabled={busy}>{labels.review}</reviewForm.SubmitButton>
             </div>
-          </form>
+          </reviewForm.AppForm></form>
         )
       ) : (
         <div className="mt-2">

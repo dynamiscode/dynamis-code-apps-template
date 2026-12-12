@@ -194,7 +194,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
 
       <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}><saveForm.AppForm>
             <CsrfHidden token={csrfToken} />
             <saveForm.AppField name="tokenId">
               {(field) => (
@@ -220,12 +220,12 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
               {/* SSR-enabled: required select gates natively; aria-disabled keeps JS UX. */}
               <saveForm.SubmitButton disabled={busy} aria-disabled={busy || tokenId === ''} className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</saveForm.SubmitButton>
             </div>
-          </form>
+          </saveForm.AppForm></form>
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing}>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing}><clearForm.AppForm>
             <CsrfHidden token={csrfToken} />
             <clearForm.SubmitButton disabled={busy} variant="outline" className="mt-6 min-h-11 w-full sm:w-auto">{labels.clear}</clearForm.SubmitButton>
-          </form>
+          </clearForm.AppForm></form>
         </div>
       </section>
     </div>

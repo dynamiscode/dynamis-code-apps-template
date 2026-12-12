@@ -494,6 +494,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
               method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`}
               onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
             >
+            <createForm.AppForm>
               <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
               <fieldset disabled={busy === 'create'} className="flex flex-col gap-4">
@@ -593,6 +594,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
                 }}>{labels.discardDraft}</Button>
               ) : null}
               </fieldset>
+            </createForm.AppForm>
             </form>
           </div>
         </section>

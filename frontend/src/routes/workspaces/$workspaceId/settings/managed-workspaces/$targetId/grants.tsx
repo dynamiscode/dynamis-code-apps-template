@@ -417,9 +417,11 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
             }}
             cancelDisabled={busy}
             confirm={
+              <applyForm.AppForm>
               <applyForm.SubmitButton name="action" value="apply" className="min-h-11" disabled={busy}>
                 {labels.confirm}
               </applyForm.SubmitButton>
+              </applyForm.AppForm>
             }
           >
             <GrantsSummary labels={labels} grants={currentDraft} />
@@ -448,7 +450,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
             )}
           </ReviewApplyShell>
         ) : (
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}><reviewForm.AppForm>
             <CsrfHidden token={csrf ?? ''} />
             <input type="hidden" name="revision" value={context.revision} />
             <fieldset className="grid gap-1">
@@ -471,7 +473,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
                 {labels.review}
               </reviewForm.SubmitButton>
             </div>
-          </form>
+          </reviewForm.AppForm></form>
         )
       ) : null}
     </div>

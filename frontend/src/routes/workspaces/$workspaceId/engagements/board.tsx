@@ -111,7 +111,7 @@ function BoardMoveForm({ item, options, moveTo, move, busy, onPick }: {
     },
   })
   return (
-    <form method="post" className="mt-2 flex flex-col gap-2" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form method="post" className="mt-2 flex flex-col gap-2" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <form.AppField name="stageId">
         {(field) => (
           <field.NativeSelectField id={`move-target-${item.id}`} name="stageId" required label={moveTo} labelClassName="text-sm font-medium" className="min-h-11 w-full" disabled={busy}>
@@ -125,7 +125,7 @@ function BoardMoveForm({ item, options, moveTo, move, busy, onPick }: {
       <form.SubmitButton variant="outline" className="min-h-11" disabled={busy}>
         {move}
       </form.SubmitButton>
-    </form>
+    </form.AppForm></form>
   )
 }
 

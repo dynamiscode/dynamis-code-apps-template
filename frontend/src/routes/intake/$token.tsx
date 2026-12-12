@@ -126,7 +126,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
             </FocusAlert>
           ) : null}
 
-          <form className="mt-4" method="post" action={`/intake/${encodeURIComponent(token)}`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} noValidate>
+          <form className="mt-4" method="post" action={`/intake/${encodeURIComponent(token)}`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} noValidate><form.AppForm>
             <form.AppField name="website">
               {(field) => <field.TextField type="text" tabIndex={-1} aria-hidden="true" autoComplete="off" className="hidden" />}
             </form.AppField>
@@ -222,7 +222,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
             <form.SubmitButton className="mt-6 min-h-11 w-full" pendingChildren="Sending…">
               Send
             </form.SubmitButton>
-          </form>
+          </form.AppForm></form>
     </CardShell>
   )
 }

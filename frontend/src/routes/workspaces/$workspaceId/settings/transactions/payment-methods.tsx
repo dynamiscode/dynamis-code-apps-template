@@ -223,7 +223,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
         <section aria-labelledby="payment-method-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className={headingSectionClass}>{labels.add}</h2>
-            <form method="post" className="mt-4 flex flex-col gap-4" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
+            <form method="post" className="mt-4 flex flex-col gap-4" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
               <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
               <div>
@@ -275,7 +275,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
                   {labels.add}
                 </createForm.SubmitButton>
               </div>
-            </form>
+            </createForm.AppForm></form>
           </div>
         </section>
       ) : null}
@@ -346,7 +346,7 @@ function PaymentMethodEditForm({
       noValidate
       aria-busy={saving}
       onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
-    >
+    ><form.AppForm>
       <CsrfHidden token={csrf} />
       <input type="hidden" name="action" value="save" />
       <input type="hidden" name="id" value={method.id} />
@@ -412,6 +412,6 @@ function PaymentMethodEditForm({
           {labels.save}
         </form.SubmitButton>
       </div>
-    </form>
+    </form.AppForm></form>
   )
 }

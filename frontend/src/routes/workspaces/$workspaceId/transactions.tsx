@@ -387,14 +387,14 @@ function CorrectionPrefillForm({
         event.preventDefault()
         void form.handleSubmit()
       }}
-    >
+    ><form.AppForm>
       <input type="hidden" name="csrf" value={csrfToken} />
       <input type="hidden" name="action" value={action} />
       <input type="hidden" name="entryId" value={entryId} />
       <form.SubmitButton variant="outline" className="min-h-11 w-full sm:w-auto">
         {label}
       </form.SubmitButton>
-    </form>
+    </form.AppForm></form>
   )
 }
 
@@ -424,7 +424,7 @@ function VoidTransactionForm({
         event.preventDefault()
         void form.handleSubmit()
       }}
-    >
+    ><form.AppForm>
       <input type="hidden" name="csrf" value={csrfToken} />
       <input type="hidden" name="action" value="void" />
       <input type="hidden" name="entryId" value={detail.id} />
@@ -456,7 +456,7 @@ function VoidTransactionForm({
       <form.SubmitButton variant="destructive" className="mt-2 min-h-11 w-full sm:w-auto">
         {labels.voidEntry}
       </form.SubmitButton>
-    </form>
+    </form.AppForm></form>
   )
 }
 
@@ -496,7 +496,7 @@ function EditTransactionFieldForm({
         event.preventDefault()
         void form.handleSubmit()
       }}
-    >
+    ><form.AppForm>
       <input type="hidden" name="csrf" value={csrfToken} />
       <input type="hidden" name="action" value="edit" />
       <input type="hidden" name="entryId" value={entry.id} />
@@ -519,7 +519,7 @@ function EditTransactionFieldForm({
       <form.SubmitButton variant="outline" className="min-h-11">
         {submitLabel}
       </form.SubmitButton>
-    </form>
+    </form.AppForm></form>
   )
 }
 
@@ -1591,7 +1591,7 @@ function WorkspaceTransactionsPage() {
                 </button>
               </p>
             ) : null}
-            <form method="post" action={basePath} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }} className="grid gap-4 sm:grid-cols-2">
+            <form method="post" action={basePath} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }} className="grid gap-4 sm:grid-cols-2"><createForm.AppForm>
               <input type="hidden" name="csrf" value={csrfToken} />
               <input type="hidden" name="replacesEntryId" value={formDraft.replacesEntryId} />
               <input type="hidden" name="refundOfEntryId" value={formDraft.refundOfEntryId} />
@@ -1819,7 +1819,7 @@ function WorkspaceTransactionsPage() {
                   {labels.create}
                 </createForm.SubmitButton>
               </div>
-            </form>
+            </createForm.AppForm></form>
           </div>
         </div>
       ) : null}

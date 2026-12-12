@@ -323,7 +323,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
           cancelLabel={labels.edit}
           onCancel={() => setReview('')}
           cancelDisabled={busy}
-          confirm={<applyForm.SubmitButton className="min-h-11" disabled={busy}>{labels.apply}</applyForm.SubmitButton>}
+          confirm={<applyForm.AppForm><applyForm.SubmitButton className="min-h-11" disabled={busy}>{labels.apply}</applyForm.SubmitButton></applyForm.AppForm>}
         >
           {summary(view.afterApply)}
         </ReviewApplyShell>
@@ -346,7 +346,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
           cancelLabel={labels.edit}
           onCancel={() => setReview('')}
           cancelDisabled={busy}
-          confirm={<removeForm.SubmitButton className="min-h-11" disabled={busy || !view.afterRemoval.configured}>{labels.remove}</removeForm.SubmitButton>}
+          confirm={<removeForm.AppForm><removeForm.SubmitButton className="min-h-11" disabled={busy || !view.afterRemoval.configured}>{labels.remove}</removeForm.SubmitButton></removeForm.AppForm>}
         >
           <p className="mt-2">{labels.fallback}</p>
           {summary(view.afterRemoval)}

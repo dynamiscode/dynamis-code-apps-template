@@ -261,7 +261,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
         ) : null}
 
         {context?.canCreate ? (
-          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
+          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
             <CsrfHidden token={csrf} />
             <input type="hidden" name="action" value="create" />
             <div>
@@ -314,7 +314,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
                 {labels.create}
               </createForm.SubmitButton>
             </div>
-          </form>
+          </createForm.AppForm></form>
         ) : null}
 
         {context?.canRead ? (
@@ -391,7 +391,7 @@ function CategoryEditForm({
       noValidate
       aria-busy={saving}
       onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
-    >
+    ><form.AppForm>
       <CsrfHidden token={csrf} />
       <input type="hidden" name="action" value="rename" />
       <input type="hidden" name="id" value={item.id} />
@@ -472,6 +472,6 @@ function CategoryEditForm({
           </Button>
         </Alert>
       ) : null}
-    </form>
+    </form.AppForm></form>
   )
 }

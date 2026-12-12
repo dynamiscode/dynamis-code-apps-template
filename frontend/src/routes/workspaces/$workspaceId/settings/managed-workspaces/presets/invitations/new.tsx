@@ -354,7 +354,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
           </div>
         </section>
       ) : (
-        <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} noValidate aria-busy={busy} className="flex flex-col gap-6">
+        <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} noValidate aria-busy={busy} className="flex flex-col gap-6"><form.AppForm>
           <CsrfHidden token={csrf} />
           {/* Load sets attachedPresetId; its listener cascades preset controls into grants/limits/features/connection. */}
           <form.AppField
@@ -487,7 +487,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
           </details>
 
           <form.SubmitButton className="w-fit" disabled={!context.modeEnabled} pendingChildren={labels.sending}>{labels.review}</form.SubmitButton>
-        </form>
+        </form.AppForm></form>
       )}
     </div>
   )

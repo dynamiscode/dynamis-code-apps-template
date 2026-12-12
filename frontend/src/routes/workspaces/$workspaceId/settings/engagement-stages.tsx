@@ -439,7 +439,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
         ) : null}
 
         {context?.canManageLabel ? (
-          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingLabel} onSubmit={(event) => { event.preventDefault(); void labelForm.handleSubmit() }}>
+          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingLabel} onSubmit={(event) => { event.preventDefault(); void labelForm.handleSubmit() }}><labelForm.AppForm>
             <CsrfHidden token={csrf} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="label" />
@@ -461,13 +461,13 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
                 {labels.saveLabel}
               </labelForm.SubmitButton>
             </div>
-          </form>
+          </labelForm.AppForm></form>
         ) : context?.label ? (
           <p className="mt-4">{context.label}</p>
         ) : null}
 
         {context?.canCreate ? (
-          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-6 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
+          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-6 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
             <CsrfHidden token={csrf} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="create" />
@@ -512,7 +512,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
                 {labels.add}
               </createForm.SubmitButton>
             </div>
-          </form>
+          </createForm.AppForm></form>
         ) : null}
 
         {hasArchived ? (

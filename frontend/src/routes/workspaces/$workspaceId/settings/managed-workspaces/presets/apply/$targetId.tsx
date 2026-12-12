@@ -538,7 +538,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
             </div>
           </section>
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}><form.AppForm>
             <CsrfHidden token={csrf ?? ''} />
             <input type="hidden" name="locale" value={locale} />
             <form.AppField name="presetId">
@@ -657,7 +657,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
                 {labels.review}
               </form.SubmitButton>
             </div>
-          </form>
+          </form.AppForm></form>
         </div>
       )}
     </div>

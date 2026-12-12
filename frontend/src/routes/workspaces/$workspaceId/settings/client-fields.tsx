@@ -248,7 +248,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
         {readOnly ? <p className="mt-4 text-sm opacity-80">{labels.readOnly}</p> : null}
 
         {context?.canCreate ? (
-          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
+          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
             <CsrfHidden token={csrf} />
             <input type="hidden" name="action" value="batch" />
             <div>
@@ -313,7 +313,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                 {labels.addField}
               </createForm.SubmitButton>
             </div>
-          </form>
+          </createForm.AppForm></form>
         ) : null}
 
         {context?.canRead ? (
@@ -430,7 +430,7 @@ function AddOptionForm({
   })
   const saving = useSelector(form.store, (state) => state.isSubmitting)
   return (
-    <form method="post" className="mt-3 flex max-w-xl flex-wrap items-end gap-2" noValidate aria-busy={saving} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form method="post" className="mt-3 flex max-w-xl flex-wrap items-end gap-2" noValidate aria-busy={saving} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <CsrfHidden token={csrf} />
       <input type="hidden" name="action" value="option" />
       <input type="hidden" name="fieldId" value={field.id} />
@@ -451,6 +451,6 @@ function AddOptionForm({
       <form.SubmitButton variant="outline" className="min-h-11" disabled={busy !== null}>
         {labels.addOption}
       </form.SubmitButton>
-    </form>
+    </form.AppForm></form>
   )
 }

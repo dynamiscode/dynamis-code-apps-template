@@ -235,7 +235,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
             <Alert variant="destructive" ref={localeErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{localeError}</span></Alert>
           ) : null}
 
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void localeForm.handleSubmit() }} aria-busy={savingLocale}>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void localeForm.handleSubmit() }} aria-busy={savingLocale}><localeForm.AppForm>
             <input type="hidden" name="csrf" value={csrfToken} />
             <input type="hidden" name="operation" value="locale" />
             <localeForm.AppField name="locale">
@@ -250,7 +250,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
             {general.canManage ? (
               <localeForm.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</localeForm.SubmitButton>
             ) : null}
-          </form>
+          </localeForm.AppForm></form>
         </div>
       </section>
 
@@ -276,7 +276,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
               <p className="mt-4 text-sm opacity-80">{labels.notificationsEmpty}</p>
             )}
 
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void notificationForm.handleSubmit() }} aria-busy={savingNotification}>
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void notificationForm.handleSubmit() }} aria-busy={savingNotification}><notificationForm.AppForm>
               <input type="hidden" name="csrf" value={csrfToken} />
               <input type="hidden" name="operation" value="notification" />
               <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
@@ -303,7 +303,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
                 </div>
               </div>
               <notificationForm.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</notificationForm.SubmitButton>
-            </form>
+            </notificationForm.AppForm></form>
           </div>
         </section>
       ) : null}

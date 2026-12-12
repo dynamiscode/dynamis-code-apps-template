@@ -423,7 +423,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
   })
   const currency = useSelector(form.store, (state) => state.values.currency)
   return (
-    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="locale" value={locale} />
       <h3 className="font-semibold">{labels.entryDetails}</h3>
@@ -492,7 +492,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
           <a className={buttonVariants({ variant: "outline", className: "min-h-11" })} href={basePath}>{labels.cancel}</a>
         ) : null}
       </div>
-    </form>
+    </form.AppForm></form>
   )
 }
 
@@ -514,7 +514,7 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
     onSubmit: async ({ value }) => { onSave(value) },
   })
   return (
-    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="action" value="edit-entry" />
@@ -546,7 +546,7 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
         <form.SubmitButton className="min-h-11" disabled={busy}>{labels.save}</form.SubmitButton>
         <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={onCancel}>{labels.cancel}</Button>
       </div>
-    </form>
+    </form.AppForm></form>
   )
 }
 
@@ -566,7 +566,7 @@ function AddPriceForm({ labels, currencies, csrf, locale, basePath, entry, busy,
     onAdd,
   )
   return (
-    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="action" value="add-price" />
@@ -576,7 +576,7 @@ function AddPriceForm({ labels, currencies, csrf, locale, basePath, entry, busy,
         <form.SubmitButton className="min-h-11" disabled={busy}>{labels.addPrice}</form.SubmitButton>
         <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={onCancel}>{labels.cancel}</Button>
       </div>
-    </form>
+    </form.AppForm></form>
   )
 }
 
@@ -595,7 +595,7 @@ function EditPriceForm({ labels, currencies, csrf, locale, basePath, entry, pric
 }) {
   const form = useCatalogPriceForm(priceToDraft(price, currencies), onSave)
   return (
-    <form className="flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form className="flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="action" value="edit-price" />
@@ -608,7 +608,7 @@ function EditPriceForm({ labels, currencies, csrf, locale, basePath, entry, pric
         <form.SubmitButton className="min-h-11" disabled={busy}>{labels.save}</form.SubmitButton>
         <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={onCancel}>{labels.cancel}</Button>
       </div>
-    </form>
+    </form.AppForm></form>
   )
 }
 

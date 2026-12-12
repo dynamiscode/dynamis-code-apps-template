@@ -305,7 +305,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
               action={`/workspaces/${workspaceId}/settings/tokens`}
               className="mt-4 flex flex-col gap-4"
               onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
-            >
+            ><createForm.AppForm>
               <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
               <div>
@@ -356,7 +356,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
                   {labels.create}
                 </createForm.SubmitButton>
               </div>
-            </form>
+            </createForm.AppForm></form>
           </div>
         </section>
       ) : null}
@@ -428,7 +428,7 @@ function RevokeTokenForm(props: {
       onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
       className="flex flex-wrap items-center gap-2"
       data-webmcp-tool="token-revoke-v1" data-webmcp-id={token.id}
-    >
+    ><form.AppForm>
       <CsrfHidden token={csrf} />
       <input type="hidden" name="action" value="revoke" />
       <input type="hidden" name="token_id" value={token.id} />
@@ -453,6 +453,6 @@ function RevokeTokenForm(props: {
       >
         {revokeLabel}
       </form.SubmitButton>
-    </form>
+    </form.AppForm></form>
   )
 }
