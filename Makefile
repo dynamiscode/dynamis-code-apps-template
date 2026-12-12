@@ -2,7 +2,7 @@ GOVULNCHECK_VERSION ?= v1.7.0
 ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
 
-.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-compile-check webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-preflight scaffold-preflight-quick verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook
+.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-check frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-compile-check webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-preflight scaffold-preflight-quick verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
@@ -39,7 +39,10 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: fmt-check vet doc-links logger-injection commit-msg-hook browser-compile-check migration-history-guard scaffold-preflight-quick
+lint: fmt-check vet doc-links logger-injection commit-msg-hook browser-compile-check migration-history-guard scaffold-preflight-quick frontend-check submitbutton-check
+
+submitbutton-check:
+	./scripts/check-submitbutton-appform.sh
 
 migration-history-guard:
 	go test ./scripts/check-numeric-history
@@ -92,6 +95,9 @@ generate-check:
 frontend-build:
 	cd frontend && npm ci && node --test src/server/host-guard.test.mjs && npm run build
 
+frontend-check: frontend-build
+	cd frontend && npx tsc --noEmit
+
 frontend-dev:
 	cd frontend && npm run dev
 build:
@@ -135,10 +141,10 @@ scaffold-smoke:
 # race (go test -race -timeout 30m ./...) replaces plain go test to avoid running the suite twice.
 # Excluded (CI-only): workflow-check, vuln-check, docker-smoke, accessibility-smoke,
 # webmcp-smoke, scaffold-smoke, and the Postgres job. See docs/development.md.
-ci-local: lint test-unit race deps-check generate-check build frontend-build secret-check
+ci-local: lint test-unit race deps-check generate-check build secret-check
 
 .PHONY: pre-pr
 pre-pr:
 	sh scripts/pre-pr-check.sh
 
-verify: lint test-unit race deps-check workflow-check generate-check build frontend-build scaffold-smoke
+verify: lint test-unit race deps-check workflow-check generate-check build scaffold-smoke

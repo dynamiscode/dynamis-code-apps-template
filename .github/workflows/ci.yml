@@ -6,6 +6,8 @@ on:
   merge_group:
   push:
     branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'
 
 permissions:
   contents: read
@@ -126,7 +128,7 @@ jobs:
           test "$(make -n race)" = 'go test -race -timeout 30m ./...'
           verify=$(make -n verify)
           # scaffold-smoke runs in its own path-filtered job.
-          remaining=$(make -n lint test-unit deps-check workflow-check generate-check build frontend-build; make -n scaffold-smoke)
+          remaining=$(make -n lint test-unit deps-check workflow-check generate-check build; make -n scaffold-smoke)
           diff -u <(printf '%s\n' "$verify" | sed '/^go test -race -timeout 30m \.\/\.\.\.$/d') <(printf '%s\n' "$remaining")
       - run: make deps-check workflow-check generate-check
 

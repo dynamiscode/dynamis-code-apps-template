@@ -41,6 +41,7 @@ maintainable, and evidenced.
 
 - For test design, test removal, or CI changes, follow
   [test and CI practices](docs/development.md#test-and-ci-practices).
+- Changes to `frontend/src/server` with a starter counterpart must sync `internal/scaffold/starter/base/frontend/` in the same commit (grep the twin for changed literals).
 
 - For new browser journeys or meaningful interaction or visual changes, follow
   [UX review](docs/ux-review.md). Missing rendered-browser evidence blocks
