@@ -165,6 +165,7 @@ function ResetForm() {
                 name="password"
                 validators={{
                   onChange: ({ value, fieldApi }) => mismatchError(value, fieldApi.form.getFieldValue('passwordConfirmation')),
+                  onChangeListenTo: ['passwordConfirmation'],
                   onBlur: ({ value }) => validatePasswordLength(value),
                   onSubmit: ({ value, fieldApi }) =>
                     validatePasswordLength(value) ?? mismatchError(value, fieldApi.form.getFieldValue('passwordConfirmation')),

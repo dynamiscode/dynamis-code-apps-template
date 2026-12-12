@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -171,7 +171,10 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
   }))
   const submitting = submitBusy !== null
 
-  useEffect(() => { setHydrated(true) }, [])
+  // Layout effect: flip hydrated (step fieldsets, noValidate, buttons) before
+  // first paint after hydration, so the wizard never flashes both steps.
+  // SSR renders both steps for the no-JS native POST.
+  useLayoutEffect(() => { setHydrated(true) }, [])
   useEffect(() => { if (formError) errorRef.current?.focus() }, [formError])
 
   const moveToStep = (next: 1 | 2) => {
@@ -190,21 +193,27 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
     'passwordConfirmation',
   ]
 
-  const validateFields = async (names: readonly (Step1Field | 'workspaceName')[]) => {
-    for (const name of names) {
-      const errors = await form.validateField(name, 'submit')
-      if (errors?.length) {
-        requestAnimationFrame(() => focusField(name))
-        return false
-      }
+  // Sync validation from form values: validateField('submit') can return stale
+  // meta errors after a step2 -> step1 return with corrected values (ssrtest
+  // SetupWizard regression). Field-level validators still run on blur/change
+  // for inline display; submit gating is deterministic here.
+  const validateStep1 = () => {
+    const values = form.state.values
+    const fail = (field: Step1Field, message: string) => {
+      setFieldErrors((prev) => ({ ...prev, [field]: message }))
+      requestAnimationFrame(() => focusField(field))
+      return false
     }
-    return true
-  }
-
-  const validateStep1 = async () => {
-    if (!(await validateFields(step1Fields))) return false
-    const { password, passwordConfirmation } = form.state.values
-    if (password !== passwordConfirmation) {
+    if (setupTokenRequired) {
+      const tokenError = !values.setupToken ? 'Enter the setup token.' : values.setupToken.length > 4096 ? 'The setup token is too long.' : undefined
+      if (tokenError) return fail('setupToken', tokenError)
+    }
+    const emailError = validateEmail(values.email)
+    if (emailError) return fail('email', emailError)
+    const passwordError = validatePasswordBytes(values.password)
+    if (passwordError) return fail('password', passwordError)
+    if (!values.passwordConfirmation) return fail('passwordConfirmation', 'Confirm the password.')
+    if (values.password !== values.passwordConfirmation) {
       setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
       requestAnimationFrame(() => focusField('passwordConfirmation'))
       return false
@@ -226,7 +235,12 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
         setStep(1)
         return
       }
-      if (!(await validateFields(['workspaceName']))) return
+      const workspaceError = validateWorkspaceName(form.state.values.workspaceName)
+      if (workspaceError) {
+        setFieldErrors((prev) => ({ ...prev, workspaceName: workspaceError }))
+        requestAnimationFrame(() => focusField('workspaceName'))
+        return
+      }
       await form.handleSubmit()
     })()
   }
@@ -329,6 +343,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
                 name="password"
                 validators={{
                   onChange: ({ value, fieldApi }) => mismatchError(value, fieldApi.form.getFieldValue('passwordConfirmation')),
+                  onChangeListenTo: ['passwordConfirmation'],
                   onBlur: ({ value }) => validatePasswordBytes(value),
                   onSubmit: ({ value }) => validatePasswordBytes(value),
                 }}

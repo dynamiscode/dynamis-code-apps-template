@@ -84,7 +84,12 @@ func TestSSRSetupWizard(t *testing.T) {
 				run(t, tab, chromedp.Navigate(origin+"/setup"))
 				waitVisible(t, tab, "#setup-token")
 				if mode == "interactive" {
-					eventually(t, tab, `document.querySelector('#workspace-name').closest('fieldset').hidden`, "workspace step was not hidden")
+					// Cold dev-compile of the full root route tree can exceed actionWait
+					// before hydration flips hidden/noValidate, and a click before
+					// hydration is lost to native validation. Expectations unchanged;
+					// wait navigationWait. (Generated apps compile within actionWait.)
+					eventuallyWithin(t, tab, `document.querySelector('#workspace-name').closest('fieldset').hidden`, "workspace step was not hidden", navigationWait)
+					eventuallyWithin(t, tab, `document.querySelector('form').noValidate === true`, "setup form did not hydrate", navigationWait)
 					click(t, tab, `form button[type="submit"]`)
 					eventually(t, tab, `document.querySelector('#setup-token').getAttribute('aria-invalid') === 'true'`, "empty account advanced")
 				}
@@ -107,7 +112,9 @@ func TestSSRSetupWizard(t *testing.T) {
 					click(t, tab, `form button[type="submit"]`)
 					waitVisible(t, tab, "#workspace-name")
 					fill(t, tab, "#workspace-name", "Test workspace")
-					eval[any](t, tab, `document.querySelector('#email').value = ''`)
+					// Controlled TanStack fields ignore raw DOM assignment; clear via the
+					// native setter + input event, as a user edit would.
+					eval[any](t, tab, `(() => { const el = document.querySelector('#email'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })); })()`)
 					click(t, tab, `form button[type="submit"]`)
 					eventually(t, tab, `!document.querySelector('#email').closest('fieldset').hidden && document.querySelector('#email').getAttribute('aria-invalid') === 'true'`, "submit did not return to invalid account")
 					fill(t, tab, "#email", "owner@example.com")
