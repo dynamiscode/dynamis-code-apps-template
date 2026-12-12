@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,36 +68,33 @@ func TestAgentSurfacesLiveSmoke(t *testing.T) {
 		t.Fatal(err)
 	}
 	browser := &http.Client{Jar: jar, Timeout: 5 * time.Second}
+	// Browser pages (/login, clients list) are owned by the TanStack frontend;
+	// the Go service must not serve them.
 	loginPage, err := browser.Get(server.URL + "/login")
 	if err != nil {
 		t.Fatal(err)
 	}
 	loginPage.Body.Close()
-	var loginCSRF string
-	loginURL, _ := url.Parse(server.URL + "/login")
-	for _, cookie := range jar.Cookies(loginURL) {
-		if cookie.Name == "login_csrf" {
-			loginCSRF = cookie.Value
-		}
-	}
-	loginResponse, err := browser.PostForm(server.URL+"/login", url.Values{
-		"email": {"smoke@example.com"}, "password": {"long-enough-password"},
-		"csrf": {loginCSRF},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	loginResponse.Body.Close()
-	if loginResponse.StatusCode != http.StatusOK || loginResponse.Request.URL.Path != "/workspaces/"+owner.WorkspaceID.String() {
-		t.Fatalf("browser login status=%d path=%s", loginResponse.StatusCode, loginResponse.Request.URL.Path)
+	if loginPage.StatusCode != http.StatusNotFound {
+		t.Fatalf("Go /login status = %d, want 404 (TanStack-owned)", loginPage.StatusCode)
 	}
 	clientsPage, err := browser.Get(server.URL + "/workspaces/" + owner.WorkspaceID.String() + "/clients")
 	if err != nil {
 		t.Fatal(err)
 	}
 	clientsPage.Body.Close()
-	if clientsPage.StatusCode != http.StatusOK {
-		t.Fatalf("browser clients status = %d", clientsPage.StatusCode)
+	if clientsPage.StatusCode != http.StatusNotFound {
+		t.Fatalf("Go clients page status = %d, want 404 (TanStack-owned)", clientsPage.StatusCode)
+	}
+	// API login establishes the session/CSRF cookies the SSE stream below needs.
+	loginResponse, err := browser.Post(server.URL+"/api/v1/auth/login", "application/json",
+		strings.NewReader(`{"email":"smoke@example.com","password":"long-enough-password"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginResponse.Body.Close()
+	if loginResponse.StatusCode != http.StatusOK {
+		t.Fatalf("API login status=%d", loginResponse.StatusCode)
 	}
 
 	endpoint := server.URL + "/api/v1/workspaces/" + owner.WorkspaceID.String() + "/clients"
@@ -296,10 +292,11 @@ func TestAgentOAuthMetadataRouteIsOptIn(t *testing.T) {
 	}
 
 	builtIn := newBuiltInApp(t)
+	// The consent page is owned by the TanStack frontend; Go must not serve it.
 	authorize := httptest.NewRecorder()
 	builtIn.Handler.ServeHTTP(authorize, httptest.NewRequest(http.MethodGet, "/oauth/authorize?response_type=code", nil))
-	if authorize.Code != http.StatusBadRequest {
-		t.Fatalf("built-in consent without parameters = %d, want 400", authorize.Code)
+	if authorize.Code != http.StatusNotFound {
+		t.Fatalf("built-in consent = %d, want 404 (TanStack-owned)", authorize.Code)
 	}
 	serverMetadata := httptest.NewRecorder()
 	builtIn.Handler.ServeHTTP(serverMetadata, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server", nil))

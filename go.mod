@@ -2,7 +2,7 @@ module example.com/dynamis-code/apps-template
 
 go 1.26.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.48.2
