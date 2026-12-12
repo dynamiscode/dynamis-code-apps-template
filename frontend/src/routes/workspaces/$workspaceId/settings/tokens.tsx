@@ -4,8 +4,9 @@ import { Input } from '../../../../components/ui/input'
 import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, formatTime, formatDateNumericUTC, useLocale, type Locale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
@@ -110,7 +111,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/tokens')
     // Signed-out redirect preserved exactly, now on the prefetched result.
     const result = await context.queryClient.query(workspaceAPITokensOptions({ workspaceId }))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     return result
   },

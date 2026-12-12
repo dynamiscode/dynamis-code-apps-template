@@ -5,8 +5,9 @@ import { Input } from '../../../../components/ui/input'
 import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
@@ -90,7 +91,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitati
     // signed-out redirect guard preserved exactly as before.
     const result = await context.queryClient.query(workspaceInvitationsOptions({ workspaceId }))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     if (result.status === 'ok' && import.meta.env.DEV && result.context.invitations.length > 500) {
       console.warn(`[R210] /workspaces/$workspaceId/settings/invitations loader returned ${result.context.invitations.length} rows (>500)`)

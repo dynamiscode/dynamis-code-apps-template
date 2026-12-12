@@ -2,8 +2,9 @@ import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, formatTime, useLocale, type Locale, useLabels } from '../../../../lib/locale'
 import { useErrorNotice } from '../../../../lib/use-error-notice'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
@@ -90,7 +91,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion
     // workspaceId is the complete query identity.
     const result = await context.queryClient.query(workspaceDeletionOptions({ workspaceId }))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     return result
   },
@@ -171,7 +172,7 @@ function WorkspaceDeletionContent({ routeWorkspaceId }: { routeWorkspaceId: numb
       const result = await outcome
       if (result.status === 401) {
         const returnTo = `/workspaces/${workspaceId}/settings/deletion`
-        window.location.href = `/login?return_to=${encodeURIComponent(returnTo)}`
+        goToLogin(returnTo)
         return null
       }
       if (result.status === 200 || result.status === 204) {

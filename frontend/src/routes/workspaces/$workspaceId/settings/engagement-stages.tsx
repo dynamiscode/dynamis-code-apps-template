@@ -5,8 +5,9 @@ import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-for
 import { useSelector } from '@tanstack/react-form'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
@@ -101,7 +102,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/engageme
     // filters, or page — so workspaceId is the complete query identity.
     const result = await context.queryClient.query(engagementStagesOptions({ workspaceId }))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     return result
   },

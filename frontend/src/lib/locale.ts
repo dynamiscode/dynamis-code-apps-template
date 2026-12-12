@@ -61,10 +61,10 @@ export function intlLocale(locale: Locale): string {
   return locale === 'es' ? 'es-ES' : 'en-US'
 }
 
-export function formatDateMedium(locale: Locale, value: string | Date): string {
+export function formatDateMedium(locale: Locale, value: string | Date, timeZone?: string): string {
   const parsed = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(parsed.getTime())) return typeof value === 'string' ? value : ''
-  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium' }).format(parsed)
+  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', ...(timeZone ? { timeZone } : {}) }).format(parsed)
 }
 
 export function formatDateTimeMedium(locale: Locale, value: string | Date, timeZone?: string): string {

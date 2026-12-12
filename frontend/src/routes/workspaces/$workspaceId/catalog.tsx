@@ -4,7 +4,7 @@ import { alertVariants } from '../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type AppFieldExtendedReactFormApi, type FormValidateOrFn, type FormAsyncValidateOrFn } from '@tanstack/react-form'
 import { useAppForm, TextField, NativeSelectField, TextareaField, CheckboxField, SubmitButton, FIELD_CLASS } from '../../../lib/app-form'
@@ -35,7 +35,7 @@ import {
 import { resolveUpdater } from '../../../lib/server-table'
 import { withCommonLabels, useLocale, type Locale, useLabels } from '../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
-import { goToLogin } from '../../../lib/auth-redirects'
+import { goToLogin, throwSignedOut } from '../../../lib/auth-redirects'
 import { useWindowVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 import { buildHref } from '../../../lib/search-params'
 import { SortHeaderCell } from '../../../lib/sort-header'
@@ -187,7 +187,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
       // CatalogContent then resolves synchronously from this same entry.
       const result = await context.queryClient.query(workspaceCatalogOptions({ workspaceId }))
       if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+        throwSignedOut({ returnTo })
       }
       const entryCount = result.context?.entries.length ?? 0
       if (result.status === 'ok' && import.meta.env.DEV && entryCount > 500) {

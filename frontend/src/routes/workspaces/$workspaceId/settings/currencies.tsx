@@ -55,6 +55,8 @@ saved: 'Configuración del espacio de trabajo guardada.',
 
 
 
+const RADIO_CLASS = 'h-6 w-6 accent-primary'
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/currencies')({
   server: { handlers: { POST: ({ request, params }) => submitWorkspaceCurrenciesForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Currencies' }] }),
@@ -246,7 +248,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
                     <form.AppField name="defaultCode">
                       {(field) => (
                         <label className="mt-3 flex min-h-11 items-center gap-2">
-                          <input className="h-6 w-6 accent-primary" type="radio" name="default" value={row.code} checked={!makeField.state.value && field.state.value === row.code} disabled={!canWrite || (row.legacy && !row.legacyDefault)} onChange={() => { field.handleChange(row.code); form.setFieldValue('makeNewDefault', false) }} />
+                          <input className={RADIO_CLASS} type="radio" name="default" value={row.code} checked={!makeField.state.value && field.state.value === row.code} disabled={!canWrite || (row.legacy && !row.legacyDefault)} onChange={() => { field.handleChange(row.code); form.setFieldValue('makeNewDefault', false) }} />
                           {labels.default}
                         </label>
                       )}
@@ -275,7 +277,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
                   <form.AppField name="makeNewDefault">
                     {(field) => (
                       <label className="mt-3 flex min-h-11 items-center gap-2">
-                        <input className="h-6 w-6 accent-primary" type="radio" name="default" value="__new" checked={field.state.value} onChange={() => field.handleChange(true)} />
+                        <input className={RADIO_CLASS} type="radio" name="default" value="__new" checked={field.state.value} onChange={() => field.handleChange(true)} />
                         {labels.makeNewDefault}
                       </label>
                     )}

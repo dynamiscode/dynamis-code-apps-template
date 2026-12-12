@@ -6,8 +6,9 @@ import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
+import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../../lib/locale'
 import { CsrfHidden, FIELD_CLASS } from '../../../../../lib/app-form'
 import {
@@ -105,7 +106,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks
     // useSuspenseQuery in the component.
     const result = await context.queryClient.query(workspaceWebhooksOptions({ workspaceId }))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     return result
   },

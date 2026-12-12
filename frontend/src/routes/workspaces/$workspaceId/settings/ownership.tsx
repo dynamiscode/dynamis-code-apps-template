@@ -3,8 +3,9 @@ import { Button } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -125,7 +126,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownershi
     // signed-out redirect guard preserved exactly as before.
     const result = await context.queryClient.query(workspaceOwnershipOptions({ workspaceId }))
     if (result.status === 'signed-out') {
-      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      throwSignedOut({ returnTo })
     }
     return result
   },
@@ -240,7 +241,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       const result = await outcome
       if (result.status === 401) {
         const returnTo = `/workspaces/${workspaceId}/settings/ownership`
-        window.location.href = `/login?return_to=${encodeURIComponent(returnTo)}`
+        goToLogin(returnTo)
         return
       }
       if (result.status === 200 && result.result) {
