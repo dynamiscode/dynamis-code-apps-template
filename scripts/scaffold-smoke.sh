@@ -212,7 +212,7 @@ expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/catalog" 
 expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 405
 
 (cd "$work/full/frontend" && npm ci && npm run build)
-(cd "$work/full/frontend" && PUBLIC_ORIGIN=http://127.0.0.1:3001 PRIVATE_UI_API_URL=http://127.0.0.1:8086 PRIVATE_UI_SERVICE_CREDENTIAL=scaffold-smoke-service-token npm run dev -- --host 127.0.0.1 --port 3001 >"$work/frontend.log" 2>&1) &
+(cd "$work/full/frontend" && PUBLIC_ORIGIN=http://127.0.0.1:3001 GO_UI_API_URL=http://127.0.0.1:8086 GO_UI_SERVICE_TOKEN=scaffold-smoke-service-token npm run dev -- --host 127.0.0.1 --port 3001 >"$work/frontend.log" 2>&1) &
 front_pid=$!
 for attempt in $(seq 1 600); do
   if curl --silent --include http://127.0.0.1:3001/ >"$work/frontend-response" 2>/dev/null && grep -qiE 'Cue Ledger|location: /login' "$work/frontend-response"; then break; fi
