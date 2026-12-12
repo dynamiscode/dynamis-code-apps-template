@@ -1,11 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { MFAContext, MFAVerifiedResult, Problem } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
-
-const CHALLENGE_COOKIE = '__Host-mfa-challenge'
-const CSRF_COOKIE = '__Host-mfa-csrf'
-const cookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' as const }
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, mfaChallengeCookieName as CHALLENGE_COOKIE, mfaCsrfCookieName as CSRF_COOKIE, secureCookies, sessionCookieName } from './private-ui'
+const cookieOptions = { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' as const }
 
 function clearMFAChallengeCookies() {
   deleteCookie(CHALLENGE_COOKIE, cookieOptions)
@@ -91,8 +88,8 @@ async function completeMFAVerify(
   }
   const result = (await response.json()) as MFAVerifiedResult
   const options = { ...cookieOptions, expires: new Date(result.expiresAt) }
-  setCookie('__Host-session', result.sessionSecret, options)
-  setCookie('__Host-csrf', result.csrfSecret, options)
+  setCookie(sessionCookieName, result.sessionSecret, options)
+  setCookie(csrfCookieName, result.csrfSecret, options)
   clearMFAChallengeCookies()
   return { outcome: 'signed_in', returnTo: result.returnTo === '/' ? fallbackReturnTo : result.returnTo }
 }

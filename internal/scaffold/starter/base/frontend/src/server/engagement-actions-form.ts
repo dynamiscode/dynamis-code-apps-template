@@ -1,6 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
-import { privateUIFetch, publicOrigin } from './private-ui'
+import { privateUIFetch, publicOrigin, sessionCookieName } from './private-ui'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
@@ -41,7 +41,7 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
   const id = Number(workspaceId)
   const origin = request.headers.get('origin')
   const cookies = getCookies()
-  if (origin !== publicOrigin || !Number.isInteger(id) || id < 1 || !cookies['__Host-session']) {
+  if (origin !== publicOrigin || !Number.isInteger(id) || id < 1 || !cookies[sessionCookieName]) {
     return new Response('Request not permitted.', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
   }
   const form = await request.formData()
@@ -58,7 +58,7 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
   if (field('page')) query.set('page', field('page'))
   const returnTo = queue + (query.size ? `?${query}` : '')
   const response = await privateUIFetch({
-    path: `${base}/${operation}`, method: 'POST', session: cookies['__Host-session'], csrf: field('csrf'), origin,
+    path: `${base}/${operation}`, method: 'POST', session: cookies[sessionCookieName], csrf: field('csrf'), origin,
     body: JSON.stringify({ engagementId: field('engagementId'), version: Number(field('version')), dueDate: operation === 'reschedule' ? field('dueDate') : undefined, historyId: operation === 'reopen' ? Number(field('historyId')) : undefined }),
   })
   if (response.ok) {
@@ -69,7 +69,7 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
   const shellResponse = await privateUIFetch({
     path: `/_internal/ui/v1/shell-context?workspaceId=${id}`,
     method: 'GET',
-    session: cookies['__Host-session'],
+    session: cookies[sessionCookieName],
   })
   const shell: ShellContext | null = shellResponse.ok ? await shellResponse.json() : null
   const locale = shell?.user.locale === 'es' ? 'es' : 'en'
@@ -84,7 +84,7 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
     const currentResponse = await privateUIFetch({
       path: `${base}/${encodeURIComponent(field('engagementId'))}/recovery`,
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
     })
     if (currentResponse.ok) {
       const current: { engagementId: string; name: string; actionText: string; dueDate: string; version: number } = await currentResponse.json()

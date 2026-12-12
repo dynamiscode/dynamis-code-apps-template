@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { TransactionsContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
@@ -13,14 +13,14 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
   const fail = (status: number, message: string) => new Response(escape(message), { status, headers })
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   const cookies = getCookies()
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   if (!session) return redirect(`/login?return_to=${encodeURIComponent(base)}`)
   if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !publicOrigin || request.headers.get('origin') !== publicOrigin) return fail(403, 'Request denied.')
   let form: FormData
   try { form = await request.formData() } catch { return fail(400, 'Invalid request.') }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
   const csrf = value('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return fail(403, 'Request denied.')
+  if (!csrf || csrf !== cookies[csrfCookieName]) return fail(403, 'Request denied.')
   const path = `/_internal/ui/v1/workspaces/${workspaceId}/transactions`
   const requestId = request.headers.get('x-request-id') ?? undefined
   const action = value('action') || 'create'

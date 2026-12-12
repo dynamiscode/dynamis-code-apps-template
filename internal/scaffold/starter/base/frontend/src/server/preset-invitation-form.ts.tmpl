@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { PresetAction, PresetControls, PresetInvitationContext, PresetInvitationReviewResult, PresetInvitationSendResult, ShellContext } from './private-ui-types'
 
 const limits = ['descendants', 'memberships', 'clients', 'retainedBytes'] as const
@@ -18,14 +18,14 @@ export const handlePresetInvitationForm = createServerOnlyFn(async (request: Req
   const fail = (status: number) => render(`<p role="alert">${t('Request not permitted.', 'Solicitud no permitida.')}</p>`, status)
   if (!Number.isSafeInteger(id) || id < 1) return fail(400)
   const cookies = getCookies()
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   if (!session) return new Response(null, { status: 303, headers: { 'Cache-Control': 'private, no-store', Location: `/login?return_to=${encodeURIComponent(page)}` } })
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return fail(403)
   let form: FormData
   try { form = await request.formData() } catch { return fail(400) }
   const value = (key: string) => { const entry = form.get(key); return typeof entry === 'string' ? entry : '' }
   const csrf = value('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return fail(403)
+  if (!csrf || csrf !== cookies[csrfCookieName]) return fail(403)
   const command = value('action') || 'review'
   if (!['load', 'detach', 'edit', 'review', 'send'].includes(command)) return fail(400)
   const base = `/_internal/ui/v1/workspaces/${id}/settings/managed-workspaces/preset-invitations`

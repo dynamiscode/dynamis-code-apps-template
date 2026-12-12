@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { TransactionSettingsContext } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type TransactionSettingsLoadResult =
@@ -17,7 +17,7 @@ export const loadTransactionSettings = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/transactions`,
       method: 'GET',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {

@@ -1,7 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import type { WorkspaceAPITokensContext } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
@@ -12,12 +12,12 @@ export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Reque
   const page = (content: string, status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API tokens</title></head><body><main><h1>API tokens</h1>${content}<p><a href="${base}">Back to tokens</a></p></main></body></html>`, { status, headers })
   const cookies = getCookies()
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin || !Number.isSafeInteger(workspaceId) || workspaceId < 1) return page('<p role="alert">Request denied.</p>', 403)
-  if (!cookies['__Host-session']) return redirect(`/login?return_to=${encodeURIComponent(base)}`)
+  if (!cookies[sessionCookieName]) return redirect(`/login?return_to=${encodeURIComponent(base)}`)
   let form: FormData
   try { form = await request.formData() } catch { return page('<p role="alert">Invalid form.</p>', 400) }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
   const csrf = value('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return page('<p role="alert">Request denied.</p>', 403)
+  if (!csrf || csrf !== cookies[csrfCookieName]) return page('<p role="alert">Request denied.</p>', 403)
   const action = value('action')
   if (action !== 'create' && action !== 'revoke' && !(kind === 'member-tokens' && action === 'update')) return page('<p role="alert">Invalid action.</p>', 400)
   const scopes = form.getAll('scope').filter((entry): entry is string => typeof entry === 'string')
@@ -26,7 +26,7 @@ export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Reque
     : action === 'create' ? { memberId: Number(value('member_id')), name: value('name'), scopes: value('scopes'), expiresAt: value('expires_at') } : action === 'update' ? { memberId: Number(value('member_id')), tokenId: Number(value('token_id')), scopes: value('scopes') } : { memberId: Number(value('member_id')), tokenId: Number(value('token_id')) }
   let response: Response | null = null
   try {
-    response = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/${kind}/${action}`, method: 'POST', session: cookies['__Host-session'], csrf, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify(body) })
+    response = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/${kind}/${action}`, method: 'POST', session: cookies[sessionCookieName], csrf, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify(body) })
   } catch {
     // Preserve submitted values when the service is unavailable.
   }
@@ -45,7 +45,7 @@ export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Reque
   let availableScopes = scopes
   if (kind === 'tokens' && action === 'create') {
     try {
-      const contextResponse = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/tokens`, method: 'GET', session: cookies['__Host-session'] })
+      const contextResponse = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/tokens`, method: 'GET', session: cookies[sessionCookieName] })
       if (contextResponse.ok) {
         const context: WorkspaceAPITokensContext = await contextResponse.json()
         availableScopes = context.scopes.map((scope) => scope.permission)

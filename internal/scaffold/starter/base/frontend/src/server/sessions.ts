@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { AccountSessionsContext, Problem, RevokeSessionResult } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type SessionsLoadResult =
@@ -14,7 +14,7 @@ export const loadSessions = createServerFn({ method: 'GET' }).handler(async (): 
   const response = await privateUIFetch({
     path: '/_internal/ui/v1/account/sessions',
     method: 'GET',
-    session: cookies['__Host-session'],
+    session: cookies[sessionCookieName],
     requestId: getRequestHeader('x-request-id'),
   })
   if (response.status === 401) {
@@ -28,7 +28,7 @@ export const loadSessions = createServerFn({ method: 'GET' }).handler(async (): 
   return {
     status: 'ok',
     sessions: (await response.json()) as AccountSessionsContext,
-    csrf: cookies['__Host-csrf'] ?? null,
+    csrf: cookies[csrfCookieName] ?? null,
   }
 })
 
@@ -42,7 +42,7 @@ export const revokeSession = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/account/sessions/${encodeURIComponent(data.sessionId)}/revoke`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { FileVersionsContext, FileVersionUploadResult, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type FileVersionsLoadResult =
@@ -21,7 +21,7 @@ export const loadFileVersions = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: versionsPath(data.workspaceId, data.fileId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -37,7 +37,7 @@ export const loadFileVersions = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as FileVersionsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
 
@@ -57,7 +57,7 @@ export const uploadFileVersion = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: versionsPath(Number(workspaceId), fileId),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -76,7 +76,7 @@ export const fetchFileVersion = createServerOnlyFn(async (workspaceId: number, f
   const response = await privateUIFetch({
     path: `${versionsPath(workspaceId, fileId)}/${encodeURIComponent(versionFileId)}/content`,
     method: 'GET',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     requestId: getRequestHeader('x-request-id'),
   })
   if (response.status === 401) clearSessionCookies()
@@ -95,7 +95,7 @@ export const cancelFileUpload = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/files/${encodeURIComponent(data.fileId)}/operation/cancel`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -113,7 +113,7 @@ export const acknowledgeFileUpload = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/files/${encodeURIComponent(data.fileId)}/operation/acknowledge`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

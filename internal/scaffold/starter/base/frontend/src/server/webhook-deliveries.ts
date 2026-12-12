@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { WebhookDeliveriesContext } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WebhookDeliveriesLoadResult =
@@ -24,7 +24,7 @@ export const loadWebhookDeliveries = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/webhooks/${encodeURIComponent(data.webhookId)}/deliveries`,
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {

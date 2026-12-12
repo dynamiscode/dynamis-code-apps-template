@@ -126,10 +126,11 @@ func TestSSRInvitationProofNative(t *testing.T) {
 						fill(t, tab, `input[name="password"]`, "valid-recipient-password-123")
 						click(t, tab, `form button[type="submit"]`)
 						eventually(t, tab, `!document.querySelector('input[name="password"]')`, "successful registration did not leave proof form")
-						cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{URLs: []string{origin}})
+						sessionName, secure := "session", false
+						cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{})
 						session := false
 						for _, c := range cookies.Cookies {
-							if c.Name == "__Host-session" && c.Value != "" && c.HTTPOnly && c.Secure {
+							if c.Name == sessionName && c.Value != "" && c.HTTPOnly && c.Secure == secure && c.SameSite == network.CookieSameSiteLax {
 								session = true
 							}
 						}

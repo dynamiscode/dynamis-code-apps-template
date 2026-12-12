@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { ListViewsContext, SavedViewState } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceListViewsLoadResult =
@@ -80,7 +80,7 @@ export const loadWorkspaceListViews = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: listViewsBase(data.workspaceId, data.list),
       method: 'GET',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -138,7 +138,7 @@ export const mutateWorkspaceListView = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

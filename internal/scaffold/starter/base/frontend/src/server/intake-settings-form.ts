@@ -1,5 +1,5 @@
 import { getCookies } from '@tanstack/react-start/server'
-import { publicOrigin } from './private-ui'
+import { publicOrigin, csrfCookieName, sessionCookieName } from './private-ui'
 import { mutateIntakeSettings } from './intake-settings'
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
@@ -15,7 +15,7 @@ export async function handleIntakeSettingsForm(request: Request, workspace: stri
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const value = (key: string) => { const item = form.get(key); return typeof item === 'string' ? item : '' }
   const csrf = value('csrf'), action = value('action'), consent = value('consent')
-  if (cookies['__Host-session'] && (!csrf || csrf !== cookies['__Host-csrf'])) return new Response('Forbidden', { status: 403, headers })
+  if (cookies[sessionCookieName] && (!csrf || csrf !== cookies[csrfCookieName])) return new Response('Forbidden', { status: 403, headers })
   if (action !== 'create' && action !== 'consent' && action !== 'rotate' && action !== 'disable') return new Response('Invalid action', { status: 400, headers })
   const es = value('locale') === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
@@ -23,13 +23,13 @@ export async function handleIntakeSettingsForm(request: Request, workspace: stri
   const validConsent = action === 'disable' || (consent.trim().length > 0 && consent.length <= 2000)
   const confirmed = value('confirmed') === 'yes'
   let outcome
-  if (cookies['__Host-session'] && validConsent && (!destructive || confirmed)) {
+  if (cookies[sessionCookieName] && validConsent && (!destructive || confirmed)) {
     try {
       outcome = await mutateIntakeSettings({ data: { workspaceId, action, csrf, body: action === 'disable' ? { confirmed: true } : { consentText: consent, ...(action === 'rotate' ? { confirmed: true } : {}) } } })
     } catch { /* Keep the draft when the result is unknown. */ }
     if (outcome?.context && !outcome.problem) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
   }
-  const signedOut = !cookies['__Host-session'] || outcome?.status === 401
+  const signedOut = !cookies[sessionCookieName] || outcome?.status === 401
   const confirmation = !signedOut && validConsent && destructive && !confirmed
   const message = confirmation
     ? action === 'rotate' ? t('Replace this link? Existing links and QR codes will stop working immediately.', '¿Reemplazar este enlace? Los enlaces y códigos QR existentes dejarán de funcionar de inmediato.') : t('Disable this form? Existing links and QR codes will stop working immediately.', '¿Desactivar este formulario? Los enlaces y códigos QR existentes dejarán de funcionar de inmediato.')

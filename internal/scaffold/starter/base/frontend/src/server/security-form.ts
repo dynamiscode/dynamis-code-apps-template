@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { RecoveryCodesResult, TOTPEnrollment } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
@@ -9,7 +9,7 @@ const hidden = (name: string, value: string) => `<input type="hidden" name="${es
 
 export const handleSecurityForm = createServerOnlyFn(async (request: Request): Promise<Response> => {
   const cookies = getCookies()
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   const page = (body: string, status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Security</title></head><body><main><h1>Security</h1>${body}<p><a href="/account/security">Back to security</a></p></main></body></html>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" } })
   const fail = (message: string, status: number) => page(`<p role="alert">${escape(message)}</p>`, status)
@@ -19,7 +19,7 @@ export const handleSecurityForm = createServerOnlyFn(async (request: Request): P
   try { form = await request.formData() } catch { return fail('Invalid request.', 400) }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
   const csrf = value('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return fail('Request denied.', 403)
+  if (!csrf || csrf !== cookies[csrfCookieName]) return fail('Request denied.', 403)
   const action = value('action')
   const challenge = value('challenge')
   let path: string

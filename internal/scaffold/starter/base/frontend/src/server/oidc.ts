@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { OIDCBegin } from './private-ui-types'
-import { privateUIFetch } from './private-ui'
+import { privateUIFetch, secureCookies } from './private-ui'
 
 export type OIDCInitiationOutcome =
   | { outcome: 'redirect'; authorizeUrl: string }
@@ -12,7 +12,7 @@ export type OIDCInitiationOutcome =
 // oidc_nonce/oidc_return, set beside each other at transaction expiry. The
 // callback forwards them to Go and clears them on completion.
 const flowCookie = (name: string, value: string, expires: Date) =>
-  setCookie(name, value, { path: '/', secure: true, httpOnly: true, sameSite: 'lax', expires })
+  setCookie(name, value, { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax', expires })
 
 function isHttpRedirect(value: string): boolean {
   try {

@@ -15,7 +15,7 @@ import type {
   UpdateSchedulingTimeZoneRequest,
   WorkspaceSchedulingContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceSchedulingLoadResult =
@@ -35,7 +35,7 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: schedulingPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -51,7 +51,7 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as WorkspaceSchedulingContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
 
@@ -67,7 +67,7 @@ async function schedulingPost<T>(
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),

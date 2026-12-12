@@ -6,7 +6,7 @@ import type {
   Problem,
   WorkspaceOwnershipContext,
 } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, secureCookies, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OwnershipLoadResult =
@@ -24,7 +24,7 @@ export const loadOwnershipContext = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: basePath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       ownershipReauth: cookies['ownership_reauth'],
       requestId: getRequestHeader('x-request-id'),
     })
@@ -40,7 +40,7 @@ export const loadOwnershipContext = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as WorkspaceOwnershipContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
 
@@ -53,7 +53,7 @@ const ownershipPost = createServerOnlyFn(async (path: string, csrf: string, body
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: cookies['__Host-session'],
+    session: cookies[sessionCookieName],
     ownershipReauth: cookies['ownership_reauth'],
     csrf,
     origin: getRequestHeader('origin'),
@@ -64,7 +64,7 @@ const ownershipPost = createServerOnlyFn(async (path: string, csrf: string, body
   if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
   const result = (await response.json()) as OwnershipMutationResult
   // The OIDC proof is single-use; drop it once Go has consumed it.
-  deleteCookie('ownership_reauth', { path: '/', secure: true, httpOnly: true, sameSite: 'lax' })
+  deleteCookie('ownership_reauth', { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' })
   return { status: response.status, result, problem: null }
 })
 
@@ -123,7 +123,7 @@ const startOwnershipOIDC = createServerOnlyFn(async (data: OIDCInput): Promise<O
     const response = await privateUIFetch({
       path: `${basePath(data.workspaceId)}/oidc-begin`,
       method: 'POST',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -138,8 +138,8 @@ const startOwnershipOIDC = createServerOnlyFn(async (data: OIDCInput): Promise<O
       return { outcome: 'unavailable' }
     }
     const expires = new Date(begin.expiresAt)
-    const options = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' as const, expires }
-    deleteCookie('ownership_reauth', { path: '/', secure: true, httpOnly: true, sameSite: 'lax' })
+    const options = { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' as const, expires }
+    deleteCookie('ownership_reauth', { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' })
     setCookie('oidc_browser', begin.browserSession, options)
     setCookie('oidc_flow', 'ownership', options)
     setCookie('oidc_state', begin.state, options)
@@ -158,12 +158,12 @@ export const handleOwnershipForm = createServerOnlyFn(async (request: Request, w
   const cookies = getCookies()
   const headers = { 'Cache-Control': 'private, no-store' }
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
-  if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(base)}` } })
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(base)}` } })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
   const csrf = value('csrf')
-  if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !csrf || csrf !== cookies['__Host-csrf']) return new Response('Forbidden', { status: 403, headers })
+  if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers })
   const action = value('action')
   const memberId = Number(value('memberId'))
   const returnTo = `${base}${action === 'leave' ? '?leave=1' : action === 'propose' && memberId > 0 ? `?memberId=${memberId}` : ''}`

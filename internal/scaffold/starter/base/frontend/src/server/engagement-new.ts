@@ -6,7 +6,7 @@ import type {
   NewEngagementContext,
   NewEngagementValidationProblem,
 } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type NewEngagementLoadResult =
@@ -33,7 +33,7 @@ export const loadNewEngagement = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: newEngagementPath(data.workspaceId, data),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -48,7 +48,7 @@ export const loadNewEngagement = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as NewEngagementContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
 
@@ -62,7 +62,7 @@ export const createNewEngagement = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: newEngagementPath(data.workspaceId),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -90,7 +90,7 @@ export const handleNewEngagementPost = createServerOnlyFn(async (request: Reques
   }
   const cookies = getCookies()
   const login = () => new Response(null, { status: 303, headers: { 'Cache-Control': 'private, no-store', Location: new URL(`/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/engagements/new`)}`, publicOrigin).href } })
-  if (!cookies['__Host-session']) return login()
+  if (!cookies[sessionCookieName]) return login()
   const form = await request.formData()
   const field = (name: string) => typeof form.get(name) === 'string' ? String(form.get(name)) : ''
   const csrf = field('csrf')
@@ -106,7 +106,7 @@ export const handleNewEngagementPost = createServerOnlyFn(async (request: Reques
   if (!isPicker) {
     try {
       const response = await privateUIFetch({
-        path: newEngagementPath(workspaceId), method: 'POST', session: cookies['__Host-session'], csrf,
+        path: newEngagementPath(workspaceId), method: 'POST', session: cookies[sessionCookieName], csrf,
         origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined,
         body: JSON.stringify(draft),
       })
@@ -126,7 +126,7 @@ export const handleNewEngagementPost = createServerOnlyFn(async (request: Reques
   try {
     const response = await privateUIFetch({
       path: newEngagementPath(workspaceId, { workspaceId, client: draft.clientId, q: field('q'), page }),
-      method: 'GET', session: cookies['__Host-session'],
+      method: 'GET', session: cookies[sessionCookieName],
     })
     if (response.status === 401) { clearSessionCookies(); return login() }
     if (response.ok) context = await response.json()

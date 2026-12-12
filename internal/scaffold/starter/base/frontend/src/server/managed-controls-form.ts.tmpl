@@ -1,4 +1,4 @@
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { ManagedGrantsContext, ManagedGrantsPreviewResult, ManagedLimitsContext, ManagementGrants, ShellContext } from './private-ui-types'
 
 type Kind = 'limits' | 'grants'
@@ -24,18 +24,18 @@ export async function handleManagedControlsForm(request: Request, workspaceParam
     const separator = part.indexOf('=')
     if (separator < 0) continue
     const name = part.slice(0, separator).trim()
-    if ((name !== '__Host-session' && name !== '__Host-csrf') || name in cookies) continue
+    if ((name !== sessionCookieName && name !== csrfCookieName) || name in cookies) continue
     const raw = part.slice(separator + 1).trim()
     try { cookies[name] = decodeURIComponent(raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw) } catch { continue }
   }
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   if (!session) return fail(text.en.signedOut, 401)
   if (request.method !== 'POST' || !publicOrigin || request.headers.get('origin') !== publicOrigin) return fail(text.en.denied, 403)
   let form: FormData
   try { form = await request.formData() } catch { return fail(text.en.invalid, 400) }
   const value = (name: string) => { const item = form.get(name); return typeof item === 'string' ? item : '' }
   const csrf = value('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return fail(text.en.denied, 403)
+  if (!csrf || csrf !== cookies[csrfCookieName]) return fail(text.en.denied, 403)
   const revisionText = value('revision')
   const revision = Number(revisionText)
   const command = value('action') || 'review'

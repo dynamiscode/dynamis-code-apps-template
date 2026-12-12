@@ -104,13 +104,14 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 				eventually(t, tab, `location.pathname !== '/login'`, "sign-in failed")
 			}
 			signIn(fixtureOwnerEmail)
-			cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{URLs: []string{origin}})
+			sessionName, csrfName, secure := "session", "csrf", false
+			cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{})
 			var session, csrf string
 			for _, c := range cookies.Cookies {
-				if c.Name == "__Host-session" {
+				if c.Name == sessionName && c.HTTPOnly && c.Secure == secure && c.SameSite == network.CookieSameSiteLax {
 					session = c.Value
 				}
-				if c.Name == "__Host-csrf" {
+				if c.Name == csrfName && c.HTTPOnly && c.Secure == secure && c.SameSite == network.CookieSameSiteLax {
 					csrf = c.Value
 				}
 			}
@@ -124,8 +125,8 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 				}
 				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 				req.Header.Set("Origin", origin)
-				req.AddCookie(&http.Cookie{Name: "__Host-session", Value: session})
-				req.AddCookie(&http.Cookie{Name: "__Host-csrf", Value: csrf})
+				req.AddCookie(&http.Cookie{Name: sessionName, Value: session})
+				req.AddCookie(&http.Cookie{Name: csrfName, Value: csrf})
 				client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 				resp, err := client.Do(req)
 				if err != nil {
@@ -152,8 +153,8 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 				}
 				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 				req.Header.Set("Origin", "https://attacker.example")
-				req.AddCookie(&http.Cookie{Name: "__Host-session", Value: session})
-				req.AddCookie(&http.Cookie{Name: "__Host-csrf", Value: csrf})
+				req.AddCookie(&http.Cookie{Name: sessionName, Value: session})
+				req.AddCookie(&http.Cookie{Name: csrfName, Value: csrf})
 				client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 				resp, err := client.Do(req)
 				if err != nil {

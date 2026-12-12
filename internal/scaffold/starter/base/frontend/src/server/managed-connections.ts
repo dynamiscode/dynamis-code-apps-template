@@ -5,7 +5,7 @@ import type {
   ManagedConnectionMutationResult,
   Problem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ManagedConnectionsLoadResult =
@@ -25,7 +25,7 @@ export const loadManagedConnections = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: connectionsPath(data.workspaceId, data.targetId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -44,7 +44,7 @@ export const loadManagedConnections = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as ManagedConnectionsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
 
@@ -59,7 +59,7 @@ const mutateConnection = async (
   const response = await privateUIFetch({
     path: `${connectionsPath(data.workspaceId, data.targetId)}/${action}`,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf: data.csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),

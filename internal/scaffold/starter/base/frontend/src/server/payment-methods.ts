@@ -6,7 +6,7 @@ import type {
   SaveWorkspacePaymentMethodResult,
   WorkspacePaymentMethodsContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspacePaymentMethodsLoadResult =
@@ -25,7 +25,7 @@ export const loadWorkspacePaymentMethods = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: paymentMethodsPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -40,7 +40,7 @@ export const loadWorkspacePaymentMethods = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as WorkspacePaymentMethodsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
 
@@ -54,7 +54,7 @@ export const saveWorkspacePaymentMethod = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: paymentMethodsPath(data.workspaceId),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

@@ -4,6 +4,51 @@ const env = (globalThis as typeof globalThis & { process?: { env?: Record<string
 const baseURL = env?.GO_UI_API_URL
 const serviceCredential = env?.GO_UI_SERVICE_TOKEN
 export const publicOrigin = env?.PUBLIC_ORIGIN
+// Explicit local HTTP mode (http PUBLIC_ORIGIN) cannot use Secure or
+// __Host- cookies: browsers reject them over http, so fall back to plain
+// names. Unset origin keeps the secure default.
+// Deployment contract: PUBLIC_ORIGIN's scheme must be the scheme browsers
+// use. Cookie flags derive from it, not the request scheme (TLS may be
+// terminated upstream, so request scheme is unreliable). host-guard.ts
+// rejects malformed/non-origin PUBLIC_ORIGIN values at startup; a scheme
+// mismatch with the real public scheme is a deployment config error.
+function isHttpsOrigin(origin: string | undefined): boolean {
+  if (!origin) return true
+  try {
+    return new URL(origin).protocol === 'https:'
+  } catch {
+    return true
+  }
+}
+export const secureCookies = isHttpsOrigin(publicOrigin)
+const hostCookiePrefix = secureCookies ? '__Host-' : ''
+export const sessionCookieName = `${hostCookiePrefix}session`
+export const csrfCookieName = `${hostCookiePrefix}csrf`
+export const setupCsrfCookieName = `${hostCookiePrefix}setup-csrf`
+export const mfaChallengeCookieName = `${hostCookiePrefix}mfa-challenge`
+export const mfaCsrfCookieName = `${hostCookiePrefix}mfa-csrf`
+export const invitationHandoffCookieName = `${hostCookiePrefix}invitation-handoff`
+export const invitationHandoffBindingCookieName = `${hostCookiePrefix}invitation-handoff-binding`
+export const managedInvitationHandoffCookieName = `${hostCookiePrefix}managed_invitation_handoff`
+export const managedInvitationBindingCookieName = `${hostCookiePrefix}managed_invitation_binding`
+// OIDC flow and ownership-reauth names are the documented cookie contract in
+// docs/private-ui-api.md and stay plain on every scheme, so https behavior is
+// byte-identical; only the Secure flag follows secureCookies (set by callers).
+export const oidcFlowCookieName = 'oidc_flow'
+export const oidcBrowserCookieName = 'oidc_browser'
+export const oidcStateCookieName = 'oidc_state'
+export const oidcVerifierCookieName = 'oidc_verifier'
+export const oidcNonceCookieName = 'oidc_nonce'
+export const oidcReturnCookieName = 'oidc_return'
+export const ownershipReauthCookieName = 'ownership_reauth'
+export const oidcFlowCookieNames = [
+  oidcFlowCookieName,
+  oidcBrowserCookieName,
+  oidcStateCookieName,
+  oidcVerifierCookieName,
+  oidcNonceCookieName,
+  oidcReturnCookieName,
+] as const
 
 export type PrivateUIRequest = {
   path: string
@@ -110,4 +155,46 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
 export async function readProblem(response: Response): Promise<Problem | undefined> {
   if (response.headers.get('content-type')?.split(';', 1)[0] !== 'application/problem+json') return undefined
   return (await response.json()) as Problem
+}
+
+// Session+CSRF cookie-pair planting (DC-V18): the exact options every
+// sign-in completion site used — path '/', secure per PUBLIC_ORIGIN
+// scheme, httpOnly, sameSite lax, expiring at the Go-issued expiry.
+// ctx is the caller's setCookie (this module is client-imported, so it
+// cannot import react-start/server itself) or a Headers target for
+// native Response handlers; csrfOnly plants only the CSRF cookie.
+export type PlantSessionCookiesInput = {
+  sessionSecret?: string
+  csrfSecret?: string
+  expiresAt: string | Date
+  csrfOnly?: boolean
+}
+
+export type PlantSessionCookieOptions = {
+  path: string
+  secure: boolean
+  httpOnly: boolean
+  sameSite: 'lax'
+  expires: Date
+}
+
+export type PlantSessionCookieSetter = (name: string, value: string, options: PlantSessionCookieOptions) => void
+
+export function plantSessionCookies(ctx: PlantSessionCookieSetter | Headers, input: PlantSessionCookiesInput): void {
+  const options: PlantSessionCookieOptions = {
+    path: '/',
+    secure: secureCookies,
+    httpOnly: true,
+    sameSite: 'lax',
+    expires: input.expiresAt instanceof Date ? input.expiresAt : new Date(input.expiresAt),
+  }
+  const plant = (name: string, value: string) => {
+    if (typeof ctx === 'function') {
+      ctx(name, value, options)
+    } else {
+      ctx.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Path=/;${secureCookies ? ' Secure;' : ''} HttpOnly; SameSite=Lax; Expires=${options.expires.toUTCString()}`)
+    }
+  }
+  if (!input.csrfOnly && input.sessionSecret) plant(sessionCookieName, input.sessionSecret)
+  if (input.csrfSecret) plant(csrfCookieName, input.csrfSecret)
 }

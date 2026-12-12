@@ -7,7 +7,7 @@ import type {
   UpdateWorkspaceMemberRoleRequest,
   WorkspaceMembersContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceMembersLoadResult =
@@ -43,7 +43,7 @@ export const loadWorkspaceMembers = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${membersBase(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -58,7 +58,7 @@ export const loadWorkspaceMembers = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       members: (await response.json()) as WorkspaceMembersContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
 
@@ -77,7 +77,7 @@ async function postMemberAction(
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),

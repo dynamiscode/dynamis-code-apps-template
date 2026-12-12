@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 're
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { getCookies } from '@tanstack/react-start/server'
 import { createNewClient, loadNewClient, type NewClientOutcome } from '../../../../server/client-new'
-import { publicOrigin } from '../../../../server/private-ui'
+import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
 import { loadShellContext } from '../../../../server/shell'
 
 type Locale = 'en' | 'es'
@@ -51,7 +51,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
     const page = `${clientsPath}/new`
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
     const cookies = getCookies()
-    if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+    if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
     if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403, headers })
     let form: FormData
     try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
@@ -60,7 +60,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
       return typeof entry === 'string' ? entry : ''
     }
     const csrf = value('csrf')
-    if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+    if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
     const body = { displayName: value('display_name'), email: value('email'), phone: value('phone'), notes: value('notes') }
     let outcome: NewClientOutcome | undefined
     try { outcome = await createNewClient({ data: { workspaceId, csrf, body } }) } catch { /* Keep the draft when the outcome is unknown. */ }

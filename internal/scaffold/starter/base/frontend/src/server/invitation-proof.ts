@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompleteInvitationProofRequest, CompleteInvitationProofResponse, InvitationProofStatus } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, secureCookies, sessionCookieName } from './private-ui'
 
 // The proof token is a credential: it travels only in the JSON body between
 // this server and Go, never in a URL query, log line, or page data. The
@@ -72,12 +72,12 @@ export const completeInvitationProof = createServerFn({ method: 'POST' })
     }
     const options = {
       path: '/',
-      secure: true,
+      secure: secureCookies,
       httpOnly: true,
       sameSite: 'lax' as const,
       expires: new Date(result.expiresAt),
     }
-    setCookie('__Host-session', result.sessionSecret, options)
-    setCookie('__Host-csrf', result.csrfSecret, options)
+    setCookie(sessionCookieName, result.sessionSecret, options)
+    setCookie(csrfCookieName, result.csrfSecret, options)
     return { outcome: 'created', workspaceId: result.workspaceId, notificationFailed: result.notificationFailed }
   })

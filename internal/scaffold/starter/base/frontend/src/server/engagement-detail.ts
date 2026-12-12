@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { components } from './private-ui-schema'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 type Context = components['schemas']['EngagementDetailContext']
@@ -26,12 +26,12 @@ export const loadEngagementDetail = createServerFn({ method: 'GET' })
     const cookies = getCookies()
     const response = await privateUIFetch({
       path: `${path(data.workspaceId, data.engagementId)}?activity_page=${data.activityPage}&agreement_page=${data.agreementPage}`,
-      method: 'GET', session: cookies['__Host-session'], requestId: getRequestHeader('x-request-id'),
+      method: 'GET', session: cookies[sessionCookieName], requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
     if (response.status === 403 || response.status === 404) return { status: 'denied' }
     if (!response.ok) throw new Error((await readProblem(response))?.detail ?? 'Unable to load the engagement')
-    return { status: 'ok', context: (await response.json()) as Context, csrf: cookies['__Host-csrf'] ?? null }
+    return { status: 'ok', context: (await response.json()) as Context, csrf: cookies[csrfCookieName] ?? null }
   })
 
 export const mutateEngagementDetail = createServerFn({ method: 'POST' })
@@ -45,7 +45,7 @@ export const mutateEngagementDetail = createServerFn({ method: 'POST' })
     setResponseHeader('Cache-Control', 'private, no-store')
     const response = await privateUIFetch({
       path: `${path(data.workspaceId, data.engagementId)}/${data.mutation.kind}`,
-      method: 'POST', session: getCookies()['__Host-session'], csrf: data.csrf,
+      method: 'POST', session: getCookies()[sessionCookieName], csrf: data.csrf,
       origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id'),
       body: JSON.stringify(data.mutation.body),
     })
@@ -66,7 +66,7 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
     return new Response('Invalid engagement.', { status: 400, headers })
   }
   const cookies = getCookies()
-  if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { Location: new URL('/login', publicOrigin).href, 'Cache-Control': 'private, no-store' } })
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { Location: new URL('/login', publicOrigin).href, 'Cache-Control': 'private, no-store' } })
   const form = await request.formData()
   const value = (name: string) => String(form.get(name) ?? '')
   let submitted: unknown
@@ -91,7 +91,7 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
   else mutation = { kind: 'next-action', body: { text: '', dueDate: '', ownerId: 0, version: submitted.version, clear: true } }
   const response = await privateUIFetch({
     path: `${path(workspaceId, engagementId)}/${mutation.kind}`, method: 'POST',
-    session: cookies['__Host-session'], csrf: submitted.csrf, origin: request.headers.get('origin') ?? undefined,
+    session: cookies[sessionCookieName], csrf: submitted.csrf, origin: request.headers.get('origin') ?? undefined,
     requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify(mutation.body),
   })
   if (response.status === 401) {
@@ -135,7 +135,7 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
   let retryContext = value('_context')
   let retryLabel = t('Retry', 'Volver a intentar')
   if (response.status === 409) {
-    const read = await privateUIFetch({ path: path(workspaceId, engagementId), method: 'GET', session: cookies['__Host-session'] })
+    const read = await privateUIFetch({ path: path(workspaceId, engagementId), method: 'GET', session: cookies[sessionCookieName] })
     if (read.ok) {
       const snapshot: Context = await read.json()
       const item = snapshot.engagement

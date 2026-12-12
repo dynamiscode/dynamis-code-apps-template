@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { ClientsContext } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceClientsLoadResult =
@@ -40,7 +40,7 @@ export const loadWorkspaceClients = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${clientsBase(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -57,6 +57,6 @@ export const loadWorkspaceClients = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       clients: (await response.json()) as ClientsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })

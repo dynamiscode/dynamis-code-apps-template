@@ -1,6 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
 
@@ -8,7 +8,7 @@ export async function submitWorkspaceGeneralForm(request: Request, workspaceId: 
   const id = Number(workspaceId)
   const origin = request.headers.get('origin')
   const cookies = getCookies()
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   const headers = { 'Cache-Control': 'private, no-store' }
   if (!Number.isInteger(id) || id < 1 || origin !== publicOrigin) return new Response('Request not permitted.', { status: 403, headers })
   const form = await request.formData()
@@ -16,7 +16,7 @@ export async function submitWorkspaceGeneralForm(request: Request, workspaceId: 
   const operation = field('operation')
   if (!field('csrf') || !['locale', 'notification'].includes(operation) || (operation === 'notification' && !['true', 'false'].includes(field('enabled')))) return new Response('Invalid request.', { status: 400, headers })
   const path = `/_internal/ui/v1/workspaces/${id}/settings/general`
-  const csrfChanged = !!session && !!cookies['__Host-csrf'] && cookies['__Host-csrf'] !== field('csrf')
+  const csrfChanged = !!session && !!cookies[csrfCookieName] && cookies[csrfCookieName] !== field('csrf')
   let response: Response
   if (!session) {
     response = new Response(null, { status: 401 })
@@ -50,7 +50,7 @@ export async function submitWorkspaceGeneralForm(request: Request, workspaceId: 
     : csrfChanged
       ? (locale === 'es' ? 'La sesión cambió. Revisa los datos y vuelve a intentarlo.' : 'Your session changed. Review the details and retry.')
       : problem?.code === 'invalid-locale' ? text.invalidLocale : problem?.code === 'notification-preference-invalid' ? text.invalidNotification : response.status === 403 ? text.denied : text.failure
-  const hidden = (name: string) => `<input type="hidden" name="${name}" value="${escapeHTML(name === 'csrf' && session && cookies['__Host-csrf'] ? cookies['__Host-csrf'] : field(name))}">`
+  const hidden = (name: string) => `<input type="hidden" name="${name}" value="${escapeHTML(name === 'csrf' && session && cookies[csrfCookieName] ? cookies[csrfCookieName] : field(name))}">`
   const login = response.status === 401 ? `<p><a href="/login?return_to=${encodeURIComponent(page)}" target="_blank" rel="noopener noreferrer">${locale === 'es' ? 'Iniciar sesión' : 'Sign in'}</a></p>` : ''
   const input = operation === 'locale'
     ? `<label>${text.language} <select name="locale"><option value="">${text.choose}</option>${['en', 'es'].map((v) => `<option value="${v}"${field('locale') === v ? ' selected' : ''}>${v === 'en' ? 'English' : 'Español'}</option>`).join('')}</select></label>`

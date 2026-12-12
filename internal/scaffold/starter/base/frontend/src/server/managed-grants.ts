@@ -7,7 +7,7 @@ import type {
   ManagedGrantsPreviewResult,
   Problem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ManagedGrantsLoadResult =
@@ -27,7 +27,7 @@ export const loadManagedGrants = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: grantsPath(data.workspaceId, data.targetId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -43,7 +43,7 @@ export const loadManagedGrants = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as ManagedGrantsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
 
@@ -57,7 +57,7 @@ export const previewManagedGrants = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `${grantsPath(data.workspaceId, data.targetId)}/preview`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -87,7 +87,7 @@ export const applyManagedGrants = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `${grantsPath(data.workspaceId, data.targetId)}/apply`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

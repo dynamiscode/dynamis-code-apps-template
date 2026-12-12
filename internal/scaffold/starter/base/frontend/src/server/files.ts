@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { FilesListContext, FileVersionUploadResult, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type FilesLoadResult =
@@ -42,7 +42,7 @@ export const loadFiles = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${filesPath(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -58,7 +58,7 @@ export const loadFiles = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as FilesListContext,
-      csrf: getCookies()['__Host-csrf'] ?? null,
+      csrf: getCookies()[csrfCookieName] ?? null,
     }
   })
 
@@ -76,7 +76,7 @@ export const uploadFile = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: filesPath(Number(workspaceId)),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

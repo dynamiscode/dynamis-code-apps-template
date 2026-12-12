@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from '../../../../server/private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
@@ -10,15 +10,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/actions')({
     const page = `/workspaces/${encodeURIComponent(params.workspaceId)}/files`
     const cookies = getCookies()
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400 })
-    if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { Location: `/login?return_to=${encodeURIComponent(page)}`, 'Cache-Control': 'private, no-store' } })
-    if (!publicOrigin || request.headers.get('origin') !== publicOrigin || !cookies['__Host-csrf']) return new Response('Request not permitted', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
+    if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { Location: `/login?return_to=${encodeURIComponent(page)}`, 'Cache-Control': 'private, no-store' } })
+    if (!publicOrigin || request.headers.get('origin') !== publicOrigin || !cookies[csrfCookieName]) return new Response('Request not permitted', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
     const contentType = request.headers.get('content-type') ?? ''
     let response: Response | undefined
     if (contentType.toLowerCase().startsWith('multipart/form-data;')) {
       if (!request.body) return new Response('Invalid upload', { status: 400 })
       response = await privateUIFetch({
         path: `/_internal/ui/v1/workspaces/${workspaceId}/files`, method: 'POST',
-        session: cookies['__Host-session'], csrf: cookies['__Host-csrf'], origin: request.headers.get('origin') ?? undefined,
+        session: cookies[sessionCookieName], csrf: cookies[csrfCookieName], origin: request.headers.get('origin') ?? undefined,
         requestId: request.headers.get('x-request-id') ?? undefined, rawBody: true, nativeMultipart: contentType, body: request.body,
       }).catch(() => undefined)
     } else {
@@ -26,18 +26,18 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/actions')({
       const csrf = String(form.get('csrf') ?? '')
       const action = String(form.get('action') ?? '')
       const fileId = String(form.get('fileId') ?? '')
-      if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
+      if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
       if ((action !== 'cancel' && action !== 'acknowledge') || !/^[a-zA-Z0-9]+$/.test(fileId)) return new Response('Invalid action', { status: 400 })
       response = await privateUIFetch({
         path: `/_internal/ui/v1/workspaces/${workspaceId}/files/${encodeURIComponent(fileId)}/operation/${action}`, method: 'POST',
-        session: cookies['__Host-session'], csrf, origin: request.headers.get('origin') ?? undefined,
+        session: cookies[sessionCookieName], csrf, origin: request.headers.get('origin') ?? undefined,
         requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify({}),
       }).catch(() => undefined)
     }
     if (response?.ok) return new Response(null, { status: 303, headers: { Location: page, 'Cache-Control': 'private, no-store' } })
     const problem = response ? await readProblem(response) : undefined
     const shellResponse = await privateUIFetch({
-      path: '/_internal/ui/v1/shell-context', method: 'GET', session: cookies['__Host-session'],
+      path: '/_internal/ui/v1/shell-context', method: 'GET', session: cookies[sessionCookieName],
       requestId: request.headers.get('x-request-id') ?? undefined,
     }).catch(() => undefined)
     const shell = shellResponse?.ok ? await shellResponse.json() : null

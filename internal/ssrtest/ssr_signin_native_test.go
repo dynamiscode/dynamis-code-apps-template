@@ -71,15 +71,19 @@ func TestSSRSignInNative(t *testing.T) {
 					fill(t, tab, "#password", fixturePassword)
 					click(t, tab, `form button[type="submit"]`)
 					eventually(t, tab, `location.pathname !== '/login' && !document.querySelector('form input[type="password"]')`, "valid sign-in did not leave the sign-in page")
-					cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{URLs: []string{origin}})
+					// PUBLIC_ORIGIN=http contract (root + generated): plain name + no
+					// Secure. Unfiltered GetCookies: an http URL filter hides
+					// Secure cookies.
+					sessionName, secure := "session", false
+					cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{})
 					session := false
 					for _, cookie := range cookies.Cookies {
-						if cookie.Name == "__Host-session" && cookie.Value != "" && cookie.HTTPOnly && cookie.Secure && cookie.SameSite == network.CookieSameSiteLax {
+						if cookie.Name == sessionName && cookie.Value != "" && cookie.HTTPOnly && cookie.Secure == secure && cookie.SameSite == network.CookieSameSiteLax {
 							session = true
 						}
 					}
 					if !session {
-						t.Fatal("successful sign-in did not set a secure HttpOnly SameSite=Lax session cookie")
+						t.Fatal("successful sign-in did not set an HttpOnly SameSite=Lax session cookie")
 					}
 					run(t, tab, chromedp.Navigate(origin+"/account"))
 					eventually(t, tab, `location.pathname.startsWith('/account') && document.body.textContent.includes('Profile and preferences')`, "session did not open the protected account page")

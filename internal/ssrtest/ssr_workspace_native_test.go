@@ -236,13 +236,14 @@ func TestSSRWorkspaceSettingsNative(t *testing.T) {
 					if mode == "before-hydration" && eval[bool](t, tab, `Object.keys(document.querySelector('form:has(#email-sender-address)')).some(key => key.startsWith('__reactProps'))`) {
 						t.Fatal("email form hydrated")
 					}
-					cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{URLs: []string{origin}})
+					sessionName, csrfName, secure := "session", "csrf", false
+					cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{})
 					var session, csrf string
 					for _, c := range cookies.Cookies {
-						if c.Name == "__Host-session" {
+						if c.Name == sessionName && c.HTTPOnly && c.Secure == secure && c.SameSite == network.CookieSameSiteLax {
 							session = c.Value
 						}
-						if c.Name == "__Host-csrf" {
+						if c.Name == csrfName && c.HTTPOnly && c.Secure == secure && c.SameSite == network.CookieSameSiteLax {
 							csrf = c.Value
 						}
 					}
@@ -264,8 +265,8 @@ func TestSSRWorkspaceSettingsNative(t *testing.T) {
 							if bad == "origin" {
 								req.Header.Set("Origin", "https://attacker.example")
 							}
-							req.AddCookie(&http.Cookie{Name: "__Host-session", Value: session})
-							req.AddCookie(&http.Cookie{Name: "__Host-csrf", Value: csrf})
+							req.AddCookie(&http.Cookie{Name: sessionName, Value: session})
+							req.AddCookie(&http.Cookie{Name: csrfName, Value: csrf})
 							resp, err := http.DefaultClient.Do(req)
 							if err != nil {
 								t.Fatal(err)

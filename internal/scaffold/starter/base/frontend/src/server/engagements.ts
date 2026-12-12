@@ -6,7 +6,7 @@ import type {
   EngagementsContext,
   Problem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceEngagementsLoadResult =
@@ -41,7 +41,7 @@ export const loadWorkspaceEngagements = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${engagementsBase(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -58,7 +58,7 @@ export const loadWorkspaceEngagements = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       engagements: (await response.json()) as EngagementsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
 
@@ -76,7 +76,7 @@ export const bulkMoveWorkspaceEngagements = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `${engagementsBase(workspaceId)}/bulk-move`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

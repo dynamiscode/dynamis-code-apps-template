@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
@@ -11,8 +11,8 @@ export const handleFileNativePost = createServerOnlyFn(async (request: Request, 
   const page = `/workspaces/${encodeURIComponent(workspace)}/files/${encodeURIComponent(fileId)}/${kind}`
   const cookies = getCookies()
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !/^[a-zA-Z0-9]+$/.test(fileId)) return new Response('Invalid file', { status: 400, headers })
-  if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
-  if (!publicOrigin || request.headers.get('origin') !== publicOrigin || !cookies['__Host-csrf']) return new Response('Request not permitted', { status: 403, headers })
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+  if (!publicOrigin || request.headers.get('origin') !== publicOrigin || !cookies[csrfCookieName]) return new Response('Request not permitted', { status: 403, headers })
 
   const contentType = request.headers.get('content-type') ?? ''
   let operationId = ''
@@ -24,11 +24,11 @@ export const handleFileNativePost = createServerOnlyFn(async (request: Request, 
     if (!request.body) return new Response('Invalid upload', { status: 400, headers })
     body = request.body
     multipart = true
-    csrf = cookies['__Host-csrf']
+    csrf = cookies[csrfCookieName]
   } else {
     const form = await request.formData()
     csrf = String(form.get('csrf') ?? '')
-    if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+    if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
     if (kind === 'copy') {
       operationId = String(form.get('operationId') ?? '')
       if (!operationId || operationId.length > 128) return new Response('Invalid operation', { status: 400, headers })
@@ -41,14 +41,14 @@ export const handleFileNativePost = createServerOnlyFn(async (request: Request, 
       body = JSON.stringify({})
     }
   }
-  const response = await privateUIFetch({ path, method: 'POST', session: cookies['__Host-session'], csrf, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body, rawBody: multipart, nativeMultipart: multipart ? contentType : undefined }).catch(() => undefined)
+  const response = await privateUIFetch({ path, method: 'POST', session: cookies[sessionCookieName], csrf, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body, rawBody: multipart, nativeMultipart: multipart ? contentType : undefined }).catch(() => undefined)
   if (response?.status === 401) {
     clearSessionCookies()
     return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
   }
   if (kind === 'versions' && response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
 
-  const shellResponse = await privateUIFetch({ path: '/_internal/ui/v1/shell-context', method: 'GET', session: cookies['__Host-session'], requestId: request.headers.get('x-request-id') ?? undefined }).catch(() => undefined)
+  const shellResponse = await privateUIFetch({ path: '/_internal/ui/v1/shell-context', method: 'GET', session: cookies[sessionCookieName], requestId: request.headers.get('x-request-id') ?? undefined }).catch(() => undefined)
   const shell = shellResponse?.ok ? await shellResponse.json() : null
   const es = shell?.user?.locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en

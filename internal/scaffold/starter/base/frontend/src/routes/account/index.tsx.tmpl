@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadAccount, updateAccountProfile, updateNotificationPreference } from '../../server/account'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from '../../server/private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../server/private-ui'
 import { clearSessionCookies } from '../../server/session'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -54,9 +54,9 @@ export const Route = createFileRoute('/account/')({
     if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403 })
     const form = await request.formData()
     const csrf = String(form.get('csrf') ?? '')
-    if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403 })
+    if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403 })
     const response = await privateUIFetch({
-      path: '/_internal/ui/v1/account', method: 'PATCH', session: cookies['__Host-session'], csrf,
+      path: '/_internal/ui/v1/account', method: 'PATCH', session: cookies[sessionCookieName], csrf,
       origin: request.headers.get('origin') ?? undefined,
       body: JSON.stringify({ displayName: String(form.get('displayName') ?? ''), timezone: String(form.get('timezone') ?? ''), locale: String(form.get('locale') ?? ''), theme: String(form.get('theme') ?? '') }),
     })

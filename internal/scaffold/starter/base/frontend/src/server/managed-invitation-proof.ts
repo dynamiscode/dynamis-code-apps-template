@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompleteManagedInvitationProofRequest, CompleteManagedInvitationProofResponse, ManagedInvitationProofStatus } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, managedInvitationBindingCookieName, managedInvitationHandoffCookieName, secureCookies, sessionCookieName } from './private-ui'
 
 // The proof token is a credential: it travels only in the JSON body between
 // this server and Go, never in a URL query, log line, or page data. The
@@ -69,24 +69,24 @@ export const completeManagedInvitationProof = createServerFn({ method: 'POST' })
     }
     const handoffOptions = {
       path: '/',
-      secure: true,
+      secure: secureCookies,
       httpOnly: true,
       sameSite: 'lax' as const,
       expires: new Date(result.handoffExpiresAt),
     }
-    setCookie('__Host-managed_invitation_handoff', result.handoffToken, handoffOptions)
-    setCookie('__Host-managed_invitation_binding', result.binding, handoffOptions)
+    setCookie(managedInvitationHandoffCookieName, result.handoffToken, handoffOptions)
+    setCookie(managedInvitationBindingCookieName, result.binding, handoffOptions)
     if (!result.sessionSecret || !result.csrfSecret || !result.sessionExpiresAt) {
       return { outcome: 'created', signedIn: false }
     }
     const sessionOptions = {
       path: '/',
-      secure: true,
+      secure: secureCookies,
       httpOnly: true,
       sameSite: 'lax' as const,
       expires: new Date(result.sessionExpiresAt),
     }
-    setCookie('__Host-session', result.sessionSecret, sessionOptions)
-    setCookie('__Host-csrf', result.csrfSecret, sessionOptions)
+    setCookie(sessionCookieName, result.sessionSecret, sessionOptions)
+    setCookie(csrfCookieName, result.csrfSecret, sessionOptions)
     return { outcome: 'created', signedIn: true }
   })

@@ -1,5 +1,5 @@
 import { getCookies } from '@tanstack/react-start/server'
-import { publicOrigin } from './private-ui'
+import { publicOrigin, csrfCookieName, sessionCookieName } from './private-ui'
 import { createWorkspaceWebhook, deleteWorkspaceWebhook, loadWorkspaceWebhooks, rotateWorkspaceWebhookSecret } from './webhooks'
 import { loadShellContext } from './shell'
 
@@ -11,14 +11,14 @@ export async function handleWebhookForm(request: Request, workspace: string): Pr
   const page = `/workspaces/${encodeURIComponent(workspace)}/settings/webhooks/`
   const cookies = getCookies()
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
-  if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const value = (key: string) => { const item = form.get(key); return typeof item === 'string' ? item : '' }
   const csrf = value('csrf'), action = value('action'), id = value('id'), name = value('name'), url = value('url'), tokenId = value('token_id')
   const events = form.getAll('events').filter((item): item is string => typeof item === 'string' && item !== '')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Forbidden', { status: 403, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers })
   if (!['create', 'rotate', 'delete'].includes(action) || (action !== 'create' && (!id || value('confirm') !== 'yes'))) return new Response('Invalid action', { status: 400, headers })
   let outcome
   try {

@@ -5,19 +5,16 @@ import type {
   InvitationContinuationBeginResult,
   InvitationContinuationOffer,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, invitationHandoffBindingCookieName as invitationHandoffBindingCookie, invitationHandoffCookieName as invitationHandoffCookie, secureCookies, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 // The return handoff is a credential pair minted by Go (BeginInvitationReturn)
 // and carried only in HttpOnly cookies between the BFF and the browser; it
 // travels to Go in POST JSON bodies, never in a URL or query. Both cookies
 // stop here: accepted, consumed, or stale handoffs are cleared server-side.
-const invitationHandoffCookie = '__Host-invitation-handoff'
-const invitationHandoffBindingCookie = '__Host-invitation-handoff-binding'
-
 const handoffCookieOptions = {
   path: '/',
-  secure: true,
+  secure: secureCookies,
   httpOnly: true,
   sameSite: 'lax' as const,
 }
@@ -48,8 +45,8 @@ export const beginInvitationContinuation = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<BeginInvitationContinuationOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const session = cookies['__Host-session']
-    const csrf = cookies['__Host-csrf']
+    const session = cookies[sessionCookieName]
+    const csrf = cookies[csrfCookieName]
     const signedIn = Boolean(session && csrf)
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/invitations/continue/begin',
@@ -90,8 +87,8 @@ export const loadInvitationContinuation = createServerFn({ method: 'GET' }).hand
     const handoff = readHandoff()
     if (!handoff) return { status: 'unavailable' }
     const cookies = getCookies()
-    const session = cookies['__Host-session']
-    const csrf = cookies['__Host-csrf']
+    const session = cookies[sessionCookieName]
+    const csrf = cookies[csrfCookieName]
     if (!session || !csrf) return { status: 'signed-out' }
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/invitations/continue/check',
@@ -137,7 +134,7 @@ export const acceptInvitationContinuation = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/invitations/continue/accept',
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

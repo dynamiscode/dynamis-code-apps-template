@@ -7,7 +7,7 @@ import type {
   ScheduleWorkspaceDeletionResult,
   WorkspaceDeletionPreview,
 } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceDeletionLoadResult =
@@ -24,7 +24,7 @@ export const loadWorkspaceDeletion = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/deletion`,
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -44,7 +44,7 @@ export const loadWorkspaceDeletion = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       preview: (await response.json()) as WorkspaceDeletionPreview,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
 
@@ -60,7 +60,7 @@ async function deletionPost<T>(
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -120,20 +120,20 @@ export const handleWorkspaceDeletionNative = createServerOnlyFn(async (request: 
   const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/settings/deletion`
   const cookies = getCookies()
   const login = () => new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
-  if (!cookies['__Host-session']) return login()
+  if (!cookies[sessionCookieName]) return login()
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const csrf = text('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
   const spanish = text('locale') === 'es'
   const labels = spanish
     ? { title: 'Eliminar espacio de trabajo', confirm: 'Entiendo las consecuencias indicadas arriba.', deleteNow: 'Eliminar ahora', date: 'Fecha y hora de eliminación (UTC)', schedule: 'Programar eliminación', cancelScheduled: 'Cancelar eliminación programada', scheduled: 'Eliminación programada', changed: 'Las consecuencias cambiaron. Revisa la vista actual antes de confirmar de nuevo.', root: 'Los espacios raíz no gestionados no se pueden eliminar. Contacta con un administrador de la instancia para obtener ayuda.', invalid: 'Comprueba la confirmación y la fecha futura de eliminación e inténtalo de nuevo.', failure: 'No se pudo completar la solicitud. Revisa la información actual e inténtalo de nuevo.', denied: 'Este espacio de trabajo no está disponible con tus permisos actuales.', back: 'Volver' }
     : { title: 'Delete workspace', confirm: 'I understand the consequences shown above.', deleteNow: 'Delete now', date: 'Deletion date and time (UTC)', schedule: 'Schedule deletion', cancelScheduled: 'Cancel scheduled deletion', scheduled: 'Scheduled deletion', changed: 'The consequences changed. Review the current preview before confirming again.', root: 'Unmanaged root workspaces cannot be deleted. Contact an instance administrator for help.', invalid: 'Check the confirmation and future deletion date, then try again.', failure: 'The request could not be completed. Review the current information and try again.', denied: 'This workspace is not available with your current permissions.', back: 'Return' }
   const operation = text('operation')
   if (!['delete', 'schedule', 'cancel-scheduled'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   const origin = request.headers.get('origin') ?? undefined
   const requestId = request.headers.get('x-request-id') ?? undefined
   const confirmed = text('confirm') === 'yes'

@@ -12,7 +12,7 @@ import type {
   TOTPCompleteRequest,
   TOTPEnrollment,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type SecurityLoadResult =
@@ -25,7 +25,7 @@ export const loadSecurity = createServerFn({ method: 'GET' }).handler(async (): 
   const response = await privateUIFetch({
     path: '/_internal/ui/v1/account/security',
     method: 'GET',
-    session: cookies['__Host-session'],
+    session: cookies[sessionCookieName],
     requestId: getRequestHeader('x-request-id'),
   })
   if (response.status === 401) {
@@ -39,7 +39,7 @@ export const loadSecurity = createServerFn({ method: 'GET' }).handler(async (): 
   return {
     status: 'ok',
     security: (await response.json()) as SecurityContext,
-    csrf: cookies['__Host-csrf'] ?? null,
+    csrf: cookies[csrfCookieName] ?? null,
   }
 })
 
@@ -56,7 +56,7 @@ async function mutation<T>(path: string, body: unknown, csrf: string): Promise<M
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),

@@ -1,5 +1,5 @@
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { WorkspaceCatalogContext } from './private-ui-types'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
@@ -10,13 +10,13 @@ export async function handleCatalogCreate(request: Request, rawWorkspaceId: stri
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
   const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/catalog`
   const cookies = getCookies()
-  if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page + '?create=true')}` } })
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page + '?create=true')}` } })
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const csrf = text('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
   const name = text('name')
   const duration = text('duration_minutes')
   const amount = text('amount')
@@ -27,7 +27,7 @@ export async function handleCatalogCreate(request: Request, rawWorkspaceId: stri
   let response: Response | undefined
   if (validDuration) {
     response = await privateUIFetch({
-      path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'POST', session: cookies['__Host-session'], csrf,
+      path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'POST', session: cookies[sessionCookieName], csrf,
       origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined,
       body: JSON.stringify({ name, durationMinutes: parsedDuration, price: { amount: amount.trim() || null, currency, variant: 'Standard', eligibility: '' } }),
     }).catch(() => undefined)
@@ -35,7 +35,7 @@ export async function handleCatalogCreate(request: Request, rawWorkspaceId: stri
   }
   const problem = response ? await readProblem(response).catch(() => undefined) : undefined
   const contextResponse = await privateUIFetch({
-    path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET', session: cookies['__Host-session'],
+    path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET', session: cookies[sessionCookieName],
     requestId: request.headers.get('x-request-id') ?? undefined,
   }).catch(() => undefined)
   const context: WorkspaceCatalogContext | null = contextResponse?.ok
@@ -66,10 +66,10 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
   const action = text('action')
   if (!action) return handleCatalogCreate(request, rawWorkspaceId)
   const cookies = getCookies()
-  if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
   const csrf = text('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
   const entryId = text('entry')
   const priceId = text('price')
   const actions = ['edit-entry', 'archive', 'restore', 'delete-entry', 'add-price', 'edit-price', 'delete-price']
@@ -100,7 +100,7 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
   let response: Response | undefined
   if (valid) {
     response = await privateUIFetch({
-      path, method: 'POST', session: cookies['__Host-session'], csrf,
+      path, method: 'POST', session: cookies[sessionCookieName], csrf,
       origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined,
       body: JSON.stringify(body),
     }).catch(() => undefined)
@@ -111,7 +111,7 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
   }
   const problem = response ? await readProblem(response).catch(() => undefined) : undefined
   const contextResponse = await privateUIFetch({
-    path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET', session: cookies['__Host-session'],
+    path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET', session: cookies[sessionCookieName],
     requestId: request.headers.get('x-request-id') ?? undefined,
   }).catch(() => undefined)
   const context: WorkspaceCatalogContext | null = contextResponse?.ok ? await contextResponse.json().catch(() => null) : null

@@ -1,6 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
@@ -11,12 +11,12 @@ export async function handleWorkspaceMembersForm(request: Request, workspaceId: 
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin || !Number.isSafeInteger(workspaceId) || workspaceId < 1) {
     return new Response('Forbidden', { status: 403, headers })
   }
-  if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(base)}` } })
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(base)}` } })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
   const csrf = value('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Forbidden', { status: 403, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers })
   const action = value('action')
   if (action !== 'role' && action !== 'remove') return new Response('Invalid action', { status: 400, headers })
   const memberId = Number(value('member_id'))
@@ -26,7 +26,7 @@ export async function handleWorkspaceMembersForm(request: Request, workspaceId: 
   try {
     response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/members/${action}`,
-      method: 'POST', session: cookies['__Host-session'], csrf,
+      method: 'POST', session: cookies[sessionCookieName], csrf,
       origin: request.headers.get('origin') ?? undefined,
       requestId: request.headers.get('x-request-id') ?? undefined,
       body: JSON.stringify(action === 'role' ? { memberId, role, confirm: confirmed } : { memberId, confirm: confirmed }),
@@ -44,7 +44,7 @@ export async function handleWorkspaceMembersForm(request: Request, workspaceId: 
   try {
     const shellResponse = await privateUIFetch({
       path: `/_internal/ui/v1/shell-context?workspaceId=${workspaceId}`,
-      method: 'GET', session: cookies['__Host-session'],
+      method: 'GET', session: cookies[sessionCookieName],
     })
     if (shellResponse.ok) {
       const shell: ShellContext = await shellResponse.json()

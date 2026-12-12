@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { OIDCCallbackRequest, OIDCOwnershipCallbackResult, SignInResult } from './private-ui-types'
-import { privateUIFetch, publicOrigin } from './private-ui'
+import { privateUIFetch, publicOrigin, csrfCookieName, mfaChallengeCookieName, secureCookies, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OIDCCallbackOutcome =
@@ -10,7 +10,7 @@ export type OIDCCallbackOutcome =
   | { outcome: 'ownership_reauthenticated'; returnTo: string }
   | { outcome: 'error'; returnTo?: string }
 
-const flowCookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' as const }
+const flowCookieOptions = { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' as const }
 
 function clearOIDCCookies() {
   for (const name of ['oidc_flow', 'oidc_browser', 'oidc_state', 'oidc_verifier', 'oidc_nonce', 'oidc_return']) {
@@ -36,7 +36,7 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
       const ownershipResponse = await privateUIFetch({
         path: '/_internal/ui/v1/auth/oidc-ownership-callback',
         method: 'POST',
-        session: cookies['__Host-session'],
+        session: cookies[sessionCookieName],
         sessionCookieOnly: true,
         oidcFlow: cookies['oidc_flow'],
         oidcState: cookies['oidc_state'],
@@ -81,7 +81,7 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
         throw new Error('OIDC callback handoff is incomplete')
       }
       clearSessionCookies()
-      setCookie('__Host-mfa-challenge', result.challengeToken, {
+      setCookie(mfaChallengeCookieName, result.challengeToken, {
         ...flowCookieOptions,
         expires: new Date(result.challengeExpiresAt),
       })
@@ -91,7 +91,7 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
       throw new Error('OIDC callback response is incomplete')
     }
     const options = { ...flowCookieOptions, expires: new Date(result.expiresAt) }
-    setCookie('__Host-session', result.sessionSecret, options)
-    setCookie('__Host-csrf', result.csrfSecret, options)
+    setCookie(sessionCookieName, result.sessionSecret, options)
+    setCookie(csrfCookieName, result.csrfSecret, options)
     return { outcome: 'signed_in', returnTo: result.returnTo }
   })

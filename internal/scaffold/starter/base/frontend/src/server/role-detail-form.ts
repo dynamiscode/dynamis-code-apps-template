@@ -1,4 +1,4 @@
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact, ShellContext } from './private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -95,11 +95,11 @@ export async function handleRoleDetailForm(request: Request, workspaceId: number
     const separator = part.indexOf('=')
     if (separator < 0) continue
     const name = part.slice(0, separator).trim()
-    if ((name !== '__Host-session' && name !== '__Host-csrf') || name in cookies) continue
+    if ((name !== sessionCookieName && name !== csrfCookieName) || name in cookies) continue
     const raw = part.slice(separator + 1).trim()
     try { cookies[name] = decodeURIComponent(raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw) } catch { continue }
   }
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   const base = `/workspaces/${workspaceId}/settings/roles`
   const action = `${base}/${encodeURIComponent(roleId)}/form`
   const path = `/_internal/ui/v1/workspaces/${workspaceId}/settings/roles/${encodeURIComponent(roleId)}/detail`
@@ -113,7 +113,7 @@ export async function handleRoleDetailForm(request: Request, workspaceId: number
   const value = (key: string) => { const entry = form.get(key); return typeof entry === 'string' ? entry : '' }
   const values = (key: string) => form.getAll(key).filter((entry): entry is string => typeof entry === 'string')
   const csrf = value('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return fail(text[locale].denied, 403)
+  if (!csrf || csrf !== cookies[csrfCookieName]) return fail(text[locale].denied, 403)
   const kind = value('kind')
   const command = value('action') || 'preview'
   const version = Number(value('expectedVersion'))
