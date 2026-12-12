@@ -19,6 +19,7 @@ import {
   removeManagedConnection,
 } from '../../../../../../server/managed-connections'
 import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
+import { ReviewApplyShell } from '../../../../../../components/review-apply-shell'
 
 type Review = '' | 'apply' | 'remove'
 type Labels = Record<string, string>
@@ -146,12 +147,8 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
   const [view, setView] = useState(data.status === 'ok' ? data.context : null)
   const [review, setReview] = useState<Review>('')
   const { error, notice, setError, setNotice, errorRef } = useErrorNotice()
-  const reviewRef = useRef<HTMLElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
 
-  useEffect(() => {
-    if (review) reviewRef.current?.focus()
-  }, [review])
   useEffect(() => {
     if (!error) headingRef.current?.focus()
     // Run once on mount, like the legacy page's heading autofocus.
@@ -190,6 +187,8 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
   const applying = applyBusy !== null
   const removing = removeBusy !== null
   const busy = applying || removing
+  const applyToken = useSelector(applyForm.store, (state) => state.values.reviewToken)
+  const removeToken = useSelector(removeForm.store, (state) => state.values.reviewToken)
 
   if (data.status === 'signed-out') {
     return (
@@ -311,37 +310,47 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
       </noscript>
 
       {review === 'apply' ? (
-        <section ref={reviewRef} tabIndex={-1} aria-labelledby="connection-review-apply-title" className="outline-none">
-          <h2 id="connection-review-apply-title" className={headingSectionClass}>{labels.reviewApply}</h2>
+        <ReviewApplyShell
+          titleId="connection-review-apply-title"
+          title={labels.reviewApply}
+          focusSignal={review}
+          csrfToken={data.csrf ?? ''}
+          reviewToken={applyToken}
+          onReviewTokenChange={(value) => applyForm.setFieldValue('reviewToken', value)}
+          onSubmit={() => void applyForm.handleSubmit()}
+          submitting={applying}
+          formClassName="mt-4 flex flex-wrap gap-2"
+          cancelLabel={labels.edit}
+          onCancel={() => setReview('')}
+          cancelDisabled={busy}
+          confirm={<applyForm.SubmitButton className="min-h-11" disabled={busy}>{labels.apply}</applyForm.SubmitButton>}
+        >
           {summary(view.afterApply)}
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={applying} className="mt-4 flex flex-wrap gap-2">
-            <CsrfHidden token={data.csrf ?? ''} />
-            <applyForm.AppField name="reviewToken">
-              {(field) => <input type="hidden" name="reviewToken" value={field.state.value} onChange={(event) => field.handleChange(event.target.value)} />}
-            </applyForm.AppField>
-            <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => setReview('')}>{labels.edit}</Button>
-            <applyForm.SubmitButton className="min-h-11" disabled={busy}>{labels.apply}</applyForm.SubmitButton>
-          </form>
-        </section>
+        </ReviewApplyShell>
       ) : review === 'remove' ? (
-        <section ref={reviewRef} tabIndex={-1} aria-labelledby="connection-review-remove-title" className="outline-none">
-          <h2 id="connection-review-remove-title" className={headingSectionClass}>{labels.reviewRemove}</h2>
-          <p className="mt-2">{labels.fallback}</p>
-          {summary(view.afterRemoval)}
-          {!view.afterRemoval.configured ? (
+        <ReviewApplyShell
+          titleId="connection-review-remove-title"
+          title={labels.reviewRemove}
+          focusSignal={review}
+          staleAlert={!view.afterRemoval.configured ? (
             <Alert variant="destructive" role="alert" className="mt-2">
               <span>{labels.unavailable}</span>
             </Alert>
           ) : null}
-          <form method="post" onSubmit={(event) => { event.preventDefault(); void removeForm.handleSubmit() }} aria-busy={removing} className="mt-4 flex flex-wrap gap-2">
-            <CsrfHidden token={data.csrf ?? ''} />
-            <removeForm.AppField name="reviewToken">
-              {(field) => <input type="hidden" name="reviewToken" value={field.state.value} onChange={(event) => field.handleChange(event.target.value)} />}
-            </removeForm.AppField>
-            <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => setReview('')}>{labels.edit}</Button>
-            <removeForm.SubmitButton className="min-h-11" disabled={busy || !view.afterRemoval.configured}>{labels.remove}</removeForm.SubmitButton>
-          </form>
-        </section>
+          csrfToken={data.csrf ?? ''}
+          reviewToken={removeToken}
+          onReviewTokenChange={(value) => removeForm.setFieldValue('reviewToken', value)}
+          onSubmit={() => void removeForm.handleSubmit()}
+          submitting={removing}
+          formClassName="mt-4 flex flex-wrap gap-2"
+          cancelLabel={labels.edit}
+          onCancel={() => setReview('')}
+          cancelDisabled={busy}
+          confirm={<removeForm.SubmitButton className="min-h-11" disabled={busy || !view.afterRemoval.configured}>{labels.remove}</removeForm.SubmitButton>}
+        >
+          <p className="mt-2">{labels.fallback}</p>
+          {summary(view.afterRemoval)}
+        </ReviewApplyShell>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button

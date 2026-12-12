@@ -11,7 +11,8 @@ import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { loadManagedLimits, managedLimitsOptions, saveManagedLimits } from '../../../../../../server/managed-limits'
+import { applyManagedLimits, loadManagedLimits, managedLimitsOptions, previewManagedLimits } from '../../../../../../server/managed-limits'
+import type { ManagedLimitsDraft, ManagedLimitsPreviewResult } from '../../../../../../server/managed-limits'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
 
@@ -128,38 +129,86 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
 
   const [context, setContext] = useState<ManagedLimitsContext | null>(data.status === 'ok' ? data.context : null)
   const [review, setReview] = useState(false)
+  const [preview, setPreview] = useState<ManagedLimitsPreviewResult | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
   const { error, notice, setError, setNotice, errorRef } = useErrorNotice()
   const [staleCurrent, setStaleCurrent] = useState<ManagedLimits | null>(null)
   const [signedOut, setSignedOut] = useState(false)
   const reviewRef = useRef<HTMLElement>(null)
 
-  const reviewForm = useAppForm({
+  const limitNames = (ctx: ManagedLimitsContext): LimitName[] => {
+    const names: LimitName[] = ['descendants', 'memberships']
+    if (ctx.filesEnabled) names.push('retainedBytes')
+    if (ctx.clientsEnabled) names.push('clients')
+    return names
+  }
+  const draftLimits = (ctx: ManagedLimitsContext): ManagedLimitsDraft => {
+    const limits: ManagedLimitsDraft = {}
+    for (const name of limitNames(ctx)) limits[name] = reviewForm.state.values[name]
+    return limits
+  }
+  const backToEditOnStale = async () => {
+    const fresh = await loadManagedLimits({ data: { workspaceId, targetId } })
+    if (fresh.status === 'ok') {
+      setContext(fresh.context)
+      setStaleCurrent(fresh.context.direct)
+    }
+    setPreview(null)
+    setReview(false)
+    setError(labels.stale)
+  }
+  const [reviewBusy, setReviewBusy] = useState<string | null>(null)
+  const reviewForm = useAppForm(busyFormOptions({
+    busyKey: 'review', setBusy: setReviewBusy,
     defaultValues:
       data.status === 'ok' ? draftFrom(data.context.direct) : draftFrom({ descendants: null, memberships: null, clients: null, retainedBytes: null }),
-    onSubmit: () => {
-      setError(null)
-      setNotice(null)
-      setFields({})
-      setReview(true)
-    },
-  })
-  const [saveBusy, setSaveBusy] = useState<string | null>(null)
-  const saveForm = useAppForm(busyFormOptions({
-    busyKey: 'save', setBusy: setSaveBusy,
-    defaultValues: {},
     onSubmit: async () => {
       if (!context) return
       setError(null)
       setNotice(null)
       setFields({})
-      const names: LimitName[] = ['descendants', 'memberships']
-      if (context.filesEnabled) names.push('retainedBytes')
-      if (context.clientsEnabled) names.push('clients')
       const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-      const body: Record<string, string | number> = { revision: context.revision }
-      for (const name of names) body[name] = reviewForm.state.values[name]
-      const outcome = await saveManagedLimits({ data: { workspaceId, targetId, body: body as never, csrf } })
+      const outcome = await previewManagedLimits({
+        data: { workspaceId, targetId, revision: context.revision, limits: draftLimits(context), csrf },
+      })
+      if (outcome.status === 401) {
+        setSignedOut(true)
+        return
+      }
+      if (outcome.review) {
+        setPreview(outcome.review)
+        setReview(true)
+        return
+      }
+      if (outcome.status === 422) {
+        setFields(outcome.problem?.fields ?? {})
+        setError(outcome.problem?.fields?.limits ?? labels.checkFields)
+        return
+      }
+      if (outcome.status === 409) {
+        await backToEditOnStale()
+        return
+      }
+      if (outcome.status === 403) {
+        setError(labels.authority)
+        return
+      }
+      setError(labels.failed)
+    },
+  }))
+  const [saveBusy, setSaveBusy] = useState<string | null>(null)
+  const applyForm = useAppForm(busyFormOptions({
+    busyKey: 'apply', setBusy: setSaveBusy,
+    defaultValues: { reviewToken: '' },
+    onSubmit: async (value) => {
+      if (!context || !preview || !value.reviewToken) return
+      setError(null)
+      setNotice(null)
+      setFields({})
+      const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+      const outcome = await applyManagedLimits({
+        data: { workspaceId, targetId, revision: context.revision, limits: draftLimits(context), reviewToken: value.reviewToken, csrf },
+      })
       if (outcome.status === 401) {
         setSignedOut(true)
         return
@@ -168,6 +217,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
         setContext(outcome.result)
         reviewForm.reset(draftFrom(outcome.result.direct))
         setStaleCurrent(null)
+        setPreview(null)
         setReview(false)
         setNotice(labels.saved)
         return
@@ -175,29 +225,29 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
       if (outcome.status === 422) {
         setFields(outcome.problem?.fields ?? {})
         setError(outcome.problem?.fields?.limits ?? labels.checkFields)
+        setPreview(null)
         setReview(false)
         return
       }
       if (outcome.status === 409) {
-        const fresh = await loadManagedLimits({ data: { workspaceId, targetId } })
-        if (fresh.status === 'ok') {
-          setContext(fresh.context)
-          setStaleCurrent(fresh.context.direct)
-        }
-        setError(labels.stale)
-        setReview(false)
+        await backToEditOnStale()
         return
       }
       if (outcome.status === 403) {
         setError(labels.authority)
+        setPreview(null)
         setReview(false)
         return
       }
       setError(labels.failed)
+      setPreview(null)
       setReview(false)
     },
   }))
-  const busy = saveBusy !== null
+  const busy = reviewBusy !== null || saveBusy !== null
+  useEffect(() => {
+    if (preview) applyForm.setFieldValue('reviewToken', preview.reviewToken)
+  }, [preview])
   const draft = useSelector(reviewForm.store, (state) => state.values)
 
   useEffect(() => {
@@ -268,19 +318,22 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
             <h3 id="limits-review-title" className="font-semibold">{labels.review}</h3>
             <ul className="flex flex-col gap-1">
               {names.map((name) => (
-                <li key={name}>{labels[name]}: {draft[name].trim() === '' ? labels.unlimited : draft[name].trim()}</li>
+                <li key={name}>{labels[name]}: {preview ? (preview.limits[name] === null || preview.limits[name] === undefined ? labels.unlimited : String(preview.limits[name])) : (draft[name].trim() === '' ? labels.unlimited : draft[name].trim())}</li>
               ))}
             </ul>
             <p role="alert">{labels.warning}</p>
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={busy} className="flex flex-col gap-4">
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={busy} className="flex flex-col gap-4">
               <CsrfHidden token={csrf} />
               <input type="hidden" name="revision" value={context.revision} />
               {names.map((name) => (
                 <input key={name} type="hidden" name={name} value={draft[name]} />
               ))}
+              <applyForm.AppField name="reviewToken">
+                {(field) => <input type="hidden" name="reviewToken" value={field.state.value} onChange={(event) => field.handleChange(event.target.value)} />}
+              </applyForm.AppField>
               <div className="flex flex-wrap gap-3">
-                <Button type="button" variant="outline" disabled={busy} onClick={() => setReview(false)}>{labels.edit}</Button>
-                <saveForm.SubmitButton name="action" value="apply" disabled={busy} pendingChildren={labels.saving}>{labels.save}</saveForm.SubmitButton>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => { setReview(false); setPreview(null); setError(null) }}>{labels.edit}</Button>
+                <applyForm.SubmitButton name="action" value="apply" disabled={busy} pendingChildren={labels.saving}>{labels.save}</applyForm.SubmitButton>
               </div>
             </form>
           </section>
@@ -308,7 +361,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
               </div>
             ))}
             <div>
-              <reviewForm.SubmitButton>{labels.review}</reviewForm.SubmitButton>
+              <reviewForm.SubmitButton disabled={busy}>{labels.review}</reviewForm.SubmitButton>
             </div>
           </form>
         )

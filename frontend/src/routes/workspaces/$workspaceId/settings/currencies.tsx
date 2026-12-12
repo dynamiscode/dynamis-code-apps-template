@@ -121,7 +121,13 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       const contextCanRead = context?.canRead ?? false
       try {
         const result = await saveWorkspaceCurrencies({ data: { workspaceId, csrf: csrfToken, revision: value.baselineRevision, current: contextCanRead ? value.rows.map((r) => ({ code: r.code, decimals: r.decimals, default: r.default })) : [], defaultCode: value.makeNewDefault ? '__new' : contextCanRead ? value.defaultCode : '', removeCodes: contextCanRead ? value.removeCodes : [], newCode: value.newCode } })
-        if (result.problem || result.status === 401) {
+        if (result.status === 401) { goToLogin(`/workspaces/${workspaceId}/settings/currencies`); return }
+        if (result.problem) {
+          if (result.problem.code === 'currency-conflict') {
+            await queryClient.invalidateQueries({ queryKey: ['workspace-currencies', { workspaceId: routeWorkspaceId }] })
+            setErrorKind('stale')
+            return
+          }
           applyProblem({
             problem: result.problem, status: result.status,
             codeMap: {
@@ -132,10 +138,6 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
             },
             fallback: 'failure',
             setError: (kind) => setErrorKind(kind as 'invalid' | 'in-use' | 'stale' | 'denied' | 'failure'),
-            on401: () => goToLogin(`/workspaces/${workspaceId}/settings/currencies`),
-            onMatch: ({ code }) => {
-              if (code === 'currency-conflict') void queryClient.invalidateQueries({ queryKey: ['workspace-currencies', { workspaceId: routeWorkspaceId }] })
-            },
           })
           return
         }

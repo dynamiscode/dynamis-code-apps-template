@@ -1,6 +1,5 @@
 import { Alert } from '../../../../../../components/ui/alert'
-import { Button } from '../../../../../../components/ui/button'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../../lib/route-id'
@@ -13,7 +12,8 @@ import type { ManagementGrants, ManagementRight } from '../../../../../../server
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { applyManagedGrants, managedGrantsOptions, previewManagedGrants } from '../../../../../../server/managed-grants'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../../lib/table-classes'
+import { ReviewApplyShell } from '../../../../../../components/review-apply-shell'
 
 type GrantCategory = 'limits' | 'features' | 'connections'
 
@@ -193,11 +193,6 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
   const [reviewToken, setReviewToken] = useState<string | null>(null)
   const [impact, setImpact] = useState<ManagementGrants | null>(null)
   const { error, notice, setError, setNotice, errorRef } = useErrorNotice()
-  const reviewRef = useRef<HTMLElement>(null)
-
-  useEffect(() => {
-    if (reviewToken) reviewRef.current?.focus()
-  }, [reviewToken])
 
   const failWith = (code: string | undefined) => {
     setReviewToken(null)
@@ -393,8 +388,40 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
 
       {context.manager ? (
         reviewing ? (
-          <section ref={reviewRef} tabIndex={-1} aria-labelledby="grants-review-title" className="outline-none">
-            <h2 id="grants-review-title" className={headingSectionClass}>{labels.review}</h2>
+          <ReviewApplyShell
+            titleId="grants-review-title"
+            title={labels.review}
+            focusSignal={reviewToken ?? ''}
+            csrfToken={csrf ?? ''}
+            hiddenInputs={
+              <>
+                <input type="hidden" name="revision" value={context.revision} />
+                {CATEGORIES.flatMap((category) =>
+                  (['exercise', 'delegate'] as const)
+                    .filter((right) => currentDraft[category][right])
+                    .map((right) => <input key={`${category}.${right}`} type="hidden" name={`${category}.${right}`} value="on" />),
+                )}
+              </>
+            }
+            reviewToken={reviewToken ?? ''}
+            onReviewTokenChange={(value) => applyForm.setFieldValue('reviewToken', value)}
+            onSubmit={() => void applyForm.handleSubmit()}
+            submitting={submittingApply}
+            formClassName="mt-4"
+            buttonsClassName="flex flex-wrap gap-3"
+            cancelLabel={labels.edit}
+            onCancel={() => {
+              setReviewToken(null)
+              setImpact(null)
+              setError(null)
+            }}
+            cancelDisabled={busy}
+            confirm={
+              <applyForm.SubmitButton name="action" value="apply" className="min-h-11" disabled={busy}>
+                {labels.confirm}
+              </applyForm.SubmitButton>
+            }
+          >
             <GrantsSummary labels={labels} grants={currentDraft} />
             {!sameGrants(currentDraft, context.direct) ? (
               <>
@@ -419,36 +446,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
                 </ul>
               </>
             )}
-            <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={submittingApply} className="mt-4">
-              <CsrfHidden token={csrf ?? ''} />
-              <input type="hidden" name="revision" value={context.revision} />
-              {CATEGORIES.flatMap((category) =>
-                (['exercise', 'delegate'] as const)
-                  .filter((right) => currentDraft[category][right])
-                  .map((right) => <input key={`${category}.${right}`} type="hidden" name={`${category}.${right}`} value="on" />),
-              )}
-              <applyForm.AppField name="reviewToken">
-                {(field) => <input type="hidden" name="reviewToken" value={field.state.value} onChange={(event) => field.handleChange(event.target.value)} />}
-              </applyForm.AppField>
-              <div className="flex flex-wrap gap-3">
-                <Button
-                  type="button"
-                  variant="outline" className="min-h-11"
-                  disabled={busy}
-                  onClick={() => {
-                    setReviewToken(null)
-                    setImpact(null)
-                    setError(null)
-                  }}
-                >
-                  {labels.edit}
-                </Button>
-                <applyForm.SubmitButton name="action" value="apply" className="min-h-11" disabled={busy}>
-                  {labels.confirm}
-                </applyForm.SubmitButton>
-              </div>
-            </form>
-          </section>
+          </ReviewApplyShell>
         ) : (
           <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}>
             <CsrfHidden token={csrf ?? ''} />

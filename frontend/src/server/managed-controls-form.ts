@@ -1,6 +1,7 @@
 import { fetchAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { SECURITY_HEADERS, checkOrigin, escapeHTML, hiddenField, jsonOrNull, localeFromShell, parseWorkspaceParam, retryPage } from './native-form'
 import type { ManagedGrantsContext, ManagedGrantsPreviewResult, ManagedLimitsContext, ManagementGrants, ShellContext } from './private-ui-types'
+import type { ManagedLimitsPreviewResult } from './managed-limits'
 
 type Kind = 'limits' | 'grants'
 type Locale = 'en' | 'es'
@@ -68,11 +69,11 @@ export async function handleManagedControlsForm(request: Request, workspaceParam
   if (command === 'edit') return editor()
   if (revision !== context.revision) return editor(t.stale, 409, context.revision)
   if (kind === 'limits' && names.some((name) => value(name).trim() !== '' && !/^\d+$/.test(value(name).trim()))) return editor(t.invalid, 422)
-  if (command === 'review' && kind === 'limits') return page(`<h2>${escapeHTML(t.current)}</h2>${current}<h2>${escapeHTML(t.proposed)}</h2><ul>${names.map((name) => `<li>${escapeHTML(t[name])}: ${escapeHTML(value(name).trim() || t.unlimited)}</li>`).join('')}</ul><p>${escapeHTML(t.warning)}</p><form method="post" action="${escapeHTML(action)}">${fields}${draftFields}<button name="action" value="edit">${escapeHTML(t.edit)}</button><button name="action" value="apply">${escapeHTML(t.confirm)}</button></form>`)
   const token = value('reviewToken')
-  if (kind === 'grants' && command === 'apply' && !token) return editor(t.invalid, 400)
-  const body = kind === 'limits' ? { revision, ...Object.fromEntries(names.map((name) => [name, value(name)])) } : { revision, grants, ...(command === 'apply' ? { reviewToken: token } : {}) }
-  const result = await fetchAuthed(authContext, { path: kind === 'limits' ? path : `${path}/${command === 'apply' ? 'apply' : 'preview'}`, method: 'POST', csrf, body })
+  if (command === 'apply' && !token) return editor(t.invalid, 400)
+  const baseBody = kind === 'limits' ? { revision, ...Object.fromEntries(names.map((name) => [name, value(name)])) } : { revision, grants }
+  const body = command === 'apply' ? { ...baseBody, reviewToken: token } : baseBody
+  const result = await fetchAuthed(authContext, { path: `${path}/${command === 'apply' ? 'apply' : 'preview'}`, method: 'POST', csrf, body })
   if (!result.ok) {
     const problem = await readProblem(result)
     if (result.status === 401) return fail(t.signedOut, 401)
@@ -86,9 +87,13 @@ export async function handleManagedControlsForm(request: Request, workspaceParam
     }
     return editor(result.status === 403 ? t.denied : result.status === 422 ? (problem?.detail || t.invalid) : t.failed, result.status)
   }
-  if (kind === 'grants' && command === 'review') {
-    const review = await result.json() as ManagedGrantsPreviewResult
-    return page(`<h2>${escapeHTML(t.current)}</h2>${current}<h2>${escapeHTML(t.proposed)}</h2>${grantSummary(grants)}<p>${escapeHTML(t.expansion)}</p><h2>${escapeHTML(t.impact)}</h2>${grantSummary(review.impact)}<p>${escapeHTML(t.warning)}</p><form method="post" action="${escapeHTML(action)}">${fields}${draftFields}${hiddenField('reviewToken', review.reviewToken)}<button name="action" value="edit">${escapeHTML(t.edit)}</button><button name="action" value="apply">${escapeHTML(t.confirm)}</button></form>`)
+  if (command === 'review') {
+    const review = await result.json() as ManagedGrantsPreviewResult | ManagedLimitsPreviewResult
+    const proposed = kind === 'limits' && 'limits' in review
+      ? `<ul>${names.map((name) => `<li>${escapeHTML(t[name])}: ${escapeHTML(review.limits[name] ?? t.unlimited)}</li>`).join('')}</ul>`
+      : grantSummary(grants)
+    const impact = kind === 'grants' && 'impact' in review ? `<p>${escapeHTML(t.expansion)}</p><h2>${escapeHTML(t.impact)}</h2>${grantSummary(review.impact)}` : ''
+    return page(`<h2>${escapeHTML(t.current)}</h2>${current}<h2>${escapeHTML(t.proposed)}</h2>${proposed}${impact}<p>${escapeHTML(t.warning)}</p><form method="post" action="${escapeHTML(action)}">${fields}${draftFields}${hiddenField('reviewToken', review.reviewToken)}<button name="action" value="edit">${escapeHTML(t.edit)}</button><button name="action" value="apply">${escapeHTML(t.confirm)}</button></form>`)
   }
   const outcome = kind === 'grants' ? await result.json() as { status: string } : null
   return page(`<p role="status">${escapeHTML(outcome?.status === 'pending-approval' ? t.requested : t.saved)}</p><p><a href="${escapeHTML(action)}">${escapeHTML(t.back)}</a></p>`)

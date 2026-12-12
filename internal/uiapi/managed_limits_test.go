@@ -188,3 +188,99 @@ func TestManagedLimitsLoadSaveValidationStaleAndDenied(t *testing.T) {
 		t.Fatalf("denied save status = %d: %s", response.Code, response.Body.String())
 	}
 }
+
+func TestManagedLimitsPreviewApplyToken(t *testing.T) {
+	f := newManagedLimitsFixture(t)
+	ctx := context.Background()
+	path := f.limitsPath(f.target)
+	previewPath := path + "/preview"
+	applyPath := path + "/apply"
+	body := `{"descendants":"3","memberships":"","revision":0}`
+
+	// Preview without CSRF is denied, like grants preview.
+	if response := f.request(http.MethodPost, previewPath, body, f.secret, ""); response.Code != http.StatusForbidden {
+		t.Fatalf("preview without CSRF status = %d: %s", response.Code, response.Body.String())
+	}
+	// Stale revision at preview is the existing 409 limits-stale.
+	response := f.request(http.MethodPost, previewPath, `{"descendants":"3","revision":9}`, f.secret, f.csrf)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("stale preview status = %d: %s", response.Code, response.Body.String())
+	}
+	// Invalid fields are the existing 422 field errors.
+	response = f.request(http.MethodPost, previewPath, `{"descendants":"-1","revision":0}`, f.secret, f.csrf)
+	if response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid preview status = %d: %s", response.Code, response.Body.String())
+	}
+
+	response = f.request(http.MethodPost, previewPath, body, f.secret, f.csrf)
+	if response.Code != http.StatusOK {
+		t.Fatalf("preview status = %d: %s", response.Code, response.Body.String())
+	}
+	preview := decodeJSON(t, response)
+	token, _ := preview["reviewToken"].(string)
+	if token == "" || preview["expiresAt"] == nil || preview["revision"] != float64(0) {
+		t.Fatalf("preview = %v", preview)
+	}
+	previewLimits, _ := preview["limits"].(map[string]any)
+	if previewLimits["descendants"] != float64(3) || previewLimits["memberships"] != nil {
+		t.Fatalf("preview limits = %v", preview["limits"])
+	}
+
+	apply := func(payload string) *httptest.ResponseRecorder {
+		return f.request(http.MethodPost, applyPath, payload, f.secret, f.csrf)
+	}
+	// Missing token mirrors grants apply: 400, review first.
+	if response := apply(body); response.Code != http.StatusBadRequest {
+		t.Fatalf("apply without token status = %d: %s", response.Code, response.Body.String())
+	}
+	// Tampered signature is stale, and changes nothing.
+	tampered := token[:len(token)-1]
+	if token[len(token)-1] == 'A' {
+		tampered += "B"
+	} else {
+		tampered += "A"
+	}
+	if response := apply(`{"descendants":"3","memberships":"","revision":0,"reviewToken":"` + tampered + `"}`); response.Code != http.StatusConflict {
+		t.Fatalf("tampered apply status = %d: %s", response.Code, response.Body.String())
+	}
+	// Altered draft against the token is stale too.
+	if response := apply(`{"descendants":"4","memberships":"","revision":0,"reviewToken":"` + token + `"}`); response.Code != http.StatusConflict {
+		t.Fatalf("altered apply status = %d: %s", response.Code, response.Body.String())
+	}
+	view, err := f.service.ManagedLimits(ctx, f.actor(t), f.target)
+	if err != nil || view.Direct.Descendants != nil {
+		t.Fatalf("rejected applies changed limits: %+v %v", view.Direct, err)
+	}
+
+	// Reviewed apply persists and bumps the revision, like the legacy save.
+	response = apply(`{"descendants":"3","memberships":"","revision":0,"reviewToken":"` + token + `"}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("apply status = %d: %s", response.Code, response.Body.String())
+	}
+	applied := decodeJSON(t, response)
+	appliedDirect, _ := applied["direct"].(map[string]any)
+	if appliedDirect["descendants"] != float64(3) || applied["revision"] == float64(0) {
+		t.Fatalf("applied = %v", applied)
+	}
+	revision := int64(applied["revision"].(float64))
+
+	// Replaying the token at the old revision is stale.
+	if response := apply(`{"descendants":"3","memberships":"","revision":0,"reviewToken":"` + token + `"}`); response.Code != http.StatusConflict {
+		t.Fatalf("replay apply status = %d: %s", response.Code, response.Body.String())
+	}
+
+	// An expired token is stale even at the current revision.
+	handler := &Handler{secret: "service-secret"}
+	three := int64(5)
+	expired := handler.issueManagedLimitsReviewToken(f.actor(t), f.target, identity.ManagedWorkspaceLimits{Descendants: &three}, revision, time.Now().UTC().Add(-time.Hour))
+	payload := fmt.Sprintf(`{"descendants":"5","revision":%d,"reviewToken":%q}`, revision, expired)
+	if response := apply(payload); response.Code != http.StatusConflict {
+		t.Fatalf("expired apply status = %d: %s", response.Code, response.Body.String())
+	}
+
+	// No applicable limits grant: preview is denied.
+	deniedPreview := f.limitsPath(f.denied) + "/preview"
+	if response := f.request(http.MethodPost, deniedPreview, body, f.secret, f.csrf); response.Code != http.StatusForbidden {
+		t.Fatalf("denied preview status = %d: %s", response.Code, response.Body.String())
+	}
+}

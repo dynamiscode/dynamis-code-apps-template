@@ -3835,6 +3835,158 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/preview": {
+      "post": {
+        "operationId": "previewManagedLimits",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedLimitsPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resolved proposed limits with a review token bound to the actor, target, limits, and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedLimitsPreviewResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "description": "Field validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedLimitsValidationProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/apply": {
+      "post": {
+        "operationId": "applyManagedLimits",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedLimitsApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved limits with the new revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedLimitsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "description": "Field validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedLimitsValidationProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/settings/deletion": {
       "get": {
         "operationId": "getWorkspaceDeletionPreview",
@@ -18518,6 +18670,82 @@
           },
           "revision": {
             "type": "integer"
+          }
+        }
+      },
+      "ManagedLimitsPreviewRequest": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "descendants": {
+            "type": "string"
+          },
+          "memberships": {
+            "type": "string"
+          },
+          "clients": {
+            "type": "string"
+          },
+          "retainedBytes": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "ManagedLimitsPreviewResult": {
+        "type": "object",
+        "required": [
+          "reviewToken",
+          "limits",
+          "revision",
+          "expiresAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reviewToken": {
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ManagedLimits"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagedLimitsApplyRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "reviewToken"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "descendants": {
+            "type": "string"
+          },
+          "memberships": {
+            "type": "string"
+          },
+          "clients": {
+            "type": "string"
+          },
+          "retainedBytes": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "reviewToken": {
+            "type": "string"
           }
         }
       },

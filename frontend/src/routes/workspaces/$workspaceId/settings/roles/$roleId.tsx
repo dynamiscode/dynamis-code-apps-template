@@ -19,6 +19,7 @@ import type {
   RoleDetailImpact,
 } from '../../../../../server/private-ui-types'
 import { headingPageClass, textLinkClass } from '../../../../../lib/table-classes'
+import { goToLogin } from '../../../../../lib/auth-redirects'
 
 type ChangeKind = RoleChangeRequest['kind']
 type ErrorKind = 'invalid' | 'stale' | 'denied' | 'confirm-required' | 'not-found' | 'failure'
@@ -300,7 +301,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
   const roleId = context.roleId
   const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
   const base = `/workspaces/${workspaceId}`
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/roles/${roleId}`)
+  const returnTo = `/workspaces/${workspaceId}/settings/roles/${roleId}`
   const canEdit = isCreate ? context.canCreate : context.canUpdate
   const labelsFor = (map: Record<Locale, Record<string, string>>, value: string) =>
     map[locale][value] ?? value.replaceAll('_', ' ')
@@ -358,7 +359,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
       const result = await previewRoleChange({
         data: { workspaceId, roleId, csrf: csrfToken, ...buildBody(kind, search, page, draft) },
       })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+      if (result.status === 401) { goToLogin(returnTo); return }
       if (result.problem) {
         const kind2 = mapProblem(result.problem.code)
         setErrorKind(kind2)
@@ -393,7 +394,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
           previewToken: impact.previewToken, confirm: true,
         },
       })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+      if (result.status === 401) { goToLogin(returnTo); return }
       if (result.problem) {
         const kind2 = mapProblem(result.problem.code)
         setErrorKind(kind2)

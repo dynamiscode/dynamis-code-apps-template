@@ -997,6 +997,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewManagedLimits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyManagedLimits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/deletion": {
         parameters: {
             query?: never;
@@ -4033,6 +4065,27 @@ export interface components {
             clients?: string;
             retainedBytes?: string;
             revision: number;
+        };
+        ManagedLimitsPreviewRequest: {
+            descendants?: string;
+            memberships?: string;
+            clients?: string;
+            retainedBytes?: string;
+            revision: number;
+        };
+        ManagedLimitsPreviewResult: {
+            reviewToken: string;
+            limits: components["schemas"]["ManagedLimits"];
+            revision: number;
+            expiresAt: string;
+        };
+        ManagedLimitsApplyRequest: {
+            descendants?: string;
+            memberships?: string;
+            clients?: string;
+            retainedBytes?: string;
+            revision: number;
+            reviewToken: string;
         };
         ManagedLimitsValidationProblem: {
             type: string;
@@ -8117,6 +8170,88 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ManagedLimitsSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved limits with the new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewManagedLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedLimitsPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Resolved proposed limits with a review token bound to the actor, target, limits, and revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsPreviewResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyManagedLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedLimitsApplyRequest"];
             };
         };
         responses: {

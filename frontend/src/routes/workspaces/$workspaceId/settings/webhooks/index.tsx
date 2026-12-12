@@ -196,8 +196,6 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
               'webhook-limit-reached': labels.limitReached,
               'webhook-not-found': labels.notFound,
             },
-            fieldMap: { name: labels.nameInvalid, url: labels.urlInvalid, events: labels.eventsInvalid, tokenId: labels.tokenInvalid },
-            setFieldErrors: (errors) => { capturedFields = errors },
             fallback: labels.failure, setError,
             on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks`),
             onMatch: ({ code }) => {
@@ -249,7 +247,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   }
 
   async function onRotate(item: WorkspaceWebhookItem) {
-    setBusy(item.id); setError(null); setSecret(''); setCopied(false); setConfirmRotateId('')
+    setBusy(item.id); setError(null); setFields({}); setSecret(''); setCopied(false); setConfirmRotateId('')
     try {
       const outcome = await rotateWorkspaceWebhookSecret({ data: { workspaceId, webhookId: item.id, csrf } })
       if (outcome.status === 200 && outcome.result) {
@@ -267,8 +265,6 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
             'webhook-limit-reached': labels.limitReached,
             'webhook-not-found': labels.notFound,
           },
-          fieldMap: { name: labels.nameInvalid, url: labels.urlInvalid, events: labels.eventsInvalid, tokenId: labels.tokenInvalid },
-          setFieldErrors: setFields,
           fallback: labels.failure, setError,
           on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks`),
           onMatch: ({ code }) => {
@@ -290,7 +286,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   }
 
   async function onDelete(item: WorkspaceWebhookItem) {
-    setBusy(item.id); setError(null); setSecret(''); setConfirmDeleteId('')
+    setBusy(item.id); setError(null); setFields({}); setSecret(''); setConfirmDeleteId('')
     try {
       const outcome = await deleteWorkspaceWebhook({ data: { workspaceId, webhookId: item.id, confirm: true, csrf } })
       if (outcome.status === 200 && outcome.result) {
@@ -310,8 +306,6 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
               'webhook-limit-reached': labels.limitReached,
               'webhook-not-found': labels.notFound,
             },
-            fieldMap: { name: labels.nameInvalid, url: labels.urlInvalid, events: labels.eventsInvalid, tokenId: labels.tokenInvalid },
-            setFieldErrors: setFields,
             fallback: labels.failure, setError,
             on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks`),
             onMatch: ({ code }) => {

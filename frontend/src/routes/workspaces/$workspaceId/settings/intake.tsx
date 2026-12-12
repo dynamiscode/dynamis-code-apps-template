@@ -16,6 +16,7 @@ import {
   type IntakeSettingsView,
 } from '../../../../server/intake-settings'
 import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
+import { goToLogin } from '../../../../lib/auth-redirects'
 import { handleIntakeSettingsForm } from '../../../../server/intake-settings-form'
 import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../server/private-ui-types'
 
@@ -172,7 +173,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
 
   const workspaceId = context.workspaceId
   const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/intake`)
+  const returnTo = `/workspaces/${workspaceId}/settings/intake`
   const busy = busyAction !== null
   const formUsable = !context.stageAvailabilityKnown || context.hasOpenStage
 
@@ -197,7 +198,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
     setBusyAction(action)
     try {
       const result = await mutateIntakeSettings({ data: { workspaceId, action, body, csrf: csrfToken } })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+      if (result.status === 401) { goToLogin(returnTo); return }
       if (result.problem || !result.context) {
         setActionError(errorText(result.problem?.code, result.problem?.detail))
         return
