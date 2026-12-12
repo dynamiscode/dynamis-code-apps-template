@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type AppFieldExtendedReactFormApi, type FormValidateOrFn, type FormAsyncValidateOrFn } from '@tanstack/react-form'
-import { useAppForm, TextField, NativeSelectField, TextareaField, CheckboxField, SubmitButton } from '../../../lib/app-form'
+import { useAppForm, TextField, NativeSelectField, TextareaField, CheckboxField, SubmitButton, FIELD_CLASS } from '../../../lib/app-form'
 import { useServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
@@ -20,7 +20,7 @@ import {
   updateWorkspaceCatalogPrice,
   workspaceCatalogOptions,
 } from '../../../server/catalog'
-import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../lib/table-classes'
 import { EmptyState } from '../../../lib/empty-state'
 import { handleCatalogMutation } from '../../../server/catalog-native'
 import {
@@ -35,6 +35,7 @@ import {
 import { resolveUpdater } from '../../../lib/server-table'
 import { withCommonLabels, useLocale, type Locale, useLabels } from '../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
+import { goToLogin } from '../../../lib/auth-redirects'
 import { useWindowVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 import { buildHref } from '../../../lib/search-params'
 import { SortHeaderCell } from '../../../lib/sort-header'
@@ -351,7 +352,7 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
         {(field) => (
           <field.NativeSelectField
             id={`${idPrefix}-mode`} label={labels.mode} labelClassName="mt-1 block font-medium"
-            className="mt-1 min-h-11 w-full max-w-md"
+            className={FIELD_CLASS}
           >
             <option value="fixed">{labels.fixed}</option>
             <option value="manual">{labels.manual}</option>
@@ -363,16 +364,16 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
           <field.TextField
             id={`${idPrefix}-amount`} label={amountLabel} labelClassName="mt-1 block font-medium"
             type="text" inputMode="decimal" autoComplete="off" disabled={mode === 'manual'}
-            className="mt-1 min-h-11 w-full max-w-md"
+            className={FIELD_CLASS}
           />
         )}
       </form.AppField>
-      <p className="text-sm opacity-80">{labels.priceHelp}</p>
+      <p className={MUTED_TEXT}>{labels.priceHelp}</p>
       <form.AppField name="currency">
         {(field) => (
           <field.NativeSelectField
             id={`${idPrefix}-currency`} label={labels.currency} labelClassName="mt-1 block font-medium" required
-            className="mt-1 min-h-11 w-full max-w-md"
+            className={FIELD_CLASS}
           >
             {currencies.map((c) => (
               <option key={c.code} value={c.code}>{c.code} — {c.decimals} {labels.decimals}</option>
@@ -388,7 +389,7 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
           <field.TextField
             id={`${idPrefix}-variant`} label={labels.variant} labelClassName="mt-1 block font-medium"
             type="text" required autoComplete="off"
-            className="mt-1 min-h-11 w-full max-w-md"
+            className={FIELD_CLASS}
           />
         )}
       </form.AppField>
@@ -397,7 +398,7 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
           <field.TextField
             id={`${idPrefix}-eligibility`} label={labels.eligibility} labelClassName="mt-1 block font-medium"
             type="text" autoComplete="off"
-            className="mt-1 min-h-11 w-full max-w-md"
+            className={FIELD_CLASS}
           />
         )}
       </form.AppField>
@@ -431,7 +432,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
             <field.TextField
               id="catalog-create-name" label={labels.name} labelClassName="mt-1 block font-medium"
               type="text" required autoComplete="off"
-              className="mt-1 min-h-11 w-full max-w-md"
+              className={FIELD_CLASS}
             />
           )}
         </form.AppField>
@@ -442,13 +443,13 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
             <field.TextField
               id="catalog-create-duration" label={labels.duration} labelClassName="mt-1 block font-medium"
               type="number" min="1" step="1"
-              className="mt-1 min-h-11 w-full max-w-md"
+              className={FIELD_CLASS}
             />
           )}
         </form.AppField>
       </div>
       <h3 className="font-semibold">{labels.firstPrice}</h3>
-      <p className="text-sm opacity-80">{labels.priceHelp}</p>
+      <p className={MUTED_TEXT}>{labels.priceHelp}</p>
       <div>
         <form.AppField name="amount">
           {(field) => (
@@ -456,7 +457,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
               id="catalog-create-amount" label={labels.createAmount} labelClassName="mt-1 block font-medium"
               type="text" inputMode="decimal" autoComplete="off"
               help={labels.priceHelp} helpId="catalog-create-amount-help" helpClassName="mt-1 text-sm opacity-80"
-              className="mt-1 min-h-11 w-full max-w-md"
+              className={FIELD_CLASS}
             />
           )}
         </form.AppField>
@@ -469,7 +470,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
               {(field) => (
                 <field.NativeSelectField
                   id="catalog-create-currency" label={labels.currency} labelClassName="mt-1 block font-medium" required
-                  className="mt-1 min-h-11 w-full max-w-md"
+                  className={FIELD_CLASS}
                 >
                   {currencies.map((c) => (
                     <option key={c.code} value={c.code}>{c.code} — {c.decimals} {labels.decimals}</option>
@@ -481,7 +482,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
               )}
             </form.AppField>
           </div>
-          <p className="text-sm opacity-80">{labels.variant}: Standard</p>
+          <p className={MUTED_TEXT}>{labels.variant}: Standard</p>
         </div>
       </details>
       <div className="flex flex-wrap gap-2">
@@ -524,7 +525,7 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
             <field.TextField
               id="catalog-entry-name" label={labels.name} labelClassName="mt-1 block font-medium"
               type="text" required autoComplete="off"
-              className="mt-1 min-h-11 w-full max-w-md"
+              className={FIELD_CLASS}
             />
           )}
         </form.AppField>
@@ -535,7 +536,7 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
             <field.TextField
               id="catalog-entry-duration" label={labels.duration} labelClassName="mt-1 block font-medium"
               type="number" min="1" step="1"
-              className="mt-1 min-h-11 w-full max-w-md"
+              className={FIELD_CLASS}
             />
           )}
         </form.AppField>
@@ -768,7 +769,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     if (code === 'catalog-changed') { setError(labels.changed); return }
     if (code === 'catalog-not-found') { setError(labels.notFound); return }
     if (code === 'forbidden' || code === 'workspace-forbidden' || status === 403) { setError(labels.forbidden); return }
-    if (status === 401) { return }
+    if (status === 401) { goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/catalog`); return }
     setError(labels.failure)
   }
 
@@ -932,8 +933,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   // native POST forms / <noscript> fallbacks below are untouched. onError
   // covers thrown failures only; onSettled returns the catalog query
   // invalidation (success, 409 conflict) so the refresh is part of the
-  // pending span. 401 keeps router.invalidate(): rerunning the loader is
-  // what redirects a signed-out session to /login.
+  // pending span. 401 hard-navigates to /login via goToLogin (R14 policy).
   const createEntryFn = useServerFn(createWorkspaceCatalogEntry)
   const updateEntryFn = useServerFn(updateWorkspaceCatalogEntry)
   const archiveEntryFn = useServerFn(archiveWorkspaceCatalogEntry)
@@ -944,7 +944,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const onCatalogMutationError = () => { setError(labels.failure) }
   const onCatalogSettled = (outcome?: { status: number }) =>
     outcome?.status === 401
-      ? router.invalidate()
+      ? goToLogin(basePath)
       : queryClient.invalidateQueries({ queryKey: ['workspace-catalog', { workspaceId: routeWorkspaceId }] })
 
   const createMutation = useMutation({
@@ -1225,7 +1225,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
           <a className={buttonVariants({ className: "min-h-11" })} href={`${basePath}?create=true`}>{labels.create}</a>
         ) : null}
       </div>
-      <p className="text-sm opacity-80">{labels.description}</p>
+      <p className={MUTED_TEXT}>{labels.description}</p>
 
       {context && !context.catalogEnabled ? (
         <div role="alert" className={alertVariants({ variant: 'warning', className: 'outline-none' })}>
@@ -1334,7 +1334,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
           ) : null}
         </EmptyState>
       ) : context?.canRead && !search.entry && visible.length === 0 ? (
-        <EmptyState as="p" role="status" className="text-sm opacity-80" description={includeArchived ? labels.emptyArchived : labels.empty} />
+        <EmptyState as="p" role="status" className={MUTED_TEXT} description={includeArchived ? labels.emptyArchived : labels.empty} />
       ) : null}
 
       {context?.canRead && !search.entry && visible.length > 0 ? (

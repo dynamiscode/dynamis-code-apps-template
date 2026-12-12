@@ -23,7 +23,8 @@ import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 import { withCommonLabels, useLocale } from '../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../lib/table-helpers'
-import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
+import { goToLogin } from '../../../lib/auth-redirects'
+import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../lib/table-classes'
 import { cn } from '../../../lib/utils'
 import { HiddenInputs } from '../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../lib/empty-state'
@@ -47,7 +48,7 @@ import { buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { handleTransactionForm } from '../../../server/transaction-form'
 import { useSelector } from '@tanstack/react-form'
-import { useAppForm } from '../../../lib/app-form'
+import { useAppForm, FIELD_CLASS } from '../../../lib/app-form'
 
 
 const LABELS = withCommonLabels({
@@ -428,7 +429,7 @@ function VoidTransactionForm({
       <input type="hidden" name="action" value="void" />
       <input type="hidden" name="entryId" value={detail.id} />
       <input type="hidden" name="kind" value={correctionKind(detail)} />
-      <p className="text-sm opacity-80">{labels.voidConfirm}</p>
+      <p className={MUTED_TEXT}>{labels.voidConfirm}</p>
       <form.AppField name="reason">
         {(field) => (
           <field.TextField
@@ -437,7 +438,7 @@ function VoidTransactionForm({
             type="text"
             label={labels.voidReason}
             labelClassName="mt-2 block font-medium"
-            className="mt-1 min-h-11 w-full max-w-md"
+            className={FIELD_CLASS}
           />
         )}
       </form.AppField>
@@ -644,7 +645,7 @@ function WorkspaceTransactionsPage() {
           data: { workspaceId: createWorkspaceId, body, csrf: createCsrf },
         })
         if (result.status === 401) {
-          window.location.href = `/login?return_to=${encodeURIComponent(createBasePath)}`
+          goToLogin(createBasePath)
           return
         }
         if (result.problem) {
@@ -935,7 +936,7 @@ function WorkspaceTransactionsPage() {
         },
       })
       if (result.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(basePath)}`
+        goToLogin(basePath)
         return
       }
       if (result.problem) {
@@ -970,7 +971,7 @@ function WorkspaceTransactionsPage() {
         },
       })
       if (result.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(basePath)}`
+        goToLogin(basePath)
         return
       }
       if (result.problem) {
@@ -1061,7 +1062,7 @@ function WorkspaceTransactionsPage() {
         />
       ) : null}
 
-      {createOnly ? <p className="text-sm opacity-80">{labels.createOnlyNote}</p> : null}
+      {createOnly ? <p className={MUTED_TEXT}>{labels.createOnlyNote}</p> : null}
       {search.saved === '1' ? (
         <p role="status" className={alertVariants({ variant: 'success' })}>
           <span>{labels.saved}</span>

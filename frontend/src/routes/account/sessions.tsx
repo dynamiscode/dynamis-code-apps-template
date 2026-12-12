@@ -13,7 +13,7 @@ import { Button } from '../../components/ui/button'
 import { FocusAlert } from '../../lib/focus-alert'
 import { Badge } from '../../components/ui/badge'
 import { RoutePending } from '../../lib/route-boundaries'
-import { createLabels, useLocale, intlLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, formatDateTimeMedium, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingPageClass, eyebrowClass } from '../../lib/table-classes'
 
@@ -87,7 +87,7 @@ export const Route = createFileRoute('/account/sessions')({
 })
 
 function formatDate(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  return formatDateTimeMedium(locale, iso)
 }
 
 function SessionsPage() {

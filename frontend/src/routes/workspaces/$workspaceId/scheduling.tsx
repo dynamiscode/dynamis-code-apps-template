@@ -6,7 +6,7 @@ import { useServerFn } from '@tanstack/react-start'
 import { useSelector } from '@tanstack/react-form'
 import { z } from 'zod'
 import { Button, buttonVariants } from '../../../components/ui/button'
-import { applyProblem, useAppForm } from '../../../lib/app-form'
+import { applyProblem, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
 import {
   bookWorkspaceScheduling,
   createWorkspaceSchedulingResource,
@@ -35,7 +35,7 @@ import { handleSchedulingCreate } from '../../../server/scheduling-form'
 import { withCommonLabels, useLabels } from '../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../lib/auth-redirects'
-import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../lib/table-classes'
 
 
 // Legacy scheduling strings, kept word for word in both locales.
@@ -363,8 +363,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const resources = context?.resources ?? []
   const zone = context?.timeZone ?? ''
 
-  const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
-
+  
   const memberOptions: ReactNode = (
     <>
       <option value="">{labels.noUser}</option>
@@ -428,7 +427,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     {(field) => (
                       <field.TextField
                         id="scheduling-zone" name="time_zone" type="text" required autoComplete="off"
-                        label={labels.zone} labelClassName="mt-1 block font-medium" className={fieldClass}
+                        label={labels.zone} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
                       />
                     )}
                   </zoneForm.AppField>
@@ -452,7 +451,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     {(field) => (
                       <field.TextField
                         id="scheduling-create-name" name="name" type="text" required autoComplete="off"
-                        label={labels.name} labelClassName="mt-1 block font-medium" className={fieldClass}
+                        label={labels.name} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
                       />
                     )}
                   </createForm.AppField>
@@ -462,7 +461,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     {(field) => (
                       <field.NativeSelectField
                         id="scheduling-create-user" name="user_id"
-                        label={labels.user} labelClassName="mt-1 block font-medium" className={fieldClass}
+                        label={labels.user} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
                       >
                         {memberOptions}
                       </field.NativeSelectField>
@@ -489,7 +488,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     {(field) => (
                       <field.TextField
                         id="scheduling-target-id" name="resource_id" type="text" required autoComplete="off"
-                        label={`${labels.name} ID`} labelClassName="mt-1 block font-medium" className={fieldClass}
+                        label={`${labels.name} ID`} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
                       />
                     )}
                   </targetForm.AppField>
@@ -499,7 +498,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     {(field) => (
                       <field.TextField
                         id="scheduling-target-name" name="name" type="text" required autoComplete="off"
-                        label={labels.name} labelClassName="mt-1 block font-medium" className={fieldClass}
+                        label={labels.name} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
                       />
                     )}
                   </targetForm.AppField>
@@ -509,7 +508,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     {(field) => (
                       <field.NativeSelectField
                         id="scheduling-target-user" name="user_id"
-                        label={labels.user} labelClassName="mt-1 block font-medium" className={fieldClass}
+                        label={labels.user} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
                       >
                         {memberOptions}
                       </field.NativeSelectField>
@@ -775,7 +774,7 @@ function LinkBookingForm(props: {
               <field.NativeSelectField
                 id={`booking-engagement-${props.bookingId}`} name="engagement_id"
                 label={labels.engagement} labelClassName="mt-1 block font-medium"
-                className="mt-1 min-h-11 w-full max-w-md"
+                className={FIELD_CLASS}
               >
                 {props.engagementOptions}
               </field.NativeSelectField>
@@ -813,8 +812,7 @@ function BookEntryForm(props: {
       })
     },
   })
-  const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
-  return (
+    return (
     <form method="post" action={props.action} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
@@ -825,7 +823,7 @@ function BookEntryForm(props: {
             {(field) => (
               <field.NativeSelectField
                 id={`booking-entry-${props.resourceId}`} name="entry_id" required
-                label={labels.entry} labelClassName="mt-1 block font-medium" className={fieldClass}
+                label={labels.entry} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
               >
                 {props.entryOptions}
               </field.NativeSelectField>
@@ -838,7 +836,7 @@ function BookEntryForm(props: {
               {(field) => (
                 <field.NativeSelectField
                   id={`booking-new-engagement-${props.resourceId}`} name="engagement_id"
-                  label={labels.engagement} labelClassName="mt-1 block font-medium" className={fieldClass}
+                  label={labels.engagement} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
                 >
                   {props.engagementOptions}
                 </field.NativeSelectField>
@@ -851,7 +849,7 @@ function BookEntryForm(props: {
             {(field) => (
               <field.TextField
                 id={`booking-new-start-${props.resourceId}`} name="start" type="datetime-local" required
-                label={`${labels.start} (${props.zone})`} labelClassName="mt-1 block font-medium" className={fieldClass}
+                label={`${labels.start} (${props.zone})`} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
               />
             )}
           </form.AppField>
@@ -886,8 +884,7 @@ function RenameResourceForm(props: {
       })
     },
   })
-  const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
-  return (
+    return (
     <form method="post" action={props.action} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
@@ -898,7 +895,7 @@ function RenameResourceForm(props: {
             {(field) => (
               <field.TextField
                 id={`scheduling-edit-name-${props.resourceId}`} name="name" type="text" required autoComplete="off"
-                label={labels.name} labelClassName="mt-1 block font-medium" className={fieldClass}
+                label={labels.name} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
               />
             )}
           </form.AppField>
@@ -908,7 +905,7 @@ function RenameResourceForm(props: {
             {(field) => (
               <field.NativeSelectField
                 id={`scheduling-edit-user-${props.resourceId}`} name="user_id"
-                label={labels.user} labelClassName="mt-1 block font-medium" className={fieldClass}
+                label={labels.user} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
               >
                 {props.memberOptions}
               </field.NativeSelectField>
@@ -960,7 +957,7 @@ function HoursEditor(props: {
           <input type="hidden" name="csrf" value={props.csrf} />
           <input type="hidden" name="intent" value="hours" />
           <input type="hidden" name="resource_id" value={props.resourceId} />
-          <p className="text-sm opacity-80">{labels.hoursHelp}</p>
+          <p className={MUTED_TEXT}>{labels.hoursHelp}</p>
           {rows.map((_row, index) => (
             <fieldset key={index} className="flex flex-wrap gap-3 items-end">
               <legend className="sr-only">{labels.range}</legend>

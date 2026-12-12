@@ -8,10 +8,10 @@ import {
 import { sameMarkdownStructure } from './notes-source'
 import '@mdxeditor/editor/style.css'
 
-export default function RichNotesEditor({ initial, label, spanish, onChange, onSource, onUnsupported }: {
+export default function RichNotesEditor({ initial, label, labels, onChange, onSource, onUnsupported }: {
   initial: string
   label: string
-  spanish: boolean
+  labels: { checkingFormatting: string; source: string }
   onChange: (value: string) => void
   onSource: () => void
   onUnsupported: () => void
@@ -37,7 +37,7 @@ export default function RichNotesEditor({ initial, label, spanish, onChange, onS
     return () => cancelAnimationFrame(frame)
   }, [initialValue])
   return <div role="group" aria-label={label}>
-    {!ready && <p role="status">{spanish ? 'Comprobando el formato…' : 'Checking formatting…'}</p>}
+    {!ready && <p role="status">{labels.checkingFormatting}</p>}
     <div style={{ visibility: ready ? 'visible' : 'hidden' }} aria-hidden={!ready}>
       <MDXEditor
         ref={editor}
@@ -49,7 +49,7 @@ export default function RichNotesEditor({ initial, label, spanish, onChange, onS
         plugins={[
           headingsPlugin(), listsPlugin(), quotePlugin(), thematicBreakPlugin(),
           linkPlugin(), linkDialogPlugin(), tablePlugin(), codeBlockPlugin(),
-          toolbarPlugin({ toolbarContents: () => <><UndoRedo /><BoldItalicUnderlineToggles /><ListsToggle /><button type="button" onClick={onSource}>{spanish ? 'Código fuente' : 'Source'}</button></> }),
+          toolbarPlugin({ toolbarContents: () => <><UndoRedo /><BoldItalicUnderlineToggles /><ListsToggle /><button type="button" onClick={onSource}>{labels.source}</button></> }),
         ]}
       />
     </div>

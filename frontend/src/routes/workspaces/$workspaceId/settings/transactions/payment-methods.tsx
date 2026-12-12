@@ -1,5 +1,5 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
@@ -12,7 +12,7 @@ import {
   workspacePaymentMethodsOptions,
   type WorkspacePaymentMethodsView,
 } from '../../../../../server/payment-methods'
-import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../../../lib/table-classes'
 import { handlePaymentMethodForm } from '../../../../../server/payment-methods-form'
 import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-types'
 
@@ -194,7 +194,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
   return (
     <div className="flex flex-col gap-6">
       <h1 className={headingPageClass}>{labels.title}</h1>
-      <p className="text-sm opacity-80">{labels.help}</p>
+      <p className={MUTED_TEXT}>{labels.help}</p>
 
       {saved ? (
         <Alert role="status" variant="success">
@@ -254,7 +254,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
                       label={labels.name} labelClassName="mt-1 block font-medium"
                       aria-invalid={failedId === '' ? true : undefined}
                       aria-describedby={failedId === '' ? errorId : undefined}
-                      className="mt-1 min-h-11 w-full max-w-md"
+                      className={FIELD_CLASS}
                     />
                   )}
                 </createForm.AppField>
@@ -379,7 +379,7 @@ function PaymentMethodEditForm({
               aria-label={`${labels.name} — ${label}`}
               aria-invalid={failed ? true : undefined}
               aria-describedby={failed ? errorId : undefined}
-              className="mt-1 min-h-11 w-full max-w-md"
+              className={FIELD_CLASS}
             />
           )}
         </form.AppField>

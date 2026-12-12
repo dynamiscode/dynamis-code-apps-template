@@ -3,7 +3,7 @@ import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceSettingsOptions, type WorkspaceSettingsView } from '../../../../server/workspace-settings'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../lib/table-classes'
 
 type Feature = 'clients' | 'transactions' | 'files'
 
@@ -206,7 +206,7 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
       </header>
 
       {groups.length === 0 ? (
-        <p className="text-sm opacity-80">{labels.empty}</p>
+        <p className={MUTED_TEXT}>{labels.empty}</p>
       ) : (
         groups.map((group) => (
           <section key={group.key} aria-labelledby={`settings-${group.key}`}>

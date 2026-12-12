@@ -3,7 +3,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
+import { CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
@@ -16,7 +16,7 @@ import {
   updateWorkspaceMemberToken,
   type WorkspaceMemberTokenActionOutcome,
 } from '../../../../server/workspace-member-tokens'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../lib/table-classes'
 import { EmptyState } from '../../../../lib/empty-state'
 import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
 import { z } from 'zod'
@@ -265,7 +265,7 @@ function MemberTokensContent() {
           type="number"
           min={1}
           required
-          className="mt-1 min-h-11 w-full max-w-md"
+          className={FIELD_CLASS}
         />
       </div>
     ) : (
@@ -278,7 +278,7 @@ function MemberTokensContent() {
           name="member_id"
           required
           defaultValue={String(ctx.selectedMemberId || '')}
-          className="mt-1 min-h-11 w-full max-w-md"
+          className={FIELD_CLASS}
         >
           <option value="">{labels.selectMember}</option>
           {ctx.members.map((member) => (
@@ -321,7 +321,7 @@ function MemberTokensContent() {
           <code className="break-all">{secret}</code>
         </Alert>
       ) : null}
-      {ctx.blind ? <p className="text-sm opacity-80">{labels.blindWarning}</p> : null}
+      {ctx.blind ? <p className={MUTED_TEXT}>{labels.blindWarning}</p> : null}
 
       {!ctx.blind ? (
         <>
@@ -372,9 +372,9 @@ function MemberTokensContent() {
             <div className="mt-4">
               <createForm.AppField name="memberId">
                 {(field) => ctx.blind ? (
-                  <field.TextField id="create-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />
+                  <field.TextField id="create-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
                 ) : (
-                  <field.NativeSelectField id="create-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md">
+                  <field.NativeSelectField id="create-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className={FIELD_CLASS}>
                     <option value="">{labels.selectMember}</option>
                     {ctx.members.map((member) => (
                       <option key={member.id} value={member.id}>{member.email}</option>
@@ -385,17 +385,17 @@ function MemberTokensContent() {
             </div>
             <div className="mt-4">
               <createForm.AppField name="name">
-                {(field) => <field.TextField id="member-token-name" name="name" type="text" required maxLength={100} label={labels.name} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+                {(field) => <field.TextField id="member-token-name" name="name" type="text" required maxLength={100} label={labels.name} labelClassName="block font-medium" className={FIELD_CLASS} />}
               </createForm.AppField>
             </div>
             <div className="mt-4">
               <createForm.AppField name="scopes">
-                {(field) => <field.TextField id="member-token-scopes-create" name="scopes" type="text" required label={labels.scopes} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+                {(field) => <field.TextField id="member-token-scopes-create" name="scopes" type="text" required label={labels.scopes} labelClassName="block font-medium" className={FIELD_CLASS} />}
               </createForm.AppField>
             </div>
             <div className="mt-4">
               <createForm.AppField name="expiresAt">
-                {(field) => <field.TextField id="member-token-expiry" name="expires_at" type="date" label={labels.expiry} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+                {(field) => <field.TextField id="member-token-expiry" name="expires_at" type="date" label={labels.expiry} labelClassName="block font-medium" className={FIELD_CLASS} />}
               </createForm.AppField>
             </div>
             <createForm.SubmitButton className="mt-4 min-h-11 w-full sm:w-auto">
@@ -417,9 +417,9 @@ function MemberTokensContent() {
             <div className="mt-4">
               <updateForm.AppField name="memberId">
                 {(field) => ctx.blind ? (
-                  <field.TextField id="update-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />
+                  <field.TextField id="update-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
                 ) : (
-                  <field.NativeSelectField id="update-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md">
+                  <field.NativeSelectField id="update-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className={FIELD_CLASS}>
                     <option value="">{labels.selectMember}</option>
                     {ctx.members.map((member) => (
                       <option key={member.id} value={member.id}>{member.email}</option>
@@ -430,12 +430,12 @@ function MemberTokensContent() {
             </div>
             <div className="mt-4">
               <updateForm.AppField name="tokenId">
-                {(field) => <field.TextField id="member-token-update-id" name="token_id" type="number" required label={labels.tokenId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+                {(field) => <field.TextField id="member-token-update-id" name="token_id" type="number" required label={labels.tokenId} labelClassName="block font-medium" className={FIELD_CLASS} />}
               </updateForm.AppField>
             </div>
             <div className="mt-4">
               <updateForm.AppField name="scopes">
-                {(field) => <field.TextField id="member-token-scopes-update" name="scopes" type="text" required label={labels.scopes} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+                {(field) => <field.TextField id="member-token-scopes-update" name="scopes" type="text" required label={labels.scopes} labelClassName="block font-medium" className={FIELD_CLASS} />}
               </updateForm.AppField>
             </div>
             <updateForm.SubmitButton className="mt-4 min-h-11 w-full sm:w-auto">
@@ -457,9 +457,9 @@ function MemberTokensContent() {
             <div className="mt-4">
               <revokeForm.AppField name="memberId">
                 {(field) => ctx.blind ? (
-                  <field.TextField id="revoke-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />
+                  <field.TextField id="revoke-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
                 ) : (
-                  <field.NativeSelectField id="revoke-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md">
+                  <field.NativeSelectField id="revoke-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className={FIELD_CLASS}>
                     <option value="">{labels.selectMember}</option>
                     {ctx.members.map((member) => (
                       <option key={member.id} value={member.id}>{member.email}</option>
@@ -470,7 +470,7 @@ function MemberTokensContent() {
             </div>
             <div className="mt-4">
               <revokeForm.AppField name="tokenId">
-                {(field) => <field.TextField id="member-token-revoke-id" name="token_id" type="number" required label={labels.tokenId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+                {(field) => <field.TextField id="member-token-revoke-id" name="token_id" type="number" required label={labels.tokenId} labelClassName="block font-medium" className={FIELD_CLASS} />}
               </revokeForm.AppField>
             </div>
             <revokeForm.SubmitButton variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">

@@ -18,7 +18,7 @@ import {
   setEngagementStageLabel,
   type EngagementStagesView,
 } from '../../../../server/engagement-stages'
-import { headingPageClass } from '../../../../lib/table-classes'
+import {headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
 import type { EngagementStageItem } from '../../../../server/private-ui-types'
 
 type StageKind = 'open' | 'won' | 'lost'
@@ -371,7 +371,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
     <div className="flex flex-col gap-4">
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
       <header>
-        <p className="text-sm opacity-80">{labels.setup}</p>
+        <p className={MUTED_TEXT}>{labels.setup}</p>
         <h1 className={headingPageClass}>{labels.title}</h1>
       </header>
       <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="engagement-stages-heading">

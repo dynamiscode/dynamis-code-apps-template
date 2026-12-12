@@ -140,12 +140,11 @@ function VerifyTokenFormInner({ token, email, headingId, title, unavailableMessa
                   helpClassName="mt-1 block text-sm"
                   error={passwordError}
                   errorClassName="mt-1 block text-sm"
-                  className="min-h-11 w-full"
                 />
               )}
             </form.AppField>
 
-            <form.SubmitButton className="mt-6 min-h-11 w-full" pendingChildren="Creating account…">
+            <form.SubmitButton size="touch" className="mt-6 w-full" pendingChildren="Creating account…">
               {title}
             </form.SubmitButton>
           </form>

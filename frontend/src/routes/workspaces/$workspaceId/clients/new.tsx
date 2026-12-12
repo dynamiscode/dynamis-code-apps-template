@@ -6,15 +6,15 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { useSelector } from '@tanstack/react-form'
 import { createFileRoute, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
-import { applyProblem, busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { getCookies } from '@tanstack/react-start/server'
 import { createNewClient, newClientOptions, type NewClientOutcome, type NewClientView } from '../../../../server/client-new'
 import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
 import { loadShellContext } from '../../../../server/shell'
 import { withCommonLabels, type Locale, useLabels } from '../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { throwSignedOut } from '../../../../lib/auth-redirects'
-import { headingPageClass } from '../../../../lib/table-classes'
+import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
+import {headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
 
 
 // Legacy new-client strings, kept word for word in both locales.
@@ -186,6 +186,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
             setFieldErrors,
             fieldErrorCodes: ['client-invalid'],
             fallback: labels.failure, setError,
+            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/new`),
           })
         } else setError(labels.failure)
       } catch {
@@ -275,7 +276,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
       </p>
       <div>
         <h1 className={headingPageClass}>{labels.newClient}</h1>
-        <p className="text-sm opacity-80">{labels.title}</p>
+        <p className={MUTED_TEXT}>{labels.title}</p>
       </div>
 
       {error ? (
@@ -327,7 +328,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
                     aria-describedby={fieldErrors.displayName ? 'client-display-name-error' : undefined}
                     onChange={(event) => field.handleChange(event.target.value)}
                     onBlur={field.handleBlur}
-                    className="mt-1 min-h-11 w-full max-w-md"
+                    className={FIELD_CLASS}
                   />
                 )}
               </form.AppField>
@@ -351,7 +352,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
                         aria-describedby={fieldErrors.email ? 'client-email-error' : undefined}
                         onChange={(event) => field.handleChange(event.target.value)}
                         onBlur={field.handleBlur}
-                        className="mt-1 min-h-11 w-full max-w-md"
+                        className={FIELD_CLASS}
                       />
                     )}
                   </form.AppField>
@@ -370,7 +371,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
                         value={field.state.value} disabled={busy}
                         onChange={(event) => field.handleChange(event.target.value)}
                         onBlur={field.handleBlur}
-                        className="mt-1 min-h-11 w-full max-w-md"
+                        className={FIELD_CLASS}
                       />
                     )}
                   </form.AppField>
@@ -386,7 +387,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
                         value={field.state.value} disabled={busy}
                         onChange={(event) => field.handleChange(event.target.value)}
                         onBlur={field.handleBlur}
-                        className="mt-1 min-h-11 w-full max-w-md"
+                        className={FIELD_CLASS}
                       />
                     )}
                   </form.AppField>

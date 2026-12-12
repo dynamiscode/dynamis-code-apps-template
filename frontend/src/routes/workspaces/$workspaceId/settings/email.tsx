@@ -1,6 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
-import { busyFormOptions, submitMutation, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -228,9 +228,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
   const locked = email.effective.locked
   const formDisabled = !email.canUpdate || locked
   const fieldError = (key: string) => fieldErrors[key] ?? null
-  const inputClass = 'mt-1 min-h-11 w-full max-w-md'
-  const selectClass = 'mt-1 min-h-11 w-full max-w-md'
-
+    
 
   return (
     <div className="flex flex-col gap-8">
@@ -301,7 +299,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
             <fieldset disabled={formDisabled}>
               <form.AppField name="provider">
                 {(field) => (
-                  <field.NativeSelectField id="email-provider" name="provider" label={labels.provider} error={fieldError('provider')} className={selectClass}>
+                  <field.NativeSelectField id="email-provider" name="provider" label={labels.provider} error={fieldError('provider')} className={FIELD_CLASS}>
                     {PROVIDERS.map((value) => (
                       <option key={value} value={value}>{value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark}</option>
                     ))}
@@ -309,25 +307,25 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                 )}
               </form.AppField>
               <form.AppField name="senderName">
-                {(field) => <field.TextField id="email-sender-name" name="sender_name" label={`${labels.senderName} (${labels.optional})`} type="text" maxLength={100} error={fieldError('senderName')} className={inputClass} />}
+                {(field) => <field.TextField id="email-sender-name" name="sender_name" label={`${labels.senderName} (${labels.optional})`} type="text" maxLength={100} error={fieldError('senderName')} className={FIELD_CLASS} />}
               </form.AppField>
               <form.AppField name="senderAddress">
-                {(field) => <field.TextField id="email-sender-address" name="sender_address" label={labels.senderAddress} type="email" required maxLength={254} error={fieldError('senderAddress')} className={inputClass} />}
+                {(field) => <field.TextField id="email-sender-address" name="sender_address" label={labels.senderAddress} type="email" required maxLength={254} error={fieldError('senderAddress')} className={FIELD_CLASS} />}
               </form.AppField>
               {!hydrated || provider === 'smtp' ? (
                 <fieldset className="mt-6">
                   <legend className="font-semibold">{labels.smtpSection}</legend>
                   <form.AppField name="host">
-                    {(field) => <field.TextField id="email-host" name="host" label={labels.host} type="text" maxLength={253} help={labels.smtpRequired} helpId="email-smtp-required" helpBeforeLabel helpClassName="mt-1 text-sm opacity-80" error={fieldError('host')} className={inputClass} />}
+                    {(field) => <field.TextField id="email-host" name="host" label={labels.host} type="text" maxLength={253} help={labels.smtpRequired} helpId="email-smtp-required" helpBeforeLabel helpClassName="mt-1 text-sm opacity-80" error={fieldError('host')} className={FIELD_CLASS} />}
                   </form.AppField>
                   <form.AppField name="port">
-                    {(field) => <field.TextField id="email-port" name="port" label={labels.port} type={hydrated ? 'number' : 'text'} inputMode="numeric" min={hydrated ? 1 : undefined} max={hydrated ? 65535 : undefined} error={fieldError('port')} className={inputClass} />}
+                    {(field) => <field.TextField id="email-port" name="port" label={labels.port} type={hydrated ? 'number' : 'text'} inputMode="numeric" min={hydrated ? 1 : undefined} max={hydrated ? 65535 : undefined} error={fieldError('port')} className={FIELD_CLASS} />}
                   </form.AppField>
                   <form.AppField name="username">
-                    {(field) => <field.TextField id="email-username" name="username" label={`${labels.username} (${labels.optional})`} type="text" autoComplete="off" maxLength={254} error={fieldError('username')} className={inputClass} />}
+                    {(field) => <field.TextField id="email-username" name="username" label={`${labels.username} (${labels.optional})`} type="text" autoComplete="off" maxLength={254} error={fieldError('username')} className={FIELD_CLASS} />}
                   </form.AppField>
                   <form.AppField name="smtpPassword">
-                    {(field) => <field.TextField id="email-password" name="password" label={labels.password} type="password" autoComplete="new-password" maxLength={1024} help={labels.passwordHelp} helpId="email-password-help" helpBeforeLabel error={fieldError('password')} className={inputClass} />}
+                    {(field) => <field.TextField id="email-password" name="password" label={labels.password} type="password" autoComplete="new-password" maxLength={1024} help={labels.passwordHelp} helpId="email-password-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
                   </form.AppField>
                 </fieldset>
               ) : null}
@@ -338,7 +336,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                     <li>{labels.resendStep1}</li><li>{labels.resendStep2}</li><li>{labels.resendStep3}</li><li>{labels.resendStep4}</li>
                   </ol>
                   <form.AppField name="apiKey">
-                    {(field) => <field.TextField id="email-api-key" name="api_key" label={labels.apiKey} type="password" autoComplete="new-password" maxLength={1024} help={labels.apiKeyHelp} helpId="email-api-key-help" helpBeforeLabel error={fieldError('password')} className={inputClass} />}
+                    {(field) => <field.TextField id="email-api-key" name="api_key" label={labels.apiKey} type="password" autoComplete="new-password" maxLength={1024} help={labels.apiKeyHelp} helpId="email-api-key-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
                   </form.AppField>
                 </fieldset>
               ) : null}
@@ -349,11 +347,11 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                     <li>{labels.postmarkStep1}</li><li>{labels.postmarkStep2}</li><li>{labels.postmarkStep3}</li><li>{labels.postmarkStep4}</li>
                   </ol>
                   <form.AppField name="serverToken">
-                    {(field) => <field.TextField id="email-server-token" name="server_token" label={labels.serverToken} type="password" autoComplete="new-password" maxLength={1024} help={labels.serverTokenHelp} helpId="email-server-token-help" helpBeforeLabel error={fieldError('password')} className={inputClass} />}
+                    {(field) => <field.TextField id="email-server-token" name="server_token" label={labels.serverToken} type="password" autoComplete="new-password" maxLength={1024} help={labels.serverTokenHelp} helpId="email-server-token-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
                   </form.AppField>
                   {email.accountTokenSet ? <p className="mt-1 max-w-xl text-sm">{labels.accountTokenSet}</p> : null}
                   <form.AppField name="accountToken">
-                    {(field) => <field.TextField id="email-account-token" name="account_token" label={labels.accountToken} type="password" autoComplete="new-password" maxLength={1024} help={labels.accountTokenHelp} helpId="email-account-token-help" helpBeforeLabel error={fieldError('accountToken')} className={inputClass} />}
+                    {(field) => <field.TextField id="email-account-token" name="account_token" label={labels.accountToken} type="password" autoComplete="new-password" maxLength={1024} help={labels.accountTokenHelp} helpId="email-account-token-help" helpBeforeLabel error={fieldError('accountToken')} className={FIELD_CLASS} />}
                   </form.AppField>
                 </fieldset>
               ) : null}

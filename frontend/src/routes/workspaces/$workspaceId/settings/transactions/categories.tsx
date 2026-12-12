@@ -15,7 +15,7 @@ import {
   type ExpenseCategoriesView,
   renameExpenseCategory,
 } from '../../../../../server/expense-categories'
-import { headingPageClass } from '../../../../../lib/table-classes'
+import {headingPageClass, MUTED_TEXT} from '../../../../../lib/table-classes'
 import { handleExpenseCategoryForm } from '../../../../../server/expense-categories-form'
 import type { ExpenseCategoryItem } from '../../../../../server/private-ui-types'
 
@@ -213,7 +213,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
     <div className="flex flex-col gap-4">
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
       <header>
-        <p className="text-sm opacity-80">{labels.setup}</p>
+        <p className={MUTED_TEXT}>{labels.setup}</p>
         <h1 className={headingPageClass}>{labels.title}</h1>
       </header>
       <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="transactions-categories-heading">

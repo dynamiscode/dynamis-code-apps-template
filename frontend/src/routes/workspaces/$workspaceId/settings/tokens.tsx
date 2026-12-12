@@ -6,7 +6,7 @@ import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, formatTime, useLocale, type Locale, useLabels } from '../../../../lib/locale'
+import { createLabels, withCommonLabels, formatTime, formatDateNumericUTC, useLocale, type Locale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
   createWorkspaceAPIToken,
@@ -126,9 +126,7 @@ function defaultExpiry(): string {
 
 
 function formatDate(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
-    year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC',
-  }).format(new Date(iso))
+  return formatDateNumericUTC(locale, iso)
 }
 
 function WorkspaceAPITokensPage() {

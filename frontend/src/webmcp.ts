@@ -11,8 +11,12 @@ type ModelContext = {
 }
 
 type Tool = { id?: string; schema: object; input?: string }
-const shortID = { type: 'string', pattern: '^[2-9a-hjkmnp-z]{4,}$' }
-const sessionID = { type: 'string', pattern: '^[0-9a-f]{32}$' }
+const SHORT_ID_PATTERN = '^[2-9a-hjkmnp-z]{4,}$'
+const SESSION_ID_PATTERN = '^[0-9a-f]{32}$'
+const shortID = { type: 'string', pattern: SHORT_ID_PATTERN }
+const sessionID = { type: 'string', pattern: SESSION_ID_PATTERN }
+const SHORT_ID_RE = new RegExp(SHORT_ID_PATTERN)
+const SESSION_ID_RE = new RegExp(SESSION_ID_PATTERN)
 const schema = (properties: object, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false })
 const tools: Record<string, Tool> = {
   'workspace-create-v1': { input: 'name', schema: schema({ name: { type: 'string', minLength: 1, maxLength: 120 } }, ['name']) },
@@ -47,7 +51,7 @@ export function prepareWebMCP(name: string, tool: Tool, input: unknown): { tool:
   const args = Object.fromEntries(values)
   if (tool.id) {
     const id = args[tool.id]
-    const pattern = tool.id === 'sessionId' ? /^[0-9a-f]{32}$/ : /^[2-9a-hjkmnp-z]{4,}$/
+    const pattern = tool.id === 'sessionId' ? SESSION_ID_RE : SHORT_ID_RE
     if (typeof id !== 'string' || !pattern.test(id)) return result('invalid-input')
   }
   if (tool.input === 'name' && (typeof args.name !== 'string' || args.name.length < 1 || args.name.length > 120)) return result('invalid-input')

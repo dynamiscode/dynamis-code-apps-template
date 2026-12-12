@@ -239,7 +239,7 @@ export function ListViewSwitcher({
     <noscript>
       <style>{'.saved-views-enhanced{display:none}'}</style>
       <details className="rounded-lg border p-3">
-        <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.title}</summary>
+        <summary className={buttonVariants({ variant: 'outline', size: 'touch' })}>{labels.title}</summary>
         <p>{labels.intro}</p>
         <p><a className="underline underline-offset-4" href={`${pagePath}?all=1`}>{labels.all}</a></p>
         {context?.views.map((view) => (
@@ -298,7 +298,7 @@ export function ListViewSwitcher({
       </details>
     </noscript>
     <details className="relative inline-block saved-views-enhanced">
-      <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} aria-label={labels.title}>
+      <summary className={buttonVariants({ variant: 'outline', size: 'touch' })} aria-label={labels.title}>
         {labels.title}
         {context?.views.some((view) => sameQuery(view.query, currentQuery)) ? (
           <Badge>

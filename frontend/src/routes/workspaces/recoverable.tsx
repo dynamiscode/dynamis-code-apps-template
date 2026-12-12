@@ -5,7 +5,7 @@ import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { recoverableWorkspacesOptions, restoreRecoverableWorkspace } from '../../server/recoverable-workspaces'
 import type { RecoverableWorkspace } from '../../server/private-ui-types'
 import { Button, buttonVariants } from '../../components/ui/button'
-import { createLabels, useLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, formatDateTimeMedium, type Locale } from '../../lib/locale'
 import { RoutePending } from '../../lib/route-boundaries'
 import { eyebrowClass, headingPageClass, headingSectionClass } from '../../lib/table-classes'
 
@@ -64,7 +64,7 @@ export const Route = createFileRoute('/workspaces/recoverable')({
 })
 
 function formatDeadline(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(iso))
+  return formatDateTimeMedium(locale, iso, 'UTC')
 }
 
 function RecoverablePage() {

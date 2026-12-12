@@ -14,7 +14,7 @@ import type { ManagementPresetControls, PresetPreviewResult } from '../../../../
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { applyPreset, presetApplyOptions, previewPresetApply, type PresetApplyView } from '../../../../../../../server/workspace-preset-apply'
 import { handleNativePresetApply } from '../../../../../../../server/preset-apply-native'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../../../lib/table-classes'
 
 type Action = '' | 'set' | 'reset'
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
@@ -449,7 +449,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
                   ? labels.reset
                   : labels.unchanged}
             </p>
-            <p className="text-sm opacity-80">{labels.resetHelp}</p>
+            <p className={MUTED_TEXT}>{labels.resetHelp}</p>
             {review.connection ? (
               <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4">
                 <dt className="font-semibold">{labels.provider}</dt>
@@ -523,7 +523,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
               </div>
               {presetAttached ? (
                 <div>
-                  <p className="text-sm opacity-80">{labels.detachHelp}</p>
+                  <p className={MUTED_TEXT}>{labels.detachHelp}</p>
                   <Button
                     type="button"
                     variant="outline" className="mt-2 min-h-11"
@@ -543,12 +543,12 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
             <form.AppField name="presetId">
               {(field) => <input type="hidden" name="presetId" value={field.state.value ?? ''} readOnly />}
             </form.AppField>
-            <p className="text-sm opacity-80">{labels.resetHelp}</p>
+            <p className={MUTED_TEXT}>{labels.resetHelp}</p>
 
             <details>
               <summary className="min-h-11 cursor-pointer font-semibold">{labels.grants}</summary>
               <div className="mt-2 flex flex-col gap-3">
-                <p className="text-sm opacity-80">{labels.grantsExplanation}</p>
+                <p className={MUTED_TEXT}>{labels.grantsExplanation}</p>
                 <form.AppField name="grantsAction">
                   {(field) => (
                     <field.NativeSelectField id="preset-grants-action" name="grantsAction" label={labels.grants} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
@@ -636,7 +636,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
             <details>
               <summary className="min-h-11 cursor-pointer font-semibold">{labels.connectionTitle}</summary>
               <div className="mt-2 flex flex-col gap-3">
-                <p className="text-sm opacity-80">{labels.connectionHelp}</p>
+                <p className={MUTED_TEXT}>{labels.connectionHelp}</p>
                 <div className="flex flex-col gap-1">
                   <form.AppField name="connection">
                     {(field) => (

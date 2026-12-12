@@ -1,5 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { NativeSelect } from '../../../../components/ui/native-select'
+import { Panel } from '../../../../components/ui/panel'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
@@ -296,15 +297,12 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         <a className="underline underline-offset-2 w-fit" href={engagementsHref}>
           {labels.back}
         </a>
-        <section
-          className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl"
-          aria-labelledby="due-actions-denied-heading"
-        >
+        <Panel className="min-w-0" aria-labelledby="due-actions-denied-heading">
           <h1 id="due-actions-denied-heading" className={headingPageClass}>
             {labels.denied}
           </h1>
           <p className="mt-2">{labels.deniedBody}</p>
-        </section>
+        </Panel>
       </div>
     )
   }
@@ -366,7 +364,7 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       ) : null}
 
 
-      <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-label={labels.title}>
+      <Panel className="min-w-0" aria-label={labels.title}>
         {!queue || queue.entries.length === 0 ? (
           <EmptyState
             className="flex flex-col gap-3"
@@ -462,7 +460,7 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
             })}
           </ul>
         )}
-      </section>
+      </Panel>
 
       <PaginationFooter
         page={search.page}

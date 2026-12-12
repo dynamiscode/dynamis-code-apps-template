@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { engagementDetailOptions, handleEngagementDetailPost, mutateEngagementDetail } from '../../../../server/engagement-detail'
 import { EngagementNotesDisplay, EngagementNotesInput } from '../../../../components/engagement-notes'
-import { useLocale } from '../../../../lib/locale'
+import { createLabels, useLocale, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -17,6 +17,44 @@ const pageParam = z.coerce.number().int().positive().max(1000000).catch(1).prefa
 const engagementDetailSearchSchema = z.object({
   activity_page: pageParam,
   agreement_page: pageParam,
+})
+
+const NOTES_LABELS = createLabels({
+  formatting: 'Formatting',
+  undo: 'Undo',
+  redo: 'Redo',
+  bold: 'Bold',
+  italic: 'Italic',
+  underline: 'Underline',
+  lists: 'Lists',
+  visualEditing: 'Visual editing',
+  unsupported: 'This Markdown contains content that cannot be preserved visually. Continue editing it in source mode.',
+  loadingEditor: 'Loading editor…',
+  checkingFormatting: 'Checking formatting…',
+  source: 'Source',
+}, {
+  formatting: 'Formato',
+  undo: 'Deshacer',
+  redo: 'Rehacer',
+  bold: 'Negrita',
+  italic: 'Cursiva',
+  underline: 'Subrayado',
+  lists: 'Listas',
+  visualEditing: 'Edición visual',
+  unsupported: 'Este Markdown contiene contenido que no se puede conservar visualmente. Sigue editándolo en modo de código fuente.',
+  loadingEditor: 'Cargando editor…',
+  checkingFormatting: 'Comprobando el formato…',
+  source: 'Código fuente',
+})
+
+const NOT_FOUND_LABELS = createLabels({
+  notFound: 'Engagement not found.',
+  notFoundBody: 'The requested engagement was not found.',
+  back: 'Back to engagements',
+}, {
+  notFound: 'Gestión no encontrada.',
+  notFoundBody: 'No se encontró la gestión solicitada.',
+  back: 'Volver a gestiones',
 })
 
 // ROUTER-16 (board/transactions pattern): outlet-local skeleton; the root
@@ -47,11 +85,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
   component: EngagementDetailPage,
   notFoundComponent: () => {
     const params = Route.useParams()
-    const es = useLocale() === 'es'
-    const t = (en: string, spanish: string) => es ? spanish : en
+    const labels = useLabels(NOT_FOUND_LABELS)
     return (
-      <DeniedScreen title={t('Engagement not found.', 'Gestión no encontrada.')} body={t('The requested engagement was not found.', 'No se encontró la gestión solicitada.')}>
-        <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{t('Back to engagements', 'Volver a gestiones')}</Link></p>
+      <DeniedScreen title={labels.notFound} body={labels.notFoundBody}>
+        <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
       </DeniedScreen>
     )
   },
@@ -145,7 +182,7 @@ function EngagementDetailPage() {
     </section>
     {context.canReadStages && <section><h2>{t('Stage', 'Etapa')}</h2><p>{stage(item.stageId)}</p>{context.canUpdate && <form method="post" onSubmit={(event) => { event.preventDefault(); void stageForm.handleSubmit() }}><stageForm.AppField name="stageId">{(field) => <field.NativeSelectField label={t('Move to', 'Mover a')}>{context.stages.filter((s) => !s.archived || s.id === item.stageId).map((s) => <option key={s.id} value={s.id} disabled={s.archived}>{s.name}</option>)}</field.NativeSelectField>}</stageForm.AppField>{button(t('Save stage', 'Guardar etapa'))}</form>}</section>}
     <section><h2>{t('Assignee', 'Asignado a')}</h2><p>{member(item.assigneeId)}</p>{context.canUpdate && <form method="post" onSubmit={(event) => { event.preventDefault(); void assigneeForm.handleSubmit() }}><assigneeForm.AppField name="assigneeId">{(field) => <field.NativeSelectField label={t('Assignee', 'Asignado a')}>{members}</field.NativeSelectField>}</assigneeForm.AppField>{button(t('Save assignee', 'Guardar asignación'))}</form>}</section>
-    <section><h2>{t('Notes', 'Notas')}</h2><EngagementNotesDisplay notes={item.notes} />{context.canUpdate && <details><summary>{t('Edit notes', 'Editar notas')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); notesDomValue.current = String(new FormData(event.currentTarget).get('notes') ?? ''); void notesForm.handleSubmit() }}><notesForm.AppField name="notes">{(field) => <div onInput={(event) => { const target = event.target; if (target instanceof HTMLTextAreaElement && target.name === 'notes') field.handleChange(target.value) }}><EngagementNotesInput initial={item.notes} label={t('Notes', 'Notas')} spanish={es} /></div>}</notesForm.AppField>{button(t('Save notes', 'Guardar notas'))}<Link className={buttonVariants({ variant: 'secondary' })} to="/workspaces/$workspaceId/engagements/$engagementId" params={{ workspaceId: params.workspaceId, engagementId: params.engagementId }}>{t('Cancel', 'Cancelar')}</Link></form></details>}</section>
+    <section><h2>{t('Notes', 'Notas')}</h2><EngagementNotesDisplay notes={item.notes} />{context.canUpdate && <details><summary>{t('Edit notes', 'Editar notas')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); notesDomValue.current = String(new FormData(event.currentTarget).get('notes') ?? ''); void notesForm.handleSubmit() }}><notesForm.AppField name="notes">{(field) => <div onInput={(event) => { const target = event.target; if (target instanceof HTMLTextAreaElement && target.name === 'notes') field.handleChange(target.value) }}><EngagementNotesInput initial={item.notes} label={t('Notes', 'Notas')} labels={NOTES_LABELS[es ? 'es' : 'en']} /></div>}</notesForm.AppField>{button(t('Save notes', 'Guardar notas'))}<Link className={buttonVariants({ variant: 'secondary' })} to="/workspaces/$workspaceId/engagements/$engagementId" params={{ workspaceId: params.workspaceId, engagementId: params.engagementId }}>{t('Cancel', 'Cancelar')}</Link></form></details>}</section>
     <section><h2>{t('Agreement', 'Acuerdo')}</h2><p>{item.agreement.recorded ? t('Signed agreement recorded', 'Acuerdo firmado registrado') : t('Not recorded', 'No registrado')} {item.agreement.fileId}</p>{context.canUpdate && <details><summary>{t('Edit agreement', 'Editar acuerdo')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void agreementForm.handleSubmit() }}><agreementForm.AppField name="recorded">{(field) => <field.CheckboxField label={t('Signed agreement recorded', 'Acuerdo firmado registrado')} />}</agreementForm.AppField>{context.agreementFilesAvailable && <agreementForm.AppField name="selectedFile">{(field) => <field.NativeSelectField label={t('Choose a file', 'Selecciona un archivo')}><option value="">{t('Use file ID below', 'Usar el ID de archivo de abajo')}</option>{context.agreementFiles.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</field.NativeSelectField>}</agreementForm.AppField>}<agreementForm.AppField name="fileId">{(field) => <field.TextField label={t('File ID', 'ID del archivo')} />}</agreementForm.AppField>{button(t('Save agreement', 'Guardar acuerdo'))}</form></details>}</section>
     {context.canUpdate && context.agreementFilesAvailable && context.agreementFilesTotal > 100 && <nav aria-label={t('Agreement file pages', 'Páginas de archivos del acuerdo')}><p>{t('Changing pages discards unsaved agreement changes.', 'Cambiar de página descarta los cambios no guardados del acuerdo.')}</p>{context.agreementFilesPage > 1 && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage}&agreement_page=${context.agreementFilesPage - 1}`}>{t('Previous files', 'Archivos anteriores')}</a>} {context.agreementFilesPage * 100 < context.agreementFilesTotal && <a className="underline underline-offset-2" href={`?activity_page=${context.activityPage}&agreement_page=${context.agreementFilesPage + 1}`}>{t('Next files', 'Archivos siguientes')}</a>}</nav>}
     <section><h2>{t('Quote', 'Cotización')}</h2><p>{item.quote.status} {item.quote.amount} {item.quote.dateSent}</p>{context.canUpdate && <details><summary>{t('Edit quote', 'Editar cotización')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void quoteForm.handleSubmit() }}><quoteForm.AppField name="status">{(field) => <field.NativeSelectField label={t('Status', 'Estado')}>{['not_sent', 'sent', 'pending', 'accepted', 'declined'].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</field.NativeSelectField>}</quoteForm.AppField><quoteForm.AppField name="amount">{(field) => <field.TextField label={t('Amount', 'Importe')} />}</quoteForm.AppField><quoteForm.AppField name="dateSent">{(field) => <field.TextField label={t('Date sent', 'Fecha de envío')} type="date" />}</quoteForm.AppField>{button(t('Save quote', 'Guardar cotización'))}</form></details>}</section>

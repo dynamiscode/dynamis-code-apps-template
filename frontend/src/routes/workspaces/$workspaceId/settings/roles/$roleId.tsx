@@ -8,7 +8,7 @@ import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundari
 import { createLabels, withCommonLabels, useLocale, type Locale, useLabels } from '../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { CsrfHidden, useAppForm } from '../../../../../lib/app-form'
+import { CsrfHidden, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { applyRoleChange, previewRoleChange, roleDetailOptions, type RoleDetailView } from '../../../../../server/role-detail'
 import type {
   RoleChangeRequest,
@@ -49,6 +49,10 @@ saved: 'Role saved.',
     forbidden: 'You no longer have authority for this change. Adjust your draft or ask an administrator.',
     invalid: 'The change is invalid. Review the role name, inheritance and grants.',
     failure: 'Unable to save this role. Please try again.',
+    currentlySavedRole: 'Currently saved role',
+    draftPreserved: 'Your draft is preserved. Review the saved role before previewing your changes again.',
+    reviewDraft: 'Review my draft against the current version',
+    editDraft: 'Edit draft',
 }, {
     title: 'Roles', subtitle: 'Acceso e integraciones', back: 'Volver a roles',
     intro: 'Administra los roles del espacio de trabajo y sus accesos.',
@@ -75,6 +79,10 @@ saved: 'Rol guardado.',
     forbidden: 'Ya no tienes autorización para este cambio. Ajusta el borrador o consulta a un administrador.',
     invalid: 'El cambio no es válido. Revisa el nombre, la herencia y los permisos del rol.',
     failure: 'No se pudo guardar este rol. Inténtalo de nuevo.',
+    currentlySavedRole: 'Rol guardado actualmente',
+    draftPreserved: 'Tu borrador se ha conservado. Revisa el rol guardado antes de volver a previsualizarlo.',
+    reviewDraft: 'Revisar mi borrador con la versión actual',
+    editDraft: 'Editar borrador',
   })
 
 const GROUPS = createLabels({
@@ -442,17 +450,17 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
       {errorKind === 'stale' && context.role ? (
         <section className="rounded-2xl border border-border p-4" aria-labelledby="current-role-heading">
           <h2 id="current-role-heading" className="font-semibold">
-            {locale === 'es' ? 'Rol guardado actualmente' : 'Currently saved role'}
+            {labels.currentlySavedRole}
           </h2>
           <p>{labels.name}: {context.role.name}</p>
           <p>{labels.parents}: {context.role.parentIds.map((id) => context.roles.find((r) => r.id === id)?.name ?? id).join(', ') || '—'}</p>
           <p>{labels.grants}: {context.role.grants.map((g) => grantValue(g.permission, g.conditions)).join(', ') || '—'}</p>
-          <p>{locale === 'es' ? 'Tu borrador se ha conservado. Revisa el rol guardado antes de volver a previsualizarlo.' : 'Your draft is preserved. Review the saved role before previewing your changes again.'}</p>
+          <p>{labels.draftPreserved}</p>
           <Button type="button" className="mt-3 min-h-11" onClick={() => {
             if (context.role) setVersion(context.role.version)
             setErrorKind(null)
           }}>
-            {locale === 'es' ? 'Revisar mi borrador con la versión actual' : 'Review my draft against the current version'}
+            {labels.reviewDraft}
           </Button>
         </section>
       ) : null}
@@ -483,7 +491,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
                       maxLength={120}
                       label={labels.name}
                       labelClassName="block font-medium"
-                      className="mt-1 min-h-11 w-full max-w-md"
+                      className={FIELD_CLASS}
                     />
                   )}
                 </form.AppField>
@@ -556,7 +564,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
           </div>
         {impact ? (
           <Button type="button" className="mt-4 min-h-11" onClick={() => { setImpact(null); setConfirm(false) }}>
-            {locale === 'es' ? 'Editar borrador' : 'Edit draft'}
+            {labels.editDraft}
           </Button>
         ) : null}
         </div>

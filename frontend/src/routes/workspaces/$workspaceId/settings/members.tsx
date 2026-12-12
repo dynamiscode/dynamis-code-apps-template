@@ -16,7 +16,7 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../lib/table-classes'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
@@ -29,7 +29,7 @@ import {
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
-import { CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
+import { CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 
 
 const LABELS = withCommonLabels({
@@ -297,7 +297,7 @@ function MemberRemoveForm({ member, labels, csrfToken, pagePath, onRemove }: {
       <CsrfHidden token={csrfToken} />
       <input type="hidden" name="action" value="remove" />
       <input type="hidden" name="member_id" value={member.id} />
-      <p id={`remove-consequence-${member.id}`} className="text-sm opacity-80">
+      <p id={`remove-consequence-${member.id}`} className={MUTED_TEXT}>
         {labels.removeConsequence}
       </p>
       <form.AppField name="confirmRemove">
@@ -332,7 +332,7 @@ function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
       <input type="hidden" name="blind" value="1" />
       <form.AppField name="memberId">
         {(field) => (
-          <field.TextField id="blind-member-id" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />
+          <field.TextField id="blind-member-id" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
         )}
       </form.AppField>
       <p className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
@@ -619,8 +619,8 @@ function WorkspaceMembersPage() {
         }}
       />
 
-      <p className="text-sm opacity-80">{labels.roleHelp}</p>
-      {members.canTransfer ? <p className="text-sm opacity-80">{labels.transferConsequence}</p> : null}
+      <p className={MUTED_TEXT}>{labels.roleHelp}</p>
+      {members.canTransfer ? <p className={MUTED_TEXT}>{labels.transferConsequence}</p> : null}
       {members.pendingOwnership === 'outgoing' ? (
         <p role="status" className="text-sm">
           {labels.pendingOutgoing}
@@ -690,7 +690,7 @@ function WorkspaceMembersPage() {
       </form>
 
       {members.members.length === 0 ? (
-        <EmptyState as="p" role="status" className="text-sm opacity-80" description={labels.none} />
+        <EmptyState as="p" role="status" className={MUTED_TEXT} description={labels.none} />
 
       ) : (
         <div className="overflow-x-auto rounded-2xl">

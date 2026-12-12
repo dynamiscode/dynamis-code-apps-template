@@ -6,13 +6,13 @@ import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/a
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, useLabels, formatDateTimeMedium } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import type { ManagementGrants, ManagementRight } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { applyManagedGrants, managedGrantsOptions, previewManagedGrants } from '../../../../../../server/managed-grants'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../../lib/table-classes'
 
 type GrantCategory = 'limits' | 'features' | 'connections'
 
@@ -291,7 +291,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
   const context = data.context
   const csrf = data.csrf
   const formatDate = (value: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+    formatDateTimeMedium(locale, value)
   const reviewing = reviewToken !== null && impact !== null
   const draftExpands = expands(currentDraft, context.direct)
   const changeLabel = (action: string): string => {
@@ -454,7 +454,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
             <input type="hidden" name="revision" value={context.revision} />
             <fieldset className="grid gap-1">
               <legend className="py-2 text-sm font-semibold">{labels.grants}</legend>
-              <p className="text-sm opacity-80">{labels.explanation}</p>
+              <p className={MUTED_TEXT}>{labels.explanation}</p>
               {CATEGORIES.map((category) => (
                 <fieldset key={category} className="grid gap-1">
                   <legend className="py-2 text-sm font-semibold">{labels[category]}</legend>

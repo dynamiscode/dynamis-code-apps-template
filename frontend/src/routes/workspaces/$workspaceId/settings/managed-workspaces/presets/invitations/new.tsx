@@ -12,7 +12,7 @@ import type { PresetAction, PresetControls, PresetInvitationPreset } from '../..
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView, type PresetProblem } from '../../../../../../../server/preset-invitations'
 import { z } from 'zod'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../../../lib/table-classes'
 
 type ActionChoice = '' | PresetAction
 type LimitKey = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
@@ -386,7 +386,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
             </form.AppField>
             {attachedPresetId ? (
               <div className="flex flex-col gap-1">
-                <p className="text-sm opacity-80">{labels.detachHelp}</p>
+                <p className={MUTED_TEXT}>{labels.detachHelp}</p>
                 <Button type="button" variant="outline" className="w-fit" onClick={() => { form.setFieldValue('attachedPresetId', ''); form.setFieldValue('selectedPresetId', ''); setReview(null) }}>{labels.detach}</Button>
               </div>
             ) : null}
@@ -459,7 +459,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
           <details>
             <summary className="cursor-pointer font-semibold">{labels.connection}</summary>
             <div className="mt-3 flex flex-col gap-3">
-              <p className="text-sm opacity-80">{labels.connectionHelp}</p>
+              <p className={MUTED_TEXT}>{labels.connectionHelp}</p>
               <form.AppField name="connection">
                 {(field) => (
                   <field.NativeSelectField id="preset-connection-action" name="preset-connection-action" label={labels.connection} labelClassName="block" className="w-full max-w-xl" error={fields.connection ?? null}>

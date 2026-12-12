@@ -1,4 +1,5 @@
 import { Alert } from '../../../../components/ui/alert'
+import { MUTED_TEXT } from '../../../../lib/table-classes'
 import { NativeSelect } from '../../../../components/ui/native-select'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -21,7 +22,7 @@ import { Input } from '../../../../components/ui/input'
 import { withCommonLabels, useLocale, formatDateMedium, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { throwSignedOut, throwRedirectQuery } from '../../../../lib/auth-redirects'
+import { throwSignedOut, throwRedirectQuery, goToLogin } from '../../../../lib/auth-redirects'
 import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
 import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
@@ -479,7 +480,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       formData.set('file', file)
       const outcome = await uploadFile({ data: formData })
       if (outcome.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(pagePath)}`
+        goToLogin(pagePath)
         return
       }
       if (outcome.status === 200 && outcome.result) {
@@ -506,7 +507,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         ? await cancelFileUpload({ data: { workspaceId, fileId: recovery.fileId, csrf } })
         : await acknowledgeFileUpload({ data: { workspaceId, fileId: recovery.fileId, csrf } })
       if (outcome.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(pagePath)}`
+        goToLogin(pagePath)
         return
       }
       if (outcome.status !== 200) {
@@ -665,11 +666,11 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
           {context.files.length === 0 ? (
             context.total > 0 ? (
-              <EmptyState as="p" role="status" className="text-sm opacity-80" description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
+              <EmptyState as="p" role="status" className={MUTED_TEXT} description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
                 <a className="underline underline-offset-2" href={hrefFor(pagePath, search, { page: 1 })}>{labels.firstPage}</a>
               </EmptyState>
             ) : hasFilters ? (
-              <EmptyState role="status" className="text-sm opacity-80" description={labels.none}>
+              <EmptyState role="status" className={MUTED_TEXT} description={labels.none}>
                 <a className="underline underline-offset-2" href={pagePath}>{labels.clearFilters}</a>
               </EmptyState>
             ) : (

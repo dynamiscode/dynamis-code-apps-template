@@ -1,5 +1,5 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -13,7 +13,7 @@ import {
   saveIntakeEmailAuthority,
   type IntakeEmailAuthorityView,
 } from '../../../../../server/intake-email-authority'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../lib/table-classes'
 import type { IntakeEmailAuthorityContext } from '../../../../../server/private-ui-types'
 
 
@@ -242,7 +242,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
 
       <p>{labels.intro}</p>
       <p id="intake-email-scopes-help">{labels.scopes}</p>
-      <p className="text-sm opacity-80">
+      <p className={MUTED_TEXT}>
         {labels.current}:{' '}
         {currentToken ? `${currentToken.name} (${currentToken.id})` : context.currentTokenId ? context.currentTokenId : labels.none}
       </p>
@@ -296,7 +296,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
                     errorClassName="mt-1 text-sm"
                     disabled={busy}
                     aria-describedby="intake-email-scopes-help"
-                    className="mt-1 min-h-11 w-full max-w-md"
+                    className={FIELD_CLASS}
                   >
                     <option value="">{labels.choose}</option>
                     {context.tokens.map((token) => (

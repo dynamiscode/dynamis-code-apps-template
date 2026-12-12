@@ -24,8 +24,9 @@ import { useServerTable } from '../../../../lib/server-table'
 import { withCommonLabels, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
-import { headingPageClass } from '../../../../lib/table-classes'
+import {headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
+import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { EmptyState } from '../../../../lib/empty-state'
 import type { EngagementItem } from '../../../../server/private-ui-types'
 import {
@@ -582,13 +583,13 @@ function WorkspaceEngagementsPage() {
 
           {context.engagements.length === 0 ? (
             context.total > 0 ? (
-              <EmptyState as="p" role="status" className="text-sm opacity-80" description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
+              <EmptyState as="p" role="status" className={MUTED_TEXT} description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
                 <Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { page: 1 })}>
                   {labels.firstPage}
                 </Link>
               </EmptyState>
             ) : hasFilters ? (
-              <EmptyState role="status" className="text-sm opacity-80" description={labels.noMatches}>
+              <EmptyState role="status" className={MUTED_TEXT} description={labels.noMatches}>
                 <Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }}>
                   {labels.clearFilters}
                 </Link>
@@ -718,29 +719,20 @@ function WorkspaceEngagementsPage() {
           )}
 
           {context.total > 0 ? (
-            <nav className="flex flex-wrap items-center gap-3" aria-label={labels.pages}>
-              {page > 1 ? (
-                <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { page: page - 1 })}>
-                  {labels.previous}
-                </Link>
-              ) : (
-                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 pointer-events-none opacity-50' })} aria-disabled="true">
-                  {labels.previous}
-                </span>
-              )}
-              <span role="status" className="text-sm">
-                {labels.pageOf.replace('{page}', String(page)).replace('{pages}', String(pageCount))}
-              </span>
-              {page < pageCount ? (
-                <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { page: page + 1 })}>
-                  {labels.next}
-                </Link>
-              ) : (
-                <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 pointer-events-none opacity-50' })} aria-disabled="true">
-                  {labels.next}
-                </span>
-              )}
-            </nav>
+            <PaginationFooter
+              page={page}
+              pageCount={pageCount}
+              hrefFor={(targetPage) => {
+                const query = new URLSearchParams()
+                for (const [key, value] of Object.entries(searchFor(search, { page: targetPage }))) {
+                  if (value !== undefined && value !== null && value !== '') query.set(key, String(value))
+                }
+                const qs = query.toString()
+                return `/workspaces/${encodeURIComponent(String(workspaceId))}/engagements${qs ? `?${qs}` : ''}`
+              }}
+              labels={{ previous: labels.previous, next: labels.next, pageOf: labels.pageOf }}
+              navLabel={labels.pages}
+            />
           ) : null}
         </>
       )}

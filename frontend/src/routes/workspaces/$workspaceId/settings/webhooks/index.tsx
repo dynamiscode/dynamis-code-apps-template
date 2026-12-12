@@ -9,14 +9,14 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../../lib/locale'
-import { CsrfHidden } from '../../../../../lib/app-form'
+import { CsrfHidden, FIELD_CLASS } from '../../../../../lib/app-form'
 import {
   createWorkspaceWebhook,
   deleteWorkspaceWebhook,
   rotateWorkspaceWebhookSecret,
   workspaceWebhooksOptions,
 } from '../../../../../server/webhooks'
-import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../../../lib/table-classes'
 import { handleWebhookForm } from '../../../../../server/webhooks-form'
 import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-types'
 
@@ -301,7 +301,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   return (
     <div className="flex flex-col gap-6">
       <h1 className={headingPageClass}>{labels.title}</h1>
-      <p className="text-sm opacity-80">{labels.description}</p>
+      <p className={MUTED_TEXT}>{labels.description}</p>
 
       {context && !context.secretKeyConfigured ? (
         <Alert variant="warning" role="alert" className="outline-none">
@@ -350,7 +350,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                         onChange={(event) => field.handleChange(event.target.value)} onBlur={field.handleBlur}
                         aria-invalid={fieldError ? true : undefined}
                         aria-describedby={fieldError ? 'webhook-name-error' : undefined}
-                        className="mt-1 min-h-11 w-full max-w-md"
+                        className={FIELD_CLASS}
                       />
                       {fieldError ? <p id="webhook-name-error" className="text-destructive mt-1 text-sm">{fieldError}</p> : null}
                     </div>
@@ -370,7 +370,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                         aria-invalid={fieldError ? true : undefined}
                         aria-describedby={fieldError ? 'webhook-url-error' : 'webhook-url-help'}
                         placeholder="https://example.com/hook"
-                        className="mt-1 min-h-11 w-full max-w-md"
+                        className={FIELD_CLASS}
                       />
                       <p id="webhook-url-help" className="mt-1 text-sm opacity-80">{labels.endpointHelp}</p>
                       {fieldError ? <p id="webhook-url-error" className="text-destructive mt-1 text-sm">{fieldError}</p> : null}
@@ -389,7 +389,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                         onChange={(event) => field.handleChange(event.target.value)} onBlur={field.handleBlur}
                         aria-invalid={fieldError ? true : undefined}
                         aria-describedby={fieldError ? 'webhook-token-error' : 'webhook-token-help'}
-                        className="mt-1 min-h-11 w-full max-w-md"
+                        className={FIELD_CLASS}
                       >
                         <option value="">{labels.tokenSelect}</option>
                         {context.tokens.map((token) => (
@@ -452,14 +452,14 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                 <article key={item.id} className="flex flex-col rounded-2xl bg-background shadow-xl">
                   <div className="flex flex-col gap-2 p-6">
                     <h3 className="font-semibold">{item.name}</h3>
-                    <p className="text-sm opacity-80">{authorityLabel(item)}</p>
+                    <p className={MUTED_TEXT}>{authorityLabel(item)}</p>
                     <p className="mt-2 break-all text-sm">
                       {labels.endpoint}: {item.url}
                     </p>
                     <p className="text-sm">
                       {labels.events}: {item.events.join(', ')}
                     </p>
-                    <p className="text-sm opacity-80">
+                    <p className={MUTED_TEXT}>
                       {labels.created} {formatTime(locale, item.createdAt)}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">

@@ -29,7 +29,7 @@ import { buildHref, buildParams as buildSearchParams, type SearchParamsSerialize
 import { throwRedirectQuery } from '../../../../lib/auth-redirects'
 import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
-import { tableClassName, headingPageClass } from '../../../../lib/table-classes'
+import {tableClassName, headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { z } from 'zod'
@@ -714,7 +714,7 @@ function WorkspaceClientsPage() {
       </header>
 
       {!isEmptyList && !context.canUpdate ? (
-        <p className="text-sm opacity-80">{labels.readOnly}</p>
+        <p className={MUTED_TEXT}>{labels.readOnly}</p>
       ) : null}
 
       {isEmptyList ? (
@@ -789,7 +789,7 @@ function WorkspaceClientsPage() {
             </searchForm.AppForm>
           </form>
 
-          {archived === 'archived' ? <p className="text-sm opacity-80">{labels.viewingArchived}</p> : null}
+          {archived === 'archived' ? <p className={MUTED_TEXT}>{labels.viewingArchived}</p> : null}
 
           {hasFilters ? (
             <div className="flex flex-col gap-3">
@@ -947,19 +947,19 @@ function WorkspaceClientsPage() {
 
           {context.clients.length === 0 ? (
             context.total > 0 ? (
-              <EmptyState as="p" role="status" className="text-sm opacity-80" description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
+              <EmptyState as="p" role="status" className={MUTED_TEXT} description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
                 <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={hrefFor(pagePath, search, { page: 1 })}>
                   {labels.firstPage}
                 </a>
               </EmptyState>
             ) : hasFilters || search.q ? (
-              <EmptyState role="status" className="text-sm opacity-80" description={labels.noMatches}>
+              <EmptyState role="status" className={MUTED_TEXT} description={labels.noMatches}>
                 <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={pagePath}>
                   {labels.clearFilters}
                 </a>
               </EmptyState>
             ) : archived === 'archived' ? (
-              <EmptyState as="p" role="status" className="text-sm opacity-80" description={labels.noArchived} />
+              <EmptyState as="p" role="status" className={MUTED_TEXT} description={labels.noArchived} />
             ) : (
               <EmptyState title={labels.emptyTitle} description={labels.emptyDescription}>
                 {context.canCreate ? (

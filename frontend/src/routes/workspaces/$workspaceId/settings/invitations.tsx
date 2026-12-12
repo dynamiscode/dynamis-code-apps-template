@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
@@ -18,7 +18,7 @@ import {
   revokeWorkspaceInvitation,
   type WorkspaceInvitationsView,
 } from '../../../../server/workspace-invitations'
-import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../../lib/table-classes'
 import type { WorkspaceInvitationItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
 import { clearInvitationBeforeHydration, readInvitationBeforeHydration } from '../../../../invitation-prehydration'
@@ -452,7 +452,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   return (
     <div className="flex flex-col gap-6">
       <h1 className={headingPageClass}>{labels.title}</h1>
-      {context ? <p className="text-sm opacity-80">{context.workspaceName}</p> : null}
+      {context ? <p className={MUTED_TEXT}>{context.workspaceName}</p> : null}
 
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
@@ -513,7 +513,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
                     <field.TextField
                       id="invite-email" name="email" type="email" required maxLength={320} autoComplete="off"
                       label={labels.email} labelClassName="mt-1 block font-medium"
-                      error={fields.email ?? null} className="mt-1 min-h-11 w-full max-w-md"
+                      error={fields.email ?? null} className={FIELD_CLASS}
                     />
                   )}
                 </createForm.AppField>
@@ -524,7 +524,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
                     <field.NativeSelectField
                       id="invite-role" name="role"
                       label={labels.membershipStatus} labelClassName="mt-1 block font-medium"
-                      error={fields.role ?? null} className="mt-1 min-h-11 w-full max-w-md"
+                      error={fields.role ?? null} className={FIELD_CLASS}
                     >
                       <option value="member">{labels.member}</option>
                       {context.canAdmin ? <option value="admin">{labels.admin}</option> : null}
@@ -557,7 +557,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
                         id="replace-invitation" name="replace_invitation_id"
                         label={labels.replace} labelClassName="mt-1 block font-medium"
                         help={labels.replaceHelp} helpId="replace-invitation-help" helpClassName="mt-1 text-sm opacity-80"
-                        className="mt-1 min-h-11 w-full max-w-md"
+                        className={FIELD_CLASS}
                       >
                         <option value="">{labels.noReplacement}</option>
                         {pendingInvitations.map((item) => (
@@ -574,7 +574,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
                     <field.TextField
                       id="invite-life" name="lifetime" type="number" min={1} max={43200}
                       label={`${labels.lifetime} ${labels.optional}`} labelClassName="mt-1 block font-medium"
-                      error={fields.lifetime ?? null} className="mt-1 min-h-11 w-full max-w-md"
+                      error={fields.lifetime ?? null} className={FIELD_CLASS}
                     />
                   )}
                 </createForm.AppField>

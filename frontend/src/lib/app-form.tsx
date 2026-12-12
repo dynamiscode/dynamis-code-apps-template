@@ -8,6 +8,16 @@ import { Textarea } from '../components/ui/textarea'
 
 const { fieldContext, useFieldContext, formContext, useFormContext } = createFormHookContexts()
 
+/** Shared chrome class strings (DC-X14/X15/X16): exact bundles already used by raw sites. */
+export const FIELD_CLASS = 'mt-1 min-h-11 w-full max-w-md'
+export const LABEL_CLASS = 'block font-medium'
+export const HELP_CLASS = 'text-sm opacity-80'
+export const ERROR_CLASS = 'mt-1 text-sm text-destructive'
+
+export function Label({ className, ...props }: React.ComponentProps<'label'>) {
+  return <label className={className ?? LABEL_CLASS} {...props} />
+}
+
 function firstError(field: { state: { meta: { errors: readonly unknown[] } } }, external?: string | null): string | null {
   if (external) return external
   const meta = field.state.meta.errors?.[0]

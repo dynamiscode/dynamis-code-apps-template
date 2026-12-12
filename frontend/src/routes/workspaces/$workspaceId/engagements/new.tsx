@@ -8,13 +8,13 @@ import { createFileRoute, useBlocker, useNavigate } from '@tanstack/react-router
 import { useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useAsyncDebouncer } from '@tanstack/react-pacer'
-import { applyProblem, busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { createNewEngagement, handleNewEngagementPost, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 import { withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { throwSignedOut } from '../../../../lib/auth-redirects'
-import { headingPageClass } from '../../../../lib/table-classes'
+import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
+import {headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
 
 
 // Legacy new-engagement strings, kept word for word in both locales.
@@ -200,6 +200,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
             setFieldErrors,
             fieldErrorCodes: ['engagement-invalid'],
             fallback: labels.failure, setError,
+            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/new`),
           })
         } else setError(labels.failure)
       } catch {
@@ -279,7 +280,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
         page: result.page,
       }))
     } else if (result.status === 'signed-out') {
-      window.location.href = `/login?return_to=${encodeURIComponent(`${workspacePath}/engagements/new`)}`
+      goToLogin(`${workspacePath}/engagements/new`)
     } else {
       setError(labels.forbidden)
     }
@@ -361,7 +362,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
       </p>
       <div>
         <h1 className={headingPageClass}>{labels.create}</h1>
-        <p className="text-sm opacity-80">{labels.title}</p>
+        <p className={MUTED_TEXT}>{labels.title}</p>
       </div>
 
       {error ? (
@@ -433,7 +434,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
                     aria-describedby={fieldErrors.name ? 'engagement-name-error' : undefined}
                     onChange={(event) => field.handleChange(event.target.value)}
                     onBlur={field.handleBlur}
-                    className="mt-1 min-h-11 w-full max-w-md"
+                    className={FIELD_CLASS}
                   />
                 )}
               </form.AppField>
@@ -453,7 +454,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
                     aria-describedby="engagement-create-requirements engagement-client-error"
                     onChange={(event) => field.handleChange(event.target.value)}
                     onBlur={field.handleBlur}
-                    className="mt-1 min-h-11 w-full max-w-md"
+                    className={FIELD_CLASS}
                   >
                     <option value="">{labels.chooseClient}</option>
                     {selectedOption ? (
@@ -497,7 +498,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
                       pickerSearch.abort()
                       void pickerSearch.maybeExecute(value)
                     }}
-                    className="mt-1 min-h-11 w-full max-w-md"
+                    className={FIELD_CLASS}
                   />
                 </div>
                 <Button
@@ -548,7 +549,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
                     aria-describedby={fieldErrors.stage ? 'engagement-stage-error' : undefined}
                     onChange={(event) => field.handleChange(event.target.value)}
                     onBlur={field.handleBlur}
-                    className="mt-1 min-h-11 w-full max-w-md"
+                    className={FIELD_CLASS}
                   >
                     <option value="">{labels.selectStage}</option>
                     {stages.map((stage) => (
@@ -575,7 +576,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
                     aria-describedby={fieldErrors.notes ? 'engagement-notes-error' : undefined}
                     onChange={(event) => field.handleChange(event.target.value)}
                     onBlur={field.handleBlur}
-                    className="mt-1 min-h-11 w-full max-w-md"
+                    className={FIELD_CLASS}
                   />
                 )}
               </form.AppField>

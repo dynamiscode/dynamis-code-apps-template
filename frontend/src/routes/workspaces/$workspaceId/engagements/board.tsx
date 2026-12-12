@@ -12,7 +12,7 @@ import { createLabels, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
-import { headingPageClass } from '../../../../lib/table-classes'
+import {headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
 import { EmptyState } from '../../../../lib/empty-state'
 
 
@@ -392,7 +392,7 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
                   {column.engagements.map((item) => (
                     <li key={item.id} className="rounded-2xl bg-muted p-3">
                       <p className="font-medium">{item.name}</p>
-                      <p className="text-sm opacity-80">{item.clientName}</p>
+                      <p className={MUTED_TEXT}>{item.clientName}</p>
                       {item.canUpdate && csrf ? (
                         <BoardMoveForm
                           item={item}

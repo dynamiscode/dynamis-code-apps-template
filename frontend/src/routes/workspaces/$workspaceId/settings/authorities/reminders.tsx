@@ -1,5 +1,5 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -206,7 +206,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                   error={error}
                   errorClassName="mt-1 text-sm"
                   disabled={busy}
-                  className="mt-1 min-h-11 w-full max-w-md"
+                  className={FIELD_CLASS}
                 >
                   <option value="">{labels.choose}</option>
                   {authority.tokens.map((token) => (

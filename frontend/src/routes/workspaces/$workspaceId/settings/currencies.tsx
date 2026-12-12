@@ -1,7 +1,7 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -223,7 +223,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="mt-1 min-h-11 w-full max-w-md"
+              className={FIELD_CLASS}
             />
           </div>
         </div>
@@ -266,7 +266,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
                   <legend className="font-semibold">{labels.add}</legend>
                   <form.AppField name="newCode">
                     {(field) => (
-                      <field.NativeSelectField id="currency-choice" name="new_code" label={labels.select} labelClassName="mt-2 block font-medium" className="mt-1 min-h-11 w-full max-w-md">
+                      <field.NativeSelectField id="currency-choice" name="new_code" label={labels.select} labelClassName="mt-2 block font-medium" className={FIELD_CLASS}>
                         <option value="">{labels.none}</option>
                         {choices.map((choice) => (<option key={choice.code} value={choice.code}>{choice.code}</option>))}
                       </field.NativeSelectField>

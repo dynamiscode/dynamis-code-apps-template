@@ -11,7 +11,7 @@ import { Alert } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button, buttonVariants } from '../components/ui/button'
 import { RoutePending } from '../lib/route-boundaries'
-import { createLabels, useLocale, intlLocale, type Locale } from '../lib/locale'
+import { createLabels, useLocale, formatDateTimeMedium, type Locale } from '../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../lib/auth-redirects'
 import { headingPageClass, eyebrowClass, headingSectionClass } from '../lib/table-classes'
 
@@ -95,7 +95,7 @@ export const Route = createFileRoute('/notifications')({
 })
 
 function formatDate(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  return formatDateTimeMedium(locale, iso)
 }
 
 

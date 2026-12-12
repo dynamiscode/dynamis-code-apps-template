@@ -67,6 +67,17 @@ export function formatDateMedium(locale: Locale, value: string | Date): string {
   return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium' }).format(parsed)
 }
 
+export function formatDateTimeMedium(locale: Locale, value: string | Date, timeZone?: string): string {
+  const parsed = value instanceof Date ? value : new Date(value)
+  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) }).format(parsed)
+}
+
+export function formatDateNumericUTC(locale: Locale, iso: string): string {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
+    year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC',
+  }).format(new Date(iso))
+}
+
 export function formatTime(locale: Locale, iso: string): string {
   return new Intl.DateTimeFormat(intlLocale(locale), {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',

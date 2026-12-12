@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, useLabels, formatDateTimeMedium } from '../../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
@@ -187,13 +187,13 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
       id: 'created',
       header: labels.created,
       accessorFn: (delivery) => delivery.createdAt,
-      cell: ({ row }) => new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(row.original.createdAt)),
+      cell: ({ row }) => formatDateTimeMedium(locale, row.original.createdAt),
     },
     {
       id: 'delivered',
       header: labels.delivered,
       accessorFn: (delivery) => delivery.deliveredAt,
-      cell: ({ row }) => row.original.deliveredAt ? new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(row.original.deliveredAt)) : '—',
+      cell: ({ row }) => row.original.deliveredAt ? formatDateTimeMedium(locale, row.original.deliveredAt) : '—',
     },
     {
       id: 'error',

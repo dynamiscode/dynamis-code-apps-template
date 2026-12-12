@@ -6,31 +6,21 @@ import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { canAttemptVisual } from './notes-source'
 import { useAppForm } from '../lib/app-form'
-import { createLabels, type Locale } from '../lib/locale'
 
-const LABELS = createLabels({
-  formatting: 'Formatting',
-  undo: 'Undo',
-  redo: 'Redo',
-  bold: 'Bold',
-  italic: 'Italic',
-  underline: 'Underline',
-  lists: 'Lists',
-  visualEditing: 'Visual editing',
-  unsupported: 'This Markdown contains content that cannot be preserved visually. Continue editing it in source mode.',
-  loadingEditor: 'Loading editor…',
-}, {
-  formatting: 'Formato',
-  undo: 'Deshacer',
-  redo: 'Rehacer',
-  bold: 'Negrita',
-  italic: 'Cursiva',
-  underline: 'Subrayado',
-  lists: 'Listas',
-  visualEditing: 'Edición visual',
-  unsupported: 'Este Markdown contiene contenido que no se puede conservar visualmente. Sigue editándolo en modo de código fuente.',
-  loadingEditor: 'Cargando editor…',
-})
+export type EngagementNotesLabels = {
+  formatting: string
+  undo: string
+  redo: string
+  bold: string
+  italic: string
+  underline: string
+  lists: string
+  visualEditing: string
+  unsupported: string
+  loadingEditor: string
+  checkingFormatting: string
+  source: string
+}
 
 const loadRichNotesEditor = createClientOnlyFn(() => import('./rich-notes-editor'))
 const RichNotesEditor = lazy(loadRichNotesEditor)
@@ -39,9 +29,7 @@ export function EngagementNotesDisplay({ notes }: { notes: string }) {
   return <div className="break-words [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_.hljs-keyword]:text-primary [&_.hljs-built_in]:text-primary [&_.hljs-title]:text-primary [&_.hljs-string]:text-secondary [&_.hljs-regexp]:text-secondary [&_.hljs-comment]:text-foreground/60 [&_.hljs-comment]:italic"><Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{notes}</Markdown></div>
 }
 
-export function EngagementNotesInput({ initial, label, spanish }: { initial: string; label: string; spanish: boolean }) {
-  const locale: Locale = spanish ? 'es' : 'en'
-  const labels = LABELS[locale]
+export function EngagementNotesInput({ initial, label, labels }: { initial: string; label: string; labels: EngagementNotesLabels }) {
   const [notes, setNotes] = useState(initial)
   const hydrated = useHydrated()
   const [sourceOnly, setSourceOnly] = useState(() => !canAttemptVisual(initial))
@@ -61,6 +49,6 @@ export function EngagementNotesInput({ initial, label, spanish }: { initial: str
     <form.AppField name="notes">
       {(field) => <field.TextareaField label={label} labelClassName="" name="notes" maxLength={5000} hidden={hydrated && !sourceOnly} onInput={(event) => setNotes(event.currentTarget.value)} />}
     </form.AppField>
-    {hydrated && !sourceOnly && <Suspense fallback={<p>{labels.loadingEditor}</p>}><RichNotesEditor initial={notes} label={label} spanish={spanish} onChange={onRichChange} onSource={() => { setUnsupported(false); setSourceOnly(true) }} onUnsupported={() => { setUnsupported(true); setSourceOnly(true) }} /></Suspense>}
+    {hydrated && !sourceOnly && <Suspense fallback={<p>{labels.loadingEditor}</p>}><RichNotesEditor initial={notes} label={label} labels={labels} onChange={onRichChange} onSource={() => { setUnsupported(false); setSourceOnly(true) }} onUnsupported={() => { setUnsupported(true); setSourceOnly(true) }} /></Suspense>}
   </div>
 }

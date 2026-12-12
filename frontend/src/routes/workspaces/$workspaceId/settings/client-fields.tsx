@@ -2,6 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { Panel } from '../../../../components/ui/panel'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
@@ -10,7 +11,7 @@ import { createLabels, withCommonLabels, type Locale, useLabels } from '../../..
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
-import { headingPageClass } from '../../../../lib/table-classes'
+import {headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
 
 
 // Legacy client-field strings, kept word for word in both locales.
@@ -225,10 +226,10 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
     <div className="flex flex-col gap-4">
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/clients" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
       <header>
-        <p className="text-sm opacity-80">{labels.setup}</p>
+        <p className={MUTED_TEXT}>{labels.setup}</p>
         <h1 className={headingPageClass}>{labels.title}</h1>
       </header>
-      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="client-fields-heading">
+      <Panel className="settings-panel min-w-0" aria-labelledby="client-fields-heading">
         <h2 id="client-fields-heading" className="text-xl font-bold">{labels.title}</h2>
         <p className="mt-2">{labels.help}</p>
 
@@ -327,7 +328,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                   <li key={field.id} className="settings-record flex flex-col rounded-2xl  bg-muted px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{field.label}</span>
-                      <span className="text-sm opacity-80">{typeLabel(field.type)}</span>
+                      <span className={MUTED_TEXT}>{typeLabel(field.type)}</span>
                       <Badge variant="secondary" >{field.archived ? labels.archived : labels.active}</Badge>
                     </div>
 
@@ -404,7 +405,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
             </ul>
           )
         ) : null}
-      </section>
+      </Panel>
     </div>
   )
 }
