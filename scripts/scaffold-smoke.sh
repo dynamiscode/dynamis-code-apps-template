@@ -215,7 +215,7 @@ wait "$go_pid" 2>/dev/null || true
 go_pid=
 
 (cd "$work/full/frontend" && npm ci && npm run build)
-(cd "$work/full/frontend" && PUBLIC_ORIGIN=http://127.0.0.1:3001 npm run dev -- --host 127.0.0.1 --port 3001 >"$work/frontend.log" 2>&1) &
+(cd "$work/full/frontend" && PORT=3001 HOST=127.0.0.1 PUBLIC_ORIGIN=http://127.0.0.1:3001 exec node .output/server/index.mjs >"$work/frontend.log" 2>&1) &
 front_pid=$!
 for attempt in $(seq 1 600); do
   if curl --fail --silent --max-time 30 http://127.0.0.1:3001/ >"$work/frontend-response"; then break; fi
@@ -264,7 +264,7 @@ test -s "$work/api-port"
 (cd "$root/frontend" && npm ci && npm run build)
 PRIVATE_UI_API_URL="http://127.0.0.1:$(cat "$work/api-port")" \
   PRIVATE_UI_SERVICE_CREDENTIAL=ssr-service-secret PUBLIC_ORIGIN=http://127.0.0.1:3002 \
-  npm --prefix "$root/frontend" run dev -- --host 127.0.0.1 --port 3002 >"$work/ssr-frontend.log" 2>&1 &
+  PORT=3002 HOST=127.0.0.1 node "$root/frontend/.output/server/index.mjs" >"$work/ssr-frontend.log" 2>&1 &
 front_pid=$!
 for attempt in $(seq 1 600); do
   if curl --fail --silent --max-time 30 --include --cookie 'session=ssr-session-secret; csrf=csrf-secret; unrelated=private-marker' \
