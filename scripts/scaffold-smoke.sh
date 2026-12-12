@@ -269,8 +269,8 @@ for attempt in $(seq 1 40); do
   sleep 0.25
 done
 test -s "$work/api-seen"
-grep -q 'Dynamis Code Apps Template' "$work/ssr-response"
-grep -q 'shell:null,csrf:null' "$work/ssr-response"
+grep -q '307' "$work/ssr-response"
+grep -q 'location: /login?return_to=%2F' "$work/ssr-response"
 grep -qi 'cache-control: private, no-store' "$work/ssr-response"
 for secret in ssr-session-secret csrf-secret ssr-service-secret private-marker; do
   if grep -q "$secret" "$work/ssr-response"; then
