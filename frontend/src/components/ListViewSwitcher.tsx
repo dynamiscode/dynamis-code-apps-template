@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
-import { mutateWorkspaceListView, type MutateListViewInput } from '../server/list-views'
+import { mutateWorkspaceListView, type ListViewAction, type MutateListViewInput } from '../server/list-views'
 import type { ListViewsContext } from '../server/private-ui-types'
 import { Button, buttonVariants } from './ui/button'
 import { Input } from './ui/input'
@@ -99,6 +99,75 @@ function columnLabel(key: string, labels: Record<string, string>): string {
   return labels[key] ?? key
 }
 
+type Labels = (typeof LABELS)[Locale]
+
+/**
+ * Action strings shared by the noscript forms and the enhanced mutate UI.
+ * `delete` is the one deliberate divergence: noscript posts `confirm-delete`
+ * (server confirm roundtrip carrying viewName), while the enhanced UI posts
+ * `delete` after window.confirm. Labels stay single-sourced in LABELS above;
+ * the enhanced apply button shows the view name, not labels.apply.
+ */
+const VIEW_ACTION_PAIRS = {
+  apply: { native: 'apply', enhanced: 'apply' },
+  rename: { native: 'rename', enhanced: 'rename' },
+  update: { native: 'update', enhanced: 'update' },
+  delete: { native: 'confirm-delete', enhanced: 'delete' },
+  columns: { native: 'columns', enhanced: 'columns' },
+  create: { native: 'create', enhanced: 'create' },
+} as const satisfies Record<string, { native: string; enhanced: ListViewAction }>
+
+function defaultToggle(isDefault: boolean, labels: Labels): { action: ListViewAction; label: string } {
+  return isDefault
+    ? { action: 'clear-default', label: labels.clearDefault }
+    : { action: 'default', label: labels.makeDefault }
+}
+
+const COLUMN_MOVES = [
+  { step: -1, direction: 'up', glyph: '↑', labelKey: 'moveUp' },
+  { step: 1, direction: 'down', glyph: '↓', labelKey: 'moveDown' },
+] as const
+
+// One move-button rendering for both modes: noscript submits name=move/value=
+// direction:key (the server applies the move), enhanced swaps order locally
+// and mutates. Variant/class/aria composition is shared; only the transport
+// props differ, matching each mode's original Button props verbatim.
+function ColumnMoveButton({
+  move,
+  labels,
+  columnLabelText,
+  disabled,
+  columnKey,
+  onClick,
+}: {
+  move: (typeof COLUMN_MOVES)[number]
+  labels: Labels
+  columnLabelText: string
+  disabled: boolean
+  columnKey?: string
+  onClick?: () => void
+}) {
+  const ariaLabel = `${labels[move.labelKey]}: ${columnLabelText}`
+  if (columnKey !== undefined) {
+    return (
+      <Button variant="outline" className="min-h-11" type="submit" name="move" value={`${move.direction}:${columnKey}`} disabled={disabled} aria-label={ariaLabel}>{move.glyph}</Button>
+    )
+  }
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="min-h-11"
+      disabled={disabled}
+      aria-label={ariaLabel}
+      onClick={onClick}
+    >
+      {move.glyph}
+    </Button>
+  )
+}
+
 function NameField({
   label,
   name,
@@ -178,7 +247,7 @@ export function ListViewSwitcher({
     const marker = new URLSearchParams(window.location.search).get('_defaultView')
     if (fallback && csrf && marker === String(fallback.id) && sameQuery(currentQuery, fallback.query)) {
       openedDefault.current = true
-      void mutate('apply', fallback.id)
+      void mutate(VIEW_ACTION_PAIRS.apply.enhanced, fallback.id)
     }
   }, [state, context, currentQuery, currentQ, onApplied])
 
@@ -211,7 +280,7 @@ export function ListViewSwitcher({
     const form = new FormData(event.currentTarget)
     const name = String(form.get('view_name') ?? '').trim()
     if (!name) return
-    void mutate('create', undefined, { name, shared: form.get('view_shared') === '1' })
+    void mutate(VIEW_ACTION_PAIRS.create.enhanced, undefined, { name, shared: form.get('view_shared') === '1' })
   }
 
   const noneApplied = currentQuery === '' && !(context?.views.some((view) => sameQuery(view.query, currentQuery)) ?? false)
@@ -222,13 +291,20 @@ export function ListViewSwitcher({
   const actionPath = `/workspaces/${workspaceId}/lists/${listKey}/views`
   const returnParams = new URLSearchParams(currentQuery)
   if (currentQ) returnParams.set('q', currentQ)
+  // Hidden common fields are noscript-only: the enhanced UI sends
+  // csrf/query/q in the mutate payload, so it renders no hidden inputs.
+  const commonFields: readonly (readonly [string, string])[] = [
+    ['csrf', csrf],
+    ['locale', locale],
+    ['query', currentQuery],
+    ['q', currentQ ?? ''],
+    ['returnQuery', returnParams.toString()],
+  ]
   const common = (
     <>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="query" value={currentQuery} />
-      <input type="hidden" name="q" value={currentQ ?? ''} />
-      <input type="hidden" name="returnQuery" value={returnParams.toString()} />
+      {commonFields.map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
     </>
   )
   const nativeVisible = context?.visible ?? {}
@@ -242,39 +318,42 @@ export function ListViewSwitcher({
         <summary className={buttonVariants({ variant: 'outline', size: 'touch' })}>{labels.title}</summary>
         <p>{labels.intro}</p>
         <p><a className="underline underline-offset-4" href={`${pagePath}?all=1`}>{labels.all}</a></p>
-        {context?.views.map((view) => (
+        {context?.views.map((view) => {
+          const toggle = defaultToggle(view.default, labels)
+          return (
           <section key={view.id} className="my-3 border-t pt-3">
             <h3 className="font-semibold">{view.name}{view.default ? ` · ${labels.default}` : ''}</h3>
             <form method="post" action={actionPath}>
-              {common}<input type="hidden" name="action" value="apply" /><input type="hidden" name="viewId" value={view.id} />
+              {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.apply.native} /><input type="hidden" name="viewId" value={view.id} />
               <Button variant="outline" className="min-h-11" type="submit">{labels.apply}</Button>
             </form>
             <form method="post" action={actionPath}>
-              {common}<input type="hidden" name="action" value={view.default ? 'clear-default' : 'default'} /><input type="hidden" name="viewId" value={view.id} />
-              <Button variant="outline" className="min-h-11" type="submit">{view.default ? labels.clearDefault : labels.makeDefault}</Button>
+              {common}<input type="hidden" name="action" value={toggle.action} /><input type="hidden" name="viewId" value={view.id} />
+              <Button variant="outline" className="min-h-11" type="submit">{toggle.label}</Button>
             </form>
             {view.editable ? (
               <>
                 <form method="post" action={actionPath}>
-                  {common}<input type="hidden" name="action" value="rename" /><input type="hidden" name="viewId" value={view.id} />
+                  {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.rename.native} /><input type="hidden" name="viewId" value={view.id} />
                   <NameField label={labels.name} name="name" defaultValue={view.name} />
                   <Button variant="outline" className="min-h-11" type="submit">{labels.rename}</Button>
                 </form>
                 {canSave ? <form method="post" action={actionPath}>
-                  {common}<input type="hidden" name="action" value="update" /><input type="hidden" name="viewId" value={view.id} />
+                  {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.update.native} /><input type="hidden" name="viewId" value={view.id} />
                   <Button variant="outline" className="min-h-11" type="submit">{labels.updateView}</Button>
                 </form> : null}
               </>
             ) : null}
             {view.deletable ? <form method="post" action={actionPath}>
-              {common}<input type="hidden" name="action" value="confirm-delete" /><input type="hidden" name="viewId" value={view.id} />
+              {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.delete.native} /><input type="hidden" name="viewId" value={view.id} />
               <input type="hidden" name="viewName" value={view.name} />
               <Button variant="destructive" className="min-h-11" type="submit">{labels.deleteView}</Button>
             </form> : null}
           </section>
-        ))}
+          )
+        })}
         <form method="post" action={actionPath} className="my-3 border-t pt-3">
-          {common}<input type="hidden" name="action" value="columns" />
+          {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.columns.native} />
           <fieldset><legend>{labels.columns}</legend>
             {nativeOrder.map((key, index) => (
               <div key={key} className="flex flex-wrap items-center gap-2">
@@ -282,15 +361,23 @@ export function ListViewSwitcher({
                 <label className="flex min-h-11 items-center gap-2">
                   <Checkbox name="visible" value={key} defaultChecked={nativeVisible[key]} />{columnLabel(key, columnLabels)}
                 </label>
-                <Button variant="outline" className="min-h-11" type="submit" name="move" value={`up:${key}`} disabled={index === 0} aria-label={`${labels.moveUp}: ${columnLabel(key, columnLabels)}`}>↑</Button>
-                <Button variant="outline" className="min-h-11" type="submit" name="move" value={`down:${key}`} disabled={index === nativeOrder.length - 1} aria-label={`${labels.moveDown}: ${columnLabel(key, columnLabels)}`}>↓</Button>
+                {COLUMN_MOVES.map((move) => (
+                  <ColumnMoveButton
+                    key={move.direction}
+                    move={move}
+                    labels={labels}
+                    columnLabelText={columnLabel(key, columnLabels)}
+                    columnKey={key}
+                    disabled={move.step < 0 ? index === 0 : index === nativeOrder.length - 1}
+                  />
+                ))}
               </div>
             ))}
           </fieldset>
           <Button variant="outline" className="min-h-11" type="submit">{labels.columns}</Button>
         </form>
         {canSave ? <form method="post" action={actionPath} className="my-3 border-t pt-3">
-          {common}<input type="hidden" name="action" value="create" />
+          {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.create.native} />
           <NameField label={labels.name} name="name" />
           {context?.canShare ? <label><Checkbox name="shared" value="1" />{labels.sharedLabel}</label> : null}
           <Button className="min-h-11" type="submit">{labels.saveView}</Button>
@@ -329,30 +416,26 @@ export function ListViewSwitcher({
                             <Checkbox
                               checked={visible[key]}
                               disabled={busy}
-                              onChange={(event) => void mutate('columns', undefined, {
+                              onChange={(event) => void mutate(VIEW_ACTION_PAIRS.columns.enhanced, undefined, {
                                 visible: { [key]: event.target.checked },
                                 order: context.order ?? [],
                               })}
                             />
                             {columnLabel(key, columnLabels)}
                           </label>
-                          {[-1, 1].map((step) => (
-                            <Button
-                              key={step}
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="min-h-11"
-                              disabled={busy || index + step < 0 || index + step >= order.length}
-                              aria-label={`${step < 0 ? labels.moveUp : labels.moveDown}: ${columnLabel(key, columnLabels)}`}
+                          {COLUMN_MOVES.map((move) => (
+                            <ColumnMoveButton
+                              key={move.direction}
+                              move={move}
+                              labels={labels}
+                              columnLabelText={columnLabel(key, columnLabels)}
+                              disabled={busy || index + move.step < 0 || index + move.step >= order.length}
                               onClick={() => {
                                 const next = [...order]
-                                ;[next[index], next[index + step]] = [next[index + step], next[index]]
-                                void mutate('columns', undefined, { visible: {}, order: next })
+                                ;[next[index], next[index + move.step]] = [next[index + move.step], next[index]]
+                                void mutate(VIEW_ACTION_PAIRS.columns.enhanced, undefined, { visible: {}, order: next })
                               }}
-                            >
-                              {step < 0 ? '↑' : '↓'}
-                            </Button>
+                            />
                           ))}
                         </li>
                       ))}
@@ -375,6 +458,7 @@ export function ListViewSwitcher({
               </li>
               {context.views.map((view) => {
                 const applied = sameQuery(view.query, currentQuery)
+                const toggle = defaultToggle(view.default, labels)
                 return (
                   <li key={view.id} className="flex flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-1">
@@ -383,7 +467,7 @@ export function ListViewSwitcher({
                         variant="ghost"
                         className={cn('min-h-11 flex-1 justify-start', applied && 'bg-muted font-bold')}
                         disabled={busy}
-                        onClick={() => void mutate('apply', view.id)}
+                        onClick={() => void mutate(VIEW_ACTION_PAIRS.apply.enhanced, view.id)}
                       >
                         {view.name}
                         {applied ? <Badge>{labels.applied}</Badge> : null}
@@ -400,9 +484,9 @@ export function ListViewSwitcher({
                               variant="outline"
                               className="min-h-11"
                               disabled={busy}
-                              onClick={() => void mutate(view.default ? 'clear-default' : 'default', view.id)}
+                              onClick={() => void mutate(toggle.action, view.id)}
                             >
-                              {view.default ? labels.clearDefault : labels.makeDefault}
+                              {toggle.label}
                             </Button>
                             {view.editable ? (
                               <form
@@ -410,7 +494,7 @@ export function ListViewSwitcher({
                                 onSubmit={(event) => {
                                   event.preventDefault()
                                   const name = String(new FormData(event.currentTarget).get('view_rename') ?? '').trim()
-                                  if (name) void mutate('rename', view.id, { name })
+                                  if (name) void mutate(VIEW_ACTION_PAIRS.rename.enhanced, view.id, { name })
                                 }}
                               >
                                 <NameField
@@ -430,7 +514,7 @@ export function ListViewSwitcher({
                                 variant="outline"
                                 className="min-h-11"
                                 disabled={busy}
-                                onClick={() => void mutate('update', view.id)}
+                                onClick={() => void mutate(VIEW_ACTION_PAIRS.update.enhanced, view.id)}
                               >
                                 {labels.updateView}
                               </Button>
@@ -442,7 +526,7 @@ export function ListViewSwitcher({
                                 className="min-h-11"
                                 disabled={busy}
                                 onClick={() => {
-                                  if (window.confirm(labels.deleteConfirm)) void mutate('delete', view.id)
+                                  if (window.confirm(labels.deleteConfirm)) void mutate(VIEW_ACTION_PAIRS.delete.enhanced, view.id)
                                 }}
                               >
                                 {labels.deleteView}

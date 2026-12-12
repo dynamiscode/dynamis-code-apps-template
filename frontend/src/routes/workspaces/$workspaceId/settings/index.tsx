@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useRouterState } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { parseRouteId } from '../../../../lib/route-id'
 import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceSettingsOptions, type WorkspaceSettingsView } from '../../../../server/workspace-settings'
@@ -129,8 +130,8 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/')({
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     return context.queryClient.query(workspaceSettingsOptions({ workspaceId }))
   },

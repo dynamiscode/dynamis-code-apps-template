@@ -3,6 +3,7 @@ import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { applyProblem, useAppForm } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
@@ -69,9 +70,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/board
   validateSearch: boardSearchSchema,
   loaderDeps: ({ search }: { search: BoardSearch }) => search,
   loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: BoardSearch; context: { queryClient: QueryClient } }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/board?kind=${deps.kind}`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+    if (workspaceId === null) {
       return { status: 'denied' as const }
     }
     // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);

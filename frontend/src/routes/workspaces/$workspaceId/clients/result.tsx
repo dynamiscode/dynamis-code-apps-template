@@ -2,6 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { clientWriteResultOptions, type ClientWriteResultView } from '../../../../server/client-write-result'
 import { withCommonLabels, useLabels } from '../../../../lib/locale'
+import { parseRouteId } from '../../../../lib/route-id'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
@@ -24,9 +25,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/result')(
   pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'The request was processed.' }] }),
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/result`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     const result = await context.queryClient.query(clientWriteResultOptions({ workspaceId }))
     if (result.status === 'signed-out') {

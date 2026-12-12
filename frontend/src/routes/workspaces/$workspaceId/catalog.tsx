@@ -8,6 +8,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type AppFieldExtendedReactFormApi, type FormValidateOrFn, type FormAsyncValidateOrFn } from '@tanstack/react-form'
 import { useAppForm, TextField, NativeSelectField, TextareaField, CheckboxField, SubmitButton, FIELD_CLASS } from '../../../lib/app-form'
+import { parseRouteId } from '../../../lib/route-id'
 import { useServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
@@ -176,9 +177,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
   loader: {
     staleReloadMode: 'blocking',
     handler: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
-      const workspaceId = Number(params.workspaceId)
+      const workspaceId = parseRouteId(params.workspaceId)
       const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/catalog`
-      if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+      if (workspaceId === null) {
         return { status: 'denied' as const, context: null, csrf: '' }
       }
       // QUERY-17 + QUERY-10: catalog is critical page data, so the loader

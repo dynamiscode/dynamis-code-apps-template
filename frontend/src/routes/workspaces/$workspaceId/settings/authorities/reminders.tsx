@@ -1,5 +1,6 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
+import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -45,8 +46,8 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorities/reminders')({
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: reminder authority is critical page data, so await (no
     // .catch noop); a failed load propagates to the error boundary as
     // before. Loader input is { workspaceId } only — no validateSearch,

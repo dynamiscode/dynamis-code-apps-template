@@ -1,6 +1,7 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
@@ -59,8 +60,8 @@ saved: 'Configuración del espacio de trabajo guardada.',
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/general')({
   server: { handlers: { POST: ({ request, params }) => submitWorkspaceGeneralForm(request, params.workspaceId) } },
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     return context.queryClient.query(workspaceGeneralSettingsOptions({ workspaceId }))
   },

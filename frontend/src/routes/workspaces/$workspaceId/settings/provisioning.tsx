@@ -3,6 +3,7 @@ import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -85,9 +86,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisio
   head: () => ({ meta: [{ title: 'SCIM provisioning' }] }),
   server: { handlers: { POST: ({ request, params }) => handleProvisioningForm(request, params.workspaceId) } },
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/provisioning`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: provisioning is critical page data, so await (no .catch
     // noop); signed-out redirect guard preserved exactly as before.
     const result = await context.queryClient.query(workspaceProvisioningOptions({ workspaceId }))

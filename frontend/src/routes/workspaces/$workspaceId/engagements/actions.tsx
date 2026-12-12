@@ -4,6 +4,7 @@ import { Panel } from '../../../../components/ui/panel'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
@@ -125,8 +126,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actio
 
   loaderDeps: ({ search }: { search: ActionsSearch }) => search,
   loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: ActionsSearch; context: { queryClient: QueryClient } }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     const returnTo = buildHref(`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/actions`, deps, {}, serializeActions)
     // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
     // the queue is critical page data and a failed load propagates to

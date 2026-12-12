@@ -1,13 +1,14 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { Panel } from '../../../../components/ui/panel'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { goToLogin, throwSignedOut } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, type Locale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
@@ -81,9 +82,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/client-f
   gcTime: 60_000,
   shouldReload: false,
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/client-fields`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: custom fields is critical page data, so await (no
     // .catch noop); a failed load propagates to the error boundary as
     // before. Loader input is { workspaceId } only — no validateSearch,
@@ -127,7 +128,6 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   const { data: queryData } = useSuspenseQuery(clientFieldsOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const labels = useLabels(LABELS)
-  const router = useRouter()
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
@@ -168,25 +168,6 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
-  function showProblem(code: string | undefined, status: number, target: string) {
-    setErrorTarget('')
-    if (code === 'field-invalid') {
-      setError(labels.errorFieldLabel); setErrorTarget(target); return
-    }
-    if (code === 'option-invalid') {
-      setError(labels.errorOptionLabel); setErrorTarget(target); return
-    }
-    if (code === 'field-limit') { setError(labels.errorFieldLimit); return }
-    if (code === 'option-limit') { setError(labels.errorOptionLimit); return }
-    if (code === 'field-not-archived') { setError(labels.errorNotArchived); return }
-    if (code === 'field-archived') { setError(labels.errorFieldArchived); return }
-    if (code === 'field-not-found') {
-      setError(labels.failure); void queryClient.invalidateQueries({ queryKey: ['client-fields', { workspaceId }] }); return
-    }
-    if (status === 401) { void router.invalidate(); return }
-    setError(labels.failure)
-  }
-
   function clearNotice() {
     setError(null); setErrorTarget(''); setSaved(false)
   }
@@ -201,7 +182,25 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
         await queryClient.invalidateQueries({ queryKey: ['client-fields', { workspaceId }] })
         return true
       } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status, busyKey)
+        setErrorTarget('')
+        applyProblem({
+          problem: outcome.problem, status: outcome.status,
+          codeMap: {
+            'field-invalid': labels.errorFieldLabel,
+            'option-invalid': labels.errorOptionLabel,
+            'field-limit': labels.errorFieldLimit,
+            'option-limit': labels.errorOptionLimit,
+            'field-not-archived': labels.errorNotArchived,
+            'field-archived': labels.errorFieldArchived,
+            'field-not-found': labels.failure,
+          },
+          fallback: labels.failure, setError,
+          on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/client-fields`),
+          onMatch: ({ code }) => {
+            if (code === 'field-invalid' || code === 'option-invalid') setErrorTarget(busyKey)
+            if (code === 'field-not-found') void queryClient.invalidateQueries({ queryKey: ['client-fields', { workspaceId }] })
+          },
+        })
       } else {
         setError(labels.failure)
       }

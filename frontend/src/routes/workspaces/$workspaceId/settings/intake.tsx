@@ -3,6 +3,7 @@ import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
 import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
@@ -90,8 +91,8 @@ const LABELS = withCommonLabels({
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/intake')({
   server: { handlers: { POST: ({ request, params }) => handleIntakeSettingsForm(request, params.workspaceId) } },
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     // QUERY-10: this await is the mandatory prefetch for the component's useSuspenseQuery.
     return context.queryClient.query(intakeSettingsOptions({ workspaceId }))

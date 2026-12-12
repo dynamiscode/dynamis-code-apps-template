@@ -2,6 +2,7 @@ import { Alert } from '../../../../../../components/ui/alert'
 import { Badge } from '../../../../../../components/ui/badge'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../../lib/route-boundaries'
+import { parseRouteId } from '../../../../../../lib/route-id'
 import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib/locale'
 import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
@@ -95,8 +96,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   validateSearch: managementPresetsSearchSchema,
   loaderDeps: ({ search }) => ({ preset: search.preset }),
   loader: async ({ params, deps, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-10: this awaited query() is the mandatory prefetch for the
     // component's useSuspenseQuery; failure propagates as before.
     return context.queryClient.query(managementPresetsOptions({ workspaceId, preset: deps.preset }))

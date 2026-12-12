@@ -3,6 +3,7 @@ import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -84,9 +85,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitati
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/invitations-form')).handleInvitationsForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Invitations' }] }),
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: invitations is critical page data, so await (no .catch noop);
     // signed-out redirect guard preserved exactly as before.
     const result = await context.queryClient.query(workspaceInvitationsOptions({ workspaceId }))

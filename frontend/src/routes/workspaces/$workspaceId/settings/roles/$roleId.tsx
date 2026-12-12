@@ -5,6 +5,7 @@ import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
+import { parseRouteId } from '../../../../../lib/route-id'
 import { createLabels, withCommonLabels, useLocale, type Locale, useLabels } from '../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
@@ -126,8 +127,8 @@ const CONDITIONS = createLabels({
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles/$roleId')({
   head: () => ({ meta: [{ title: 'Roles' }] }),
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: role detail is critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
     // QUERY-10: this await is the mandatory prefetch for useSuspenseQuery.

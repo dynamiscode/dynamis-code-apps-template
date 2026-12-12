@@ -3,7 +3,8 @@ import { Button } from '../../../../../../components/ui/button'
 import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../../lib/route-boundaries'
-import { CsrfHidden } from '../../../../../../lib/app-form'
+import { parseRouteId } from '../../../../../../lib/route-id'
+import { applyProblem, CsrfHidden } from '../../../../../../lib/app-form'
 import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
 import { useSuspenseQuery } from '@tanstack/react-query'
@@ -60,9 +61,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../server/managed-workspaces-native')).handleManagedWorkspaceForm(request, Number(params.workspaceId), Number(params.targetId), 'features') } },
   validateSearch: managedFeaturesSearchSchema,
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    const targetId = Number(params.targetId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
+    const workspaceId = parseRouteId(params.workspaceId)
+    const targetId = parseRouteId(params.targetId)
+    if (workspaceId === null || targetId === null) {
       return { status: 'invalid-target' as const }
     }
     // QUERY-17: feature restrictions are critical page data, so await (no
@@ -144,13 +145,15 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
     // Resync from Go so the next attempt uses current revisions and state.
     const fresh = await loadManagedFeatures({ data: { workspaceId, targetId } })
     if (fresh.status === 'ok') setContext(fresh.context)
-    if (outcome.problem?.code === 'managed-feature-stale') {
-      setError(labels.stale)
-    } else if (outcome.problem?.code === 'managed-feature-unavailable') {
-      setError(labels.failed)
-    } else {
-      setError(outcome.problem?.detail ?? labels.failed)
-    }
+    applyProblem({
+      problem: outcome.problem, status: outcome.status,
+      codeMap: {
+        'managed-feature-stale': labels.stale,
+        'managed-feature-unavailable': labels.failed,
+      },
+      fallback: outcome.problem?.detail ?? labels.failed,
+      setError,
+    })
   }
 
   return (

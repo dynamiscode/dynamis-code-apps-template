@@ -4,6 +4,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-types'
 import { workspaceHomeOptions, type WorkspaceHomeView } from '../../../server/workspace-home'
 import { createLabels, withCommonLabels, useLabels } from '../../../lib/locale'
+import { parseRouteId } from '../../../lib/route-id'
 import { RoutePending, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 import { cn } from '../../../lib/utils'
@@ -34,8 +35,8 @@ const LABELS = withCommonLabels({
 export const Route = createFileRoute('/workspaces/$workspaceId/')({
   pendingComponent: RoutePending,
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: workspace home is critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
     return context.queryClient.query(workspaceHomeOptions({ workspaceId }))

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
+import { parseRouteId } from '../../../../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
@@ -171,9 +172,9 @@ const LABELS = withCommonLabels({
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId')({
   server: { handlers: { POST: ({ request, params }) => handleNativePresetApply(request, params.workspaceId, params.targetId) } },
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    const targetId = Number(params.targetId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
+    const workspaceId = parseRouteId(params.workspaceId)
+    const targetId = parseRouteId(params.targetId)
+    if (workspaceId === null || targetId === null) {
       return { status: 'invalid-target' as const }
     }
     // QUERY-10: this awaited query() is the mandatory prefetch for the

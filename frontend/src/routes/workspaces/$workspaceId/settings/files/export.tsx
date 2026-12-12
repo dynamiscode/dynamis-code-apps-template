@@ -1,6 +1,7 @@
 import { buttonVariants } from '../../../../../components/ui/button'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
+import { parseRouteId } from '../../../../../lib/route-id'
 import { createLabels, withCommonLabels, useLocale } from '../../../../../lib/locale'
 import { z } from 'zod'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
@@ -23,8 +24,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/files/ex
   validateSearch: filesExportSearchSchema,
   loaderDeps: ({ search }) => search,
   loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: { page: string }; context: { queryClient: QueryClient } }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'unavailable' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'unavailable' as const }
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     // Page identity (deps.page from validateSearch) is part of the query
     // key, so each page is its own cache entry.

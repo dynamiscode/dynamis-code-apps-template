@@ -1,13 +1,14 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { goToLogin, throwSignedOut } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
@@ -93,9 +94,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/engageme
   gcTime: 60_000,
   shouldReload: false,
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: engagement stages is critical page data, so await (no
     // .catch noop); a failed load propagates to the error boundary as
     // before. Loader input is { workspaceId } only — no validateSearch,
@@ -150,7 +151,6 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const locale = useLocale()
   const labels = LABELS[locale]
-  const router = useRouter()
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
@@ -183,7 +183,24 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
           setSaved(true)
           await queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
         } else if (outcome.problem) {
-          showProblem(outcome.problem.code, outcome.status, 'label')
+          setErrorTarget('')
+          applyProblem({
+            problem: outcome.problem, status: outcome.status,
+            codeMap: {
+              'stage-invalid': labels.invalid,
+              'stage-label-invalid': labels.invalidLabel,
+              'engagement-stages-stale': labels.stale,
+              'invalid-stage-move': labels.invalidMove,
+              'archive-confirmation-required': labels.archiveConfirmationRequired,
+            },
+            fallback: labels.failure, setError,
+            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`),
+            onMatch: ({ code }) => {
+              if (code === 'stage-invalid') setErrorTarget('label')
+              else if (code === 'stage-label-invalid') setErrorTarget('label')
+              else if (code === 'engagement-stages-stale' || code === 'invalid-stage-move') void queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
+            },
+          })
         } else {
           setError(labels.failure)
         }
@@ -204,7 +221,24 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
           setSaved(true)
           await queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
         } else if (outcome.problem) {
-          showProblem(outcome.problem.code, outcome.status, 'new')
+          setErrorTarget('')
+          applyProblem({
+            problem: outcome.problem, status: outcome.status,
+            codeMap: {
+              'stage-invalid': labels.invalid,
+              'stage-label-invalid': labels.invalidLabel,
+              'engagement-stages-stale': labels.stale,
+              'invalid-stage-move': labels.invalidMove,
+              'archive-confirmation-required': labels.archiveConfirmationRequired,
+            },
+            fallback: labels.failure, setError,
+            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`),
+            onMatch: ({ code }) => {
+              if (code === 'stage-invalid') setErrorTarget('new')
+              else if (code === 'stage-label-invalid') setErrorTarget('label')
+              else if (code === 'engagement-stages-stale' || code === 'invalid-stage-move') void queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
+            },
+          })
         } else {
           setError(labels.failure)
         }
@@ -228,7 +262,24 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
           setSaved(true)
           await queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
         } else if (outcome.problem) {
-          showProblem(outcome.problem.code, outcome.status, stage.id)
+          setErrorTarget('')
+          applyProblem({
+            problem: outcome.problem, status: outcome.status,
+            codeMap: {
+              'stage-invalid': labels.invalid,
+              'stage-label-invalid': labels.invalidLabel,
+              'engagement-stages-stale': labels.stale,
+              'invalid-stage-move': labels.invalidMove,
+              'archive-confirmation-required': labels.archiveConfirmationRequired,
+            },
+            fallback: labels.failure, setError,
+            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`),
+            onMatch: ({ code }) => {
+              if (code === 'stage-invalid') setErrorTarget(stage.id)
+              else if (code === 'stage-label-invalid') setErrorTarget('label')
+              else if (code === 'engagement-stages-stale' || code === 'invalid-stage-move') void queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
+            },
+          })
         } else {
           setError(labels.failure)
         }
@@ -263,7 +314,24 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
             await queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
           }
         } else if (outcome.problem) {
-          showProblem(outcome.problem.code, outcome.status, stage.id)
+          setErrorTarget('')
+          applyProblem({
+            problem: outcome.problem, status: outcome.status,
+            codeMap: {
+              'stage-invalid': labels.invalid,
+              'stage-label-invalid': labels.invalidLabel,
+              'engagement-stages-stale': labels.stale,
+              'invalid-stage-move': labels.invalidMove,
+              'archive-confirmation-required': labels.archiveConfirmationRequired,
+            },
+            fallback: labels.failure, setError,
+            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`),
+            onMatch: ({ code }) => {
+              if (code === 'stage-invalid') setErrorTarget(stage.id)
+              else if (code === 'stage-label-invalid') setErrorTarget('label')
+              else if (code === 'engagement-stages-stale' || code === 'invalid-stage-move') void queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
+            },
+          })
         } else {
           setError(labels.failure)
         }
@@ -292,27 +360,6 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
   const hasArchived = stages.some((stage) => stage.archived)
   const visible = stages.filter((stage) => stage.archived === showArchived)
   const groupOf = (kind: StageKind) => visible.filter((stage) => stage.kind === kind)
-
-  function showProblem(code: string | undefined, status: number, target: string) {
-    setErrorTarget('')
-    if (code === 'stage-invalid') {
-      setError(labels.invalid); setErrorTarget(target); return
-    }
-    if (code === 'stage-label-invalid') {
-      setError(labels.invalidLabel); setErrorTarget('label'); return
-    }
-    if (code === 'engagement-stages-stale') {
-      setError(labels.stale); void queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] }); return
-    }
-    if (code === 'invalid-stage-move') {
-      setError(labels.invalidMove); void queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] }); return
-    }
-    if (code === 'archive-confirmation-required') {
-      setError(labels.archiveConfirmationRequired); return
-    }
-    if (status === 401) { void router.invalidate(); return }
-    setError(labels.failure)
-  }
 
   function clearNotice() {
     setError(null); setErrorTarget(''); setSaved(false)

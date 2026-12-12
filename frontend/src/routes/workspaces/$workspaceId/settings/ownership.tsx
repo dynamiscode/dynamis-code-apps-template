@@ -3,6 +3,7 @@ import { Button } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
@@ -119,9 +120,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownershi
   head: () => ({ meta: [{ title: 'Ownership and membership' }] }),
   validateSearch: ownershipSearchSchema,
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/ownership`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: ownership is critical page data, so await (no .catch noop);
     // signed-out redirect guard preserved exactly as before.
     const result = await context.queryClient.query(workspaceOwnershipOptions({ workspaceId }))

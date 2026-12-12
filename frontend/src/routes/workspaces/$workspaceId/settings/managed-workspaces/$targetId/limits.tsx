@@ -3,6 +3,7 @@ import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
+import { parseRouteId } from '../../../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
@@ -83,9 +84,9 @@ export const Route = createFileRoute(
   pendingComponent: RoutePending,
   server: { handlers: { POST: ({ request, params }) => handleManagedControlsForm(request, params.workspaceId, params.targetId, 'limits') } },
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    const targetId = Number(params.targetId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
+    const workspaceId = parseRouteId(params.workspaceId)
+    const targetId = parseRouteId(params.targetId)
+    if (workspaceId === null || targetId === null) {
       return { status: 'invalid-target' as const }
     }
     return context.queryClient.query(managedLimitsOptions({ workspaceId, targetId }))

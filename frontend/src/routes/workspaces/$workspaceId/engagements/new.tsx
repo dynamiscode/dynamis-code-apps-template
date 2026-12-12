@@ -9,6 +9,7 @@ import { useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-qu
 import { z } from 'zod'
 import { useAsyncDebouncer } from '@tanstack/react-pacer'
 import { applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { createNewEngagement, handleNewEngagementPost, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 import { withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
@@ -89,9 +90,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')
   validateSearch: newEngagementSearchSchema,
   loaderDeps: ({ search }) => ({ client: search.client, q: search.q, page: search.page }),
   loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: { client?: string; q?: string; page?: number }; context: { queryClient: QueryClient } }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/new`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     const result = await context.queryClient.query(newEngagementOptions({ workspaceId, client: deps.client, q: deps.q, page: deps.page }))
     if (result.status === 'signed-out') {

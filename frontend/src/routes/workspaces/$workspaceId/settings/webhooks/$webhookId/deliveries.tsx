@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { parseRouteId } from '../../../../../../lib/route-id'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLocale, useLabels, formatDateTimeMedium } from '../../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
@@ -82,8 +83,8 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries')({
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0 || params.webhookId.length === 0) {
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null || params.webhookId.length === 0) {
       return { status: 'invalid' as const }
     }
     // QUERY-17: deliveries are critical page data, so await (no .catch

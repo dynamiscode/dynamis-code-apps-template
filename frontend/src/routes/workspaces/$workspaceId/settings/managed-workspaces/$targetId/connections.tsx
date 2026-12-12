@@ -3,6 +3,7 @@ import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { parseRouteId } from '../../../../../../lib/route-id'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
@@ -78,9 +79,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../server/managed-workspaces-native')).handleManagedWorkspaceForm(request, Number(params.workspaceId), Number(params.targetId), 'connections') } },
   validateSearch: managedConnectionsSearchSchema,
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    const targetId = Number(params.targetId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
+    const workspaceId = parseRouteId(params.workspaceId)
+    const targetId = parseRouteId(params.targetId)
+    if (workspaceId === null || targetId === null) {
       return { status: 'invalid-target' as const }
     }
     // QUERY-17: managed connections are critical page data, so await (no

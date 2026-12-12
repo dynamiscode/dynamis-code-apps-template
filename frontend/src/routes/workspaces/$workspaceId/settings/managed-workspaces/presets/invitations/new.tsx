@@ -4,13 +4,14 @@ import { Input } from '../../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
+import { parseRouteId } from '../../../../../../../lib/route-id'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLabels } from '../../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
+import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView, type PresetProblem } from '../../../../../../../server/preset-invitations'
+import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView } from '../../../../../../../server/preset-invitations'
 import { z } from 'zod'
 import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../../../lib/table-classes'
 
@@ -80,8 +81,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../../server/preset-invitation-form')).handlePresetInvitationForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Send a preset invitation' }] }),
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-10: this awaited query() is the mandatory prefetch for the
     // component's useSuspenseQuery; failure propagates as before.
     return context.queryClient.query(presetInvitationOptions({ workspaceId }))
@@ -189,7 +190,19 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       const outcome = await reviewPresetInvitation({ data: { workspaceId: context.workspaceId, body: { email: value.email, controls }, csrf } })
       if (outcome.result) {
         setReview({ email: value.email, controls, reviewToken: outcome.result.reviewToken })
-      } else showProblem(outcome.problem)
+      } else {
+        setStale(false)
+        setFields(outcome.problem?.fields ?? {})
+        applyProblem({
+          problem: outcome.problem, status: outcome.status,
+          codeMap: { 'review-stale': labels.stale },
+          fallback: outcome.problem?.detail ?? labels.checkFields,
+          setError,
+          onMatch: ({ code }) => {
+            if (code === 'review-stale') { setReview(null); setStale(true) }
+          },
+        })
+      }
     },
   }))
   const submitting = submitBusy !== null
@@ -205,15 +218,6 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   function resetDraft() {
     form.reset()
     setFields({}); setError(null); setStale(false); setReview(null); setSent(null)
-  }
-
-  function showProblem(problem: PresetProblem | null) {
-    setFields(problem?.fields ?? {})
-    if (problem?.code === 'review-stale') {
-      setReview(null); setStale(true); setError(null)
-    } else {
-      setStale(false); setError(problem?.detail ?? labels.checkFields)
-    }
   }
 
   function cascadePreset(preset: PresetInvitationPreset) {
@@ -260,7 +264,19 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
         form.setFieldValue('limits', blankLimits())
         form.setFieldValue('features', {})
         form.setFieldValue('connection', '')
-      } else showProblem(outcome.problem)
+      } else {
+        setStale(false)
+        setFields(outcome.problem?.fields ?? {})
+        applyProblem({
+          problem: outcome.problem, status: outcome.status,
+          codeMap: { 'review-stale': labels.stale },
+          fallback: outcome.problem?.detail ?? labels.checkFields,
+          setError,
+          onMatch: ({ code }) => {
+            if (code === 'review-stale') { setReview(null); setStale(true) }
+          },
+        })
+      }
     } finally { setSending(false) }
   }
 

@@ -6,11 +6,12 @@ import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
-import { throwSignedOut } from '../../../../../lib/auth-redirects'
+import { parseRouteId } from '../../../../../lib/route-id'
+import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../../lib/locale'
-import { CsrfHidden, FIELD_CLASS } from '../../../../../lib/app-form'
+import { applyProblem, CsrfHidden, FIELD_CLASS } from '../../../../../lib/app-form'
 import {
   createWorkspaceWebhook,
   deleteWorkspaceWebhook,
@@ -97,9 +98,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks
   head: () => ({ meta: [{ title: 'Webhooks' }] }),
   server: { handlers: { POST: ({ request, params }) => handleWebhookForm(request, params.workspaceId) } },
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: webhooks list is critical page data (incl. CSRF for the
     // A13 form), so await (no .catch noop); signed-out redirect preserved.
     // QUERY-10: this await is also the mandatory prefetch for
@@ -142,7 +143,6 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   const params = Route.useParams()
   const locale = useLocale()
   const labels = LABELS[locale]
-  const router = useRouter()
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
   const secretRef = useRef<HTMLInputElement>(null)
@@ -184,17 +184,31 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
             return undefined
           }
           createOutcomeRef.current = { kind: 'failed' }
-          const code = outcome.problem?.code
-          if (code === 'webhook-name-invalid') { setError(labels.checkFields); return { fields: { name: labels.nameInvalid } } }
-          if (code === 'webhook-url-invalid') { setError(labels.checkFields); return { fields: { url: labels.urlInvalid } } }
-          if (code === 'webhook-events-invalid') { setError(labels.checkFields); return { fields: { events: labels.eventsInvalid } } }
-          if (code === 'webhook-token-invalid') { setError(labels.checkFields); return { fields: { tokenId: labels.tokenInvalid } } }
-          if (code === 'webhook-secret-key-missing') setError(labels.secretKeyMissing)
-          else if (code === 'webhook-limit-reached') setError(labels.limitReached)
-          else if (code === 'webhook-not-found') { setError(labels.notFound); void queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] }) }
-          else if (outcome.status === 401) void router.invalidate()
-          else setError(labels.failure)
-          return undefined
+          let capturedFields: Record<string, string> = {}
+          applyProblem({
+            problem: outcome.problem, status: outcome.status,
+            codeMap: {
+              'webhook-name-invalid': labels.checkFields,
+              'webhook-url-invalid': labels.checkFields,
+              'webhook-events-invalid': labels.checkFields,
+              'webhook-token-invalid': labels.checkFields,
+              'webhook-secret-key-missing': labels.secretKeyMissing,
+              'webhook-limit-reached': labels.limitReached,
+              'webhook-not-found': labels.notFound,
+            },
+            fieldMap: { name: labels.nameInvalid, url: labels.urlInvalid, events: labels.eventsInvalid, tokenId: labels.tokenInvalid },
+            setFieldErrors: (errors) => { capturedFields = errors },
+            fallback: labels.failure, setError,
+            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks`),
+            onMatch: ({ code }) => {
+              if (code === 'webhook-name-invalid') capturedFields = { name: labels.nameInvalid }
+              else if (code === 'webhook-url-invalid') capturedFields = { url: labels.urlInvalid }
+              else if (code === 'webhook-events-invalid') capturedFields = { events: labels.eventsInvalid }
+              else if (code === 'webhook-token-invalid') capturedFields = { tokenId: labels.tokenInvalid }
+              else if (code === 'webhook-not-found') void queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] })
+            },
+          })
+          return Object.keys(capturedFields).length > 0 ? { fields: capturedFields } : undefined
         } catch {
           createOutcomeRef.current = { kind: 'failed' }
           setError(labels.failure)
@@ -234,19 +248,6 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
     }
   }
 
-  function showProblem(code: string | undefined, status: number) {
-    setFields({})
-    if (code === 'webhook-name-invalid') { setFields({ name: labels.nameInvalid }); setError(labels.checkFields); return }
-    if (code === 'webhook-url-invalid') { setFields({ url: labels.urlInvalid }); setError(labels.checkFields); return }
-    if (code === 'webhook-events-invalid') { setFields({ events: labels.eventsInvalid }); setError(labels.checkFields); return }
-    if (code === 'webhook-token-invalid') { setFields({ tokenId: labels.tokenInvalid }); setError(labels.checkFields); return }
-    if (code === 'webhook-secret-key-missing') { setError(labels.secretKeyMissing); return }
-    if (code === 'webhook-limit-reached') { setError(labels.limitReached); return }
-    if (code === 'webhook-not-found') { setError(labels.notFound); void queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] }); return }
-    if (status === 401) { void router.invalidate(); return }
-    setError(labels.failure)
-  }
-
   async function onRotate(item: WorkspaceWebhookItem) {
     setBusy(item.id); setError(null); setSecret(''); setCopied(false); setConfirmRotateId('')
     try {
@@ -255,7 +256,29 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
         setSecret(outcome.result.secret)
         await queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] })
       } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status)
+        applyProblem({
+          problem: outcome.problem, status: outcome.status,
+          codeMap: {
+            'webhook-name-invalid': labels.checkFields,
+            'webhook-url-invalid': labels.checkFields,
+            'webhook-events-invalid': labels.checkFields,
+            'webhook-token-invalid': labels.checkFields,
+            'webhook-secret-key-missing': labels.secretKeyMissing,
+            'webhook-limit-reached': labels.limitReached,
+            'webhook-not-found': labels.notFound,
+          },
+          fieldMap: { name: labels.nameInvalid, url: labels.urlInvalid, events: labels.eventsInvalid, tokenId: labels.tokenInvalid },
+          setFieldErrors: setFields,
+          fallback: labels.failure, setError,
+          on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks`),
+          onMatch: ({ code }) => {
+            if (code === 'webhook-name-invalid') setFields({ name: labels.nameInvalid })
+            else if (code === 'webhook-url-invalid') setFields({ url: labels.urlInvalid })
+            else if (code === 'webhook-events-invalid') setFields({ events: labels.eventsInvalid })
+            else if (code === 'webhook-token-invalid') setFields({ tokenId: labels.tokenInvalid })
+            else if (code === 'webhook-not-found') void queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] })
+          },
+        })
       } else {
         setError(labels.failure)
       }
@@ -276,7 +299,29 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
         if (outcome.problem.code === 'webhook-delete-confirmation-required') {
           setError(labels.deleteConfirmationRequired)
         } else {
-          showProblem(outcome.problem.code, outcome.status)
+          applyProblem({
+            problem: outcome.problem, status: outcome.status,
+            codeMap: {
+              'webhook-name-invalid': labels.checkFields,
+              'webhook-url-invalid': labels.checkFields,
+              'webhook-events-invalid': labels.checkFields,
+              'webhook-token-invalid': labels.checkFields,
+              'webhook-secret-key-missing': labels.secretKeyMissing,
+              'webhook-limit-reached': labels.limitReached,
+              'webhook-not-found': labels.notFound,
+            },
+            fieldMap: { name: labels.nameInvalid, url: labels.urlInvalid, events: labels.eventsInvalid, tokenId: labels.tokenInvalid },
+            setFieldErrors: setFields,
+            fallback: labels.failure, setError,
+            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks`),
+            onMatch: ({ code }) => {
+              if (code === 'webhook-name-invalid') setFields({ name: labels.nameInvalid })
+              else if (code === 'webhook-url-invalid') setFields({ url: labels.urlInvalid })
+              else if (code === 'webhook-events-invalid') setFields({ events: labels.eventsInvalid })
+              else if (code === 'webhook-token-invalid') setFields({ tokenId: labels.tokenInvalid })
+              else if (code === 'webhook-not-found') void queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] })
+            },
+          })
         }
       } else {
         setError(labels.failure)

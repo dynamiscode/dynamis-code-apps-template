@@ -1,5 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { MUTED_TEXT } from '../../../../lib/table-classes'
+import { parseRouteId } from '../../../../lib/route-id'
 import { NativeSelect } from '../../../../components/ui/native-select'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -187,9 +188,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
   validateSearch: filesSearchSchema,
   loaderDeps: ({ search }: { search: FilesSearch }) => search,
   loader: async ({ params, deps, location, context }: { params: { workspaceId: string }; deps: FilesSearch; location: { searchStr: string }; context: { queryClient: QueryClient } }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/files`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { page: { status: 'denied' as const }, saved: null }
+    if (workspaceId === null) return { page: { status: 'denied' as const }, saved: null }
     // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
     // files is critical page data and a failed load propagates to the
     // error boundary as before. The suspense read in the component

@@ -1,6 +1,7 @@
 import { buttonVariants } from '../../../../components/ui/button'
 import { Link, Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
+import { parseRouteId } from '../../../../lib/route-id'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
@@ -49,8 +50,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles')(
   gcTime: 60_000,
   shouldReload: false,
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: roles list is critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
     // ROUTER-17 route staleTime/gcTime/shouldReload above stay unchanged:

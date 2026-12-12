@@ -1,11 +1,13 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, CsrfHidden, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { applyProblem, busyFormOptions, CsrfHidden, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { goToLogin } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { saveWorkspaceCurrencies, workspaceCurrenciesOptions, type WorkspaceCurrenciesView } from '../../../../server/workspace-currencies'
@@ -61,8 +63,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/currenci
   server: { handlers: { POST: ({ request, params }) => submitWorkspaceCurrenciesForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Currencies' }] }),
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: currency settings is critical page data, so await (no
     // .catch noop); a failed load propagates to the error boundary as
     // before. Loader input is { workspaceId } only — no validateSearch,
@@ -106,7 +108,6 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   const initialDefault = context?.currencies.find((c) => c.default)?.code ?? ''
   const workspaceId = context?.workspaceId ?? 0
   const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/currencies`)
   const [query, setQuery] = useState('')
   const [errorKind, setErrorKind] = useState<'invalid' | 'in-use' | 'stale' | 'denied' | 'failure' | null>(null)
   const [saved, setSaved] = useState(false)
@@ -120,13 +121,22 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       const contextCanRead = context?.canRead ?? false
       try {
         const result = await saveWorkspaceCurrencies({ data: { workspaceId, csrf: csrfToken, revision: value.baselineRevision, current: contextCanRead ? value.rows.map((r) => ({ code: r.code, decimals: r.decimals, default: r.default })) : [], defaultCode: value.makeNewDefault ? '__new' : contextCanRead ? value.defaultCode : '', removeCodes: contextCanRead ? value.removeCodes : [], newCode: value.newCode } })
-        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-        if (result.problem) {
-          if (result.problem.code === 'currency-conflict') { setErrorKind('stale'); await queryClient.invalidateQueries({ queryKey: ['workspace-currencies', { workspaceId: routeWorkspaceId }] }) }
-          else if (result.problem.code === 'currency-invalid') setErrorKind('invalid')
-          else if (result.problem.code === 'currency-in-use') setErrorKind('in-use')
-          else if (result.problem.code === 'currencies-denied') setErrorKind('denied')
-          else setErrorKind('failure')
+        if (result.problem || result.status === 401) {
+          applyProblem({
+            problem: result.problem, status: result.status,
+            codeMap: {
+              'currency-conflict': 'stale',
+              'currency-invalid': 'invalid',
+              'currency-in-use': 'in-use',
+              'currencies-denied': 'denied',
+            },
+            fallback: 'failure',
+            setError: (kind) => setErrorKind(kind as 'invalid' | 'in-use' | 'stale' | 'denied' | 'failure'),
+            on401: () => goToLogin(`/workspaces/${workspaceId}/settings/currencies`),
+            onMatch: ({ code }) => {
+              if (code === 'currency-conflict') void queryClient.invalidateQueries({ queryKey: ['workspace-currencies', { workspaceId: routeWorkspaceId }] })
+            },
+          })
           return
         }
         if (result.currencies) {

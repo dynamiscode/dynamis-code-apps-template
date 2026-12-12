@@ -7,6 +7,7 @@ import { useSelector } from '@tanstack/react-form'
 import { z } from 'zod'
 import { Button, buttonVariants } from '../../../components/ui/button'
 import { applyProblem, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
+import { parseRouteId } from '../../../lib/route-id'
 import {
   bookWorkspaceScheduling,
   createWorkspaceSchedulingResource,
@@ -117,9 +118,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
   validateSearch: z.object({ saved: z.literal('1').optional().catch(undefined).prefault(undefined) }),
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: scheduling is critical page data, so await (no .catch noop);
     // a failed load propagates to the error boundary as before.
     const result = await context.queryClient.query(workspaceSchedulingOptions({ workspaceId }))

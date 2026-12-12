@@ -1,11 +1,12 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { Button } from '../../../../../components/ui/button'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
+import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
+import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
-import { throwSignedOut } from '../../../../../lib/auth-redirects'
+import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, type Locale, useLabels } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -58,9 +59,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/transact
   head: () => ({ meta: [{ title: 'Manage expense categories' }] }),
   server: { handlers: { POST: ({ request, params }) => handleExpenseCategoryForm(request, params.workspaceId) } },
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: expense categories are critical page data, so await (no
     // .catch noop); a failed load propagates to the error boundary as
     // before. Signed-out redirect preserved exactly, now on the
@@ -104,7 +105,6 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   const { data: queryData } = useSuspenseQuery(expenseCategoriesOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const labels = useLabels(LABELS)
-  const router = useRouter()
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
@@ -129,7 +129,21 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
           setSaved(true)
           await queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
         } else if (outcome.problem) {
-          showProblem(outcome.problem.code, outcome.status, 'new')
+          setErrorTarget('')
+          applyProblem({
+            problem: outcome.problem, status: outcome.status,
+            codeMap: {
+              'category-invalid': labels.invalid,
+              'category-duplicate': labels.duplicate,
+              'category-not-found': labels.invalid,
+            },
+            fallback: labels.failure, setError,
+            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`),
+            onMatch: ({ code }) => {
+              if (code === 'category-invalid' || code === 'category-duplicate' || code === 'category-not-found') setErrorTarget('new')
+              if (code === 'category-not-found') void queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
+            },
+          })
         } else {
           setError(labels.failure)
         }
@@ -147,21 +161,6 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   }
 
 
-  function showProblem(code: string | undefined, status: number, target: string) {
-    setErrorTarget('')
-    if (code === 'category-invalid') {
-      setError(labels.invalid); setErrorTarget(target); return
-    }
-    if (code === 'category-duplicate') {
-      setError(labels.duplicate); setErrorTarget(target); return
-    }
-    if (code === 'category-not-found') {
-      setError(labels.invalid); setErrorTarget(target); void queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] }); return
-    }
-    if (status === 401) { void router.invalidate(); return }
-    setError(labels.failure)
-  }
-
   function clearNotice() {
     setError(null); setErrorTarget(''); setSaved(false); setConfirmArchiveId('')
   }
@@ -177,7 +176,21 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
         setSaved(true)
         await queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
       } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status, item.id)
+        setErrorTarget('')
+        applyProblem({
+          problem: outcome.problem, status: outcome.status,
+          codeMap: {
+            'category-invalid': labels.invalid,
+            'category-duplicate': labels.duplicate,
+            'category-not-found': labels.invalid,
+          },
+          fallback: labels.failure, setError,
+          on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`),
+          onMatch: ({ code }) => {
+            if (code === 'category-invalid' || code === 'category-duplicate' || code === 'category-not-found') setErrorTarget(item.id)
+            if (code === 'category-not-found') void queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
+          },
+        })
       } else {
         setError(labels.failure)
       }
@@ -197,7 +210,21 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
         setSaved(true)
         await queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
       } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status, item.id)
+        setErrorTarget('')
+        applyProblem({
+          problem: outcome.problem, status: outcome.status,
+          codeMap: {
+            'category-invalid': labels.invalid,
+            'category-duplicate': labels.duplicate,
+            'category-not-found': labels.invalid,
+          },
+          fallback: labels.failure, setError,
+          on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`),
+          onMatch: ({ code }) => {
+            if (code === 'category-invalid' || code === 'category-duplicate' || code === 'category-not-found') setErrorTarget(item.id)
+            if (code === 'category-not-found') void queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
+          },
+        })
       } else {
         setError(labels.failure)
       }

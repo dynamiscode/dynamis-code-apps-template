@@ -2,6 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
 import { createFileRoute } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
@@ -81,9 +82,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion
   head: () => ({ meta: [{ title: 'Delete workspace' }] }),
   server: { handlers: { POST: ({ request, params }) => handleWorkspaceDeletionNative(request, params.workspaceId) } },
   loader: async ({ params, context }) => {
-    const workspaceId = Number(params.workspaceId)
+    const workspaceId = parseRouteId(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/deletion`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: deletion preview is critical page data, so await (no
     // .catch noop); a failed load propagates to the error boundary as
     // before, and signed-out keeps its redirect exactly. Loader input is
