@@ -212,10 +212,10 @@ expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/catalog" 
 expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 405
 
 (cd "$work/full/frontend" && npm ci && npm run build)
-(cd "$work/full/frontend" && PORT=3001 HOST=127.0.0.1 PUBLIC_ORIGIN=http://127.0.0.1:3001 PRIVATE_UI_API_URL=http://127.0.0.1:8086 PRIVATE_UI_SERVICE_CREDENTIAL=scaffold-smoke-service-token exec node .output/server/index.mjs >"$work/frontend.log" 2>&1) &
+(cd "$work/full/frontend" && PUBLIC_ORIGIN=http://127.0.0.1:3001 PRIVATE_UI_API_URL=http://127.0.0.1:8086 PRIVATE_UI_SERVICE_CREDENTIAL=scaffold-smoke-service-token npm run dev -- --host 127.0.0.1 --port 3001 >"$work/frontend.log" 2>&1) &
 front_pid=$!
 for attempt in $(seq 1 600); do
-  if curl --fail --silent --max-time 30 http://127.0.0.1:3001/ >"$work/frontend-response"; then break; fi
+  if curl --fail --silent --max-time 30 http://127.0.0.1:3001/ >"$work/frontend-response" && grep -q 'Cue Ledger' "$work/frontend-response" 2>/dev/null; then break; fi
   kill -0 "$front_pid" 2>/dev/null || { cat "$work/frontend.log" >&2; exit 1; }
   sleep 0.25
 done
