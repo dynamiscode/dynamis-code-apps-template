@@ -150,11 +150,11 @@ function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactN
   }
 
   return (
-    <div ref={rootRef} className="relative" onKeyDown={onItemKeyDown}>
+    <div ref={rootRef} className="relative min-w-0" onKeyDown={onItemKeyDown}>
       <button
         ref={buttonRef}
         type="button"
-        className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11' })}
+        className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 min-w-0 max-w-full shrink' })}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
@@ -385,8 +385,8 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
       </a>
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-background px-3 shadow-sm">
-        <div className="flex min-w-0 items-center gap-1">
+      <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between bg-background px-3 shadow-sm">
+        <div className="flex w-full min-w-0 items-center gap-1 sm:w-auto">
           <button
             ref={toggleRef}
             type="button"
@@ -398,9 +398,9 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           >
             <span aria-hidden="true">☰</span>
           </button>
-          <BrandMark className="text-primary" />
+          <span className="hidden sm:inline-flex"><BrandMark className="text-primary" /></span>
           {current && shell.workspaces.length > 1 ? (
-            <Menu buttonLabel={<>{current.name} <span aria-hidden="true">▾</span></>}>
+            <Menu buttonLabel={<><span className="min-w-0 truncate">{current.name}</span> <span aria-hidden="true">▾</span></>}>
               <li className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">{labels.switchWorkspace}</li>
               {shell.workspaces.map((workspace) => (
                 <li key={workspace.id}>
@@ -419,12 +419,12 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
               ))}
             </Menu>
           ) : current ? (
-            <Link className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 max-w-[55vw] justify-start truncate text-base font-bold' })} to="/workspaces/$workspaceId" params={{ workspaceId: String(current.id) }}>
-              {current.name}
+            <Link className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 min-w-0 max-w-full shrink justify-start text-base font-bold' })} to="/workspaces/$workspaceId" params={{ workspaceId: String(current.id) }}>
+              <span className="truncate">{current.name}</span>
             </Link>
           ) : null}
         </div>
-        <div className="flex items-center justify-end">
+        <div className="flex w-full shrink-0 items-center justify-end sm:w-auto">
           {mutating > 0 ? (
             <span role="status" className="mr-2 inline-flex items-center">
               <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-primary" />

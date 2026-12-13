@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { RoutePending } from '../../../../lib/route-boundaries'
+import { RoutePending, TableRouteError } from '../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../lib/route-id'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
@@ -21,7 +21,7 @@ const LABELS = withCommonLabels({
     eyebrow: 'Data & activity',
     title: 'Audit history',
     description: 'Shows up to 100 recent workspace events. Payment method IDs are shown; other target IDs, metadata, request details, and source addresses are hidden.',
-    time: 'Time',
+    time: 'Time (UTC)',
     event: 'Event',
     actor: 'Actor',
     authMethod: 'Authentication',
@@ -33,6 +33,7 @@ const LABELS = withCommonLabels({
     scrollHelp: 'Scroll horizontally, or focus the table and use the arrow keys.',
     outcomeSuccess: 'Success',
     outcomeFailure: 'Failed',
+    outcomeDenied: 'Denied',
     categoryName: 'Expense category',
     categoryBefore: 'Previous category name',
     categoryAfter: 'New category name',
@@ -45,7 +46,7 @@ const LABELS = withCommonLabels({
     eyebrow: 'Datos y actividad',
     title: 'Historial de auditoría',
     description: 'Muestra hasta 100 eventos recientes del espacio de trabajo. Se muestran los identificadores de métodos de pago; se ocultan otros identificadores de destino, los metadatos, los detalles de solicitud y las direcciones de origen.',
-    time: 'Hora',
+    time: 'Hora (UTC)',
     event: 'Evento',
     actor: 'Actor',
     authMethod: 'Autenticación',
@@ -57,6 +58,7 @@ const LABELS = withCommonLabels({
     scrollHelp: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
     outcomeSuccess: 'Correcto',
     outcomeFailure: 'Fallido',
+    outcomeDenied: 'Denegado',
     categoryName: 'Categoría de gasto',
     categoryBefore: 'Nombre anterior de la categoría',
     categoryAfter: 'Nuevo nombre de la categoría',
@@ -71,6 +73,7 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/audit')({
   pendingComponent: RoutePending,
+  errorComponent: TableRouteError,
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const, events: [] }
@@ -144,6 +147,7 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
   function outcomeLabel(event: AuditHistoryEvent): string {
     if (event.outcome === 'success') return labels.outcomeSuccess
     if (event.outcome === 'failure') return labels.outcomeFailure
+    if (event.outcome === 'denied') return labels.outcomeDenied
     return event.outcome
   }
 
@@ -259,7 +263,7 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
                       {row.getAllCells().map((cell) => (
                         <td
                           key={cell.id}
-                          className={cell.column.id === 'time' ? undefined : 'max-w-64 whitespace-normal wrap-anywhere'}
+                          className={cell.column.id === 'time' ? 'min-w-40' : 'min-w-32 max-w-64 whitespace-normal wrap-anywhere'}
                         >
                           <table.FlexRender cell={cell} />
                         </td>

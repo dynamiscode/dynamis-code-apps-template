@@ -1,8 +1,9 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { RoutePending, TableRouteError } from '../../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../../lib/route-id'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLocale, useLabels, formatDateTimeMedium } from '../../../../../../lib/locale'
+import { formatNumber } from '../../../../../../lib/format'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
@@ -35,6 +36,9 @@ const LABELS = withCommonLabels({
     pending: 'Pending',
     deliveredStatus: 'Delivered',
     failed: 'Failed',
+    noResponse: 'No response',
+    notDelivered: 'Not delivered',
+    noError: 'No error',
     'error-authorization-unavailable': 'Delivery authorization unavailable. Check the credential and its permissions.',
     'error-secret-unavailable': 'Signing secret unavailable. Check the server encryption configuration.',
     'error-request-invalid': 'The delivery request is invalid. Check the endpoint settings.',
@@ -64,6 +68,9 @@ const LABELS = withCommonLabels({
     pending: 'Pendiente',
     deliveredStatus: 'Entregado',
     failed: 'Fallido',
+    noResponse: 'Sin respuesta',
+    notDelivered: 'No entregado',
+    noError: 'Sin error',
     'error-authorization-unavailable': 'Autorización de entrega no disponible. Comprueba la credencial y sus permisos.',
     'error-secret-unavailable': 'Secreto de firma no disponible. Comprueba la configuración de cifrado del servidor.',
     'error-request-invalid': 'La solicitud de entrega no es válida. Comprueba la configuración del endpoint.',
@@ -99,6 +106,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks
     }))
   },
   pendingComponent: RoutePending,
+  errorComponent: TableRouteError,
   component: WebhookDeliveriesPage,
 })
 
@@ -181,13 +189,13 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
       id: 'attempts',
       header: labels.attempts,
       accessorFn: (delivery) => delivery.attemptCount,
-      cell: ({ row }) => row.original.attemptCount,
+      cell: ({ row }) => formatNumber(row.original.attemptCount, locale),
     },
     {
       id: 'httpStatus',
       header: labels.httpStatus,
       accessorFn: (delivery) => delivery.lastStatusCode,
-      cell: ({ row }) => row.original.lastStatusCode ?? '—',
+      cell: ({ row }) => row.original.lastStatusCode ?? labels.noResponse,
     },
     {
       id: 'created',
@@ -199,13 +207,13 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
       id: 'delivered',
       header: labels.delivered,
       accessorFn: (delivery) => delivery.deliveredAt,
-      cell: ({ row }) => row.original.deliveredAt ? formatDateTimeMedium(locale, row.original.deliveredAt) : '—',
+      cell: ({ row }) => row.original.deliveredAt ? formatDateTimeMedium(locale, row.original.deliveredAt) : labels.notDelivered,
     },
     {
       id: 'error',
       header: labels.error,
       accessorFn: (delivery) => delivery.lastErrorKey,
-      cell: ({ row }) => row.original.lastErrorKey ? labels[`error-${row.original.lastErrorKey}`] : '—',
+      cell: ({ row }) => row.original.lastErrorKey ? labels[`error-${row.original.lastErrorKey}`] : labels.noError,
     },
   ]
 

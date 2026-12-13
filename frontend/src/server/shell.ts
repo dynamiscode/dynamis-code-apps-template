@@ -15,11 +15,19 @@ export const loadShellContext = createServerFn({ method: 'GET' }).middleware([se
   .validator((input: { workspaceId?: number }) => input)
   .handler(async ({ data, context }): Promise<ShellLoadResult> => {
     const query = data.workspaceId ? `?workspaceId=${data.workspaceId}` : ''
-    const result = await loadAuthedGet<ShellContext>(
+    const options = { onUnauthorized: () => clearSessionCookies() }
+    let result = await loadAuthedGet<ShellContext>(
       context,
-      { path: `/_internal/ui/v1/shell-context${query}`, errorMessage: 'Unable to load shell context' },
-      { onUnauthorized: () => clearSessionCookies() },
+      { path: `/_internal/ui/v1/shell-context${query}`, deniedStatuses: data.workspaceId ? [403] : [], errorMessage: 'Unable to load shell context' },
+      options,
     )
+    if (result.status === 'denied' && data.workspaceId) {
+      result = await loadAuthedGet<ShellContext>(
+        context,
+        { path: '/_internal/ui/v1/shell-context', errorMessage: 'Unable to load shell context' },
+        options,
+      )
+    }
     if (result.status !== 'ok') return { shell: null, csrf: null, locale: localeFromAcceptLanguage(getRequestHeader('accept-language')) }
     return { shell: result.data, csrf: context.csrfCookie, locale: result.data.user.locale === 'es' ? 'es' : 'en' }
   })

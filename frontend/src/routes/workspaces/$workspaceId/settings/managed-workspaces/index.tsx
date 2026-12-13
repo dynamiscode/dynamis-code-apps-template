@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { RoutePending } from '../../../../../lib/route-boundaries'
+import { RoutePending, TableRouteError } from '../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { createLabels, withCommonLabels, useLocale, useLabels } from '../../../../../lib/locale'
+import { createLabels, withCommonLabels, useLocale, useLabels, formatTime } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
@@ -23,7 +23,7 @@ const LABELS = withCommonLabels({
     denied: 'Managed workspaces not available',    workspaces: 'Managed workspaces', emptyWorkspaces: 'No managed workspaces yet.',
     descendants: 'Other managed descendants (read only)',
     invitations: 'Workspace creation invitations', emptyInvitations: 'No creation invitations yet.',
-    invitationsScroll: 'Scroll horizontally to see all invitation details.',
+    invitationsScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
     invitationsTable: 'Workspace creation invitations table',
     email: 'Email', status: 'Status', expires: 'Expires',
     status_accepted: 'Accepted', status_declined: 'Declined', status_expired: 'Expired', status_pending: 'Pending', status_revoked: 'Revoked',
@@ -39,7 +39,7 @@ const LABELS = withCommonLabels({
     denied: 'Espacios de trabajo gestionados no disponibles',    workspaces: 'Espacios de trabajo gestionados', emptyWorkspaces: 'Todavía no hay espacios de trabajo gestionados.',
     descendants: 'Otros descendientes gestionados (solo lectura)',
     invitations: 'Invitaciones para crear espacios de trabajo', emptyInvitations: 'Todavía no hay invitaciones de creación.',
-    invitationsScroll: 'Desplázate horizontalmente para ver todos los detalles de las invitaciones.',
+    invitationsScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
     invitationsTable: 'Tabla de invitaciones para crear espacios de trabajo',
     email: 'Correo electrónico', status: 'Estado', expires: 'Vence',
     status_accepted: 'Aceptada', status_declined: 'Rechazada', status_expired: 'Caducada', status_pending: 'Pendiente', status_revoked: 'Revocada',
@@ -56,6 +56,7 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/')({
   pendingComponent: RoutePending,
+  errorComponent: TableRouteError,
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
@@ -103,7 +104,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
 
   const statusLabel = (invitation: ManagedInvitationSummary): string => labels[`status_${invitation.status}`] ?? invitation.status
   const expiresLabel = (invitation: ManagedInvitationSummary): string =>
-    new Date(invitation.expiresAt).toLocaleString(locale === 'es' ? 'es' : 'en')
+    formatTime(locale, invitation.expiresAt)
 
   const managedInvitationColumns: ColumnDef<ManagedInvitationsTableFeatures, ManagedInvitationSummary>[] = [
     {
@@ -211,6 +212,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
             <p id="managed-invitations-scroll" className="mt-2 text-sm text-muted-foreground">{labels.invitationsScroll}</p>
             <div className="mt-2 max-w-full overflow-x-auto" role="region" aria-label={labels.invitationsTable} aria-describedby="managed-invitations-scroll" tabIndex={0}>
               <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
+                <caption className="sr-only">{labels.invitations}</caption>
                 <thead>
                   <tr>
                     {table.getHeaderGroups()[0]?.headers.map((header) => (

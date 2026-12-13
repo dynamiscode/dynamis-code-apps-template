@@ -66,4 +66,29 @@ func TestFileListMatchModes(t *testing.T) {
 	if got := count(""); got != 0 {
 		t.Fatalf("default = %d files, want 0", got)
 	}
+
+	first, err := service.Upload(ctx, actor, owner.WorkspaceID, "tie-a.txt", strings.NewReader("same"), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := service.Upload(ctx, actor, owner.WorkspaceID, "tie-b.txt", strings.NewReader("same"), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		descending bool
+		want       []File
+	}{
+		{false, []File{first, second}},
+		{true, []File{second, first}},
+	} {
+		for index, want := range tc.want {
+			page, err := service.ListPage(ctx, actor, owner.WorkspaceID, ListInput{
+				Search: "tie", Sort: "size", Descending: tc.descending, Limit: 1, Page: index + 1,
+			})
+			if err != nil || page.Total != 2 || len(page.Files) != 1 || page.Files[0].ID != want.ID {
+				t.Fatalf("descending=%t page=%d: %+v, %v; want file %v, total 2", tc.descending, index+1, page, err, want.ID)
+			}
+		}
+	}
 }

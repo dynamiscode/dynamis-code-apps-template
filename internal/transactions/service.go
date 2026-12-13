@@ -62,6 +62,7 @@ type Entry struct {
 	CategoryName      string            `json:"categoryName"`
 	Note              string            `json:"note"`
 	CreatedBy         identity.UserID   `json:"createdBy"`
+	OwnEntry          bool              `json:"-"`
 	CreatedAt         time.Time         `json:"createdAt"`
 	VoidedBy          identity.UserID   `json:"voidedBy,omitempty"`
 	VoidedAt          string            `json:"voidedAt,omitempty"`

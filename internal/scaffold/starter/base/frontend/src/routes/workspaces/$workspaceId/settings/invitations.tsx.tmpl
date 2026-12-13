@@ -1,4 +1,5 @@
 import { cardClass } from '../../../../components/ui/card'
+import { invitationFieldErrors } from '../../../../lib/invitation-errors'
 import { Table } from '../../../../components/ui/table'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../components/ui/alert'
@@ -226,7 +227,7 @@ function WorkspaceInvitationsPage() {
       }
       const code = result.problem?.code
       setProcessed(false)
-      const resultFields = result.problem?.fields ?? {}
+      const resultFields = invitationFieldErrors(result.problem, locale)
       setFields(resultFields)
       if (Object.keys(resultFields).length > 0) setError(labels.checkFields)
       else if (code === 'invitation-active') setError(labels.activeExists)

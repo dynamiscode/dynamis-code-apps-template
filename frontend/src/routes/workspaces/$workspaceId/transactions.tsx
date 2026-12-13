@@ -23,12 +23,12 @@ import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 import { FilterPanel } from '../../../components/FilterPanel'
 import { withCommonLabels, useLocale } from '../../../lib/locale'
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '../../../lib/format'
-import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
-import { sortingFromSearch, pageCount as pageCountFor } from '../../../lib/table-helpers'
+import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
+import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../lib/table-helpers'
 import { goToLogin } from '../../../lib/auth-redirects'
 import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
-import { Plus, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronsUpDown, Plus, Wallet } from 'lucide-react'
 import { StatCard } from '../../../components/charts'
 import { cn } from '../../../lib/utils'
 import { HiddenInputs } from '../../../lib/search-hidden-inputs'
@@ -76,6 +76,7 @@ const LABELS = withCommonLabels({
   noCategory: 'No category',
   client: 'Client',
   noClient: 'No client',
+  unavailable: 'Not available',
   searchClients: 'Search clients (optional)',
   entryId: 'Entry ID',
   date: 'Date',
@@ -90,16 +91,20 @@ const LABELS = withCommonLabels({
     "Enter an amount in the currency's usual units. For unsupported currency codes, choose whole minor units instead.",
   currency: 'Currency',
   note: 'Note',
+  noNote: 'No note',
   advancedOptions: 'Advanced options',
   create: 'Record entry',
   entries: 'Entries',
+  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   summaryTotals: 'Totals by currency',
   summaryNote: 'Totals exclude voided entries and are shown separately for each currency.',
   statusVoided: 'Voided',
+  statusNotVoided: 'Not voided',
   empty: 'No entries yet. Record an entry to get started.',
   filterEmpty: 'No entries match these filters on this page.',
   previous: 'Previous',
   next: 'Next',
+  pageOf: 'Page {page} of {pages}',
   detailsActions: 'Details and actions',
   resizeColumn: 'Resize column',
   closeDetails: 'Close details',
@@ -139,7 +144,7 @@ const LABELS = withCommonLabels({
   methodCard: 'Card',
   methodCheck: 'Check',
   methodTransfer: 'Transfer',
-  createOnlyNote: 'You can record entries, but you cannot view the entry list.',
+  createOnlyNote: 'You can record entries, but you cannot view existing entries.',
   readOnly: 'You can view transactions you have access to.',
   correctionRefundOf: 'Refund of',
   correctionReplaces: 'Replaces',
@@ -153,6 +158,7 @@ const LABELS = withCommonLabels({
   orderDesc: 'Descending',
 }, {
   title: 'Transacciones',
+  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   home: 'Ir al inicio',
   denied: 'Las transacciones no están disponibles.',
   deniedBody: 'No tienes permiso para registrar o ver transacciones en este espacio de trabajo.',
@@ -172,6 +178,7 @@ const LABELS = withCommonLabels({
   noCategory: 'Sin categoría',
   client: 'Cliente',
   noClient: 'Sin cliente',
+  unavailable: 'No disponible',
   searchClients: 'Buscar clientes (opcional)',
   entryId: 'ID de movimiento',
   date: 'Fecha',
@@ -186,16 +193,19 @@ const LABELS = withCommonLabels({
     'Introduce el importe en las unidades habituales de la moneda. Para códigos no admitidos, elige unidades menores enteras.',
   currency: 'Moneda',
   note: 'Nota',
+  noNote: 'Sin nota',
   advancedOptions: 'Opciones avanzadas',
   create: 'Registrar movimiento',
   entries: 'Movimientos',
   summaryTotals: 'Totales por moneda',
   summaryNote: 'Los totales excluyen los movimientos anulados y se muestran por separado para cada moneda.',
   statusVoided: 'Anulado',
+  statusNotVoided: 'No anulado',
   empty: 'Aún no hay movimientos. Registra uno para comenzar.',
   filterEmpty: 'No hay movimientos que coincidan con estos filtros en esta página.',
   previous: 'Anterior',
   next: 'Siguiente',
+  pageOf: 'Página {page} de {pages}',
   detailsActions: 'Detalles y acciones',
   resizeColumn: 'Redimensionar columna',
   closeDetails: 'Cerrar detalles',
@@ -235,7 +245,7 @@ const LABELS = withCommonLabels({
   methodCard: 'Tarjeta',
   methodCheck: 'Cheque',
   methodTransfer: 'Transferencia',
-  createOnlyNote: 'Puedes registrar movimientos, pero no puedes ver la lista de movimientos.',
+  createOnlyNote: 'Puedes registrar movimientos, pero no puedes ver los movimientos existentes.',
   readOnly: 'Puedes ver las transacciones a las que tienes acceso.',
   correctionRefundOf: 'Reembolso de',
   correctionReplaces: 'Sustituye a',
@@ -326,11 +336,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
       const saved = page.status === 'ok' && page.context.mode !== 'create-only' ? await savedPromise : null
       const resolved = resolveDefaultListView(saved, location.searchStr)
       if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/transactions?${resolved.redirectQuery}` })
+      if (page.status === 'ok' && page.context.mode !== 'create-only') {
+        const href = pageRecoveryHref(`/workspaces/${params.workspaceId}/transactions`, location.searchStr, deps.page, page.total, page.limit)
+        if (href) throw redirect({ href })
+      }
       return { page, saved: resolved.result }
     },
   },
   pendingComponent: RoutePending,
-  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
+  errorComponent: TableRouteError,
   component: WorkspaceTransactionsPage,
 })
 
@@ -343,7 +357,7 @@ function searchFor(search: TransactionsSearch, overrides: Partial<TransactionsSe
   return merged
 }
 
-function methodLabel(labels: Record<string, string>, method: TransactionMethod): string {
+function methodLabel(labels: Record<string, string>, method: Pick<TransactionMethod, 'id' | 'name'>): string {
   if (method.name !== method.id) return method.name
   switch (method.id) {
     case 'cash':
@@ -620,6 +634,7 @@ function WorkspaceTransactionsPage() {
   const { data } = useSuspenseQuery(
     workspaceTransactionsOptions(transactionsQueryFor(Number(routeWorkspaceId), search)),
   )
+  usePageRecovery(search.page, data.status === 'ok' && data.context.mode !== 'create-only' ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
   const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
   const [actionError, setActionError] = useState<string | null>(null)
@@ -774,7 +789,9 @@ function WorkspaceTransactionsPage() {
     // Accessors stay raw (ISO dates sort/filter correctly); formatting is
     // display-only in the cell renderer.
     cell: ({ getValue, row }) =>
-      column.key === 'direction'
+      column.key === 'method'
+        ? methodLabel(labels, { id: row.original.paymentMethod, name: row.original.paymentMethodName || row.original.paymentMethod })
+        : column.key === 'direction'
         ? getValue() === 'in'
           ? labels.moneyIn
           : labels.moneyOut
@@ -785,8 +802,14 @@ function WorkspaceTransactionsPage() {
             : column.key === 'status'
               ? getValue()
                 ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span>
-                : null
-              : getValue(),
+                : labels.statusNotVoided
+              : column.key === 'category'
+                ? getValue() || labels.unavailable
+                : column.key === 'client'
+                  ? getValue() || labels.unavailable
+                  : column.key === 'note'
+                    ? getValue() || labels.noNote
+                    : getValue(),
   }))
   const seededPagination: PaginationState = {
     pageIndex:
@@ -805,6 +828,7 @@ function WorkspaceTransactionsPage() {
   const table = useServerTable({
     features: transactionsTableFeatures,
     columns: tableColumns,
+    getRowId: (row) => row.id,
     data: data.status === 'ok' ? data.entries : [],
     rowCount: data.status === 'ok' ? data.total : 0,
     sorting: sortingFromSearch(search, SORTABLE_TRANSACTION_KEYS, { descUnlessAsc: true }),
@@ -888,11 +912,10 @@ function WorkspaceTransactionsPage() {
   // facet dropdown — a hidden input preserves any active filter value.
   const hasMethodFacet = filterMethods.length > 0
   const hasCategoryFacet = txns.categories.length > 0
-  // Facet counts arrive per dimension; a dimension Go omits (degraded) or
-  // leaves empty renders plain option labels — never guessed counts.
+  // An omitted dimension has no counts; a present dimension omits zero buckets.
   const facetLabel = (dim: string, value: string, label: string) => {
-    const facet = txns.facets?.[dim]?.find((f) => f.value === value)
-    return facet ? `${label} (${facet.count})` : label
+    const facet = txns.facets?.[dim]
+    return facet ? `${label} (${facet.find((entry) => entry.value === value)?.count ?? 0})` : label
   }
   const methodFacetLabel = (m: TransactionMethod) => {
     const label = methodLabel(labels, m)
@@ -900,7 +923,7 @@ function WorkspaceTransactionsPage() {
     // Facet values are payment_method names (= method ids in Go); the name
     // fallback covers any display-name/id drift.
     const facet = facets?.find((f) => f.value === m.id) ?? facets?.find((f) => f.value === m.name)
-    return facet ? `${label} (${facet.count})` : label
+    return facets ? `${label} (${facet?.count ?? 0})` : label
   }
   // category_id/client_id facet "" = entries with none: no filter value can
   // select that bucket ("" means All), so it renders as a disabled option.
@@ -922,6 +945,7 @@ function WorkspaceTransactionsPage() {
       search.category_id ||
       search.client_id ||
       search.entry_id ||
+      search.refund_of_entry_id ||
       search.from ||
       search.to,
   )
@@ -931,7 +955,7 @@ function WorkspaceTransactionsPage() {
       ? [{ id: 'direction', text: `${labels.direction}: ${search.direction === 'in' ? labels.moneyIn : search.direction === 'out' ? labels.moneyOut : search.direction}`, search: searchFor(search, { direction: undefined, page: 1 }) }]
       : []),
     ...(search.payment_method
-      ? [{ id: 'payment_method', text: `${labels.method}: ${methodLabel(labels, filterMethods.find((m) => m.id === search.payment_method) ?? { id: search.payment_method, name: search.payment_method, enabled: true })}`, search: searchFor(search, { payment_method: undefined, page: 1 }) }]
+      ? [{ id: 'payment_method', text: `${labels.method}: ${methodLabel(labels, filterMethods.find((m) => m.id === search.payment_method) ?? { id: search.payment_method, name: search.payment_method })}`, search: searchFor(search, { payment_method: undefined, page: 1 }) }]
       : []),
     ...(search.category_id
       ? [{ id: 'category_id', text: `${labels.category}: ${txns.categories.find((c) => c.id === search.category_id)?.name ?? search.category_id}`, search: searchFor(search, { category_id: undefined, page: 1 }) }]
@@ -941,6 +965,9 @@ function WorkspaceTransactionsPage() {
       : []),
     ...(search.entry_id
       ? [{ id: 'entry_id', text: `${labels.entryId}: ${search.entry_id}`, search: searchFor(search, { entry_id: undefined, page: 1 }) }]
+      : []),
+    ...(search.refund_of_entry_id
+      ? [{ id: 'refund_of_entry_id', text: `${labels.originalRefund}: ${search.refund_of_entry_id}`, search: searchFor(search, { refund_of_entry_id: undefined, page: 1 }) }]
       : []),
     ...(search.from
       ? [{ id: 'from', text: `${labels.fromDate}: ${search.from}`, search: searchFor(search, { from: undefined, page: 1 }) }]
@@ -1090,7 +1117,7 @@ function WorkspaceTransactionsPage() {
 
   const sortLink = (key: string) => {
     const current = search.sort ?? ''
-    const order = current === key && search.order !== 'desc' ? 'desc' : 'asc'
+    const order = current === key && search.order === 'asc' ? 'desc' : 'asc'
     return searchFor(search, { sort: key, order, page: undefined })
   }
 
@@ -1222,14 +1249,14 @@ function WorkspaceTransactionsPage() {
                   className="mt-1 min-h-11 w-full sm:w-auto"
                 />
               </div>
-              <HiddenInputs fields={[['direction', search.direction], ['payment_method', search.payment_method], ['category_id', search.category_id], ['client_id', search.client_id], ['entry_id', search.entry_id], ['from', search.from], ['to', search.to], ['sort', search.sort], ['order', search.order], ['limit', search.limit]]} />
+              <HiddenInputs fields={[['direction', search.direction], ['payment_method', search.payment_method], ['category_id', search.category_id], ['client_id', search.client_id], ['entry_id', search.entry_id], ['refund_of_entry_id', search.refund_of_entry_id], ['from', search.from], ['to', search.to], ['sort', search.sort], ['order', search.order], ['limit', search.limit], ['details', search.details], ['client_q', search.client_q], ['client_page', search.client_page]]} />
               <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
                 {labels.search}
               </button>
             </form>
             <FilterPanel count={filterCount} labels={{ filters: labels.filters }}>
             <form method="get" action={basePath} className="flex flex-col gap-4 p-4">
-              <HiddenInputs fields={[['q', search.q], ['limit', search.limit]]} />
+              <HiddenInputs fields={[['q', search.q], ['limit', search.limit], ['refund_of_entry_id', search.refund_of_entry_id], ['details', search.details], ['client_q', search.client_q], ['client_page', search.client_page]]} />
               <div className="flex flex-wrap items-end gap-2">
                 <div>
                   <label htmlFor="txn-sort" className="block font-medium">{labels.sort}</label>
@@ -1390,7 +1417,6 @@ function WorkspaceTransactionsPage() {
                       from: undefined,
                       to: undefined,
                       page: undefined,
-                      details: undefined,
                     })}
                   >
                     {labels.clearFilters}
@@ -1417,10 +1443,13 @@ function WorkspaceTransactionsPage() {
             {formatNumber(txns.total, locale)}
           </p>
           {txns.entries.length === 0 ? (
-            <EmptyState as="p" className="mt-3 text-sm text-muted-foreground" description={hasFilters ? labels.filterEmpty : labels.empty} />
+            <EmptyState as="p" role="status" className="mt-3 text-sm text-muted-foreground" description={hasFilters ? labels.filterEmpty : labels.empty} />
           ) : (
-            <div className="mt-3 overflow-x-auto rounded-lg border border-border bg-surface shadow-card">
-              <table className={`table-fixed w-full text-left text-sm [&_th]:p-[var(--row-pad,0.75rem)] [&_td]:p-[var(--row-pad,0.75rem)] [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)}`}>
+            <>
+            <p id="transactions-table-scroll" className="mt-3 text-sm text-muted-foreground">{labels.tableScroll}</p>
+            <div className="mt-3 max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} aria-describedby="transactions-table-scroll" tabIndex={0}>
+              <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm [&_th]:p-[var(--row-pad,0.75rem)] [&_td]:p-[var(--row-pad,0.75rem)] [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)}`}>
+                <caption className="sr-only">{labels.entries}</caption>
                 <colgroup>
                   {flatHeaders.map((header) => (
                     <col key={header.id} style={{ width: header.getSize() }} />
@@ -1432,14 +1461,21 @@ function WorkspaceTransactionsPage() {
                     {flatHeaders.map((header) => (
                       <th
                         key={header.id}
-                        className={header.column.getIsPinned() === 'start' ? 'sticky left-0 z-20 bg-background' : 'relative'}
+                        scope="col"
+                        aria-sort={SORTABLE_TRANSACTION_KEYS.includes(header.column.id) && search.sort === header.column.id ? (search.order === 'asc' ? 'ascending' : 'descending') : undefined}
+                        className={cn(header.column.getIsPinned() === 'start' ? 'md:sticky md:left-0 md:z-20 bg-background' : 'relative', header.column.id === 'amount' && 'text-right tabular-nums')}
                         style={{ width: header.getSize() }}
                       >
                         {header.column.id === 'description' ? (
                           <table.FlexRender header={header} />
                         ) : (
-                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`}>
+                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`} className="inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                             <table.FlexRender header={header} />
+                            {search.sort === header.column.id ? (
+                              search.order === 'asc' ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />
+                            ) : (
+                              <ChevronsUpDown size={12} aria-hidden="true" className="text-muted-foreground" />
+                            )}
                           </Link>
                         )}
                         {/* TABLE-14 handle: sibling of the sort link, so a
@@ -1482,7 +1518,7 @@ function WorkspaceTransactionsPage() {
                         ) : null}
                       </th>
                     ))}
-                    <th>{labels.detailsActions}</th>
+                    <th scope="col">{labels.detailsActions}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1493,7 +1529,7 @@ function WorkspaceTransactionsPage() {
                         {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => (
                           <td
                             key={cell.id}
-                            className={cell.column.getIsPinned() === 'start' ? 'sticky left-0 z-10 bg-background' : undefined}
+                            className={cn(cell.column.getIsPinned() === 'start' && 'md:sticky md:left-0 md:z-10 bg-background', cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
                             style={{ width: cell.column.getSize() }}
                           >
                             <table.FlexRender cell={cell} />
@@ -1515,6 +1551,7 @@ function WorkspaceTransactionsPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
           {pageCount > 1 ? (
             <nav aria-label={labels.title} className="mt-4 flex flex-wrap items-center gap-4">
@@ -1529,7 +1566,7 @@ function WorkspaceTransactionsPage() {
                 </Link>
               ) : null}
               <span className="text-sm">
-                {formatNumber(page, locale)} / {formatNumber(pageCount, locale)}
+                {labels.pageOf.replace('{page}', formatNumber(page, locale)).replace('{pages}', formatNumber(pageCount, locale))}
               </span>
               {page < pageCount ? (
                 <Link
@@ -1585,15 +1622,15 @@ function WorkspaceTransactionsPage() {
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.method}</dt>
-                <dd>{detail.paymentMethodName || detail.paymentMethod}</dd>
+                <dd>{methodLabel(labels, { id: detail.paymentMethod, name: detail.paymentMethodName || detail.paymentMethod })}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.category}</dt>
-                <dd>{detail.categoryName || labels.noCategory}</dd>
+                <dd>{detail.categoryName || labels.unavailable}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.client}</dt>
-                <dd>{detail.clientName || labels.noClient}</dd>
+                <dd>{detail.clientName || labels.unavailable}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.note}</dt>

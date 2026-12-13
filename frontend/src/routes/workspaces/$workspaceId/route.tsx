@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute } from '@tanstack/react-router'
+import { Outlet, createFileRoute, notFound } from '@tanstack/react-router'
 import { throwSignedOut } from '../../../lib/auth-redirects'
 import { z } from 'zod'
 
@@ -30,9 +30,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId')({
     stringify: (params) => ({ workspaceId: params.workspaceId }),
   },
   validateSearch: workspaceSearchSchema,
-  beforeLoad: ({ context, location }) => {
+  beforeLoad: ({ context, location, params }) => {
     if (!context.shell) {
       throwSignedOut({ returnTo: `${location.pathname}${location.searchStr}` })
+    }
+    if (!context.shell.workspaces.some((workspace) => String(workspace.id) === params.workspaceId)) {
+      throw notFound()
     }
   },
   component: WorkspaceLayout,

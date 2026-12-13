@@ -4,10 +4,11 @@ import { Button } from '../../../../components/ui/button'
 import { InviteSharePanel } from '../../../../components/InviteSharePanel'
 import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
+import { invitationFieldErrors } from '../../../../lib/invitation-errors'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
-import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
@@ -51,9 +52,9 @@ const LABELS = withCommonLabels({
     copyLink: 'Copy this invitation link', copy: 'Copy', copied: 'Copied',
     processed: 'The request was processed. If email delivery is unavailable, an invitation reader can share the link.',
     activeExists: 'An active invitation already exists for this email. Resend or revoke the pending invitation instead.',
-    stale: 'This invitation is no longer available for that action. The list has been refreshed.',
+    stale: 'This invitation is no longer available for that action. Invitations have been refreshed.',
     confirmRequired: 'Confirm invitation revocation to continue.',
-    failure: 'The invitation could not be processed. Review the current list and try again.',
+    failure: 'The invitation could not be processed. Review the current invitations and try again.',
     checkFields: 'Check the highlighted fields, then try again.',
     restored: 'Your unsent invitation was restored.', discardDraft: 'Discard changes',
 }, {
@@ -72,9 +73,9 @@ const LABELS = withCommonLabels({
     copyLink: 'Copia este enlace de invitación', copy: 'Copiar', copied: 'Copiado',
     processed: 'La solicitud se procesó. Si no se puede enviar el correo, una persona con acceso a las invitaciones puede compartir el enlace.',
     activeExists: 'Ya existe una invitación activa para este correo. Reenvía o revoca la invitación pendiente.',
-    stale: 'Esta invitación ya no está disponible para esa acción. La lista se actualizó.',
+    stale: 'Esta invitación ya no está disponible para esa acción. Las invitaciones se actualizaron.',
     confirmRequired: 'Confirma la revocación de la invitación para continuar.',
-    failure: 'No se pudo procesar la invitación. Revisa la lista actual e inténtalo de nuevo.',
+    failure: 'No se pudo procesar la invitación. Revisa las invitaciones actuales e inténtalo de nuevo.',
     checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
     restored: 'Se restauró tu invitación sin enviar.', discardDraft: 'Descartar cambios',
   })
@@ -102,6 +103,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitati
     return result
   },
   pendingComponent: RoutePending,
+  errorComponent: TableRouteError,
   component: WorkspaceInvitationsPage,
 })
 
@@ -379,7 +381,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
       setError,
       problemText: (problem) => {
         setProcessed(false)
-        const resultFields = problem?.fields ?? {}
+        const resultFields = invitationFieldErrors(problem, locale)
         setFields(resultFields)
         if (Object.keys(resultFields).length > 0) return labels.checkFields
         return showProblem(problem, {

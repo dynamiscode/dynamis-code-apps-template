@@ -403,6 +403,9 @@ function WorkspaceClientsPage() {
       const bi = order.indexOf(b.key)
       return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
     })
+  const desktopColumns = shownColumns.some((column) => column.key === 'displayName')
+    ? shownColumns
+    : [columnDefs[0]!, ...shownColumns]
 
   function onAddFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -748,7 +751,7 @@ function WorkspaceClientsPage() {
               <Table className="w-full" aria-label={labels.title}>
                 <thead>
                   <tr>
-                    {shownColumns.map((column) => {
+                    {desktopColumns.map((column) => {
                       const active = search.sort === column.key
                       const direction = active ? (search.order === 'desc' ? 'descending' : 'ascending') : undefined
                       return (
@@ -767,16 +770,16 @@ function WorkspaceClientsPage() {
                 <tbody>
                   {context.clients.map((client) => (
                     <tr key={client.id}>
-                      {shownColumns.map((column, index) => (
+                      {desktopColumns.map((column) => (
                         <td key={column.key}>
-                          {index === 0 ? (
+                          {column.key === 'displayName' ? (
                             <a className="text-primary underline underline-offset-4" href={`${base}/clients/${client.id}`}>
                               {column.render(client)}
                             </a>
                           ) : (
                             column.render(client)
                           )}
-                          {index === 0 && client.archivedAt ? (
+                          {column.key === 'displayName' && client.archivedAt ? (
                             <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium ml-2">{labels.archived}</span>
                           ) : null}
                         </td>

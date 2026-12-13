@@ -2,7 +2,7 @@ import { Checkbox } from './ui/checkbox'
 import { badgeVariants } from './ui/badge'
 import { Input as ShadcnInput } from './ui/input'
 import { buttonVariants } from './ui/button'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { mutateWorkspaceListView } from '../server/list-views'
 import type { ListViewsContext } from '../server/private-ui-types'
 
@@ -141,7 +141,16 @@ export function ListViewSwitcher({
       if (result.status === 'ok') {
         setContext(result.context)
       } else if (result.status === 'applied' && result.applied) {
-        onApplied(result.applied.query)
+        const applied = result.applied
+        setContext((previous) => {
+          if (!previous) return previous
+          const visible = { ...previous.visible }
+          for (const [key, value] of Object.entries(applied.visible ?? {})) {
+            if (Object.hasOwn(visible, key)) visible[key] = value
+          }
+          return { ...previous, visible, order: (applied.order ?? []).filter((key) => Object.hasOwn(visible, key)) }
+        })
+        onApplied(applied.query)
       } else if (result.status === 'error') {
         setError(result.problem?.detail ?? labels.saveFailed)
       } else {
@@ -152,6 +161,16 @@ export function ListViewSwitcher({
     } finally {
       setBusy(false)
     }
+  }
+
+  function onSwitcherKeyDown(event: KeyboardEvent<HTMLDetailsElement>) {
+    if (event.key !== 'Escape' || !(event.target instanceof Element)) return
+    const panel = event.target.closest('details[open]')
+    if (!(panel instanceof HTMLDetailsElement) || !event.currentTarget.contains(panel)) return
+    event.preventDefault()
+    event.stopPropagation()
+    panel.open = false
+    panel.querySelector('summary')?.focus()
   }
 
   function onCreate(event: FormEvent<HTMLFormElement>) {
@@ -246,16 +265,16 @@ export function ListViewSwitcher({
         </form> : null}
       </details>
     </noscript>
-    <details className="relative inline-block saved-views-enhanced">
-      <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} aria-label={labels.title}>
+    <details className="relative inline-block saved-views-enhanced" onKeyDown={onSwitcherKeyDown}>
+      <summary className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 max-w-full text-left pointer-coarse:h-auto' })} aria-label={labels.title}>
         {labels.title}
         {context?.views.some((view) => sameQuery(view.query, currentQuery)) ? (
-          <span className={badgeVariants({ variant: 'default' })}>
+          <span className={badgeVariants({ variant: 'default', className: 'min-w-0 whitespace-normal [overflow-wrap:anywhere]' })}>
             {context.views.find((view) => sameQuery(view.query, currentQuery))?.name}
           </span>
         ) : null}
       </summary>
-      <div className={`absolute ${listKey === 'clients' ? 'right-0' : 'left-0'} z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-sm border border-border bg-background p-3 shadow-lg sm:left-auto sm:right-0`}>
+      <div className="fixed inset-x-4 z-10 max-h-[75vh] overflow-y-auto rounded-sm border border-border bg-background p-3 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:w-80 sm:max-w-[90vw]">
         <p className="text-sm">{labels.intro}</p>
         {error ? (
           <p role="alert" className="mt-2 text-sm text-destructive">
@@ -327,11 +346,11 @@ export function ListViewSwitcher({
                     <div className="flex flex-wrap items-center gap-1">
                       <button
                         type="button"
-                        className={buttonVariants({ variant: 'ghost', className: `min-h-11 flex-1 justify-start ${applied ? 'bg-muted font-bold' : ''}` })}
+                        className={buttonVariants({ variant: 'ghost', className: `h-auto min-h-11 min-w-0 flex-1 flex-wrap justify-start text-left pointer-coarse:h-auto ${applied ? 'bg-muted font-bold' : ''}` })}
                         disabled={busy}
                         onClick={() => void mutate('apply', view.id)}
                       >
-                        {view.name}
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{view.name}</span>
                         {applied ? <span className={badgeVariants({ variant: 'default' })}>{labels.applied}</span> : null}
                         {view.default ? <span className={badgeVariants({ variant: 'outline' })}>{labels.default}</span> : null}
                         {view.shared ? <span className={badgeVariants({ variant: 'outline' })}>{labels.shared}</span> : null}

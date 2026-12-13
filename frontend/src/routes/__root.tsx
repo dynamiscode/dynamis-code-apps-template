@@ -1,8 +1,8 @@
-import type { QueryClient } from '@tanstack/react-query'
+import { type QueryClient } from '@tanstack/react-query'
 import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext, useRouter } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AppShell } from '../components/AppShell'
-import { Button, buttonVariants } from '../components/ui/button'
+import { buttonVariants } from '../components/ui/button'
 import { eyebrowClass, headingPageClass } from '../lib/table-classes'
 import { loadShellContext } from '../server/shell'
 import { useWebMCP } from '../webmcp'
@@ -70,16 +70,20 @@ function workspaceIdFrom(pathname: string, search: Record<string, unknown>): num
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
-function RootError({ error, reset }: { error: Error; reset?: () => void }) {
+function RootError() {
   return (
     <main id="main-content" className="mx-auto flex max-w-xl flex-col gap-4 p-6" role="alert">
-      <h1 className={headingPageClass}>Something went wrong</h1>
-      <p className="text-sm text-muted-foreground">{error.message || 'Unable to load this page. Please try again.'}</p>
-      {reset ? (
-        <Button type="button" className="mt-4" onClick={reset}>
-          Try again
-        </Button>
-      ) : null}
+      <div lang="en">
+        <h1 className={headingPageClass}>Unable to load this page</h1>
+        <p className="text-sm text-muted-foreground">Check your connection and try again.</p>
+      </div>
+      <div lang="es">
+        <p className={headingPageClass}>No se pudo cargar la página</p>
+        <p className="text-sm text-muted-foreground">Comprueba tu conexión y vuelve a intentarlo.</p>
+      </div>
+      <a className={buttonVariants({ className: 'mt-4' })} href="">
+        <span lang="en">Try again</span><span aria-hidden="true"> / </span><span lang="es">Volver a intentar</span>
+      </a>
     </main>
   )
 }
@@ -115,7 +119,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       <span className="sr-only">Loading…</span>
     </main>
   ),
-  errorComponent: ({ error, reset }) => <RootError error={error instanceof Error ? error : new Error('Unable to load this page.')} reset={reset} />,
+  errorComponent: RootError,
   notFoundComponent: () => (
     <main id="main-content" className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
       <p className={eyebrowClass}>404</p>

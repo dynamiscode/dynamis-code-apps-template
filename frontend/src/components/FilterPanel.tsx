@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { badgeVariants } from './ui/badge'
 import { buttonVariants } from './ui/button'
 
@@ -12,6 +12,7 @@ type FilterPanelProps = {
 export function FilterPanel({ count, labels, children, className }: FilterPanelProps) {
   const detailsRef = useRef<HTMLDetailsElement>(null)
   const summaryRef = useRef<HTMLElement>(null)
+  const [draftVersion, setDraftVersion] = useState(0)
 
   useEffect(() => {
     if (typeof document === 'undefined') return
@@ -37,7 +38,13 @@ export function FilterPanel({ count, labels, children, className }: FilterPanelP
   }, [])
 
   return (
-    <details ref={detailsRef} className={`relative self-end${className ? ` ${className}` : ''}`}>
+    <details
+      ref={detailsRef}
+      onToggle={(event) => {
+        if (!event.currentTarget.open) setDraftVersion((version) => version + 1)
+      }}
+      className={`relative self-end${className ? ` ${className}` : ''}`}
+    >
       <summary
         ref={summaryRef}
         className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full cursor-pointer list-none sm:w-auto [&::-webkit-details-marker]:hidden' })}
@@ -48,7 +55,7 @@ export function FilterPanel({ count, labels, children, className }: FilterPanelP
         {labels.filters}
         {count > 0 ? <span className={badgeVariants({ variant: 'outline' })}>{count}</span> : null}
       </summary>
-      <div className="filter-panel-enter fixed inset-x-3 bottom-3 z-50 max-h-[70vh] overflow-auto rounded-lg border border-input bg-background shadow-lg sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:z-50 sm:mt-2 sm:w-[28rem]">
+      <div key={draftVersion} className="filter-panel-enter fixed inset-x-3 bottom-3 z-50 max-h-[70vh] overflow-auto rounded-lg border border-input bg-background shadow-lg sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:z-50 sm:mt-2 sm:w-[28rem]">
         {children}
       </div>
     </details>

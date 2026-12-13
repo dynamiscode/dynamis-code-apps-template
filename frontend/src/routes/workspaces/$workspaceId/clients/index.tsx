@@ -24,8 +24,8 @@ import { formatClientFilterDate } from '../../../../components/client-date'
 import { useAsyncThrottler } from '@tanstack/react-pacer'
 import { useAppForm } from '../../../../lib/app-form'
 import { withCommonLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
-import { RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
+import { TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
 import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
 import { throwRedirectQuery } from '../../../../lib/auth-redirects'
 import { SortHeaderCell } from '../../../../lib/sort-header'
@@ -42,11 +42,12 @@ import { z } from 'zod'
 
 const LABELS = withCommonLabels({
   title: 'Clients',
+  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   signedOut: 'You are signed out',
   denied: 'Clients are not available',
   deniedBody: 'You do not have access to clients in this workspace.',
   search: 'Search',
-  searchPlaceholder: 'Search clients by name',
+  searchPlaceholder: 'Search client details',
   newClient: 'New client',
   readOnly: 'You can view clients you have access to.',
   viewingArchived: 'Viewing archived clients. Only restore or delete them from here.',
@@ -62,7 +63,7 @@ const LABELS = withCommonLabels({
   statusAll: 'All',
   archivedLegend: 'Archived',
   emptyTitle: 'Add your first client',
-  emptyDescription: 'Clients hold your records with custom fields, filters, and saved views. Create one to get the list started.',
+  emptyDescription: 'Clients hold your records with custom fields, filters, and saved views. Create your first client to get started.',
   noMatches: 'No clients match these filters.',
   noResults: 'No results',
   noArchived: 'No archived clients.',
@@ -102,15 +103,16 @@ const LABELS = withCommonLabels({
   sortBy: 'Sort by {name}',
   firstPage: 'First page',
   notSet: 'Not set',
-  emptyValue: '—',
+  emptyValue: 'Not provided',
   homeSignedOutBody: 'Sign in to view clients.',
 }, {
   title: 'Clientes',
+  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   signedOut: 'Tu sesión terminó',
   denied: 'Los clientes no están disponibles',
   deniedBody: 'No tienes acceso a los clientes en este espacio de trabajo.',
   search: 'Buscar',
-  searchPlaceholder: 'Buscar clientes por nombre',
+  searchPlaceholder: 'Buscar datos de clientes',
   newClient: 'Nuevo cliente',
   readOnly: 'Puedes ver los clientes a los que tienes acceso.',
   viewingArchived: 'Viendo clientes archivados. Desde aquí solo puedes restaurarlos o eliminarlos.',
@@ -126,7 +128,7 @@ const LABELS = withCommonLabels({
   statusAll: 'Todas',
   archivedLegend: 'Archivados',
   emptyTitle: 'Agrega tu primer cliente',
-  emptyDescription: 'Los clientes guardan tus registros con campos personalizados, filtros y vistas guardadas. Crea uno para empezar la lista.',
+  emptyDescription: 'Los clientes guardan tus registros con campos personalizados, filtros y vistas guardadas. Crea tu primer cliente para empezar.',
   noMatches: 'Ningún cliente coincide con estos filtros.',
   noResults: 'Sin resultados',
   noArchived: 'No hay clientes archivados.',
@@ -167,7 +169,7 @@ const LABELS = withCommonLabels({
   sortBy: 'Ordenar por {name}',
   firstPage: 'Primera página',
   notSet: 'Sin establecer',
-  emptyValue: '—',
+  emptyValue: 'No proporcionado',
   homeSignedOutBody: 'Inicia sesión para ver los clientes.',
 })
 
@@ -237,8 +239,9 @@ function clientsQueryFor(workspaceId: number, search: ClientsSearch): WorkspaceC
 
 function ClientsPending() {
   const density = useTableDensity()
+  const locale = useLocale()
   return (
-    <div aria-busy="true">
+    <div role="status" aria-busy="true" className="overflow-hidden rounded-lg border border-border bg-surface">
       <table className={`${tableClassName} ${tableDensityClass(density)}`} aria-hidden="true"><tbody>
         {[0, 1, 2].map((row) => (
           <tr key={row} className={tableSkeletonRowClass}>
@@ -248,7 +251,7 @@ function ClientsPending() {
           </tr>
         ))}
       </tbody></table>
-      <span className="sr-only">Loading…</span>
+      <span className="sr-only">{locale === 'es' ? 'Cargando clientes…' : 'Loading clients…'}</span>
     </div>
   )
 }
@@ -265,7 +268,20 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
     // probe below stays sequential on page. Gate(s) below discard it.
     const savedPromise = loadWorkspaceListViews({ data: { workspaceId, list: 'clients' } })
     savedPromise.catch(() => {})
-    const page = await context.queryClient.query(clientsOpts)
+    const page = await context.queryClient.query(clientsOpts).catch(async (error: unknown) => {
+      if (!(error instanceof Error) || error.message !== 'The client list selection is invalid.' || (!deps.sort && deps.order !== 'desc')) throw error
+      const fallback = await loadWorkspaceClients({
+        data: { ...clientsQueryFor(workspaceId, deps), sort: undefined, order: undefined },
+      }).catch(() => null)
+      if (fallback?.status === 'ok' && (!deps.sort || (!SORTABLE_CLIENT_KEYS.includes(deps.sort) && !fallback.clients.fields.some((field) => field.id === deps.sort)))) {
+        const params = new URLSearchParams(location.searchStr)
+        params.delete('sort')
+        params.delete('order')
+        const query = params.toString()
+        throw redirect({ href: `/workspaces/${workspaceId}/clients${query ? `?${query}` : ''}` })
+      }
+      throw error
+    })
     let builderError = false
     if (page.status === 'ok' && deps.filter_action === 'add') {
       const value = (deps.filter_value ?? '').trim()
@@ -275,22 +291,24 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
       // The builder's "Not set" facet option submits equals:"" for a
       // choice/yes-no field; Go rejects that but accepts is_empty.
       const fieldDef = page.status === 'ok' ? page.context.fields.find((item) => item.id === field) : undefined
-      const submittedOp =
+      const selectedOp =
         op === 'equals' && !value && (fieldDef?.type === 'single_choice' || fieldDef?.type === 'yes_no') ? 'is_empty' : op
       const timestamp = field === 'createdAt' || field === 'updatedAt'
-      const from = timestamp && value ? `${value}T00:00:00Z` : value
-      const to = timestamp && valueTo ? `${valueTo}T00:00:00Z` : valueTo
+      const submittedOp = timestamp && selectedOp === 'equals' ? 'between' : selectedOp
+      const from = timestamp && value ? `${value}T${selectedOp === 'after' ? '23:59:59.999999999' : '00:00:00'}Z` : value
+      const endValue = selectedOp === 'equals' ? value : valueTo
+      const to = timestamp && endValue ? `${endValue}T23:59:59.999999999Z` : endValue
       const filterValue = submittedOp === 'is_empty' ? '' : submittedOp === 'between' ? `${from},${to}` : from
-      if (!field || !submittedOp || (submittedOp !== 'is_empty' && !value) || (submittedOp === 'between' && !valueTo) || (deps.filter?.length ?? 0) >= 20) {
+      if (!field || !submittedOp || (submittedOp !== 'is_empty' && !value) || (selectedOp === 'between' && !valueTo) || (deps.filter?.length ?? 0) >= 20) {
         builderError = true
       } else {
         const filters = [...(deps.filter ?? []), `${field}:${submittedOp}:${filterValue}`]
-        const checked = await loadWorkspaceClients({ data: { workspaceId, ...deps, archived: undefined, page: 1, filters } }).catch((error: unknown) => {
+        const checked = await loadWorkspaceClients({ data: { workspaceId, ...deps, page: 1, filters } }).catch((error: unknown) => {
           if (error instanceof Error && error.message === 'The client list selection is invalid.') return null
           throw error
         })
         if (checked?.status === 'ok') {
-          throw redirect({ href: hrefFor(`/workspaces/${workspaceId}/clients`, deps, { filter: filters, archived: undefined, page: 1 }) })
+          throw redirect({ href: hrefFor(`/workspaces/${workspaceId}/clients`, deps, { filter: filters, page: 1 }) })
         }
         if (checked) {
           // Probe result replaces the shown page; keep the cache entry
@@ -304,10 +322,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
     const saved = page.status === 'ok' ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
     throwRedirectQuery({ baseHref: `/workspaces/${workspaceId}/clients`, redirectQuery: resolved.redirectQuery })
+    if (page.status === 'ok') {
+      const href = pageRecoveryHref(`/workspaces/${params.workspaceId}/clients`, location.searchStr, deps.page, page.total, page.limit)
+      if (href) throw redirect({ href })
+    }
     return { page, saved: resolved.result, builderError }
   },
   pendingComponent: ClientsPending,
-  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
+  errorComponent: TableRouteError,
   component: WorkspaceClientsPage,
 })
 
@@ -393,6 +415,7 @@ function WorkspaceClientsPage() {
   const { data } = useSuspenseQuery(
     workspaceClientsOptions(clientsQueryFor(Number(routeWorkspaceId), search)),
   )
+  usePageRecovery(search.page, data.status === 'ok' ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
   const queryClient = useQueryClient()
   // PACER-03: trailing-only throttle (500ms, no leading) collapses an SSE burst
   // to one invalidateQueries; a single event refreshes after <=500ms. The hook
@@ -474,6 +497,10 @@ function WorkspaceClientsPage() {
       const bi = order.indexOf(b.key)
       return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
     })
+  // Record identity stays visible even when a saved view hides its data column.
+  const desktopColumns = shownColumns.some((column) => column.key === 'displayName')
+    ? shownColumns
+    : [columnDefs[0]!, ...shownColumns]
   const globalFilterKeys = new Set([
     'displayName',
     'email',
@@ -481,7 +508,7 @@ function WorkspaceClientsPage() {
     'notes',
     ...customFields.filter((field) => field.kind === 'text').map((field) => field.key),
   ])
-  const tableColumns: ColumnDef<ServerTableFeatures, ClientItem>[] = shownColumns.map((column) => ({
+  const tableColumns: ColumnDef<ServerTableFeatures, ClientItem>[] = desktopColumns.map((column) => ({
     id: column.key,
     header: column.label,
     accessorFn: (client: ClientItem) =>
@@ -548,6 +575,7 @@ function WorkspaceClientsPage() {
   }
   const table = useServerTable({
     columns: tableColumns,
+    getRowId: (row) => row.id,
     data: data.status === 'ok' ? data.rows : [],
     rowCount: data.status === 'ok' ? data.total : 0,
     sorting: seededSorting,
@@ -610,8 +638,8 @@ function WorkspaceClientsPage() {
   const pageCount = pageCountFor(context.total, limit)
   const isEmptyList = context.totalAll === 0
   const filters = context.filters
-  const hasFilters = filters.length > 0
-  const archived = context.archived
+  const archived = context.archived === 'archived' || context.archived === 'all' ? context.archived : 'active'
+  const hasFilters = filters.length > 0 || archived !== 'active'
   const filterCount = filters.length + (archived !== 'active' ? 1 : 0) + (search.sort ? 1 : 0)
 
   const builtinFields: FilterFieldDef[] = [
@@ -681,7 +709,8 @@ function WorkspaceClientsPage() {
     // "Not set" facet option: equals:"" means is_empty for choice/yes-no.
     const unsetSelection =
       op === 'equals' && !value && (field.kind === 'single_choice' || field.kind === 'yes_no')
-    const submittedOp = unsetSelection ? 'is_empty' : op
+    const timestamp = field.key === 'createdAt' || field.key === 'updatedAt'
+    const submittedOp = unsetSelection ? 'is_empty' : timestamp && op === 'equals' ? 'between' : op
     let filterValue = value
     if (op === 'between') {
       if (!value || !valueTo) {
@@ -694,10 +723,14 @@ function WorkspaceClientsPage() {
       return
     }
     if (submittedOp === 'is_empty') filterValue = ''
-    if (filterValue && (field.key === 'createdAt' || field.key === 'updatedAt')) {
-      filterValue = filterValue.split(',').map((date) => `${date}T00:00:00Z`).join(',')
+    if (filterValue && timestamp) {
+      const [from, to] = filterValue.split(',')
+      const start = `${from}T${op === 'after' ? '23:59:59.999999999' : '00:00:00'}Z`
+      filterValue = op === 'equals' || op === 'between'
+        ? `${start},${op === 'equals' ? from : to}T23:59:59.999999999Z`
+        : start
     }
-    const next = [...(search.filter ?? []), `${field.key}:${submittedOp}:${filterValue}`]
+    const next = [...(search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')), `${field.key}:${submittedOp}:${filterValue}`]
     if (next.length > 20) {
       setBuilderError(labels.value)
       return
@@ -816,7 +849,7 @@ function WorkspaceClientsPage() {
                 )}
               </searchForm.AppField>
             </div>
-            <HiddenInputs fields={[['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['match', search.match], ['filter', search.filter ?? []], ['limit', search.limit]]} />
+            <HiddenInputs fields={[['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['match', search.match], ['filter', (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:'))], ['limit', search.limit]]} />
             <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
               {labels.search}
             </button>
@@ -840,9 +873,7 @@ function WorkspaceClientsPage() {
                     {label}
                     {facetEntries('archived')
                       ? ` (${value === 'all' ? (facetEntries('archived')?.reduce((sum, entry) => sum + entry.count, 0) ?? 0) : (facetCount('archived', value) ?? 0)})`
-                      : value === 'archived' && context.archivedCount > 0
-                        ? ` (${context.archivedCount})`
-                        : ''}
+                      : ''}
                   </label>
                 ))}
               </div>
@@ -850,16 +881,19 @@ function WorkspaceClientsPage() {
             <div className="flex flex-wrap items-end gap-2">
               <div>
                 <label htmlFor="client-sort" className="block font-medium">{labels.sort}</label>
-                <NativeSelect id="client-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11">
+                <NativeSelect key={search.sort ?? ''} id="client-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11">
                   <option value="">{labels.defaultSort}</option>
                   {SORTABLE_CLIENT_KEYS.map((key) => (
                     <option key={key} value={key}>{builtinFields.find((field) => field.key === key)?.label ?? key}</option>
+                  ))}
+                  {customFields.map((field) => (
+                    <option key={field.key} value={field.key}>{field.label}</option>
                   ))}
                 </NativeSelect>
               </div>
               <div>
                 <label htmlFor="client-order" className="block font-medium">{labels.order}</label>
-                <NativeSelect id="client-order" name="order" defaultValue={search.order ?? 'asc'} className="mt-1 min-h-11">
+                <NativeSelect key={search.order ?? 'asc'} id="client-order" name="order" defaultValue={search.order ?? 'asc'} className="mt-1 min-h-11">
                   <option value="asc">{labels.orderAsc}</option>
                   <option value="desc">{labels.orderDesc}</option>
                 </NativeSelect>
@@ -989,7 +1023,7 @@ function WorkspaceClientsPage() {
             </div>
           ) : null}
             <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
-              <a className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, filter: undefined, archived: undefined, match: undefined, sort: undefined, order: undefined, page: 1 })}>
+              <a className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, filter: undefined, archived: undefined, match: undefined, page: 1 })}>
                 {labels.clearFilters}
               </a>
               <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>
@@ -1009,16 +1043,29 @@ function WorkspaceClientsPage() {
 
           {hasFilters ? (
             <div className="flex flex-col gap-3">
-              <ul className="flex flex-wrap gap-2" aria-label={labels.addFilter}>
+              <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
+                {archived !== 'active' ? (
+                  <li>
+                    <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
+                      {labels.archivedLegend}: {archived === 'archived' ? labels.statusArchived : labels.statusAll}
+                      <a
+                        className="text-primary underline underline-offset-4 hover:text-primary/80"
+                        href={hrefFor(pagePath, search, { archived: undefined, filter: (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')), page: 1 })}
+                        aria-label={`${labels.removeFilter}: ${labels.archivedLegend}`}
+                      >×</a>
+                    </span>
+                  </li>
+                ) : null}
                 {filters.map((filter, index) => {
-                  const remaining = (search.filter ?? []).filter((_, i) => i !== index)
+                  const ordinaryFilters = (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:'))
+                  const remaining = ordinaryFilters.filter((_, i) => i !== index)
                   return (
                     <li key={`${filter.field}:${filter.op}:${filter.value}:${index}`} className="flex items-center gap-2">
                       <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
                         {fieldLabel(filter.field)} {opLabel(filter.op)} {filterValueLabel(filter)}
                         <a
                           className="text-primary underline underline-offset-4 hover:text-primary/80"
-                          href={hrefFor(pagePath, search, { filter: remaining.length > 0 ? remaining : undefined, page: 1 })}
+                          href={hrefFor(pagePath, search, { archived: archived === 'active' ? undefined : archived, filter: remaining.length > 0 ? remaining : undefined, page: 1 })}
                           aria-label={`${labels.removeFilter}: ${fieldLabel(filter.field)}`}
                         >
                           ×
@@ -1031,6 +1078,7 @@ function WorkspaceClientsPage() {
             </div>
           ) : null}
 
+          <div className="overflow-hidden rounded-lg border border-border bg-surface">
           {context.clients.length === 0 ? (
             context.total > 0 ? (
               <EmptyState as="p" role="status" className={MUTED_TEXT} description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
@@ -1038,14 +1086,14 @@ function WorkspaceClientsPage() {
                   {labels.firstPage}
                 </a>
               </EmptyState>
+            ) : archived === 'archived' && filters.length === 0 && !search.q ? (
+              <EmptyState as="p" role="status" className={MUTED_TEXT} description={labels.noArchived} />
             ) : hasFilters || search.q ? (
               <EmptyState role="status" className={MUTED_TEXT} title={labels.noResults} description={labels.noMatches}>
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { q: undefined, filter: undefined, archived: undefined, match: undefined, sort: undefined, order: undefined, page: 1 })}>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { q: undefined, filter: undefined, archived: undefined, match: undefined, page: 1 })}>
                   {search.q && !hasFilters ? labels.clearSearch : labels.clearFilters}
                 </a>
               </EmptyState>
-            ) : archived === 'archived' ? (
-              <EmptyState as="p" role="status" className={MUTED_TEXT} description={labels.noArchived} />
             ) : (
               <EmptyState title={labels.emptyTitle} description={labels.emptyDescription}>
                 {context.canCreate ? (
@@ -1056,7 +1104,9 @@ function WorkspaceClientsPage() {
               </EmptyState>
             )
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-card">
+            <>
+            <p id="clients-table-scroll" className="hidden text-sm text-muted-foreground sm:block">{labels.tableScroll}</p>
+            <div className="hidden max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:block" role="region" aria-label={labels.title} aria-describedby="clients-table-scroll" tabIndex={0}>
               <table className={`${tableClassName} ${tableDensityClass(density)}`} aria-label={labels.title}>
                 <thead>
                   <tr>
@@ -1084,16 +1134,16 @@ function WorkspaceClientsPage() {
                     const client = row.original
                     return (
                       <tr key={client.id}>
-                        {row.getAllCells().map((cell, index) => (
+                        {row.getAllCells().map((cell) => (
                           <td key={cell.id}>
-                            {index === 0 ? (
-                              <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={`${base}/clients/${client.id}`}>
+                            {cell.column.id === 'displayName' ? (
+                              <a className="font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}`}>
                                 <table.FlexRender cell={cell} />
                               </a>
                             ) : (
                               <table.FlexRender cell={cell} />
                             )}
-                            {index === 0 && client.archivedAt ? (
+                            {cell.column.id === 'displayName' && client.archivedAt ? (
                               <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span>
                             ) : null}
                           </td>
@@ -1104,6 +1154,28 @@ function WorkspaceClientsPage() {
                 </tbody>
               </table>
             </div>
+            <ul className="divide-y divide-border sm:hidden" aria-label={labels.title}>
+              {table.getRowModel().rows.map((row) => {
+                const client = row.original
+                return (
+                  <li key={client.id} className="space-y-3 p-4 [overflow-wrap:anywhere] focus-within:bg-accent/50">
+                    <a className="font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}`}>
+                      {client.displayName}
+                    </a>
+                    {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
+                    <dl className="space-y-2">
+                      {shownColumns.filter((column) => column.key !== 'displayName').map((column) => (
+                        <div key={column.key} className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
+                          <dt className="text-muted-foreground">{column.label}</dt>
+                          <dd className="min-w-0 break-words text-right">{column.render(client)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </li>
+                )
+              })}
+            </ul>
+            </>
           )}
 
           {context.total > 0 ? (
@@ -1113,6 +1185,7 @@ function WorkspaceClientsPage() {
               hrefFor={(nextPage) => hrefFor(pagePath, search, { page: nextPage })}
               labels={labels}
               navLabel={labels.title}
+              navClassName="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3"
             >
               <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
                 <div>
@@ -1132,6 +1205,7 @@ function WorkspaceClientsPage() {
               </form>
             </PaginationFooter>
           ) : null}
+          </div>
         </>
       )}
       <NewClientDialog

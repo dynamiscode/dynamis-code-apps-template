@@ -22,7 +22,7 @@ export function PaginationFooter({
   pageCount?: number
   hasMore?: boolean
   hrefFor: (page: number) => string
-  labels: { previous: string; next: string; pageOf?: string }
+  labels: { previous: string; next: string; pageOf?: string; currentPage?: string }
   navLabel: string
   navClassName?: string
   linkClassName?: string
@@ -42,10 +42,12 @@ export function PaginationFooter({
           {labels.previous}
         </span>
       ) : null}
-      {labels.pageOf !== undefined ? (
+      {pageCount !== undefined && labels.pageOf !== undefined ? (
         <span role="status" className="text-sm">
           {labels.pageOf.replace('{page}', String(page)).replace('{pages}', String(pageCount))}
         </span>
+      ) : labels.currentPage !== undefined ? (
+        <span role="status" className="text-sm">{labels.currentPage.replace('{page}', String(page))}</span>
       ) : null}
       {hasNext ? (
         <a className={buttonVariants({ variant: 'outline', className: linkClassName })} href={hrefFor(page + 1)}>

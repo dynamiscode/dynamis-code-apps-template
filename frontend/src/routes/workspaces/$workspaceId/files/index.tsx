@@ -23,7 +23,8 @@ import type { FileItem, ListViewsContext } from '../../../../server/private-ui-t
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { withCommonLabels, useLocale, formatDateMedium, useLabels } from '../../../../lib/locale'
-import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { formatNumber } from '../../../../lib/format'
+import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut, throwRedirectQuery, goToLogin } from '../../../../lib/auth-redirects'
 import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
@@ -31,7 +32,7 @@ import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
-import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
+import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
 import { StatCard } from '../../../../components/charts'
 import { Folder } from 'lucide-react'
 
@@ -41,6 +42,7 @@ const LABELS = withCommonLabels({
   title: 'Files',
   description: 'Upload private workspace files.',
   recent: 'Workspace files',
+  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   upload: 'Upload file',
   choose: 'File',
   uploading: 'Uploading file…',
@@ -103,6 +105,7 @@ const LABELS = withCommonLabels({
   title: 'Archivos',
   description: 'Carga archivos privados del espacio de trabajo.',
   recent: 'Archivos del espacio de trabajo',
+  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   upload: 'Cargar archivo',
   choose: 'Archivo',
   uploading: 'Subiendo archivo…',
@@ -229,10 +232,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
     const saved = page.status === 'ok' && page.context.canRead ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
     throwRedirectQuery({ baseHref: returnTo, redirectQuery: resolved.redirectQuery })
+    if (page.status === 'ok' && page.context.canRead) {
+      const href = pageRecoveryHref(returnTo, location.searchStr, deps.page, page.total, page.limit)
+      if (href) throw redirect({ href })
+    }
     return { page, saved: resolved.result }
   },
   pendingComponent: RoutePending,
-  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
+  errorComponent: TableRouteError,
   component: FilesPage,
 })
 
@@ -321,6 +328,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const { data } = useSuspenseQuery(
     workspaceFilesOptions(filesQueryFor(workspaceIdNum, search)),
   )
+  usePageRecovery(search.page, data.status === 'ok' && data.context.canRead ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
   const queryClient = useQueryClient()
   const locale = useLocale()
   const labels = LABELS[locale]
@@ -375,7 +383,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     enableGlobalFilter: column.key === 'original_name',
     cell: ({ getValue, row }) =>
       column.key === 'size'
-        ? `${getValue()} ${labels.bytes}`
+        ? `${formatNumber(row.original.size, locale)} ${labels.bytes}`
         : column.key === 'created_at'
           ? formatDate(String(getValue()))
           : column.key === 'original_name'
@@ -402,6 +410,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   }
   const table = useServerTable({
     columns: tableColumns,
+    getRowId: (row) => row.id,
     data: data.status === 'ok' ? data.files : [],
     rowCount: data.status === 'ok' ? data.total : 0,
     sorting: seededSorting,
@@ -475,7 +484,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const sortHref = (key: string) => {
     const active = (context.sort ?? '').replace(/^-/, '') === key
     const descending = active ? !(context.sort ?? '').startsWith('-') : key !== 'original_name'
-    return hrefFor(pagePath, search, { sort: descending ? `-${key}` : key, page: 1 })
+    return `${hrefFor(pagePath, search, { sort: descending ? `-${key}` : key, page: 1 })}#files-table`
   }
   const sortState = (key: string) =>
     (context.sort ?? '').replace(/^-/, '') === key
@@ -750,8 +759,8 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
-                  {hasFilters || sortNonDefault ? (
-                    <a className="underline underline-offset-2 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, sort: undefined, match: undefined, page: 1 })}>{labels.clearFilters}</a>
+                  {hasFilters ? (
+                    <a className="underline underline-offset-2 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 })}>{labels.clearFilters}</a>
                   ) : <span />}
                   <Button type="submit" className="min-h-11">{labels.apply}</Button>
                 </div>
@@ -766,7 +775,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               </EmptyState>
             ) : hasFilters ? (
               <EmptyState role="status" className={MUTED_TEXT} title={labels.noResults} description={labels.noMatches}>
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, sort: undefined, match: undefined, page: 1 })}>{search.q && !search.mime && search.min_size === undefined && search.max_size === undefined ? labels.clearSearch : labels.clearFilters}</a>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 })}>{search.q && !search.mime && search.min_size === undefined && search.max_size === undefined ? labels.clearSearch : labels.clearFilters}</a>
               </EmptyState>
             ) : (
               <div className="flex flex-col items-center gap-4 px-4 text-center">
@@ -778,7 +787,9 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               </div>
             )
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-card">
+            <>
+            <p id="files-table-scroll" className="text-sm text-muted-foreground">{labels.tableScroll}</p>
+            <div id="files-table" className="max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.recent} aria-describedby="files-table-scroll" tabIndex={0}>
               <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border ${stickyTableHeadClass}`} aria-label={labels.recent}>
                 <thead>
                   <tr>
@@ -793,6 +804,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                           active={sortDir !== undefined}
                           descending={sortDir === 'descending'}
                           sortable={!nonSortable}
+                          className={key === 'size' ? 'text-right tabular-nums' : undefined}
                           href={nonSortable ? undefined : sortHref(key)}
                           ariaLabel={nonSortable ? undefined : labels.sortBy.replace('{name}', label)}
                         >
@@ -800,7 +812,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                         </SortHeaderCell>
                       )
                     })}
-                    <th>{labels.actions}</th>
+                    <th scope="col">{labels.actions}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -809,7 +821,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     return (
                       <tr key={file.id}>
                         {row.getAllCells().map((cell) => (
-                          <td key={cell.id}>
+                          <td key={cell.id} className={cell.column.id === 'size' ? 'text-right tabular-nums [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>
                             <table.FlexRender cell={cell} />
                           </td>
                         ))}
@@ -834,6 +846,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {context.total > 0 ? (

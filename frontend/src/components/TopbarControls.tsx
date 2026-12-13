@@ -78,7 +78,7 @@ function TopbarMenu({ label, icon: Icon, children }: { label: string; icon: Luci
   }, [])
 
   return (
-    <details ref={detailsRef} className="relative">
+    <details ref={detailsRef} className="sm:relative">
       <summary
         ref={summaryRef}
         className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden' })}
@@ -88,7 +88,7 @@ function TopbarMenu({ label, icon: Icon, children }: { label: string; icon: Luci
       </summary>
       <div
         aria-label={label}
-        className="filter-panel-enter absolute right-0 top-full z-40 mt-2 w-56 max-w-[90vw] rounded-lg border border-border bg-surface-raised p-2 shadow-pop"
+        className="filter-panel-enter absolute right-3 top-full z-40 mt-2 w-56 max-w-[calc(100vw-1.5rem)] rounded-lg border border-border bg-surface-raised p-2 shadow-pop sm:right-0"
       >
         <ul className="list-none p-0">{children}</ul>
       </div>

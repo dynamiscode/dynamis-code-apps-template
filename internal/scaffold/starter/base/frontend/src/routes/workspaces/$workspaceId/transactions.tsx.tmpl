@@ -43,6 +43,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     noCategory: 'No category',
     client: 'Client',
     noClient: 'No client',
+    unavailable: 'Not available',
     searchClients: 'Search clients (optional)',
     entryId: 'Entry ID',
     date: 'Date',
@@ -129,6 +130,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     noCategory: 'Sin categoría',
     client: 'Cliente',
     noClient: 'Sin cliente',
+    unavailable: 'No disponible',
     searchClients: 'Buscar clientes (opcional)',
     entryId: 'ID de movimiento',
     date: 'Fecha',
@@ -911,8 +913,8 @@ function WorkspaceTransactionsPage() {
                               : column.key === 'direction' ? (entry.direction === 'in' ? labels.moneyIn : labels.moneyOut)
                                 : column.key === 'amount' ? entry.amountFormatted
                                   : column.key === 'method' ? (entry.paymentMethodName || entry.paymentMethod)
-                                    : column.key === 'category' ? entry.categoryName
-                                      : column.key === 'client' ? entry.clientName
+                                    : column.key === 'category' ? (entry.categoryName || labels.unavailable)
+                                      : column.key === 'client' ? (entry.clientName || labels.unavailable)
                                         : column.key === 'note' ? entry.note
                                           : entry.voidedAt ? <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium">{labels.statusVoided}</span> : null}
                         </td>
@@ -998,11 +1000,11 @@ function WorkspaceTransactionsPage() {
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.category}</dt>
-                <dd>{detail.categoryName || labels.noCategory}</dd>
+                <dd>{detail.categoryName || labels.unavailable}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.client}</dt>
-                <dd>{detail.clientName || labels.noClient}</dd>
+                <dd>{detail.clientName || labels.unavailable}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.note}</dt>

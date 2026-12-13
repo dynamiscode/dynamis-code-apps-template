@@ -30,8 +30,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/lists/$list/views
         const spanish = text('locale') === 'es'
         const back = `${page}?${text('returnQuery') || 'all=1'}`
         const labels = spanish
-          ? { title: 'No se pudo guardar la vista', retry: 'Intentar de nuevo', back: 'Volver a la lista', name: 'Nombre', confirm: '¿Eliminar esta vista guardada?', warning: 'Esta acción no se puede deshacer.', remove: 'Eliminar vista', cancel: 'Cancelar', error: 'Inténtalo de nuevo.' }
-          : { title: 'Unable to save the view', retry: 'Try again', back: 'Back to list', name: 'Name', confirm: 'Delete this saved view?', warning: 'This cannot be undone.', remove: 'Delete view', cancel: 'Cancel', error: 'Please try again.' }
+          ? { title: 'No se pudo guardar la vista', retry: 'Intentar de nuevo', back: 'Volver a la tabla', name: 'Nombre', confirm: '¿Eliminar esta vista guardada?', warning: 'Esta acción no se puede deshacer.', remove: 'Eliminar vista', cancel: 'Cancelar', error: 'Inténtalo de nuevo.' }
+          : { title: 'Unable to save the view', retry: 'Try again', back: 'Back to table', name: 'Name', confirm: 'Delete this saved view?', warning: 'This cannot be undone.', remove: 'Delete view', cancel: 'Cancel', error: 'Please try again.' }
         if (!csrf || csrf !== context.csrfCookie) return new Response('Invalid CSRF token', { status: 403 })
         if (action === 'confirm-delete') {
           if (!/^[1-9][0-9]*$/.test(id)) return new Response('Invalid view', { status: 400 })

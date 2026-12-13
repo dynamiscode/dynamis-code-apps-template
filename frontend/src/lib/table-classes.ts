@@ -11,10 +11,12 @@ export const DENSITY_CHANGE_EVENT = 'dyco-density-change'
 export type TableDensity = 'comfortable' | 'compact'
 export const densityComfortableClass = '[--row-pad:0.75rem]'
 export const densityCompactClass = '[--row-pad:0.5rem]'
+let temporaryDensity: TableDensity | null = null
 export function tableDensityClass(density: TableDensity): string {
   return density === 'compact' ? densityCompactClass : densityComfortableClass
 }
 export function readStoredTableDensity(): TableDensity {
+  if (temporaryDensity !== null) return temporaryDensity
   try {
     return window.localStorage.getItem(DENSITY_STORAGE_KEY) === 'compact' ? 'compact' : 'comfortable'
   } catch {
@@ -24,17 +26,23 @@ export function readStoredTableDensity(): TableDensity {
 export function storeTableDensity(density: TableDensity): void {
   try {
     window.localStorage.setItem(DENSITY_STORAGE_KEY, density)
+    temporaryDensity = null
   } catch {
-    // Storage unavailable (private mode): pref just does not persist.
+    temporaryDensity = density
   }
   window.dispatchEvent(new Event(DENSITY_CHANGE_EVENT))
 }
 function subscribeTableDensity(onChange: () => void): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== null && event.key !== DENSITY_STORAGE_KEY) return
+    temporaryDensity = null
+    onChange()
+  }
   window.addEventListener(DENSITY_CHANGE_EVENT, onChange)
-  window.addEventListener('storage', onChange)
+  window.addEventListener('storage', onStorage)
   return () => {
     window.removeEventListener(DENSITY_CHANGE_EVENT, onChange)
-    window.removeEventListener('storage', onChange)
+    window.removeEventListener('storage', onStorage)
   }
 }
 export function useTableDensity(): TableDensity {
@@ -45,19 +53,15 @@ export function useTableDensity(): TableDensity {
   )
 }
 
-// Sticky thead (T6/§2.11): header cells pin under the 56px topbar
-// (--topbar-h token, §2.17) while the page scrolls. bg needed so rows
-// passing underneath stay hidden; z-10 sits above body rows.
+// The horizontal scroll container is the sticky containing block.
 export const stickyTableHeadClass =
-  '[&_thead_th]:sticky [&_thead_th]:top-(--topbar-h) [&_thead_th]:z-10 [&_thead_th]:bg-background'
+  '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-muted'
 export const tableClassName =
-  `w-full text-left text-sm tabular-nums [&_th]:p-[var(--row-pad,0.75rem)] [&_td]:p-[var(--row-pad,0.75rem)] [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-wide [&_thead_th]:text-muted-foreground [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/50 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`
+  `w-full text-left text-sm tabular-nums [&_th]:px-4 [&_th]:py-3 [&_td]:px-4 [&_td]:py-[var(--row-pad,0.75rem)] [&_td]:[overflow-wrap:anywhere] [&_thead_th]:font-semibold [&_thead_th]:text-muted-foreground [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/50 [&_tbody_tr:focus-within]:bg-accent/50 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`
 export const tableScrollWrapperClass = 'max-w-full overflow-x-auto'
-// Bulk-selection bar (T6/§2.11): floating bottom-center pill, shown only
-// while selection > 0 (callers condition render). Border carries the edge
-// in dark mode where shadow-pop is invisible (§2.4).
+// Bulk-selection bar is in flow so it cannot cover pagination or table controls.
 export const bulkBarPillClass =
-  'fixed bottom-4 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 flex-wrap items-end gap-3 rounded-full border border-border bg-surface-raised px-5 py-3 shadow-pop'
+  'flex w-full flex-wrap items-end gap-3 rounded-lg border border-border bg-surface-raised px-5 py-3 shadow-pop'
 // Skeleton table rows (T6/§2.14): row = pulsing surface-muted strip,
 // cell = a bar inside a <td>. Consumers optional until a list page
 // renders pending rows inside its table.

@@ -214,6 +214,14 @@ func TestEntriesAndWorkspaceIsolation(t *testing.T) {
 	if err != nil || count != 2 || len(secondPage) != 1 || secondPage[0].ID != entry.ID {
 		t.Fatalf("second page and count: %+v, %d, %v", secondPage, count, err)
 	}
+	for _, order := range []string{"asc", "desc"} {
+		for index, want := range []EntryID{backdated.ID, entry.ID} {
+			page, total, err := s.ListPage(ctx, actor, owner.WorkspaceID, ListFilter{Page: index + 1, Limit: 1, Sort: "status", Order: order})
+			if err != nil || total != 2 || len(page) != 1 || page[0].ID != want {
+				t.Fatalf("status %s page %d: %+v, total %d, %v; want %v", order, index+1, page, total, err, want)
+			}
+		}
+	}
 	emptyPage, count, err := s.ListPage(ctx, actor, owner.WorkspaceID, ListFilter{Page: 3, Limit: 1, Conditions: []ListCondition{{Field: "direction", Op: "equals", Value: "out"}}})
 	if err != nil || count != 1 || len(emptyPage) != 0 {
 		t.Fatalf("filtered count beyond last page: %+v, %d, %v", emptyPage, count, err)

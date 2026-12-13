@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "postgres": {
+      "command": "npx",
+      "args": ["-y", "@microsoft/postgres-mcp@0.3.1", "run", "--no-telemetry"]
+    }
+  }
+}

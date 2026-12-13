@@ -3,6 +3,7 @@ package uiapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
 
 type engagementsListFixture struct {
@@ -232,6 +234,162 @@ func (f engagementsListFixture) get(t *testing.T, suffix, secret string) engagem
 	return out
 }
 
+func TestEngagementsListConditionalCreateControl(t *testing.T) {
+	f := newClientsListFixture(t)
+	var memberID int64
+	if err := f.db.QueryRow(`SELECT m.id FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE u.email = ? AND m.workspace_id = ?`, "viewer@example.com", f.owner.WorkspaceID).Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'eng-create', 1, 'Engagement create', '[]', '[{"Permission":"clients:read"},{"Permission":"engagement_stages:read"},{"Permission":"engagements:read"},{"Permission":"engagements:create","Conditions":["assigned_to_current_member"]}]')`, f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'eng-create')`, f.owner.WorkspaceID, memberID); err != nil {
+		t.Fatal(err)
+	}
+	svc := engagement.NewService(f.db, config.SQLite, f.service)
+	f.handler = New(f.service, "service-secret", "https://app.example", WithEngagementsList(svc))
+	path := fmt.Sprintf("/workspaces/%d/engagements", f.owner.WorkspaceID)
+	for _, tc := range []struct {
+		secret string
+		want   bool
+	}{{f.viewer, false}, {f.secret, true}} {
+		rec := f.request(path, tc.secret)
+		var got engagementListCtxJSON
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.CanCreate != tc.want {
+			t.Fatalf("create control want %v: %d %s", tc.want, rec.Code, rec.Body.String())
+		}
+	}
+	rec := f.request(path, f.outsider)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("outsider response: %d %s", rec.Code, rec.Body.String())
+	}
+	ctx := context.Background()
+	viewer, err := f.service.AuthenticateSessionForWorkspace(ctx, f.viewer, f.owner.WorkspaceID, "engagements:read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, viewer, f.owner.WorkspaceID, engagement.Input{Name: "Denied"}, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("conditional create: %v", err)
+	}
+	var count int
+	if err := f.db.QueryRow(`SELECT COUNT(*) FROM engagements WHERE workspace_id = ?`, f.owner.WorkspaceID).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("denied create persisted %d engagements: %v", count, err)
+	}
+}
+
+func TestEngagementsListScopedFacets(t *testing.T) {
+	testEngagementsListScopedFacets(t, newClientsListFixture(t), config.SQLite)
+}
+
+func testEngagementsListScopedFacets(t *testing.T, f clientsListFixture, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	svc := engagement.NewService(f.db, driver, f.service)
+	actor, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := f.clients.Create(ctx, actor, f.owner.WorkspaceID, clients.Input{DisplayName: "Client"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage1, err := svc.CreateStage(ctx, actor, f.owner.WorkspaceID, engagement.StageInput{Name: "Visible stage", Kind: "open"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage2, err := svc.CreateStage(ctx, actor, f.owner.WorkspaceID, engagement.StageInput{Name: "Hidden stage", Kind: "open"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible, err := svc.Create(ctx, actor, f.owner.WorkspaceID, engagement.Input{Name: "Visible engagement", ClientID: client.ID, StageID: stage1.ID}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := svc.Create(ctx, actor, f.owner.WorkspaceID, engagement.Input{Name: "Hidden engagement", ClientID: client.ID, StageID: stage2.ID}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var userID, memberID int64
+	if err := f.db.QueryRow(database.Rebind(driver, `SELECT u.id, m.id FROM users u JOIN workspace_members m ON m.user_id = u.id WHERE u.email = ? AND m.workspace_id = ?`), "viewer@example.com", f.owner.WorkspaceID).Scan(&userID, &memberID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetAssignee(ctx, actor, f.owner.WorkspaceID, visible.ID, identity.UserID(userID), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(database.Rebind(driver, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'eng-scope', 1, 'Engagement scope', '[]', '[{"Permission":"clients:read"},{"Permission":"engagement_stages:read"},{"Permission":"engagements:read","Conditions":["assigned_to_current_member"]},{"Permission":"engagements:update","Conditions":["assigned_to_current_member"]}]')`), f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(database.Rebind(driver, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'eng-scope')`), f.owner.WorkspaceID, memberID); err != nil {
+		t.Fatal(err)
+	}
+	f.handler = New(f.service, "service-secret", "https://app.example", WithEngagementsList(svc))
+	rec := f.request(fmt.Sprintf("/workspaces/%d/engagements?stage=%s", f.owner.WorkspaceID, stage2.ID.String()), f.viewer)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("scoped list: %d %s", rec.Code, rec.Body.String())
+	}
+	var got engagementListCtxJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Total != 0 || got.TotalAll != 1 || facetCountOf(got.Facets["stage"], stage1.ID.String()) != 1 || facetCountOf(got.Facets["stage"], stage2.ID.String()) != 0 || strings.Contains(rec.Body.String(), "Hidden engagement") {
+		t.Fatalf("scoped filtered list = %s", rec.Body.String())
+	}
+	if _, ok := got.Facets["assignee"]; ok {
+		t.Fatalf("assignee facets exposed without members:read: %s", rec.Body.String())
+	}
+	for _, sort := range []string{"", "&sort=name&direction=desc"} {
+		rec := f.request(fmt.Sprintf("/workspaces/%d/engagements?stage=%s%s", f.owner.WorkspaceID, stage1.ID.String(), sort), f.viewer)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("scoped visible stage: %d %s", rec.Code, rec.Body.String())
+		}
+		var visiblePage engagementListCtxJSON
+		if err := json.Unmarshal(rec.Body.Bytes(), &visiblePage); err != nil {
+			t.Fatal(err)
+		}
+		if visiblePage.Total != 1 || len(visiblePage.Engagements) != 1 || visiblePage.Engagements[0].ID != visible.ID.String() || strings.Contains(rec.Body.String(), "Hidden engagement") {
+			t.Fatalf("scoped visible stage = %s", rec.Body.String())
+		}
+	}
+	session, err := f.service.CreateSession(ctx, identity.UserID(userID), "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bulk := engagementsListFixture{handler: f.handler, owner: f.owner}
+	move := func(ids ...string) *httptest.ResponseRecorder {
+		body, err := json.Marshal(map[string]any{"engagementIds": ids, "stageId": stage2.ID.String(), "confirm": true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bulk.request(http.MethodPost, "/bulk-move", string(body), session.Secret, session.CSRFSecret)
+	}
+	if rec := move(visible.ID.String(), hidden.ID.String()); rec.Code != http.StatusNotFound && rec.Code != http.StatusForbidden {
+		t.Fatalf("mixed authorized and unauthorized move: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = f.request(fmt.Sprintf("/workspaces/%d/engagements", f.owner.WorkspaceID), f.secret)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("owner list: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if facetCountOf(got.Facets["stage"], stage1.ID.String()) != 1 || facetCountOf(got.Facets["stage"], stage2.ID.String()) != 1 {
+		t.Fatalf("denied move changed records: %s", rec.Body.String())
+	}
+	if rec := move(visible.ID.String()); rec.Code != http.StatusOK {
+		t.Fatalf("authorized scoped move: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = f.request(fmt.Sprintf("/workspaces/%d/engagements", f.owner.WorkspaceID), f.secret)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("owner list after move: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if facetCountOf(got.Facets["stage"], stage1.ID.String()) != 0 || facetCountOf(got.Facets["stage"], stage2.ID.String()) != 2 {
+		t.Fatalf("authorized move did not persist: %s", rec.Body.String())
+	}
+}
+
 func TestEngagementsListSearchFilterSortPage(t *testing.T) {
 	f := newEngagementsListFixture(t)
 
@@ -356,6 +514,9 @@ func TestEngagementsBulkMove(t *testing.T) {
 	}
 	if rec := move([]string{engagement.ID(999999999).String()}, f.stage2.ID.String(), true, f.secret, f.csrf); rec.Code != http.StatusNotFound {
 		t.Fatalf("missing engagement: %d", rec.Code)
+	}
+	if rec := move([]string{alphaID, engagement.ID(999999999).String()}, f.stage2.ID.String(), true, f.secret, f.csrf); rec.Code != http.StatusNotFound {
+		t.Fatalf("mixed existing and missing engagements: %d %s", rec.Code, rec.Body.String())
 	}
 	// No CSRF: forbidden before any move.
 	if rec := move([]string{alphaID}, f.stage2.ID.String(), true, f.secret, ""); rec.Code != http.StatusForbidden {

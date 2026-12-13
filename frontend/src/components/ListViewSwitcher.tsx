@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { useHydrated } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { mutateWorkspaceListView, type ListViewAction, type MutateListViewInput } from '../server/list-views'
 import type { ListViewsContext } from '../server/private-ui-types'
@@ -218,6 +219,7 @@ export function ListViewSwitcher({
   onColumns,
 }: ListViewSwitcherProps) {
   const labels = LABELS[locale]
+  const hydrated = useHydrated()
   const [context, setContext] = useState<ListViewsContext | null>(initialViews)
   const state = context ? 'ok' : 'unavailable'
   // QUERY-21/START-06: mutation status layer over the server fn (JS enhancement
@@ -271,7 +273,16 @@ export function ListViewSwitcher({
       if (result.status === 'ok') {
         setContext(result.context)
       } else if (result.status === 'applied' && result.applied) {
-        onApplied(result.applied.query)
+        const applied = result.applied
+        setContext((previous) => {
+          if (!previous) return previous
+          const visible = { ...previous.visible }
+          for (const [key, value] of Object.entries(applied.visible ?? {})) {
+            if (Object.hasOwn(visible, key)) visible[key] = value
+          }
+          return { ...previous, visible, order: (applied.order ?? []).filter((key) => Object.hasOwn(visible, key)) }
+        })
+        onApplied(applied.query)
       } else if (result.status === 'error') {
         setResultError(result.problem?.detail ?? labels.saveFailed)
       } else {
@@ -405,16 +416,16 @@ export function ListViewSwitcher({
       </details>
     </noscript>
     <div className="relative inline-block saved-views-enhanced" onKeyDown={onSwitcherKeyDown}>
-      <button ref={viewsTriggerRef} type="button" className={buttonVariants({ variant: 'outline', size: 'touch' })} aria-label={labels.title} aria-expanded={viewsOpen} aria-controls="list-view-panel" onClick={() => setViewsOpen((open) => !open)}>
+      <button ref={viewsTriggerRef} type="button" disabled={!hydrated} className={buttonVariants({ variant: 'outline', size: 'touch', className: 'h-auto max-w-full text-left' })} aria-label={labels.title} aria-expanded={viewsOpen} aria-controls="list-view-panel" onClick={() => setViewsOpen((open) => !open)}>
         {labels.title}
         {context?.views.some((view) => sameQuery(view.query, currentQuery)) ? (
-          <Badge>
+          <Badge className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
             {context.views.find((view) => sameQuery(view.query, currentQuery))?.name}
           </Badge>
         ) : null}
       </button>
       {viewsOpen ? (
-      <div id="list-view-panel" className={cn('absolute', listKey === 'clients' ? 'right-0' : 'left-0', 'z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-lg border bg-background p-3 shadow-lg sm:left-auto sm:right-0')}>
+      <div id="list-view-panel" className="fixed inset-x-4 z-20 max-h-[75vh] overflow-y-auto rounded-lg border bg-background p-3 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:w-80 sm:max-w-[90vw]">
         <p className="text-sm">{labels.intro}</p>
         {error ? (
           <p role="alert" className="mt-2 text-sm text-destructive">
@@ -486,11 +497,11 @@ export function ListViewSwitcher({
                       <Button
                         type="button"
                         variant="ghost"
-                        className={cn('min-h-11 flex-1 justify-start', applied && 'bg-muted font-bold')}
+                        className={cn('h-auto min-h-11 min-w-0 flex-1 flex-wrap justify-start text-left pointer-coarse:h-auto', applied && 'bg-muted font-bold')}
                         disabled={busy}
                         onClick={() => void mutate(VIEW_ACTION_PAIRS.apply.enhanced, view.id)}
                       >
-                        {view.name}
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{view.name}</span>
                         {applied ? <Badge>{labels.applied}</Badge> : null}
                         {view.default ? <Badge variant="outline">{labels.default}</Badge> : null}
                         {view.shared ? <Badge variant="outline">{labels.shared}</Badge> : null}
