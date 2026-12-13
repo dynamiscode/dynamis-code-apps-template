@@ -37,7 +37,7 @@ export function FilterPanel({ count, labels, children, className }: FilterPanelP
   }, [])
 
   return (
-    <details ref={detailsRef} className={`relative${className ? ` ${className}` : ''}`}>
+    <details ref={detailsRef} className={`relative self-end${className ? ` ${className}` : ''}`}>
       <summary
         ref={summaryRef}
         className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full cursor-pointer list-none sm:w-auto [&::-webkit-details-marker]:hidden' })}

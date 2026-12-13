@@ -81,7 +81,7 @@ export const navMenuLinkClass =
 // toolbar row wraps below sm, and a form field keeps a 6px label-to-control
 // gap (hint/error spans, marked .field-hint, sit 4px below the control).
 export const pageStackClass = 'flex flex-col gap-6'
-export const toolbarRowClass = 'flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center'
+export const toolbarRowClass = 'flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end'
 export const formFieldClass = 'flex flex-col gap-1.5 [&_.field-hint]:-mt-0.5'
 // Field anatomy (§2.10): label 14 semibold above the control; hint and
 // error sit 4px below it (field-hint marker pulls the 6px gap to 4px).
