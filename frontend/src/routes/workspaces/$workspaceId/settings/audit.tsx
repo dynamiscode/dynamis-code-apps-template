@@ -7,7 +7,8 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { workspaceAuditHistoryOptions, type WorkspaceAuditHistoryView } from '../../../../server/audit-history'
 import type { AuditHistoryEvent } from '../../../../server/private-ui-types'
-import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { headingPageClass, pageStackClass, textLinkClass, stickyTableHeadClass } from '../../../../lib/table-classes'
 
 // TABLE-26 core-only: capped at 100 recent events, no search params for
 // sort/page/filter exist, so no optional features (and no client row
@@ -227,10 +228,8 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
   }
 
   return (
-    <main>
-      <p className="eyebrow">{labels.eyebrow}</p>
-      <h1 className="text-2xl font-bold wrap-anywhere">{labels.title}</h1>
-      <p className="settings-intro">{labels.description}</p>
+    <main className={pageStackClass}>
+      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
       {events.length > 0 ? (
         <>
           <p id="audit-table-scroll-help">{labels.scrollHelp}</p>
@@ -241,7 +240,7 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
             aria-label={labels.title}
             aria-describedby="audit-table-scroll-help"
           >
-            <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+            <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
               <caption className="sr-only">{labels.title}</caption>
               <thead>
                 <tr>

@@ -4,7 +4,7 @@ import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { createFileRoute, useBlocker, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
@@ -15,7 +15,8 @@ import { loadShellContext } from '../../../../server/shell'
 import { withCommonLabels, type Locale, useLabels } from '../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
-import {headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import { useFormDraft, clearStringDraft } from '../../../../lib/form-draft'
+import {headingPageClass, MUTED_TEXT, formErrorClass, formFieldClass, formLabelClass, pageStackClass} from '../../../../lib/table-classes'
 
 
 // Legacy new-client strings, kept word for word in both locales.
@@ -30,6 +31,7 @@ const LABELS = withCommonLabels({
   forbidden: 'You do not have permission to make this change.',
   failure: 'Something went wrong. Try again.',
   unsaved: 'You have unsaved changes.', discard: 'Discard changes', keepEditing: 'Keep editing',
+  draftRestored: 'Session expired — your entry was restored.',
 }, {
   newClient: 'Nuevo cliente', title: 'Clientes', back: 'Volver a clientes', backWorkspaces: 'Volver a espacios de trabajo',
   displayName: 'Nombre para mostrar', email: 'Correo electrónico', phone: 'Teléfono', notes: 'Notas', optional: '(opcional)',
@@ -41,11 +43,13 @@ const LABELS = withCommonLabels({
   forbidden: 'No tienes permiso para hacer este cambio.',
   failure: 'Algo salió mal. Vuelve a intentarlo.',
   unsaved: 'Tienes cambios sin guardar.', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
+  draftRestored: 'Tu sesión expiró: se restauró la información que habías ingresado.',
 })
 
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
 // chrome stays mounted while this route's loader/suspense settles.
+const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
   pendingComponent: RoutePending,
@@ -151,6 +155,8 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
   const canReadClients = data.status === 'ok' && data.canReadClients
   const backHref = canReadClients ? clientsPath : `/workspaces/${encodeURIComponent(params.workspaceId)}`
   const backLabel = canReadClients ? labels.back : labels.backWorkspaces
+  const rootData = rootApi.useLoaderData()
+  const draftKey = rootData?.shell?.user.id ? `new-client-draft:${rootData.shell.user.id}:${workspaceIdNum}` : null
 
   const form = useAppForm(busyFormOptions({
     busyKey: 'create', setBusy: setBusyKey,
@@ -163,6 +169,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
         })
         if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
           setSubmitted(true)
+          if (draftKey) clearStringDraft(draftKey)
           const client = outcome.result.client
           // Legacy destination: a readable client opens its detail page; a
           // write-only create (empty id, concealed by Go) lands on the
@@ -199,6 +206,19 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
   // busyKey covers the in-flight submit (helper clears it in finally); the
   // submitted latch keeps busy set until that navigation lands.
   const busy = busyKey !== null || submitted
+
+  // P25: preserve the typed entry across a session-expiry re-login.
+  const values = useSelector(form.store, (state) => state.values)
+  const draftRestored = useFormDraft({
+    storageKey: draftKey,
+    values,
+    apply: (draft) => {
+      for (const name of ['displayName', 'email', 'phone', 'notes'] as const) {
+        const value = draft[name]
+        if (value) form.setFieldValue(name, value)
+      }
+    },
+  })
 
   // FORM-15: dirty derives from field meta. isDefaultValue (not persistent
   // isDirty) keeps the old semantics: reverting every field to '' is clean.
@@ -255,6 +275,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
 
   function onDiscard(event: MouseEvent) {
     setConfirmDiscard(false)
+    if (draftKey) clearStringDraft(draftKey)
     if (blocker.status === 'blocked') {
       // Proceed to the blocked destination instead of the anchor's href.
       event.preventDefault()
@@ -271,7 +292,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
   const advancedOpen = Boolean(error || advancedFilled)
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={pageStackClass}>
       <p>
         <a href={backHref} className="text-primary underline underline-offset-4 hover:text-primary/80" onClick={guardDiscard}>{backLabel}</a>
       </p>
@@ -283,6 +304,12 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
       {error ? (
         <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
+        </div>
+      ) : null}
+
+      {draftRestored ? (
+        <div role="status" className={alertVariants({ className: 'outline-none' })}>
+          <span>{labels.draftRestored}</span>
         </div>
       ) : null}
 
@@ -317,8 +344,8 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
           <h2 id="new-client-title" className="sr-only">{labels.newClient}</h2>
           <form method="post" className="flex flex-col gap-4" noValidate aria-busy={busy} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrf} />
-            <div>
-              <label htmlFor="client-display-name" className="mt-1 block font-medium">{labels.displayName}</label>
+            <div className={formFieldClass}>
+              <label htmlFor="client-display-name" className={formLabelClass}>{labels.displayName}</label>
               <form.AppField name="displayName">
                 {(field) => (
                   <Input
@@ -334,14 +361,14 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
                 )}
               </form.AppField>
               {fieldErrors.displayName ? (
-                <p id="client-display-name-error" className="mt-1 text-sm text-destructive">{fieldErrors.displayName}</p>
+                <p id="client-display-name-error" className={formErrorClass}>{fieldErrors.displayName}</p>
               ) : null}
             </div>
             <details open={advancedOpen || undefined}>
               <summary className="cursor-pointer font-medium">{labels.advanced}</summary>
               <div className="mt-3 flex flex-col gap-4">
-                <div>
-                  <label htmlFor="client-email" className="mt-1 block font-medium">
+                <div className={formFieldClass}>
+                  <label htmlFor="client-email" className={formLabelClass}>
                     {labels.email} {labels.optional}
                   </label>
                   <form.AppField name="email">
@@ -358,11 +385,11 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
                     )}
                   </form.AppField>
                   {fieldErrors.email ? (
-                    <p id="client-email-error" className="mt-1 text-sm text-destructive">{fieldErrors.email}</p>
+                    <p id="client-email-error" className={formErrorClass}>{fieldErrors.email}</p>
                   ) : null}
                 </div>
-                <div>
-                  <label htmlFor="client-phone" className="mt-1 block font-medium">
+                <div className={formFieldClass}>
+                  <label htmlFor="client-phone" className={formLabelClass}>
                     {labels.phone} {labels.optional}
                   </label>
                   <form.AppField name="phone">
@@ -377,8 +404,8 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
                     )}
                   </form.AppField>
                 </div>
-                <div>
-                  <label htmlFor="client-notes" className="mt-1 block font-medium">
+                <div className={formFieldClass}>
+                  <label htmlFor="client-notes" className={formLabelClass}>
                     {labels.notes} {labels.optional}
                   </label>
                   <form.AppField name="notes">

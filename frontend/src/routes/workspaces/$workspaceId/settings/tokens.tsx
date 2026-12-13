@@ -16,7 +16,9 @@ import {
   workspaceAPITokensOptions,
   type WorkspaceAPITokenProblem,
 } from '../../../../server/workspace-tokens'
-import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingSectionClass, MUTED_TEXT, pageStackClass } from '../../../../lib/table-classes'
 import { EmptyState } from '../../../../lib/empty-state'
 import type { WorkspaceAPITokenItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
@@ -264,12 +266,9 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.settingsAccess}</p>
-        {context ? <p className="mt-1 text-sm opacity-80">{context.workspaceName}</p> : null}
-      </div>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={labels.settingsAccess} />
+      {context ? <p className={MUTED_TEXT}>{context.workspaceName}</p> : null}
       <p className="settings-intro">{labels.description}</p>
 
       {error ? (
@@ -279,7 +278,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
       ) : null}
 
       {secret ? (
-        <section aria-labelledby="token-secret-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
+        <section aria-labelledby="token-secret-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
           <div className="flex flex-col gap-2 flex flex-col gap-2 p-6 sm:p-8" role="status">
             <h2 id="token-secret-title" className={headingSectionClass}>{labels.secretWarning}</h2>
             <label htmlFor="token-secret" className="sr-only">{labels.copySecret}</label>
@@ -297,7 +296,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
       ) : null}
 
       {context ? (
-        <section aria-labelledby="token-create-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
+        <section aria-labelledby="token-create-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="token-create-title" className={headingSectionClass}>{labels.create}</h2>
             <form
@@ -322,7 +321,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
               <fieldset aria-describedby={fields.scopes ? 'token-scopes-error' : undefined}>
                 <legend className="font-medium">{labels.scopes}</legend>
                 {context.scopes.length === 0 ? (
-                  <p className="mt-2 text-sm opacity-80">{labels.noScopes}</p>
+                  <p className="mt-2 text-sm text-muted-foreground">{labels.noScopes}</p>
                 ) : (
                   <div className="mt-2 flex flex-col gap-2">
                     <createForm.AppField name="scopes">
@@ -362,7 +361,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
       ) : null}
 
       {context ? (
-        <section aria-labelledby="token-list-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
+        <section aria-labelledby="token-list-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="token-list-title" className={headingSectionClass}>{labels.title}</h2>
             {context.tokens.length === 0 ? (

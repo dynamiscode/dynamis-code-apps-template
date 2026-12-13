@@ -1,4 +1,5 @@
 import { Badge } from '../../../../components/ui/badge'
+import { FilterPanel } from '../../../../components/FilterPanel'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
@@ -24,7 +25,10 @@ import { useServerTable } from '../../../../lib/server-table'
 import { withCommonLabels, useLabels } from '../../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
-import {headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import {headingPageClass, MUTED_TEXT, bulkBarPillClass, stickyTableHeadClass, pageStackClass, toolbarRowClass} from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { ArrowDown, ArrowUp, Briefcase, ChevronsUpDown, Layers, Pencil, Plus } from 'lucide-react'
+import { StatCard } from '../../../../components/charts'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { EmptyState } from '../../../../lib/empty-state'
@@ -47,6 +51,7 @@ const LABELS = withCommonLabels({
   optional: '(optional)',
   searchButton: 'Search',
   clearFilters: 'Clear filters',
+  filters: 'Filters',
   filter: 'Filter',
   apply: 'Apply',
   stage: 'Stage',
@@ -68,10 +73,16 @@ const LABELS = withCommonLabels({
   pageOf: 'Page {page} of {pages}',
   open: 'Open',
   sortBy: 'Sort by {name}',
+  sort: 'Sort',
+  defaultSort: 'Default',
+  direction: 'Direction',
+  orderAsc: 'Ascending',
+  orderDesc: 'Descending',
   moveStage: 'Move stage',
   selectStage: 'Select an open stage',
   bulkConfirm: 'I confirm this stage move.',
   bulkMoveSelected: 'Move selected',
+  bulkEdit: 'Edit',
   bulkSelected: '{count} selected',
   bulkSelectRow: 'Select {name}',
   invalidMove: 'This stage move is not valid. Review the selection and try again.',
@@ -89,6 +100,7 @@ const LABELS = withCommonLabels({
   optional: '(opcional)',
   searchButton: 'Buscar',
   clearFilters: 'Borrar filtros',
+  filters: 'Filtros',
   filter: 'Filtrar',
   apply: 'Aplicar',
   stage: 'Etapa',
@@ -110,10 +122,16 @@ const LABELS = withCommonLabels({
   pageOf: 'Página {page} de {pages}',
   open: 'Abrir',
   sortBy: 'Ordenar por {name}',
+  sort: 'Ordenar',
+  defaultSort: 'Predeterminado',
+  direction: 'Dirección',
+  orderAsc: 'Ascendente',
+  orderDesc: 'Descendente',
   moveStage: 'Mover etapa',
   selectStage: 'Selecciona una etapa abierta',
   bulkConfirm: 'Confirmo este cambio de etapa.',
   bulkMoveSelected: 'Mover seleccionadas',
+  bulkEdit: 'Editar',
   bulkSelected: '{count} seleccionados',
   bulkSelectRow: 'Seleccionar {name}',
   invalidMove: 'Este movimiento de etapa no es válido. Revisa las etapas y vuelve a intentarlo.',
@@ -248,6 +266,9 @@ function WorkspaceEngagementsPage() {
   const labels = useLabels(LABELS)
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [moveError, setMoveError] = useState<string | null>(null)
+  // Panel defaults open so SSR/no-JS render keeps the stage fields visible
+  // exactly as before; the Edit toggle only collapses/re-expands them.
+  const [bulkEditOpen, setBulkEditOpen] = useState(true)
   const navigate = Route.useNavigate()
   const okContext = data.status === 'ok' ? data.context : null
   const stageName = (id: string) => okContext?.stages.find((s) => s.id === id)?.name ?? ''
@@ -425,42 +446,43 @@ function WorkspaceEngagementsPage() {
   // reflect every other active filter. Absent dimension = values-only labels.
   const hasStageFacet = context.stages.length > 0
   const hasAssigneeFacet = context.members.length > 0
+  const filterCount = [search.stage, search.assignee].filter(Boolean).length + (search.sort ? 1 : 0)
   const facetLabel = (label: string, dimension: string, value: string) => {
     const count = context.facets?.[dimension]?.find((entry) => entry.value === value)?.count
     return count == null ? label : `${label} (${count})`
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className={headingPageClass}>{labels.title}</h1>
-          <p className="mt-1 text-sm opacity-80">{labels.context}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {context.canReadStages ? (
-            <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: String(workspaceId) }}>
-              {labels.manageStages}
-            </Link>
-          ) : null}
-          {!isEmptyList && context.canCreate ? (
-            <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/engagements/new" params={{ workspaceId: String(workspaceId) }}>
-              {labels.create}
-            </Link>
-          ) : null}
-        </div>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader
+        title={labels.title}
+        description={labels.context}
+        stats={context.totalAll > 0 ? (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard className="min-w-0" label={labels.title} value={context.totalAll} icon={Briefcase} tone="primary" />
+            {openStages.length > 0 ? (
+              <StatCard className="min-w-0" label={labels.stage} value={openStages.length} icon={Layers} tone="warning" />
+            ) : null}
+          </div>
+        ) : undefined}
+        actions={context.canReadStages ? (
+          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: String(workspaceId) }}>
+            {labels.manageStages}
+          </Link>
+        ) : undefined}
+      />
 
       {isEmptyList ? (
         <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
           {context.canCreate ? (
             <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/engagements/new" params={{ workspaceId: String(workspaceId) }}>
-              {labels.create}
+              <Plus size={16} aria-hidden /> {labels.create}
             </Link>
           ) : null}
         </EmptyState>
       ) : (
         <>
+          <div className={toolbarRowClass}>
           <form
             method="get"
             action={pagePath}
@@ -492,8 +514,9 @@ function WorkspaceEngagementsPage() {
             ) : null}
           </form>
 
-          {hasStageFacet || hasAssigneeFacet ? (
-          <form method="get" action={pagePath} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+          <FilterPanel count={filterCount} labels={{ filters: labels.filters }}>
+          <form method="get" action={pagePath} className="flex flex-col gap-4 p-4">
+            <HiddenInputs fields={[['q', search.q]]} />
             {hasStageFacet ? (
             <div>
               <label htmlFor="engagement-stage-filter" className="block font-medium">
@@ -539,12 +562,40 @@ function WorkspaceEngagementsPage() {
             ) : search.assignee ? (
               <HiddenInputs fields={[['assignee', search.assignee]]} />
             ) : null}
-            <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['direction', search.direction]]} />
-            <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
-              {labels.apply}
-            </Button>
+            <div className="flex flex-wrap items-end gap-2">
+              <div>
+                <label htmlFor="engagement-sort" className="block font-medium">{labels.sort}</label>
+                <NativeSelect id="engagement-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11">
+                  <option value="">{labels.defaultSort}</option>
+                  {([['name', labels.name], ['client', labels.client], ['stage', labels.stage], ['assignee', labels.assignee]] as const).map(([key, label]) => (
+                    <option key={key} value={key}>{label}</option>
+                  ))}
+                </NativeSelect>
+              </div>
+              <div>
+                <label htmlFor="engagement-direction" className="block font-medium">{labels.direction}</label>
+                <NativeSelect id="engagement-direction" name="direction" defaultValue={search.direction ?? 'asc'} className="mt-1 min-h-11">
+                  <option value="asc">{labels.orderAsc}</option>
+                  <option value="desc">{labels.orderDesc}</option>
+                </NativeSelect>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
+              <a className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, stage: undefined, assignee: undefined, sort: undefined, direction: undefined, page: 1 })}>
+                {labels.clearFilters}
+              </a>
+              <Button type="submit" className="min-h-11">
+                {labels.apply}
+              </Button>
+            </div>
           </form>
+          </FilterPanel>
+          {!isEmptyList && context.canCreate ? (
+            <Link className={buttonVariants({ className: 'min-h-11 w-full sm:w-auto sm:ml-auto' })} to="/workspaces/$workspaceId/engagements/new" params={{ workspaceId: String(workspaceId) }}>
+              {labels.create}
+            </Link>
           ) : null}
+          </div>
 
           {search.stage || search.assignee ? (
             <ul className="flex flex-wrap gap-2" aria-label={labels.activeFilters}>
@@ -597,46 +648,63 @@ function WorkspaceEngagementsPage() {
             ) : null
           ) : (
             <>
-              {context.selectable ? (
+              {context.selectable && selectedIds.length > 0 ? (
                 <form
                   onSubmit={(event) => { event.preventDefault(); void bulkForm.handleSubmit() }}
-                  className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end"
+                  className={bulkBarPillClass}
                 ><bulkForm.AppForm>
                   <span className="text-sm" role="status" aria-live="polite">
                     {labels.bulkSelected.replace('{count}', String(selectedIds.length))}
                   </span>
-                  <div>
-                    <bulkForm.AppField name="stage">
-                      {(field) => (
-                        <field.NativeSelectField
-                          id="bulk-engagement-stage"
-                          name="stage"
-                          required
-                          label={labels.moveStage}
-                          labelClassName="block font-medium"
-                          className="mt-1 min-h-11 w-full sm:w-auto"
-                        >
-                          <option value="">{labels.selectStage}</option>
-                          {openStages.map((stage) => (
-                            <option key={stage.id} value={stage.id}>
-                              {stage.name}
-                            </option>
-                          ))}
-                        </field.NativeSelectField>
-                      )}
-                    </bulkForm.AppField>
-                  </div>
-                  <bulkForm.AppField name="confirm">
-                    {(field) => (
-                      <field.CheckboxField name="confirm" value="yes" required label={labels.bulkConfirm} />
-                    )}
-                  </bulkForm.AppField>
-                  <bulkForm.SubmitButton
-                    disabled={selectedIds.length === 0}
-                    variant="outline" className="min-h-11 w-full sm:w-auto"
+                  <button
+                    type="button"
+                    aria-expanded={bulkEditOpen}
+                    aria-controls="bulk-edit-panel"
+                    onClick={() => setBulkEditOpen((open) => !open)}
+                    className="inline-flex min-h-11 items-center gap-2 text-sm font-medium underline underline-offset-2"
                   >
-                    {labels.bulkMoveSelected}
-                  </bulkForm.SubmitButton>
+                    <Pencil size={16} aria-hidden="true" />
+                    {labels.bulkEdit}
+                  </button>
+                  {bulkEditOpen ? (
+                    <div
+                      id="bulk-edit-panel"
+                      className="order-first flex w-full basis-full flex-wrap items-end gap-3 border-b border-border pb-3"
+                    >
+                      <div>
+                        <bulkForm.AppField name="stage">
+                          {(field) => (
+                            <field.NativeSelectField
+                              id="bulk-engagement-stage"
+                              name="stage"
+                              required
+                              label={labels.moveStage}
+                              labelClassName="block font-medium"
+                              className="mt-1 min-h-11 w-full sm:w-auto"
+                            >
+                              <option value="">{labels.selectStage}</option>
+                              {openStages.map((stage) => (
+                                <option key={stage.id} value={stage.id}>
+                                  {stage.name}
+                                </option>
+                              ))}
+                            </field.NativeSelectField>
+                          )}
+                        </bulkForm.AppField>
+                      </div>
+                      <bulkForm.AppField name="confirm">
+                        {(field) => (
+                          <field.CheckboxField name="confirm" value="yes" required label={labels.bulkConfirm} />
+                        )}
+                      </bulkForm.AppField>
+                      <bulkForm.SubmitButton
+                        disabled={selectedIds.length === 0}
+                        variant="outline" className="min-h-11 w-full sm:w-auto"
+                      >
+                        {labels.apply}
+                      </bulkForm.SubmitButton>
+                    </div>
+                  ) : null}
                   {moveError ? (
                     <p role="alert" className="w-full text-destructive">
                       {moveError}
@@ -645,8 +713,8 @@ function WorkspaceEngagementsPage() {
                 </bulkForm.AppForm></form>
               ) : null}
 
-              <div className="overflow-x-auto rounded-2xl">
-                <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border" aria-label={labels.title}>
+              <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-card">
+                <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border ${stickyTableHeadClass}`} aria-label={labels.title}>
                   <thead>
                     <tr>
                       {context.selectable ? (
@@ -672,9 +740,18 @@ function WorkspaceEngagementsPage() {
                               params={{ workspaceId: String(workspaceId) }}
                               search={sortSearch(search, header.column.id)}
                               aria-label={labels.sortBy.replace('{name}', String(header.column.columnDef.header ?? header.column.id))}
+                              className="inline-flex items-center gap-1"
                             >
                               <table.FlexRender header={header} />
-                              {active ? (search.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                              {active ? (
+                                search.direction === 'desc' ? (
+                                  <ArrowDown size={12} aria-hidden="true" />
+                                ) : (
+                                  <ArrowUp size={12} aria-hidden="true" />
+                                )
+                              ) : (
+                                <ChevronsUpDown size={12} aria-hidden="true" className="text-muted-foreground" />
+                              )}
                             </Link>
                           </th>
                         )

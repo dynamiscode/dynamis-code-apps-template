@@ -7,7 +7,10 @@ import { parseRouteId } from '../../../../lib/route-id'
 import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceExportSettingsOptions, type WorkspaceExportSettingsView } from '../../../../server/workspace-export'
-import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
+import { HubTabs } from '../../../../components/HubTabs'
 
 
 const LABELS = withCommonLabels({
@@ -19,6 +22,7 @@ const LABELS = withCommonLabels({
     sessionEnded: 'Your session has ended. Sign in again to download the export.',
     signedOut: 'Sign in to view workspace export settings.',
     denied: 'Export not available',    unavailable: 'Export unavailable', unavailableBody: 'Workspace export is not available.',
+    exportNav: 'Export', tabWorkspaceExport: 'Workspace export', tabFilesExport: 'Files export',
 }, {
     title: 'Exportar', subtitle: 'Datos y actividad',
     description: 'Descarga una copia JSON limitada de este espacio de trabajo, incluidos sus miembros, elementos y eventos de auditoría.',
@@ -28,7 +32,10 @@ const LABELS = withCommonLabels({
     sessionEnded: 'Tu sesión terminó. Inicia sesión de nuevo para descargar la exportación.',
     signedOut: 'Inicia sesión para ver los ajustes de exportación del espacio de trabajo.',
     denied: 'Exportación no disponible',    unavailable: 'Exportación no disponible', unavailableBody: 'La exportación del espacio de trabajo no está disponible.',
+    exportNav: 'Exportación', tabWorkspaceExport: 'Exportación del espacio de trabajo', tabFilesExport: 'Exportación de archivos',
   })
+
+
 
 
 
@@ -125,15 +132,17 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{`${workspace.workspaceName} ${labels.title}`}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={`${workspace.workspaceName} ${labels.title}`} description={labels.subtitle} />
+
+      <HubTabs workspaceId={String(routeWorkspaceId)} navLabel={labels.exportNav} tabs={[
+        { to: '/workspaces/$workspaceId/settings/export', label: labels.tabWorkspaceExport, active: true },
+        { to: '/workspaces/$workspaceId/settings/files/export', label: labels.tabFilesExport },
+      ]} />
 
       <p>{labels.description}</p>
 
-      <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-label={labels.title} className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <p>{labels.slowGuidance}</p>
           {downloadError ? (

@@ -1,54 +1,105 @@
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "@fontsource/geist-serif/latin-400.css";
 @import "tailwindcss";
 
-:root,
-[data-theme="light"] {
+/* Brand theme (R1, §10.1/§10.3) — the only theme identity. __root
+   resolves data-theme by saved mode: "brand-light" (saved light),
+   "brand-dark" (saved dark), "brand" (system/absent; its light/dark
+   split follows prefers-color-scheme below). Signal amber primary
+   (hue 76-78): dark text on amber >=4.5:1 both variants; warning
+   shifted to rust (hue 38-40) so it never reads as the accent. Dark
+   variant is the dark-first warm near-black canvas; light variant is
+   its warm-paper counterpart. Borders that convey use
+   --shadcn-border-strong (>=3:1); --shadcn-border stays decorative. */
+[data-theme="brand"], [data-theme="brand-light"] {
   color-scheme: light;
-  --shadcn-background: oklch(100% 0 0);
-  --shadcn-foreground: oklch(21% 0.006 285.885);
-  --shadcn-muted: oklch(98% 0 0);
-  --shadcn-border: oklch(95% 0 0);
-  --shadcn-primary: oklch(45% 0.24 277.023);
-  --shadcn-primary-foreground: oklch(93% 0.034 272.788);
-  --shadcn-secondary: oklch(54% 0.241 354.308);
-  --shadcn-secondary-foreground: oklch(94% 0.028 342.258);
-  --shadcn-accent: oklch(77% 0.152 181.912);
-  --shadcn-accent-foreground: oklch(38% 0.063 188.416);
+  --shadcn-background: oklch(97.5% 0.004 75);
+  --shadcn-card: oklch(99% 0.002 80);
+  --shadcn-foreground: oklch(22% 0.008 70);
+  --shadcn-muted: oklch(94% 0.005 75);
+  --shadcn-border: oklch(89% 0.005 75);
+  --shadcn-primary: oklch(66% 0.16 78);
+  --shadcn-primary-foreground: oklch(17% 0.01 75);
+  --shadcn-secondary: oklch(90% 0.006 75);
+  --shadcn-secondary-foreground: oklch(26% 0.008 70);
+  --shadcn-accent: oklch(93% 0.025 80);
+  --shadcn-accent-foreground: oklch(24% 0.01 75);
   --shadcn-destructive: oklch(71% 0.194 13.428);
   --shadcn-destructive-foreground: oklch(27% 0.105 12.094);
+  --shadcn-border-strong: oklch(60% 0.008 75);
+  --shadcn-success: oklch(76% 0.177 163.223);
+  --shadcn-success-content: oklch(37% 0.077 168.94);
+  --shadcn-warning: oklch(82% 0.12 40);
+  --shadcn-warning-content: oklch(47% 0.145 38);
+  --shadcn-shadow-card: 0 1px 2px oklch(0% 0 0/.08);
+  --shadcn-shadow-pop: 0 4px 16px oklch(0% 0 0/.12), 0 12px 32px oklch(0% 0 0/.10);
+  --topbar-h: 3.5rem;
+  --font-sans-stack: "Geist Variable", "Geist Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono-stack: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-serif-stack: "Geist Serif", ui-serif, Georgia, "Times New Roman", Times, serif;
+}
+
+/* Saved dark forces the brand dark tokens regardless of OS scheme;
+   keep in sync with the media block below. */
+[data-theme="brand-dark"] {
+  color-scheme: dark;
+  --shadcn-background: oklch(16% 0.006 70);
+  --shadcn-card: oklch(21% 0.007 70);
+  --shadcn-foreground: oklch(94% 0.006 80);
+  --shadcn-muted: oklch(19% 0.006 70);
+  --shadcn-border: oklch(31% 0.008 70);
+  --shadcn-primary: oklch(76% 0.17 76);
+  --shadcn-primary-foreground: oklch(17% 0.01 75);
+  --shadcn-secondary: oklch(27% 0.008 70);
+  --shadcn-secondary-foreground: oklch(94% 0.006 80);
+  --shadcn-accent: oklch(28% 0.02 80);
+  --shadcn-accent-foreground: oklch(94% 0.006 80);
+  --shadcn-destructive: oklch(71% 0.194 13.428);
+  --shadcn-destructive-foreground: oklch(27% 0.105 12.094);
+  --shadcn-border-strong: oklch(56% 0.01 70);
+  --shadcn-success: oklch(76% 0.177 163.223);
+  --shadcn-success-content: oklch(68% 0.077 168.94);
+  --shadcn-warning: oklch(72% 0.12 38);
+  --shadcn-warning-content: oklch(74% 0.12 38);
+  --shadcn-shadow-card: 0 1px 2px oklch(0% 0 0/.12);
+  --shadcn-shadow-pop: 0 4px 16px oklch(0% 0 0/.18), 0 12px 32px oklch(0% 0 0/.15);
+  --topbar-h: 3.5rem;
+  --font-sans-stack: "Geist Variable", "Geist Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono-stack: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-serif-stack: "Geist Serif", ui-serif, Georgia, "Times New Roman", Times, serif;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
+  :root[data-theme="brand"] {
     color-scheme: dark;
-    --shadcn-background: oklch(25.33% 0.016 252.42);
-    --shadcn-foreground: oklch(97.807% 0.029 256.847);
-    --shadcn-muted: oklch(23.26% 0.014 253.1);
-    --shadcn-border: oklch(21.15% 0.012 254.09);
-    --shadcn-primary: oklch(66% 0.233 277.117);
-    --shadcn-primary-foreground: oklch(18% 0.03 272.314);
+    --shadcn-background: oklch(16% 0.006 70);
+    --shadcn-card: oklch(21% 0.007 70);
+    --shadcn-foreground: oklch(94% 0.006 80);
+    --shadcn-muted: oklch(19% 0.006 70);
+    --shadcn-border: oklch(31% 0.008 70);
+    --shadcn-primary: oklch(76% 0.17 76);
+    --shadcn-primary-foreground: oklch(17% 0.01 75);
+    --shadcn-secondary: oklch(27% 0.008 70);
+    --shadcn-secondary-foreground: oklch(94% 0.006 80);
+    --shadcn-accent: oklch(28% 0.02 80);
+    --shadcn-accent-foreground: oklch(94% 0.006 80);
+    --shadcn-destructive: oklch(71% 0.194 13.428);
+    --shadcn-destructive-foreground: oklch(27% 0.105 12.094);
+    --shadcn-border-strong: oklch(56% 0.01 70);
+    --shadcn-success: oklch(76% 0.177 163.223);
+    --shadcn-success-content: oklch(68% 0.077 168.94);
+    --shadcn-warning: oklch(72% 0.12 38);
+    --shadcn-warning-content: oklch(74% 0.12 38);
+    --shadcn-shadow-card: 0 1px 2px oklch(0% 0 0/.12);
+    --shadcn-shadow-pop: 0 4px 16px oklch(0% 0 0/.18), 0 12px 32px oklch(0% 0 0/.15);
   }
-}
-
-[data-theme="dark"] {
-  color-scheme: dark;
-  --shadcn-background: oklch(25.33% 0.016 252.42);
-  --shadcn-foreground: oklch(97.807% 0.029 256.847);
-  --shadcn-muted: oklch(23.26% 0.014 253.1);
-  --shadcn-border: oklch(21.15% 0.012 254.09);
-  --shadcn-primary: oklch(66% 0.233 277.117);
-  --shadcn-primary-foreground: oklch(18% 0.03 272.314);
-  --shadcn-secondary: oklch(54% 0.241 354.308);
-  --shadcn-secondary-foreground: oklch(94% 0.028 342.258);
-  --shadcn-accent: oklch(77% 0.152 181.912);
-  --shadcn-accent-foreground: oklch(38% 0.063 188.416);
-  --shadcn-destructive: oklch(71% 0.194 13.428);
-  --shadcn-destructive-foreground: oklch(27% 0.105 12.094);
 }
 
 @theme inline {
   --color-background: var(--shadcn-background);
   --color-foreground: var(--shadcn-foreground);
-  --color-card: var(--shadcn-background);
+  --color-card: var(--shadcn-card);
   --color-card-foreground: var(--shadcn-foreground);
   --color-muted: var(--shadcn-muted);
   --color-border: var(--shadcn-border);
@@ -58,20 +109,64 @@
   --color-secondary-foreground: var(--shadcn-secondary-foreground);
   --color-destructive: var(--shadcn-destructive);
   --color-destructive-foreground: var(--shadcn-destructive-foreground);
-  --color-success: oklch(76% 0.177 163.223);
-  --color-success-content: oklch(37% 0.077 168.94);
-  --color-warning: oklch(82% 0.189 84.429);
-  --color-warning-content: oklch(41% 0.112 45.904);
-  --color-muted-foreground: color-mix(in oklab, var(--shadcn-foreground) 65%, transparent);
+  --color-success: var(--shadcn-success);
+  --color-success-content: var(--shadcn-success-content);
+  --color-warning: var(--shadcn-warning);
+  --color-warning-content: var(--shadcn-warning-content);
+  --color-muted-foreground: color-mix(in oklab, var(--shadcn-foreground) 74%, transparent);
   --color-accent: var(--shadcn-accent);
   --color-accent-foreground: var(--shadcn-accent-foreground);
   --color-input: color-mix(in oklab, var(--shadcn-foreground) 60%, var(--shadcn-background));
   --color-ring: var(--shadcn-primary);
+  /* Tier-2 semantic aliases (T1): surface = card step; surface-raised = card
+     mixed 4% toward fg so popovers separate in dark mode (§2.2). */
+  --color-surface: var(--shadcn-card);
+  --color-surface-raised: color-mix(in oklab, var(--shadcn-card) 96%, var(--shadcn-foreground));
+  --color-text-muted: color-mix(in oklab, var(--shadcn-foreground) 74%, transparent);
+  --color-border-strong: var(--shadcn-border-strong);
+  --shadow-card: var(--shadcn-shadow-card);
+  --shadow-pop: var(--shadcn-shadow-pop);
+  /* Radius scale (§2.4): control 6px, surface 8px; pill stays rounded-full. */
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  /* Font roles (R1): resolve via stack vars so brand theme swaps families
+     without touching utilities; font-serif is brand display only. */
+  --font-sans: var(--font-sans-stack);
+  --font-mono: var(--font-mono-stack);
+  --font-serif: var(--font-serif-stack);
+}
+
+/* Motion tokens (§2.6, T8): non-inline @theme so vars emit on :root for
+   plain CSS below (keyframes) as well as duration-*/ease-* utilities. */
+@theme {
+  --duration-instant: 80ms;
+  --duration-fast: 150ms;
+  --duration-medium: 250ms;
+  --ease-standard: cubic-bezier(.2, 0, .38, .9);
+  --ease-emphasized: cubic-bezier(.05, .7, .1, 1);
+}
+
+@keyframes filter-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* FilterPanel open (§2.6/§2.13): fade + 4px rise, 150ms emphasized.
+   Runs when <details> opens (closed panel is display:none). */
+.filter-panel-enter {
+  animation: filter-panel-enter var(--duration-fast) var(--ease-emphasized);
 }
 
 body {
   background: var(--shadcn-background);
   color: var(--shadcn-foreground);
+  font-family: var(--font-sans-stack);
 }
 
 /* Skip link: visually hidden until focused, then first in tab order. */
@@ -80,7 +175,7 @@ body {
   left: 0.75rem;
   top: -4rem;
   z-index: 60;
-  transition: top 0.15s ease-out;
+  transition: top var(--duration-fast) var(--ease-standard);
 }
 .skip-link:focus-visible {
   top: 0.75rem;
@@ -120,6 +215,25 @@ body {
   outline-offset: 2px;
 }
 
+/* Dialog wrapper (§2.13, T7; motion §2.6): backdrop fades 150ms, panel
+   scales .96->1 over 200ms on open (CSS only; reduced-motion block kills
+   durations). */
+@keyframes dialog-backdrop-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes dialog-panel-enter {
+  from { opacity: 0; transform: scale(.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+.ui-dialog::backdrop {
+  background: oklch(0% 0 0/.5);
+  animation: dialog-backdrop-enter var(--duration-fast) var(--ease-standard);
+}
+.ui-dialog[open] {
+  animation: dialog-panel-enter 200ms var(--ease-standard);
+}
+
 /* Headings focused programmatically on mount/navigation get no focus box;
    the global :focus-visible rule above otherwise overrides outline-none. */
 h1[tabindex="-1"]:focus-visible,
@@ -128,10 +242,107 @@ h3[tabindex="-1"]:focus-visible {
   outline: none;
 }
 
+/* Scroll detail (§2.17, T12): selection at 30% primary alpha (text color
+   unchanged, so fg contrast is preserved); thin scrollbars only on app
+   scroll containers (sidebar + overflow-x-auto table/nav wrappers —
+   page scrollbar stays native); sticky-topbar offsets via --topbar-h. */
+::selection {
+  background: color-mix(in oklab, var(--shadcn-primary) 30%, transparent);
+}
+html {
+  scroll-padding-top: calc(var(--topbar-h) + 8px);
+}
+h1,
+h2,
+[tabindex] {
+  scroll-margin-top: calc(var(--topbar-h) + 8px);
+}
+#app-sidebar,
+.overflow-x-auto {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--shadcn-foreground) 35%, var(--shadcn-border)) transparent;
+}
+#app-sidebar::-webkit-scrollbar,
+.overflow-x-auto::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+#app-sidebar::-webkit-scrollbar-track,
+.overflow-x-auto::-webkit-scrollbar-track {
+  background: transparent;
+}
+#app-sidebar::-webkit-scrollbar-thumb,
+.overflow-x-auto::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--shadcn-foreground) 35%, var(--shadcn-border));
+  border-radius: 9999px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
+    transition-delay: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Print (P8): ink-friendly rendering — shell chrome (topbar/sidebar/nav)
+   and interactive controls drop out; content prints black on white with
+   dark table borders. Screen rendering is unchanged. `[data-print-hide]`
+   is the opt-in marker for page-level chrome. */
+@page {
+  margin: 12mm;
+}
+
+@media print {
+  aside,
+  header,
+  nav,
+  [data-print-hide],
+  button,
+  input,
+  select,
+  textarea,
+  [role="separator"],
+  dialog,
+  .skip-link {
+    display: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    background: transparent !important;
+    color: oklch(0% 0 0) !important;
+    border-color: oklch(35% 0 0) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  body {
+    background: oklch(100% 0 0) !important;
+  }
+
+  /* Wide tables scroll on screen; on paper the wrapper must not clip
+     rows, pinned/sticky cells must lay out in flow, and the header row
+     repeats per page. */
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  table th,
+  table td {
+    position: static !important;
+    border-color: oklch(35% 0 0) !important;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr {
+    break-inside: avoid;
   }
 }

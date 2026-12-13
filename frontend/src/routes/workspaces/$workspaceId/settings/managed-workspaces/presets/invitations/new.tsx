@@ -13,7 +13,7 @@ import type { PresetAction, PresetControls, PresetInvitationPreset } from '../..
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView } from '../../../../../../../server/preset-invitations'
 import { z } from 'zod'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass} from '../../../../../../../lib/table-classes'
 
 type ActionChoice = '' | PresetAction
 type LimitKey = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
@@ -303,7 +303,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   ))
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className={pageStackClass}>
       <header>
         <h1 ref={headingRef} tabIndex={-1} className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{context.workspaceName} · {labels.subtitle}</p>

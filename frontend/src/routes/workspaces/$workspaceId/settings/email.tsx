@@ -1,5 +1,4 @@
 import { Alert } from '../../../../components/ui/alert'
-import { buttonVariants } from '../../../../components/ui/button'
 import { busyFormOptions, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
@@ -10,7 +9,10 @@ import { createLabels, withCommonLabels, useLabels } from '../../../../lib/local
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions, type WorkspaceEmailSettingsView } from '../../../../server/workspace-email'
-import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
+import { HubTabs, communicationsTabs } from '../../../../components/HubTabs'
 
 type Provider = 'smtp' | 'resend' | 'postmark'
 
@@ -53,7 +55,9 @@ const LABELS = withCommonLabels({
     stale: 'Email settings changed while you were saving. Review the current settings and try again.',
     secretKey: 'Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
+    communicationsNav: 'Communications', tabEmail: 'Email', tabIntakeEmail: 'Intake email', tabReminders: 'Reminders',
 }, {
+    communicationsNav: 'Comunicaciones', tabEmail: 'Correo electrónico', tabIntakeEmail: 'Correo de admisión', tabReminders: 'Recordatorios',
     title: 'Entrega de correo', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de correo.',saved: 'Configuración de correo guardada.', save: 'Comprobar y guardar', saving: 'Guardando…',
     unable: 'No se pudo cargar la configuración de correo del espacio de trabajo.', unableSave: 'No se pudo guardar la configuración de correo.',
@@ -232,19 +236,12 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
     
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}{email.workspaceName ? ` · ${email.workspaceName}` : null}{roleLabel ? ` · ${roleLabel}` : null}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={<>{labels.subtitle}{email.workspaceName ? ` · ${email.workspaceName}` : null}{roleLabel ? ` · ${roleLabel}` : null}</>} />
+
+      <HubTabs workspaceId={String(workspaceId)} navLabel={labels.communicationsNav} tabs={communicationsTabs(labels, '/workspaces/$workspaceId/settings/email')} />
 
       <p className="max-w-3xl">{labels.intro}</p>
-
-      {email.canUpdate ? (
-        <div>
-          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/authorities/intake-email" params={{ workspaceId: String(workspaceId) }}>{labels.intakeAuthority}</Link>
-        </div>
-      ) : null}
 
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
@@ -293,7 +290,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
         <p>{labels.domainStatus}: <code>{email.senderDomainStatus || labels.domainStatusNone}</code></p>
       ) : null}
 
-      <section className="flex flex-col rounded-2xl bg-background shadow-xl" aria-label={labels.title}>
+      <section className={panelVariants({ className: 'p-0' })} aria-label={labels.title}>
         <div className="flex flex-col gap-2 p-5">
           <form method="post" action={`${base}/settings/email`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}><form.AppForm>
             <input type="hidden" name="csrf" value={csrfToken} />

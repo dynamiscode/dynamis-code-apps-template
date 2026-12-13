@@ -14,7 +14,10 @@ import {
   saveIntakeEmailAuthority,
   type IntakeEmailAuthorityView,
 } from '../../../../../server/intake-email-authority'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass} from '../../../../../lib/table-classes'
+import { PageHeader } from '../../../../../components/PageHeader'
+import { panelVariants } from '../../../../../components/ui/panel'
+import { HubTabs, communicationsTabs } from '../../../../../components/HubTabs'
 import type { IntakeEmailAuthorityContext } from '../../../../../server/private-ui-types'
 
 
@@ -36,6 +39,7 @@ intro: 'Choose an API token for intake email delivery.',
     retry: 'Retry failed deliveries', retrying: 'Retrying…',
     retried: 'Failed deliveries queued for retry.',
     retryFailed: 'Some deliveries could not be retried. Check the delivery token and access, then try again.',
+    communicationsNav: 'Communications', tabEmail: 'Email', tabIntakeEmail: 'Intake email', tabReminders: 'Reminders',
 }, {
     title: 'Envío de correos de admisión', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de correos de admisión.',
@@ -54,6 +58,7 @@ intro: 'Elige un token de API para enviar correos de admisión.',
     retry: 'Reintentar envíos fallidos', retrying: 'Reintentando…',
     retried: 'Envíos fallidos en cola para reintento.',
     retryFailed: 'No se pudieron reintentar algunos envíos. Comprueba el token y el acceso de entrega, y vuelve a intentarlo.',
+    communicationsNav: 'Comunicaciones', tabEmail: 'Correo electrónico', tabIntakeEmail: 'Correo de admisión', tabReminders: 'Recordatorios',
   })
 
 
@@ -235,11 +240,10 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
   const busy = saving || clearing || retrying
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={labels.subtitle} />
+
+      <HubTabs workspaceId={String(routeWorkspaceId)} navLabel={labels.communicationsNav} tabs={communicationsTabs(labels, '/workspaces/$workspaceId/settings/authorities/intake-email')} />
 
       <p>{labels.intro}</p>
       <p id="intake-email-scopes-help">{labels.scopes}</p>
@@ -256,7 +260,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
       ) : null}
 
       {context.failedDeliveries ? (
-        <section aria-labelledby="intake-email-failed-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="intake-email-failed-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <Alert variant="destructive" role="alert" ><span>{labels.failed}</span></Alert>
             {retryError ? (
@@ -273,7 +277,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
         <Alert variant="destructive" ref={retryErrorRef} tabIndex={-1} role="alert" className="outline-none"><span>{retryError}</span></Alert>
       ) : null}
 
-      <section aria-labelledby="intake-email-authority-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="intake-email-authority-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-email-authority-title" className={headingSectionClass}>{labels.token}</h2>
 

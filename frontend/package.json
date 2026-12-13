@@ -6,9 +6,15 @@
     "dev": "PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://127.0.0.1:5173} vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
     "start": "node .output/server/index.mjs",
-    "generate:private-ui-types": "openapi-typescript ../api/private-ui-openapi.json -o src/server/private-ui-schema.d.ts"
+    "generate:private-ui-types": "openapi-typescript ../api/private-ui-openapi.json -o src/server/private-ui-schema.d.ts",
+    "visual:regression": "node ../scripts/visual-regression.mjs",
+    "visual:update": "node ../scripts/visual-regression.mjs --update",
+    "a11y:audit": "node ../scripts/a11y-audit.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@fontsource/geist-serif": "5.2.2",
     "@mdxeditor/editor": "4.6.2",
     "@tanstack/react-form": "1.33.6",
     "@tanstack/react-pacer": "0.24.1",
@@ -22,6 +28,7 @@
     "@ui-sdk/react": "0.1.0-beta.24",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "lucide-react": "^1.91.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",

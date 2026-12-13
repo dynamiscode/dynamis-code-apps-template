@@ -14,6 +14,7 @@ import {
 import type { Problem, SecurityPasskey, TOTPEnrollment } from '../../server/private-ui-types'
 import { handleSecurityForm } from '../../server/security-form'
 import { Button } from '../../components/ui/button'
+import { PageHeader } from '../../components/PageHeader'
 import { FocusAlert } from '../../lib/focus-alert'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { useQueryClient } from '@tanstack/react-query'
@@ -348,11 +349,7 @@ function SecurityPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6 sm:py-10">
-      <header>
-        <p className="text-sm font-semibold tracking-wide uppercase opacity-60">{labels.account}</p>
-        <h1 className="mt-1 text-2xl font-bold">{labels.security}</h1>
-        <p className="mt-1">{labels.description}</p>
-      </header>
+      <PageHeader eyebrow={labels.account} title={labels.security} description={labels.description} />
 
       {error ? (
         <FocusAlert signal={error} role="alert" variant="destructive">
@@ -360,22 +357,55 @@ function SecurityPage() {
         </FocusAlert>
       ) : null}
 
-      <section aria-labelledby="security-mfa-heading" className="rounded-lg border bg-card text-card-foreground shadow-sm">
-        <div className="flex flex-col p-5 sm:p-6">
-          <h2 id="security-mfa-heading" className="text-xl font-semibold">
-            {labels.mfaTitle}
-          </h2>
-          <p className="mt-1">{labels.mfaDescription}</p>
+      {status.enabled ? (
+        <>
+          <p>{labels.mfaDescription}</p>
+          <p>
+            {labels.passkeys}: {status.passkeyCount} · {labels.authenticator}:{' '}
+            {status.totpEnabled ? labels.enabled : labels.notEnabled} · {labels.recoveryRemaining}:{' '}
+            {status.recoveryCodesRemaining}
+          </p>
+          <nav aria-label={labels.mfaTitle}>
+            <ul className="flex flex-wrap gap-1">
+              <li>
+                <a href="#security-passkeys" className="flex min-h-11 items-center rounded-md px-3 font-semibold hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  {labels.passkeys}
+                </a>
+              </li>
+              <li>
+                <a href="#security-authenticator" className="flex min-h-11 items-center rounded-md px-3 font-semibold hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  {labels.authenticator}
+                </a>
+              </li>
+              {recoveryCodes.length > 0 ? (
+                <li>
+                  <a href="#security-recovery-codes" className="flex min-h-11 items-center rounded-md px-3 font-semibold hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                    {labels.recoveryCodes}
+                  </a>
+                </li>
+              ) : null}
+            </ul>
+          </nav>
+        </>
+      ) : null}
 
-          {!status.enabled ? (
+      {!status.enabled ? (
+        <section aria-labelledby="security-mfa-heading" className="rounded-lg border bg-card text-card-foreground shadow-sm">
+          <div className="flex flex-col p-5 sm:p-6">
+            <h2 id="security-mfa-heading" className="text-xl font-semibold">
+              {labels.mfaTitle}
+            </h2>
+            <p className="mt-1">{labels.mfaDescription}</p>
             <p className="mt-4">{labels.unavailable}</p>
-          ) : (
-            <>
-              <p className="mt-4">
-                {labels.passkeys}: {status.passkeyCount} · {labels.authenticator}:{' '}
-                {status.totpEnabled ? labels.enabled : labels.notEnabled} · {labels.recoveryRemaining}:{' '}
-                {status.recoveryCodesRemaining}
-              </p>
+          </div>
+        </section>
+      ) : (
+        <>
+          <section id="security-passkeys" aria-labelledby="security-passkeys-heading" className="scroll-mt-24 rounded-lg border bg-card text-card-foreground shadow-sm">
+            <div className="flex flex-col p-5 sm:p-6">
+              <h2 id="security-passkeys-heading" className="text-xl font-semibold">
+                {labels.passkeys}
+              </h2>
 
               <form method="post" action="/account/security" className="mt-6" onSubmit={(event) => { event.preventDefault(); void passkeyForm.handleSubmit() }} aria-busy={busy === 'passkey-start'}>
                 <input type="hidden" name="action" value="passkey-start" />
@@ -401,6 +431,26 @@ function SecurityPage() {
                   </passkeyForm.SubmitButton>
                 </passkeyForm.AppForm>
               </form>
+
+              {passkeys.map((passkey) => (
+                <PasskeyRemoveForm
+                  key={passkey.id}
+                  passkey={passkey}
+                  csrf={csrf}
+                  labels={labels}
+                  busy={busy}
+                  locale={locale}
+                  onRemove={(password, confirm) => onRemovePasskey(passkey.id, password, confirm)}
+                />
+              ))}
+            </div>
+          </section>
+
+          <section id="security-authenticator" aria-labelledby="security-authenticator-heading" className="scroll-mt-24 rounded-lg border bg-card text-card-foreground shadow-sm">
+            <div className="flex flex-col p-5 sm:p-6">
+              <h2 id="security-authenticator-heading" className="text-xl font-semibold">
+                {labels.authenticator}
+              </h2>
 
               {!status.totpEnabled && !enrollment ? (
                 <form method="post" action="/account/security" className="mt-6" onSubmit={(event) => { event.preventDefault(); void totpStartForm.handleSubmit() }} aria-busy={busy === 'totp-start'}>
@@ -513,21 +563,13 @@ function SecurityPage() {
                 </form>
               ) : null}
 
-              {passkeys.map((passkey) => (
-                <PasskeyRemoveForm
-                  key={passkey.id}
-                  passkey={passkey}
-                  csrf={csrf}
-                  labels={labels}
-                  busy={busy}
-                  locale={locale}
-                  onRemove={(password, confirm) => onRemovePasskey(passkey.id, password, confirm)}
-                />
-              ))}
+            </div>
+          </section>
 
               {recoveryCodes.length > 0 ? (
-                <div className="mt-6" role="group" aria-label={labels.recoveryCodes}>
-                  <h3 className="font-semibold">{labels.recoveryCodes}</h3>
+                <section id="security-recovery-codes" aria-labelledby="security-recovery-codes-heading" className="scroll-mt-24 rounded-lg border bg-card text-card-foreground shadow-sm">
+                  <div className="flex flex-col p-5 sm:p-6">
+                    <h2 id="security-recovery-codes-heading" className="text-xl font-semibold">{labels.recoveryCodes}</h2>
                   <p className="mt-1">
                     {labels.storeRecovery} {labels.eachRecoveryOnce}
                   </p>
@@ -538,12 +580,11 @@ function SecurityPage() {
                       </li>
                     ))}
                   </ul>
-                </div>
+                  </div>
+                </section>
               ) : null}
-            </>
-          )}
-        </div>
-      </section>
+        </>
+      )}
     </div>
   )
 }

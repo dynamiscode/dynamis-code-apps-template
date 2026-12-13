@@ -4,7 +4,10 @@ import { parseRouteId } from '../../../../../lib/route-id'
 import { createLabels, withCommonLabels, useLabels } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { transactionSettingsOptions, type TransactionSettingsView } from '../../../../../server/transaction-settings'
-import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
+import { PageHeader } from '../../../../../components/PageHeader'
+import { panelVariants } from '../../../../../components/ui/panel'
+import { headingPageClass, headingSectionClass, pageStackClass } from '../../../../../lib/table-classes'
+import { HubTabs } from '../../../../../components/HubTabs'
 
 
 const LABELS = withCommonLabels({
@@ -14,6 +17,7 @@ const LABELS = withCommonLabels({
     methodHelp: 'Disabled methods remain on past entries but cannot be used for new entries.',
     categories: 'Manage expense categories',
     categoryHelp: 'Archived categories remain on past entries but cannot be used for new entries.',
+    moneyNav: 'Money', settingsTab: 'Transaction settings', categoriesTab: 'Expense categories', paymentMethodsTab: 'Payment methods',
     permissions: 'Your permissions',
     allowed: 'Allowed', notAllowed: 'Not allowed',
     readMethods: 'Payment methods: read', createMethod: 'Payment methods: create', updateMethod: 'Payment methods: update',
@@ -32,6 +36,7 @@ const LABELS = withCommonLabels({
     methodHelp: 'Los métodos deshabilitados se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
     categories: 'Administrar categorías de gastos',
     categoryHelp: 'Las categorías archivadas se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
+    moneyNav: 'Dinero', settingsTab: 'Configuración de transacciones', categoriesTab: 'Categorías de gastos', paymentMethodsTab: 'Métodos de pago',
     permissions: 'Tus permisos',
     allowed: 'Permitido', notAllowed: 'No permitido',
     readMethods: 'Métodos de pago: lectura', createMethod: 'Métodos de pago: creación', updateMethod: 'Métodos de pago: actualización',
@@ -59,6 +64,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/transact
   pendingComponent: RoutePending,
   component: TransactionSettingsPage,
 })
+
+
 
 function permissionRows(settings: Extract<TransactionSettingsView, { status: 'ok' }>) {
   return [
@@ -135,41 +142,36 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className={pageStackClass}>
       <p>
         <Link className="underline underline-offset-4" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(settings.workspaceId) }}>{labels.back}</Link>
       </p>
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-      </header>
+      <PageHeader title={labels.title} description={labels.subtitle} />
+
+      <HubTabs workspaceId={String(settings.workspaceId)} navLabel={labels.moneyNav} variant="pill" tabs={[
+        { to: '/workspaces/$workspaceId/settings/transactions', label: labels.settingsTab, active: true },
+        ...(showCategories ? [{ to: '/workspaces/$workspaceId/settings/transactions/categories' as const, label: labels.categoriesTab }] : []),
+        ...(showMethods ? [{ to: '/workspaces/$workspaceId/settings/transactions/payment-methods' as const, label: labels.paymentMethodsTab }] : []),
+      ]} />
 
       {showMethods || showCategories ? (
-        <ul className="grid list-none gap-4 p-0 sm:grid-cols-2">
+        <ul className="flex flex-col gap-2">
           {showMethods ? (
             <li>
-              <Link className="block rounded-lg border bg-card text-card-foreground shadow-xl" to="/workspaces/$workspaceId/settings/transactions/payment-methods" params={{ workspaceId: String(settings.workspaceId) }}>
-                <span className="flex flex-col gap-2 p-6">
-                  <span className={headingSectionClass}>{labels.methods}</span>
-                  <span>{labels.methodHelp}</span>
-                </span>
-              </Link>
+              <h2 className={headingSectionClass}>{labels.methods}</h2>
+              <p className="mt-1">{labels.methodHelp}</p>
             </li>
           ) : null}
           {showCategories ? (
             <li>
-              <Link className="block rounded-lg border bg-card text-card-foreground shadow-xl" to="/workspaces/$workspaceId/settings/transactions/categories" params={{ workspaceId: String(settings.workspaceId) }}>
-                <span className="flex flex-col gap-2 p-6">
-                  <span className={headingSectionClass}>{labels.categories}</span>
-                  <span>{labels.categoryHelp}</span>
-                </span>
-              </Link>
+              <h2 className={headingSectionClass}>{labels.categories}</h2>
+              <p className="mt-1">{labels.categoryHelp}</p>
             </li>
           ) : null}
         </ul>
       ) : null}
 
-      <section aria-labelledby="transaction-permissions-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+      <section aria-labelledby="transaction-permissions-heading" className={panelVariants({ className: 'p-0' })}>
         <div className="p-6 sm:p-8">
           <h2 id="transaction-permissions-heading" className="text-xl font-bold">{labels.permissions}</h2>
           <ul className="mt-4 flex flex-col gap-2">

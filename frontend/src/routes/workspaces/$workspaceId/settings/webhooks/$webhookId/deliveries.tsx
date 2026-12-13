@@ -7,7 +7,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
 import type { WebhookDeliveriesContext } from '../../../../../../server/private-ui-types'
-import { headingPageClass, textLinkClass } from '../../../../../../lib/table-classes'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 type WebhookDelivery = WebhookDeliveriesContext['deliveries'][number]
 
@@ -119,10 +119,14 @@ function WebhookDeliveriesPage() {
 
 function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: WebhookDeliveriesView; workspaceIdParam: string }) {
   const labels = useLabels(LABELS)
+  const backLink = (
+    <p className="mt-2"><Link className={textLinkClass} to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: workspaceIdParam }}>{labels.back}</Link></p>
+  )
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
+        {backLink}
         <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </main>
     )
@@ -130,6 +134,7 @@ function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: Webhook
   if (data.status === 'denied') {
     return (
       <DeniedScreen title={labels.denied} body={labels.deniedBody} alert={false}>
+        {backLink}
         <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </DeniedScreen>
     )
@@ -206,10 +211,14 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
 
   const table = useTable({ features: deliveriesTableFeatures, columns: deliveryColumns, data: deliveries })
 
+  const contentBackLink = (
+    <p className="mt-2"><Link className={textLinkClass} to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+  )
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
+        {contentBackLink}
         <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </main>
     )
@@ -217,6 +226,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
   if (data.status === 'denied') {
     return (
       <DeniedScreen title={labels.denied} body={labels.deniedBody} alert={false}>
+        {contentBackLink}
         <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </DeniedScreen>
     )
@@ -235,11 +245,17 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
   const { context } = data
 
   return (
-    <main>
-      <p className="eyebrow">{labels.eyebrow}</p>
-      <p><Link className={textLinkClass} to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
-      <h1 className="text-2xl font-bold wrap-anywhere">{context.webhookName}</h1>
-      <h2 className="mt-4 text-xl font-bold">{labels.history}</h2>
+    <main className={pageStackClass}>
+      <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
+        <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]" />
+        <div className="relative flex flex-col gap-2">
+          <p><Link className="text-sm font-medium text-primary underline underline-offset-2" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+          <p className="text-xs font-semibold tracking-wide text-primary uppercase">{labels.eyebrow}</p>
+          <h1 className={`${headingPageClass} wrap-anywhere`}>{context.webhookName}</h1>
+        </div>
+      </section>
+      <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card">
+      <h2 className="text-xl font-bold">{labels.history}</h2>
       {context.deliveries.length > 0 ? (
         <>
           <p id="webhook-deliveries-scroll-help">{labels.scrollHelp}</p>
@@ -294,6 +310,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
       ) : (
         <p className="empty-state">{labels.none}</p>
       )}
+      </section>
     </main>
   )
 }

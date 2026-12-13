@@ -16,7 +16,9 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass} from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
@@ -335,7 +337,7 @@ function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
           <field.TextField id="blind-member-id" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
         )}
       </form.AppField>
-      <p className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{labels.blindConsequence}</p>
       <form.AppField name="confirmRemove">
         {(field) => (
           <field.CheckboxField name="confirm_remove" value="yes" required label={<span>{labels.removeConfirm}</span>} wrapperClassName="mt-4 flex min-h-11 items-center gap-2" />
@@ -568,11 +570,8 @@ function WorkspaceMembersPage() {
 
   if (members.blind) {
     return (
-      <div className="flex flex-col gap-8">
-        <header>
-          <h1 className={headingPageClass}>{labels.title}</h1>
-          <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-        </header>
+      <div className={pageStackClass}>
+        <PageHeader title={labels.title} description={labels.subtitle} />
         {blindProcessed || search.native ? (
           <Alert variant="success" role="status">
             <span>{labels.processed}</span>
@@ -583,7 +582,7 @@ function WorkspaceMembersPage() {
             <span>{actionError}</span>
           </Alert>
         ) : null}
-        <section aria-labelledby="blind-remove-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="blind-remove-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="blind-remove-title" className={headingSectionClass}>
               {labels.remove}
@@ -596,11 +595,8 @@ function WorkspaceMembersPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={labels.subtitle} />
       <ListViewSwitcher
         workspaceId={workspaceId}
         listKey="members"
@@ -694,7 +690,7 @@ function WorkspaceMembersPage() {
 
       ) : (
         <div className="overflow-x-auto rounded-2xl">
-          <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+          <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
             <thead>
               <tr>
                 {table.getHeaderGroups()[0]?.headers.map((header) => (

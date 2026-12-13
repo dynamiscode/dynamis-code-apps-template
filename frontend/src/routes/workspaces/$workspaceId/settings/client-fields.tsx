@@ -13,7 +13,8 @@ import { createLabels, withCommonLabels, type Locale, useLabels } from '../../..
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
-import {headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import {MUTED_TEXT, pageStackClass} from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
 
 
 // Legacy client-field strings, kept word for word in both locales.
@@ -223,13 +224,10 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   const typeLabel = (type: string) => labels[TYPE_LABELS[type] ?? 'typeText'] ?? type
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={pageStackClass}>
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/clients" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
-      <header>
-        <p className={MUTED_TEXT}>{labels.setup}</p>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-      </header>
-      <Panel className="settings-panel min-w-0" aria-labelledby="client-fields-heading">
+      <PageHeader eyebrow={labels.setup} title={labels.title} />
+      <Panel className="min-w-0" aria-labelledby="client-fields-heading">
         <h2 id="client-fields-heading" className="text-xl font-bold">{labels.title}</h2>
         <p className="mt-2">{labels.help}</p>
 

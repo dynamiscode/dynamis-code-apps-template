@@ -7,7 +7,8 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
 import { managedWorkspacesOptions } from '../../../../../server/managed-workspaces'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../lib/table-classes'
+import { PageHeader } from '../../../../../components/PageHeader'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass, stickyTableHeadClass } from '../../../../../lib/table-classes'
 import { EmptyState } from '../../../../../lib/empty-state'
 
 // TABLE-26 core-only: no sort/page/filter search params exist on this
@@ -169,15 +170,13 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
     </>
   )
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} />
 
       <section aria-labelledby="managed-workspaces-title">
         <h2 id="managed-workspaces-title" className={headingSectionClass}>{labels.workspaces}</h2>
         {overview.workspaces.length === 0 ? (
-          <EmptyState as="p" className="mt-2 text-sm opacity-80" description={labels.emptyWorkspaces} />
+          <EmptyState as="p" className="mt-2 text-sm text-muted-foreground" description={labels.emptyWorkspaces} />
         ) : (
           <ul className="mt-2 flex flex-col gap-1">
             {overview.workspaces.map((workspace) => (
@@ -206,12 +205,12 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
       <section aria-labelledby="managed-invitations-title">
         <h2 id="managed-invitations-title" className={headingSectionClass}>{labels.invitations}</h2>
         {overview.invitations.length === 0 ? (
-          <EmptyState as="p" className="mt-2 text-sm opacity-80" description={labels.emptyInvitations} />
+          <EmptyState as="p" className="mt-2 text-sm text-muted-foreground" description={labels.emptyInvitations} />
         ) : (
           <>
-            <p id="managed-invitations-scroll" className="mt-2 text-sm opacity-80">{labels.invitationsScroll}</p>
+            <p id="managed-invitations-scroll" className="mt-2 text-sm text-muted-foreground">{labels.invitationsScroll}</p>
             <div className="mt-2 max-w-full overflow-x-auto" role="region" aria-label={labels.invitationsTable} aria-describedby="managed-invitations-scroll" tabIndex={0}>
-              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
                 <thead>
                   <tr>
                     {table.getHeaderGroups()[0]?.headers.map((header) => (
@@ -248,9 +247,9 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
       <section aria-labelledby="managed-create-title">
         <h2 id="managed-create-title" className={headingSectionClass}>{labels.create}</h2>
         {!overview.modeEnabled ? (
-          <p className="mt-2 text-sm opacity-80">{labels.singleMode}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{labels.singleMode}</p>
         ) : null}
-        <p className="mt-2 text-sm opacity-80">{labels.offerExplanation}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{labels.offerExplanation}</p>
         {overview.modeEnabled ? (
           <p className="mt-2">
             <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.presetInvite}</Link>
@@ -259,7 +258,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
       </section>
 
       <p>
-        <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }}>{labels.presets}</Link>
+        <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.presets}</Link>
       </p>
     </div>
   )

@@ -283,6 +283,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/files/export/{fileId}/download", h.filesExportDownload)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files", h.filesListContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files", h.fileUpload)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}", h.fileDetail)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/content", h.fileDownload)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopyContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopy)

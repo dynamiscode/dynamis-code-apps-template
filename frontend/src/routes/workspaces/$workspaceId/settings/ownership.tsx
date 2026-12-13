@@ -1,5 +1,7 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, pageStackClass } from '../../../../lib/table-classes'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
@@ -387,8 +389,8 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   }
 
   return (
-    <main className="min-w-0">
-      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
+    <main className={`${pageStackClass} min-w-0`}>
+      <h1 ref={headingRef} tabIndex={-1} className={`${headingPageClass} outline-none`}>{labels.title}</h1>
       <p className="mt-1">{context.workspaceName}</p>
       <p className="mt-2">
         <Link to="/" search={{ workspaces: '1' }}>{labels.back}</Link>
@@ -406,7 +408,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {mode === 'propose' && selectedMember ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.propose}>
+        <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.propose}>
           <p>{labels.proposeExplanation.replace('{{.email}}', selectedMember.email)}</p>
           <form
             method="post"
@@ -445,7 +447,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {mode === 'pending' && pending ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.cancel}>
+        <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.cancel}>
           {pending.targetEmail === '' ? (
             <p>{labels.unavailable}</p>
           ) : (
@@ -473,7 +475,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {mode === 'accept' && pending ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.accept}>
+        <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.accept}>
           <p>{labels.acceptExplanation}</p>
           <p className="mt-2">
             {labels.expires.replace('{{.time}}', formatTime(locale, pending.expiresAt))}
@@ -498,7 +500,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {mode === 'leave' ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.leave}>
+        <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.leave}>
           <p>{labels.leaveExplanation}</p>
           <form
             method="post"

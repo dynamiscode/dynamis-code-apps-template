@@ -23,6 +23,7 @@ import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { UndoToast } from '../../../../components/UndoToast'
 
 
 // Legacy client-detail strings, kept word for word in both locales.
@@ -36,6 +37,7 @@ const LABELS = withCommonLabels({
   archivedStatus: 'This client is archived. It is hidden from the default list.',
   archive: 'Archive', unarchive: 'Unarchive', manageFields: 'Manage custom fields',
   archiveConfirm: 'Archive this client? It will be hidden from the active list and can be restored.',
+  archivedToast: 'Client archived.', undo: 'Undo', dismissToast: 'Dismiss',
   changed: 'This client changed. Review the current values and try again.',
   nameRequired: 'The display name is required.', emailInvalid: 'The email address is invalid.',
   valueRequired: 'Enter a value. To remove a value, use Clear.', valueInvalid: 'The value is invalid.',
@@ -63,6 +65,7 @@ const LABELS = withCommonLabels({
   archivedStatus: 'Este cliente está archivado. No aparece en la lista predeterminada.',
   archive: 'Archivar', unarchive: 'Desarchivar', manageFields: 'Administrar campos personalizados',
   archiveConfirm: '¿Archivar este cliente? Se ocultará de la lista activa y podrá restaurarse.',
+  archivedToast: 'Cliente archivado.', undo: 'Deshacer', dismissToast: 'Descartar',
   changed: 'Este cliente cambió. Revisa los valores actuales e inténtalo de nuevo.',
   nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.',
   valueRequired: 'Escribe un valor. Para quitar un valor, usa Borrar.', valueInvalid: 'El valor no es válido.',
@@ -185,6 +188,7 @@ function ClientDetailPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmArchive, setConfirmArchive] = useState(false)
+  const [showUndoArchive, setShowUndoArchive] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
 
@@ -225,10 +229,18 @@ function ClientDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <p><a href={`${base}/clients`} className="underline underline-offset-2">{labels.back}</a></p>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="min-w-0 break-words text-2xl font-bold">{context.client.displayName}</h1>
-        <div className="flex flex-wrap gap-2">
+      <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
+        <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]" />
+        <div className="relative flex flex-col gap-2">
+          <p><a href={`${base}/clients`} className="text-sm font-medium text-primary underline underline-offset-2">{labels.back}</a></p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-2">
+              <h1 className="min-w-0 break-words text-[1.75rem] leading-tight font-semibold tracking-tight">{context.client.displayName}</h1>
+              {context.client.email || context.client.phone ? (
+                <p className="max-w-xl text-base opacity-80">{[context.client.email, context.client.phone].filter(Boolean).join(' · ')}</p>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
           {context.canManageFields ? (
             <a href={`${base}/settings/client-fields`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{labels.manageFields}</a>
           ) : null}
@@ -268,8 +280,10 @@ function ClientDetailPage() {
               </Button>
             </form>
           ) : null}
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
@@ -281,7 +295,7 @@ function ClientDetailPage() {
       ) : null}
 
       {confirmArchive ? (
-        <section role="alertdialog" aria-labelledby="archive-confirm-title" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
+        <section role="alertdialog" aria-labelledby="archive-confirm-title" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
           <h2 id="archive-confirm-title" className="font-semibold">{labels.archiveConfirm}</h2>
           <p className="mt-1 break-words">{context.client.displayName}</p>
           <form
@@ -290,7 +304,10 @@ function ClientDetailPage() {
             className="mt-3 flex flex-wrap gap-2"
             onSubmit={async (event) => {
               event.preventDefault()
-              if (await run(() => archiveClient({ data: { workspaceId, clientId, csrf } }), 'field')) setConfirmArchive(false)
+              if (await run(() => archiveClient({ data: { workspaceId, clientId, csrf } }), 'field')) {
+                setConfirmArchive(false)
+                setShowUndoArchive(true)
+              }
             }}
           >
             <input type="hidden" name="csrf" value={csrf} />
@@ -315,9 +332,21 @@ function ClientDetailPage() {
       {archived ? (
         <p role="status" className="status-line">{labels.archivedStatus}</p>
       ) : null}
+      {showUndoArchive ? (
+        <UndoToast
+          message={labels.archivedToast}
+          undoLabel={labels.undo}
+          dismissLabel={labels.dismissToast}
+          onDismiss={() => setShowUndoArchive(false)}
+          onUndo={async () => {
+            setShowUndoArchive(false)
+            await run(() => unarchiveClient({ data: { workspaceId, clientId, csrf } }), 'field')
+          }}
+        />
+      ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
 
-      <section aria-labelledby="client-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
+      <section aria-labelledby="client-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
         <h2 id="client-heading" className="sr-only">{context.client.displayName}</h2>
         <dl className="grid grid-cols-1 gap-y-1">
           <CommonField
@@ -346,7 +375,7 @@ function ClientDetailPage() {
       </section>
 
       {context.customValuesVisible ? (
-        <section aria-labelledby="custom-values-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
+        <section aria-labelledby="custom-values-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
           <h2 id="custom-values-heading" className="text-xl font-bold">{labels.customFields}</h2>
           {context.customValues.length === 0 ? (
             <p className="mt-2">{labels.valuesNone}</p>
@@ -366,7 +395,7 @@ function ClientDetailPage() {
       ) : null}
 
       {context.engagementsEnabled ? (
-        <section aria-labelledby="engagement-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
+        <section aria-labelledby="engagement-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="engagement-heading" className="text-xl font-bold">{labels.engagements}</h2>
             {context.canCreateEngagement && !archived && context.hasOpenStage ? (
@@ -402,7 +431,7 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
+      <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
         <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
         {context.timeline.length === 0 ? (
           <p className="mt-2">{labels.timelineEmpty}</p>

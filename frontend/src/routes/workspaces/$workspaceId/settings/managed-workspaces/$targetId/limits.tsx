@@ -14,7 +14,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { applyManagedLimits, loadManagedLimits, managedLimitsOptions, previewManagedLimits } from '../../../../../../server/managed-limits'
 import type { ManagedLimitsDraft, ManagedLimitsPreviewResult } from '../../../../../../server/managed-limits'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
 
@@ -291,7 +291,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
   )
 
   return (
-    <main>
+    <main className={pageStackClass}>
       <h1 className={headingPageClass} tabIndex={error ? -1 : undefined}>{labels.title}</h1>
       <p className="mt-2">{labels.workspace}: {context.targetName}</p>
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import { mutateWorkspaceListView, type ListViewAction, type MutateListViewInput } from '../server/list-views'
@@ -232,6 +232,13 @@ export function ListViewSwitcher({
   const error = resultError ?? (mutation.isError ? labels.saveFailed : null)
   const busy = mutation.isPending
   const openedDefault = useRef(false)
+  // Panels are closed by default and render only when opened (Tier 3):
+  // closed controls stay out of the DOM, so they are neither visible nor
+  // focusable. The noscript <details> below keeps the no-JS path.
+  const [viewsOpen, setViewsOpen] = useState(false)
+  const [columnsOpen, setColumnsOpen] = useState(false)
+  const viewsTriggerRef = useRef<HTMLButtonElement>(null)
+  const columnsTriggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     setContext(initialViews)
@@ -272,6 +279,19 @@ export function ListViewSwitcher({
       }
     } catch {
       // Thrown failures surface via mutation.isError as labels.saveFailed.
+    }
+  }
+
+  function onSwitcherKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'Escape') return
+    if (columnsOpen) {
+      setColumnsOpen(false)
+      columnsTriggerRef.current?.focus()
+      return
+    }
+    if (viewsOpen) {
+      setViewsOpen(false)
+      viewsTriggerRef.current?.focus()
     }
   }
 
@@ -384,16 +404,17 @@ export function ListViewSwitcher({
         </form> : null}
       </details>
     </noscript>
-    <details className="relative inline-block saved-views-enhanced">
-      <summary className={buttonVariants({ variant: 'outline', size: 'touch' })} aria-label={labels.title}>
+    <div className="relative inline-block saved-views-enhanced" onKeyDown={onSwitcherKeyDown}>
+      <button ref={viewsTriggerRef} type="button" className={buttonVariants({ variant: 'outline', size: 'touch' })} aria-label={labels.title} aria-expanded={viewsOpen} aria-controls="list-view-panel" onClick={() => setViewsOpen((open) => !open)}>
         {labels.title}
         {context?.views.some((view) => sameQuery(view.query, currentQuery)) ? (
           <Badge>
             {context.views.find((view) => sameQuery(view.query, currentQuery))?.name}
           </Badge>
         ) : null}
-      </summary>
-      <div className={cn('absolute', listKey === 'clients' ? 'right-0' : 'left-0', 'z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-lg border bg-background p-3 shadow-lg sm:left-auto sm:right-0')}>
+      </button>
+      {viewsOpen ? (
+      <div id="list-view-panel" className={cn('absolute', listKey === 'clients' ? 'right-0' : 'left-0', 'z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-lg border bg-background p-3 shadow-lg sm:left-auto sm:right-0')}>
         <p className="text-sm">{labels.intro}</p>
         {error ? (
           <p role="alert" className="mt-2 text-sm text-destructive">
@@ -403,13 +424,13 @@ export function ListViewSwitcher({
         {context ? (
           <>
             {context.visible ? (
-              <details className="mt-3 border-b pb-3">
-                <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>{labels.columns}</summary>
-                {(() => {
+              <div className="mt-3 border-b pb-3">
+                <button ref={columnsTriggerRef} type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })} aria-expanded={columnsOpen} aria-controls="list-view-columns" onClick={() => setColumnsOpen((open) => !open)}>{labels.columns}</button>
+                {columnsOpen ? (() => {
                   const visible = context.visible ?? {}
                   const order = normalizeOrder(visible, context.order)
                   return (
-                    <ul className="mt-2 flex flex-col gap-2">
+                    <ul id="list-view-columns" className="mt-2 flex flex-col gap-2">
                       {order.map((key, index) => (
                         <li key={key} className="flex items-center gap-2">
                           <label className="flex min-h-11 flex-1 items-center gap-2">
@@ -441,8 +462,8 @@ export function ListViewSwitcher({
                       ))}
                     </ul>
                   )
-                })()}
-              </details>
+                })() : null}
+              </div>
             ) : null}
             <ul className="mt-3 flex flex-col gap-2">
               <li>
@@ -554,7 +575,8 @@ export function ListViewSwitcher({
           </>
         ) : null}
       </div>
-    </details>
+      ) : null}
+    </div>
     </>
   )
 }

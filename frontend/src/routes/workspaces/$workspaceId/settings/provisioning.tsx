@@ -17,7 +17,9 @@ import {
   revokeProvisioningCredential,
   setProvisioningDefaultRole,
 } from '../../../../server/provisioning'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { handleProvisioningForm } from '../../../../server/provisioning-form'
 
 
@@ -232,11 +234,8 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
   if (!context) return null
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.settingsAccess}</p>
-      </div>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={labels.settingsAccess} />
       <p className="settings-intro">{labels.description}</p>
 
       {saved ? (
@@ -251,7 +250,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
         </Alert>
       ) : null}
 
-      <section aria-labelledby="scim-endpoint-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl">
+      <section aria-labelledby="scim-endpoint-heading" className={panelVariants({ className: 'p-0 min-w-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-endpoint-heading" className={headingSectionClass}>{labels.endpoint}</h2>
           <p className="mt-2">{labels.endpointDescription}</p>
@@ -259,7 +258,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
         </div>
       </section>
 
-      <section aria-labelledby="scim-default-role-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl">
+      <section aria-labelledby="scim-default-role-heading" className={panelVariants({ className: 'p-0 min-w-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-default-role-heading" className={headingSectionClass}>{labels.defaultRole}</h2>
           <p className="mt-2">{labels.defaultRoleDescription}</p>
@@ -319,7 +318,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
         </div>
       </section>
 
-      <section aria-labelledby="scim-credential-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl">
+      <section aria-labelledby="scim-credential-heading" className={panelVariants({ className: 'p-0 min-w-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-credential-heading" className={headingSectionClass}>{labels.credential}</h2>
           <p className="mt-2">{labels.credentialDescription}</p>
@@ -350,7 +349,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
         </div>
       </section>
 
-      <section aria-labelledby="scim-revoke-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 border border-destructive bg-background p-5 shadow-xl">
+      <section aria-labelledby="scim-revoke-heading" className={panelVariants({ className: 'p-0 min-w-0 border-destructive' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-revoke-heading" className={headingSectionClass}>{labels.revokeTitle}</h2>
           <p className="mt-2">{labels.revokeDescription}</p>

@@ -1,7 +1,7 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
+import { InviteSharePanel } from '../../../../components/InviteSharePanel'
 import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
@@ -20,7 +20,9 @@ import {
   revokeWorkspaceInvitation,
   type WorkspaceInvitationsView,
 } from '../../../../server/workspace-invitations'
-import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import {headingSectionClass, MUTED_TEXT, pageStackClass} from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
 import type { WorkspaceInvitationItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
 import { clearInvitationBeforeHydration, readInvitationBeforeHydration } from '../../../../invitation-prehydration'
@@ -135,7 +137,6 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
-  const linkRef = useRef<HTMLInputElement>(null)
 
   const [preHydration, setPreHydration] = useState(readInvitationBeforeHydration)
   const [busy, setBusy] = useState<string | null>(null)
@@ -144,7 +145,6 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   const [link, setLink] = useState('')
   const [deliveryWarning, setDeliveryWarning] = useState('')
   const [processed, setProcessed] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [revokeConfirmed, setRevokeConfirmed] = useState<Record<string, boolean>>({})
   const [draftReady, setDraftReady] = useState<string | null>(null)
   const [restored, setRestored] = useState(false)
@@ -405,7 +405,6 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   }
 
   function showResult(result: { link?: string; deliveryWarning?: string }) {
-    setCopied(false)
     if (result.link) {
       setLink(result.link)
       setDeliveryWarning(result.deliveryWarning ?? '')
@@ -439,21 +438,11 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
     })
   }
 
-  async function copyLink() {
-    if (link === '') return
-    try {
-      await navigator.clipboard.writeText(link)
-      setCopied(true)
-    } catch {
-      linkRef.current?.select()
-    }
-  }
-
   const pendingInvitations = (data.status === 'ok' ? data.invitations : []).filter((item) => item.status === 'pending')
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className={headingPageClass}>{labels.title}</h1>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} />
       {context ? <p className={MUTED_TEXT}>{context.workspaceName}</p> : null}
 
       {error ? (
@@ -470,22 +459,17 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
         <Alert variant="success" role="status" className="outline-none"><span>{labels.processed}</span></Alert>
       ) : null}
       {link ? (
-        <div className="flex flex-col gap-2">
-          <label htmlFor="invitation-link" role="status">{labels.copyLink}</label>
-          <div className="flex flex-wrap gap-2">
-            <Input
-              id="invitation-link" ref={linkRef} type="text" readOnly value={link}
-              aria-label={labels.copyLink} className="min-h-11 w-full max-w-xl"
-            />
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => void copyLink()}>
-              {copied ? labels.copied : labels.copy}
-            </Button>
-          </div>
-        </div>
+        <InviteSharePanel
+          link={link}
+          inputId="invitation-link"
+          linkLabel={labels.copyLink}
+          copyLabel={labels.copy}
+          copiedLabel={labels.copied}
+        />
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="invitation-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="invitation-create-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="invitation-create-title" className={headingSectionClass}>{labels.create}</h2>
             {restored ? <p role="status">{labels.restored}</p> : null}
@@ -601,7 +585,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
       ) : null}
 
       {context?.canRead ? (
-        <section aria-labelledby="invitation-list-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
+        <section aria-labelledby="invitation-list-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="invitation-list-title" className={headingSectionClass}>{labels.title}</h2>
             {context.invitations.length === 0 ? (

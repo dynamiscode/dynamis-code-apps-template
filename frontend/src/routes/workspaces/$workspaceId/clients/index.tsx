@@ -19,19 +19,24 @@ import {
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ClientField, ClientItem, ListViewsContext } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { FilterPanel } from '../../../../components/FilterPanel'
 import { formatClientFilterDate } from '../../../../components/client-date'
 import { useAsyncThrottler } from '@tanstack/react-pacer'
 import { useAppForm } from '../../../../lib/app-form'
 import { withCommonLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
-import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
 import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
 import { throwRedirectQuery } from '../../../../lib/auth-redirects'
 import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
-import {tableClassName, headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import {tableClassName, headingPageClass, MUTED_TEXT, pageStackClass, toolbarRowClass, tableSkeletonRowClass, tableSkeletonCellClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { StatCard } from '../../../../components/charts'
+import { Archive, Users } from 'lucide-react'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
+import { NewClientDialog } from './-new-client-dialog'
 import { z } from 'zod'
 
 
@@ -59,8 +64,16 @@ const LABELS = withCommonLabels({
   emptyTitle: 'Add your first client',
   emptyDescription: 'Clients hold your records with custom fields, filters, and saved views. Create one to get the list started.',
   noMatches: 'No clients match these filters.',
+  noResults: 'No results',
   noArchived: 'No archived clients.',
   clearFilters: 'Clear filters',
+  filters: 'Filters',
+  sort: 'Sort',
+  defaultSort: 'Default',
+  order: 'Direction',
+  orderAsc: 'Ascending',
+  orderDesc: 'Descending',
+  apply: 'Apply',
   clearSearch: 'Clear search',
   addFilter: 'Add filter',
   configureFilter: 'Update field or operator',
@@ -115,9 +128,18 @@ const LABELS = withCommonLabels({
   emptyTitle: 'Agrega tu primer cliente',
   emptyDescription: 'Los clientes guardan tus registros con campos personalizados, filtros y vistas guardadas. Crea uno para empezar la lista.',
   noMatches: 'Ningún cliente coincide con estos filtros.',
+  noResults: 'Sin resultados',
   noArchived: 'No hay clientes archivados.',
   clearFilters: 'Borrar filtros',
+  filters: 'Filtros',
+  sort: 'Ordenar',
+  defaultSort: 'Predeterminado',
+  order: 'Dirección',
+  orderAsc: 'Ascendente',
+  orderDesc: 'Descendente',
+  apply: 'Aplicar',
   clearSearch: 'Borrar búsqueda',
+
   addFilter: 'Agregar filtro',
   configureFilter: 'Actualizar campo u operador',
   configureHelp: 'Después de cambiar el campo u operador, actualiza los controles antes de introducir un valor.',
@@ -213,6 +235,24 @@ function clientsQueryFor(workspaceId: number, search: ClientsSearch): WorkspaceC
 // its loader fails — the root boundary would drop the shell.
 
 
+function ClientsPending() {
+  const density = useTableDensity()
+  return (
+    <div aria-busy="true">
+      <table className={`${tableClassName} ${tableDensityClass(density)}`} aria-hidden="true"><tbody>
+        {[0, 1, 2].map((row) => (
+          <tr key={row} className={tableSkeletonRowClass}>
+            <td><span className={tableSkeletonCellClass} /></td>
+            <td><span className={tableSkeletonCellClass} /></td>
+            <td><span className={tableSkeletonCellClass} /></td>
+          </tr>
+        ))}
+      </tbody></table>
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
   validateSearch: clientsSearchSchema,
   loaderDeps: ({ search }: { search: ClientsSearch }) => search,
@@ -266,7 +306,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
     throwRedirectQuery({ baseHref: `/workspaces/${workspaceId}/clients`, redirectQuery: resolved.redirectQuery })
     return { page, saved: resolved.result, builderError }
   },
-  pendingComponent: RoutePending,
+  pendingComponent: ClientsPending,
   errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
   component: WorkspaceClientsPage,
 })
@@ -379,6 +419,8 @@ function WorkspaceClientsPage() {
   }, [data.status, throttledRefresh, routeWorkspaceId])
   const locale = useLocale()
   const labels = LABELS[locale]
+  const density = useTableDensity()
+  const [createOpen, setCreateOpen] = useState(false)
   const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
   const [builderOp, setBuilderOp] = useState(search.filter_op ?? 'equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
@@ -570,6 +612,7 @@ function WorkspaceClientsPage() {
   const filters = context.filters
   const hasFilters = filters.length > 0
   const archived = context.archived
+  const filterCount = filters.length + (archived !== 'active' ? 1 : 0) + (search.sort ? 1 : 0)
 
   const builtinFields: FilterFieldDef[] = [
     { key: 'displayName', label: labels.displayName, kind: 'text', choices: [] },
@@ -660,14 +703,42 @@ function WorkspaceClientsPage() {
       return
     }
     setBuilderError(null)
-    window.location.href = hrefFor(pagePath, search, { filter: next, page: 1, archived: undefined })
+    window.location.href = hrefFor(pagePath, search, {
+      filter: next,
+      page: 1,
+      q: String(form.get('q') ?? '') || undefined,
+      sort: String(form.get('sort') ?? '') || undefined,
+      order: (String(form.get('order') ?? '') || undefined) as ClientsSearch['order'],
+      archived: (String(form.get('archived') ?? '') || undefined) as ClientsSearch['archived'],
+      match: (String(form.get('match') ?? '') || undefined) as ClientsSearch['match'],
+    })
+  }
+
+  function onPanelSubmit(event: FormEvent<HTMLFormElement>) {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
+    if (submitter?.name === 'filter_action' && submitter.value === 'add') onAddFilter(event)
+  }
+
+  // JS enhancement only: the New client anchors keep href={.../new}, so the
+  // page route stays the no-JS path; with JS the same create opens in a dialog.
+  const openNewClientDialog = (event: { preventDefault: () => void }) => {
+    event.preventDefault()
+    setCreateOpen(true)
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+    <div className={pageStackClass}>
+      <PageHeader
+        title={labels.title}
+        stats={context.totalAll > 0 ? (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard className="min-w-0" label={labels.title} value={context.totalAll} icon={Users} tone="success" />
+            {context.archivedCount > 0 ? (
+              <StatCard className="min-w-0" label={labels.archived} value={context.archivedCount} icon={Archive} tone="muted" />
+            ) : null}
+          </div>
+        ) : undefined}
+        actions={<>
             <ListViewSwitcher
               workspaceId={workspaceId}
               listKey="clients"
@@ -705,28 +776,24 @@ function WorkspaceClientsPage() {
                 void navigate({ search: parsed })
               }}
             />
-          {!isEmptyList && context.canCreate ? (
-            <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
-              {labels.newClient}
-            </a>
-          ) : null}
-        </div>
-      </header>
+        </>}
+      />
 
       {!isEmptyList && !context.canUpdate ? (
         <p className={MUTED_TEXT}>{labels.readOnly}</p>
       ) : null}
 
-      {isEmptyList ? (
+      {isEmptyList && !hasFilters && !search.q ? (
         <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
           {context.canCreate ? (
-            <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
+            <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openNewClientDialog}>
               {labels.newClient}
             </a>
           ) : null}
         </EmptyState>
       ) : (
         <>
+          <div className={toolbarRowClass}>
           <form
             method="get"
             action={pagePath}
@@ -749,11 +816,18 @@ function WorkspaceClientsPage() {
                 )}
               </searchForm.AppField>
             </div>
-            <div>
-              <span id="client-archived-label" className="block font-medium">
-                {labels.archivedLegend}
-              </span>
-              <div role="group" aria-labelledby="client-archived-label" className="mt-1 inline-flex flex-wrap gap-1">
+            <HiddenInputs fields={[['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['match', search.match], ['filter', search.filter ?? []], ['limit', search.limit]]} />
+            <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
+              {labels.search}
+            </button>
+            </searchForm.AppForm>
+          </form>
+          <FilterPanel count={filterCount} labels={{ filters: labels.filters }}>
+          <form method="get" action={pagePath} onSubmit={onPanelSubmit} className="flex flex-col gap-4 p-4">
+            <HiddenInputs fields={[['q', search.q], ['filter', (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:'))], ['limit', search.limit], ['match', filters.length > 1 ? undefined : search.match]]} />
+            <fieldset>
+              <legend className="block font-medium">{labels.archivedLegend}</legend>
+              <div className="mt-1 inline-flex flex-wrap gap-1">
                 {(
                   [
                     ['active', labels.statusActive],
@@ -761,84 +835,38 @@ function WorkspaceClientsPage() {
                     ['all', labels.statusAll],
                   ] as const
                 ).map(([value, label]) => (
-                  <a
-                    key={value}
-                    className={buttonVariants({ variant: archived === value ? 'default' : 'outline', className: 'min-h-11' })}
-                    href={hrefFor(pagePath, search, { archived: value, page: 1, filter: search.filter?.filter((f) => !f.startsWith('archiveStatus:')) })}
-                    aria-current={archived === value ? 'true' : undefined}
-                  >
+                  <label key={value} className={buttonVariants({ variant: archived === value ? 'default' : 'outline', className: 'min-h-11 cursor-pointer focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2' })}>
+                    <input type="radio" name="archived" value={value} defaultChecked={archived === value} className="sr-only" />
                     {label}
                     {facetEntries('archived')
                       ? ` (${value === 'all' ? (facetEntries('archived')?.reduce((sum, entry) => sum + entry.count, 0) ?? 0) : (facetCount('archived', value) ?? 0)})`
                       : value === 'archived' && context.archivedCount > 0
                         ? ` (${context.archivedCount})`
                         : ''}
-                  </a>
+                  </label>
                 ))}
               </div>
+            </fieldset>
+            <div className="flex flex-wrap items-end gap-2">
+              <div>
+                <label htmlFor="client-sort" className="block font-medium">{labels.sort}</label>
+                <NativeSelect id="client-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11">
+                  <option value="">{labels.defaultSort}</option>
+                  {SORTABLE_CLIENT_KEYS.map((key) => (
+                    <option key={key} value={key}>{builtinFields.find((field) => field.key === key)?.label ?? key}</option>
+                  ))}
+                </NativeSelect>
+              </div>
+              <div>
+                <label htmlFor="client-order" className="block font-medium">{labels.order}</label>
+                <NativeSelect id="client-order" name="order" defaultValue={search.order ?? 'asc'} className="mt-1 min-h-11">
+                  <option value="asc">{labels.orderAsc}</option>
+                  <option value="desc">{labels.orderDesc}</option>
+                </NativeSelect>
+              </div>
             </div>
-            <HiddenInputs fields={[['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['match', search.match], ['filter', search.filter ?? []], ['limit', search.limit]]} />
-            <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
-              {labels.search}
-            </button>
-            {search.q || hasFilters || archived !== 'active' ? (
-              <a className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center" href={pagePath} onClick={() => undefined}>
-                {labels.clearFilters}
-              </a>
-            ) : null}
-            </searchForm.AppForm>
-          </form>
 
-          {archived === 'archived' ? <p className={MUTED_TEXT}>{labels.viewingArchived}</p> : null}
-
-          {hasFilters ? (
-            <div className="flex flex-col gap-3">
-              <ul className="flex flex-wrap gap-2" aria-label={labels.addFilter}>
-                {filters.map((filter, index) => {
-                  const remaining = (search.filter ?? []).filter((_, i) => i !== index)
-                  return (
-                    <li key={`${filter.field}:${filter.op}:${filter.value}:${index}`} className="flex items-center gap-2">
-                      <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
-                        {fieldLabel(filter.field)} {opLabel(filter.op)} {filterValueLabel(filter)}
-                        <a
-                          className="text-primary underline underline-offset-4 hover:text-primary/80"
-                          href={hrefFor(pagePath, search, { filter: remaining.length > 0 ? remaining : undefined, page: 1 })}
-                          aria-label={`${labels.removeFilter}: ${fieldLabel(filter.field)}`}
-                        >
-                          ×
-                        </a>
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
-              {filters.length > 1 ? (
-                <form method="get" action={pagePath} className="flex items-end gap-2">
-                  <div>
-                    <label htmlFor="client-match" className="block font-medium">
-                      {labels.operator}
-                    </label>
-                    <NativeSelect
-                      id="client-match"
-                      name="match"
-                      defaultValue={context.match}
-                      className="mt-1 min-h-11"
-                    >
-                      <option value="all">{labels.matchAll}</option>
-                      <option value="any">{labels.matchAny}</option>
-                    </NativeSelect>
-                  </div>
-                  <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['filter', search.filter ?? []], ['limit', search.limit]]} />
-                  <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
-                    {labels.search}
-                  </button>
-                </form>
-              ) : null}
-            </div>
-          ) : null}
-
-          <form method="get" action={pagePath} onSubmit={onAddFilter} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
-            <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['match', search.match], ['filter', search.filter ?? []], ['limit', search.limit]]} />
+          <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
             <noscript><p>{labels.configureHelp}</p></noscript>
             <div>
               <label htmlFor="filter-field" className="block font-medium">
@@ -943,7 +971,65 @@ function WorkspaceClientsPage() {
                 {nativeBuilderError ? labels.invalidFilter : builderError}
               </p>
             ) : null}
+          </div>
+          {filters.length > 1 ? (
+            <div>
+              <label htmlFor="client-match" className="block font-medium">
+                {labels.operator}
+              </label>
+              <NativeSelect
+                id="client-match"
+                name="match"
+                defaultValue={context.match}
+                className="mt-1 min-h-11"
+              >
+                <option value="all">{labels.matchAll}</option>
+                <option value="any">{labels.matchAny}</option>
+              </NativeSelect>
+            </div>
+          ) : null}
+            <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
+              <a className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, filter: undefined, archived: undefined, match: undefined, sort: undefined, order: undefined, page: 1 })}>
+                {labels.clearFilters}
+              </a>
+              <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>
+                {labels.apply}
+              </button>
+            </div>
           </form>
+          </FilterPanel>
+          {!isEmptyList && context.canCreate ? (
+            <a className={buttonVariants({ variant: 'default', className: 'min-h-11 sm:ml-auto' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openNewClientDialog}>
+              {labels.newClient}
+            </a>
+          ) : null}
+          </div>
+
+          {archived === 'archived' ? <p className={MUTED_TEXT}>{labels.viewingArchived}</p> : null}
+
+          {hasFilters ? (
+            <div className="flex flex-col gap-3">
+              <ul className="flex flex-wrap gap-2" aria-label={labels.addFilter}>
+                {filters.map((filter, index) => {
+                  const remaining = (search.filter ?? []).filter((_, i) => i !== index)
+                  return (
+                    <li key={`${filter.field}:${filter.op}:${filter.value}:${index}`} className="flex items-center gap-2">
+                      <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
+                        {fieldLabel(filter.field)} {opLabel(filter.op)} {filterValueLabel(filter)}
+                        <a
+                          className="text-primary underline underline-offset-4 hover:text-primary/80"
+                          href={hrefFor(pagePath, search, { filter: remaining.length > 0 ? remaining : undefined, page: 1 })}
+                          aria-label={`${labels.removeFilter}: ${fieldLabel(filter.field)}`}
+                        >
+                          ×
+                        </a>
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ) : null}
 
           {context.clients.length === 0 ? (
             context.total > 0 ? (
@@ -953,9 +1039,9 @@ function WorkspaceClientsPage() {
                 </a>
               </EmptyState>
             ) : hasFilters || search.q ? (
-              <EmptyState role="status" className={MUTED_TEXT} description={labels.noMatches}>
-                <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={pagePath}>
-                  {labels.clearFilters}
+              <EmptyState role="status" className={MUTED_TEXT} title={labels.noResults} description={labels.noMatches}>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { q: undefined, filter: undefined, archived: undefined, match: undefined, sort: undefined, order: undefined, page: 1 })}>
+                  {search.q && !hasFilters ? labels.clearSearch : labels.clearFilters}
                 </a>
               </EmptyState>
             ) : archived === 'archived' ? (
@@ -970,8 +1056,8 @@ function WorkspaceClientsPage() {
               </EmptyState>
             )
           ) : (
-            <div className="overflow-x-auto rounded-lg">
-              <table className={tableClassName} aria-label={labels.title}>
+            <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-card">
+              <table className={`${tableClassName} ${tableDensityClass(density)}`} aria-label={labels.title}>
                 <thead>
                   <tr>
                     {table.getHeaderGroups()[0]?.headers.map((header) => {
@@ -1033,7 +1119,7 @@ function WorkspaceClientsPage() {
                   <label htmlFor="client-limit" className="block text-sm font-medium">
                     {labels.pageSize}
                   </label>
-                  <NativeSelect id="client-limit" name="limit" defaultValue={String(limit)} className="mt-1 min-h-11">
+                  <NativeSelect id="client-limit" name="limit" defaultValue={String(limit)} className="mt-1 min-h-11" onChange={(event) => event.currentTarget.form?.requestSubmit()}>
                     {[10, 25, 50, 100].map((size) => (
                       <option key={size} value={size}>
                         {size}
@@ -1041,15 +1127,24 @@ function WorkspaceClientsPage() {
                     ))}
                   </NativeSelect>
                 </div>
+                <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.apply}</button>
                 <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['match', search.match], ['filter', search.filter ?? []]]} />
-                <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
-                  {labels.search}
-                </button>
               </form>
             </PaginationFooter>
           ) : null}
         </>
       )}
+      <NewClientDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        workspaceId={workspaceId}
+        csrf={data.csrf ?? ''}
+        onCreated={() => {
+          void queryClient.invalidateQueries({
+            queryKey: ['workspace-clients', { workspaceId }],
+          })
+        }}
+      />
     </div>
   )
 }

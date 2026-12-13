@@ -16,7 +16,9 @@ import {
   updateWorkspaceMemberToken,
   type WorkspaceMemberTokenActionOutcome,
 } from '../../../../server/workspace-member-tokens'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass} from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
 import { EmptyState } from '../../../../lib/empty-state'
 import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
 import { z } from 'zod'
@@ -298,11 +300,8 @@ function MemberTokensContent() {
     ) : null
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={labels.subtitle} />
 
       <p>
         <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/tokens" params={{ workspaceId: String(workspaceId) }}>
@@ -360,7 +359,7 @@ function MemberTokensContent() {
         </>
       ) : null}
 
-      <section aria-labelledby="member-token-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="member-token-create-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-create-title" className={headingSectionClass}>
             {labels.createTitle}
@@ -405,7 +404,7 @@ function MemberTokensContent() {
         </div>
       </section>
 
-      <section aria-labelledby="member-token-update-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="member-token-update-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-update-title" className={headingSectionClass}>
             {labels.updateTitle}
@@ -445,7 +444,7 @@ function MemberTokensContent() {
         </div>
       </section>
 
-      <section aria-labelledby="member-token-revoke-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="member-token-revoke-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-revoke-title" className={headingSectionClass}>
             {labels.revokeTitle}

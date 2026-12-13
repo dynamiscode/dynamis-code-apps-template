@@ -325,6 +325,7 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
             key={k}
             to="/workspaces/$workspaceId/engagements/board"
             params={{ workspaceId: params.workspaceId }}
+            activeOptions={{ exact: true, includeSearch: true }}
             search={{ kind: k }}
             aria-current={k === kind ? 'page' : undefined}
             className={k === kind ? buttonVariants({ className: 'min-h-11' }) : buttonVariants({ variant: 'outline', className: 'min-h-11' })}

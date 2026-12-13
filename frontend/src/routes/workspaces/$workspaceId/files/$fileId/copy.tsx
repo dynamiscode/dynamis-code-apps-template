@@ -10,6 +10,7 @@ import { withCommonLabels, useLabels } from '../../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
 import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
+import { pageStackClass } from '../../../../../lib/table-classes'
 
 
 // Legacy file-copy strings, kept word for word in both locales.
@@ -193,8 +194,8 @@ function FileCopyContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numbe
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 tabIndex={-1} autoFocus className="text-2xl font-bold outline-none">{labels.title}</h1>
+    <div className={pageStackClass}>
+      <h1 tabIndex={-1} autoFocus className="text-[1.75rem] leading-tight font-semibold tracking-tight outline-none">{labels.title}</h1>
 
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">

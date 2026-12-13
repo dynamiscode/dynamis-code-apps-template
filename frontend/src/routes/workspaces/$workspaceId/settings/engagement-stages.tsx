@@ -20,7 +20,9 @@ import {
   setEngagementStageLabel,
   type EngagementStagesView,
 } from '../../../../server/engagement-stages'
-import {headingPageClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import {pageStackClass} from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
 import type { EngagementStageItem } from '../../../../server/private-ui-types'
 
 type StageKind = 'open' | 'won' | 'lost'
@@ -416,13 +418,10 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
   )
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={pageStackClass}>
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
-      <header>
-        <p className={MUTED_TEXT}>{labels.setup}</p>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-      </header>
-      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="engagement-stages-heading">
+      <PageHeader eyebrow={labels.setup} title={labels.title} />
+      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="engagement-stages-heading">
         <h2 id="engagement-stages-heading" className="text-xl font-bold">{labels.shortTitle}</h2>
         <p className="mt-2">{labels.help}</p>
 

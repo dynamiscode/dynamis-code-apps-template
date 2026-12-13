@@ -18,7 +18,9 @@ import {
   rotateWorkspaceWebhookSecret,
   workspaceWebhooksOptions,
 } from '../../../../../server/webhooks'
-import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../../../lib/table-classes'
+import {headingSectionClass, MUTED_TEXT, pageStackClass} from '../../../../../lib/table-classes'
+import { PageHeader } from '../../../../../components/PageHeader'
+import { panelVariants } from '../../../../../components/ui/panel'
 import { handleWebhookForm } from '../../../../../server/webhooks-form'
 import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-types'
 
@@ -339,9 +341,8 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
 
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className={headingPageClass}>{labels.title}</h1>
-      <p className={MUTED_TEXT}>{labels.description}</p>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={labels.description} />
 
       {context && !context.secretKeyConfigured ? (
         <Alert variant="warning" role="alert" className="outline-none">
@@ -372,7 +373,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="webhook-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="webhook-create-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="webhook-create-title" className={headingSectionClass}>{labels.newWebhook}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`} className="mt-4 flex flex-col gap-4" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
@@ -412,7 +413,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                         placeholder="https://example.com/hook"
                         className={FIELD_CLASS}
                       />
-                      <p id="webhook-url-help" className="mt-1 text-sm opacity-80">{labels.endpointHelp}</p>
+                      <p id="webhook-url-help" className="mt-1 text-sm text-muted-foreground">{labels.endpointHelp}</p>
                       {fieldError ? <p id="webhook-url-error" className="text-destructive mt-1 text-sm">{fieldError}</p> : null}
                     </div>
                   )
@@ -436,7 +437,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                           <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
                         ))}
                       </NativeSelect>
-                      <p id="webhook-token-help" className="mt-1 text-sm opacity-80">{labels.tokenHelp}</p>
+                      <p id="webhook-token-help" className="mt-1 text-sm text-muted-foreground">{labels.tokenHelp}</p>
                       {fieldError ? <p id="webhook-token-error" className="text-destructive mt-1 text-sm">{fieldError}</p> : null}
                     </div>
                   )
@@ -449,7 +450,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                   return (
                     <fieldset aria-describedby="webhook-events-help">
                       <legend className="font-medium">{labels.events}</legend>
-                      <p id="webhook-events-help" className="mt-1 text-sm opacity-80">{labels.eventsHelp}</p>
+                      <p id="webhook-events-help" className="mt-1 text-sm text-muted-foreground">{labels.eventsHelp}</p>
                       <div className="mt-2 flex flex-col gap-2">
                         {context.supportedEvents.map((eventName) => (
                           <label key={eventName} className="flex min-h-11 items-center gap-2">
@@ -485,11 +486,11 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
         <section aria-labelledby="webhooks-registered-title">
           <h2 id="webhooks-registered-title" className={headingSectionClass}>{labels.registered}</h2>
           {context.webhooks.length === 0 ? (
-            <p className="mt-2 text-sm opacity-80">{labels.none}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{labels.none}</p>
           ) : (
             <div className="mt-4 flex flex-col gap-4">
               {context.webhooks.map((item) => (
-                <article key={item.id} className="flex flex-col rounded-2xl bg-background shadow-xl">
+                <article key={item.id} className={panelVariants({ className: 'p-0' })}>
                   <div className="flex flex-col gap-2 p-6">
                     <h3 className="font-semibold">{item.name}</h3>
                     <p className={MUTED_TEXT}>{authorityLabel(item)}</p>

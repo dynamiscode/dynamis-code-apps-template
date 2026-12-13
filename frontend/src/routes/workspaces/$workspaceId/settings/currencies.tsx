@@ -13,7 +13,9 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { saveWorkspaceCurrencies, workspaceCurrenciesOptions, type WorkspaceCurrenciesView } from '../../../../server/workspace-currencies'
 import { submitWorkspaceCurrenciesForm } from '../../../../server/workspace-currencies-form'
 import type { CurrencySettingRow } from '../../../../server/private-ui-types'
-import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 
 
 // Legacy currency.settings strings, kept word for word in both locales.
@@ -183,18 +185,15 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
 
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className={pageStackClass}>
       {context.canReadWorkspace ? (
         <p>
           <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/general" params={{ workspaceId: String(workspaceId) }}>{labels.back}</Link>
         </p>
       ) : null}
 
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-        <p className="mt-2">{labels.intro}</p>
-      </header>
+      <PageHeader title={labels.title} description={labels.subtitle} />
+      <p>{labels.intro}</p>
 
       {saved ? (
         <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
@@ -229,7 +228,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       ) : null}
 
       {canWrite ? (
-        <div className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <div className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <label htmlFor="currency-search" className="block font-medium">{labels.search}</label>
             <Input
@@ -247,7 +246,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
         <CsrfHidden token={csrfToken} />
         <input type="hidden" name="revision" value={baselineRevision} />
         <input type="hidden" name="current" value={JSON.stringify(context.canRead ? rows.map(({ code, decimals, default: isDefault }) => ({ code, decimals, default: isDefault })) : [])} />
-        <div className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <div className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-4 p-6 sm:p-8">
             <p>{labels.defaultHelp}</p>
             {rows.map((row) => (

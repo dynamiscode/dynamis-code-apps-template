@@ -7,7 +7,8 @@ import { createLabels, withCommonLabels, useLabels } from '../../../../lib/local
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { workspaceRolesOptions, type WorkspaceRolesView } from '../../../../server/workspace-roles'
 import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
-import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 
 
 const LABELS = withCommonLabels({
@@ -15,6 +16,7 @@ const LABELS = withCommonLabels({
     title: 'Roles',
     description: 'Manage workspace roles and their access.',
     create: 'Create role',
+    duplicate: 'Duplicate',
     empty: 'No roles yet.',
     parents: 'Inherited roles',
     grants: 'Grants',
@@ -29,6 +31,7 @@ const LABELS = withCommonLabels({
     title: 'Roles',
     description: 'Administra los roles del espacio de trabajo y sus accesos.',
     create: 'Crear rol',
+    duplicate: 'Duplicar',
     empty: 'Todavía no hay roles.',
     parents: 'Roles heredados',
     grants: 'Permisos',
@@ -130,10 +133,8 @@ function WorkspaceRolesContent({ workspaceId: routeWorkspaceId }: { workspaceId:
   }
 
   return (
-    <div>
-      <p className="eyebrow">{labels.eyebrow}</p>
-      <h1 className="text-2xl font-bold wrap-anywhere">{labels.title}</h1>
-      <p className="settings-intro">{labels.description}</p>
+    <div className={pageStackClass}>
+      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
       {data.canCreate ? (
         <p className="mt-3">
           <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(data.workspaceId), roleId: 'new' }}>
@@ -155,6 +156,9 @@ function WorkspaceRolesContent({ workspaceId: routeWorkspaceId }: { workspaceId:
                 {parents !== '' ? <span> — {labels.parents}: {parents}</span> : null}
                 <span> · {labels.grants}: {role.grantCount}</span>
                 {role.memberCount !== null ? <span> · {labels.members}: {role.memberCount}</span> : null}
+                {data.canCreate ? (
+                  <span> · <Link className="cursor-pointer underline wrap-anywhere" to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(data.workspaceId), roleId: 'new' }} search={{ from: String(role.id) }}>{labels.duplicate}</Link></span>
+                ) : null}
               </li>
             )
           })}

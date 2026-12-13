@@ -17,14 +17,18 @@ import {
   type ExpenseCategoriesView,
   renameExpenseCategory,
 } from '../../../../../server/expense-categories'
-import {headingPageClass, MUTED_TEXT} from '../../../../../lib/table-classes'
+import {pageStackClass} from '../../../../../lib/table-classes'
+import { PageHeader } from '../../../../../components/PageHeader'
+import { panelVariants } from '../../../../../components/ui/panel'
 import { handleExpenseCategoryForm } from '../../../../../server/expense-categories-form'
 import type { ExpenseCategoryItem } from '../../../../../server/private-ui-types'
+import { HubTabs } from '../../../../../components/HubTabs'
 
 
 // Legacy transaction category strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
     title: 'Manage expense categories', setup: 'Workspace setup', back: 'Back to transactions',
+    moneyNav: 'Money', settingsTab: 'Transaction settings', categoriesTab: 'Expense categories', paymentMethodsTab: 'Payment methods',
     help: 'Archived categories remain on past entries but cannot be used for new entries.',
     signedOut: 'Sign in to manage expense categories.',
     name: 'Category name', create: 'Create category', creating: 'Creating category…',
@@ -39,6 +43,7 @@ const LABELS = withCommonLabels({
     none: 'No expense categories yet.',
 }, {
     title: 'Administrar categorías de gastos', setup: 'Configuración del espacio de trabajo', back: 'Volver a transacciones',
+    moneyNav: 'Dinero', settingsTab: 'Configuración de transacciones', categoriesTab: 'Categorías de gastos', paymentMethodsTab: 'Métodos de pago',
     help: 'Las categorías archivadas se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
     signedOut: 'Inicia sesión para administrar las categorías de gastos.',
     name: 'Nombre de categoría', create: 'Crear categoría', creating: 'Creando categoría…',
@@ -75,6 +80,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/transact
   pendingComponent: RoutePending,
   component: ExpenseCategoriesPage,
 })
+
+
 
 function ExpenseCategoriesPage() {
   const loaderData = Route.useLoaderData()
@@ -238,13 +245,15 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   const failedNew = error !== null && errorTarget === 'new'
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={pageStackClass}>
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
-      <header>
-        <p className={MUTED_TEXT}>{labels.setup}</p>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-      </header>
-      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="transactions-categories-heading">
+      <HubTabs workspaceId={params.workspaceId} navLabel={labels.moneyNav} variant="pill" tabs={[
+        { to: '/workspaces/$workspaceId/settings/transactions', label: labels.settingsTab },
+        { to: '/workspaces/$workspaceId/settings/transactions/categories', label: labels.categoriesTab, active: true },
+        { to: '/workspaces/$workspaceId/settings/transactions/payment-methods', label: labels.paymentMethodsTab },
+      ]} />
+      <PageHeader eyebrow={labels.setup} title={labels.title} />
+      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="transactions-categories-heading">
         <h2 id="transactions-categories-heading" className="text-xl font-bold">{labels.title}</h2>
         <p className="mt-2">{labels.help}</p>
 

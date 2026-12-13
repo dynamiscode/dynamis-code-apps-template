@@ -9,7 +9,9 @@ import { createLabels, withCommonLabels, useLabels } from '../../../../lib/local
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, workspaceGeneralSettingsOptions, type WorkspaceGeneralSettingsView } from '../../../../server/workspace-general'
 import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 
 type WorkspaceLocale = '' | 'en' | 'es'
 type NotificationKind = 'security' | 'workspace' | 'system'
@@ -191,15 +193,8 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
     kind === 'security' ? labels.notificationSecurity : kind === 'workspace' ? labels.notificationWorkspace : kind === 'system' ? labels.notificationSystem : kind
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">
-          {labels.subtitle}
-          {general.workspaceName ? ` · ${general.workspaceName}` : null}
-          {roleLabel ? ` · ${roleLabel}` : null}
-        </p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={<>{labels.subtitle}{general.workspaceName ? ` · ${general.workspaceName}` : null}{roleLabel ? ` · ${roleLabel}` : null}</>} />
 
       {saved ? (
         <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
@@ -215,7 +210,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
       </div>
 
       {general.catalogEnabled ? (
-        <section aria-labelledby="currency-settings-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="currency-settings-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="currency-settings-title" className={headingSectionClass}>{labels.currencies}</h2>
             <p className="mt-1">{labels.currenciesIntro}</p>
@@ -226,7 +221,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
         </section>
       ) : null}
 
-      <section aria-labelledby="workspace-locale-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="workspace-locale-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="workspace-locale-title" className={headingSectionClass}>{labels.languageFallback}</h2>
           <p id="workspace-locale-help" className="mt-1">{labels.languageFallbackDescription}</p>
@@ -255,7 +250,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
       </section>
 
       {general.canRead ? (
-        <section aria-labelledby="workspace-notifications-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="workspace-notifications-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="workspace-notifications-title" className={headingSectionClass}>{labels.notifications}</h2>
 

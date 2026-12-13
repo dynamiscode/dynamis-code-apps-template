@@ -7,11 +7,14 @@ import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../server/private-ui'
 import { clearSessionCookies } from '../../server/session'
 import { Input } from '../../components/ui/input'
+import { AppearanceSettings } from '../../components/AppearanceSettings'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLabels } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { headingPageClass, headingSectionClass } from '../../lib/table-classes'
+import { headingSectionClass } from '../../lib/table-classes'
+import { User } from 'lucide-react'
+import { BrandMarkIcon } from '../../components/BrandMark'
 import { useFocusOnSignal } from '../../lib/focus-alert'
 
 type NotificationType = 'security' | 'workspace' | 'system'
@@ -49,6 +52,14 @@ const LABELS = createLabels({
   })
 
 
+// AppearanceSettings radios submit the saved theme directly
+// (system|light|dark); the topbar language form submits it as `theme`.
+function appearanceTheme(form: FormData): string {
+  const appearance = String(form.get('appearance') ?? '')
+  if (appearance === 'light' || appearance === 'dark' || appearance === 'system') return appearance
+  return String(form.get('theme') ?? '')
+}
+
 export const Route = createFileRoute('/account/')({
   server: { handlers: { POST: async ({ request }) => {
     const cookies = getCookies()
@@ -59,7 +70,7 @@ export const Route = createFileRoute('/account/')({
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/account', method: 'PATCH', session: cookies[sessionCookieName], csrf,
       origin: request.headers.get('origin') ?? undefined,
-      body: JSON.stringify({ displayName: String(form.get('displayName') ?? ''), timezone: String(form.get('timezone') ?? ''), locale: String(form.get('locale') ?? ''), theme: String(form.get('theme') ?? '') }),
+      body: JSON.stringify({ displayName: String(form.get('displayName') ?? ''), timezone: String(form.get('timezone') ?? ''), locale: String(form.get('locale') ?? ''), theme: appearanceTheme(form) }),
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -69,7 +80,8 @@ export const Route = createFileRoute('/account/')({
       const problem = await readProblem(response)
       return new Response(problem?.detail ?? 'Unable to save account settings.', { status: response.status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' } })
     }
-    return new Response(null, { status: 303, headers: { Location: '/account', 'Cache-Control': 'private, no-store' } })
+    const location = '/account'
+    return new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   } } },
   head: () => ({ meta: [{ title: 'Account' }] }),
   pendingComponent: RoutePending,
@@ -183,13 +195,38 @@ function AccountPage() {
 
   const timezoneDescribedBy = [labels.timezoneHint ? 'timezone-hint' : undefined, timezoneError ? 'timezone-error' : undefined].filter(Boolean).join(' ') || undefined
   const localeDescribedBy = localeError ? 'locale-error' : undefined
+  const heroName = user.displayName?.trim() ?? ''
+  const heroEmail = user.email?.trim() ?? ''
+  const heroSubtitle = heroEmail || heroName
 
   return (
     <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.account}</h1>
-        <p className="mt-1">{labels.pageDescription}</p>
-      </header>
+      <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
+        <div
+          aria-hidden
+          className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]"
+        />
+        <BrandMarkIcon
+          className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary opacity-10"
+        />
+        <div className="relative flex flex-col gap-2">
+          {heroName && heroEmail ? (
+            <p className="flex items-center gap-2 text-sm font-medium text-primary">
+              <User size={16} aria-hidden />
+              {heroName}
+            </p>
+          ) : null}
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            {labels.account}
+          </h1>
+          {heroSubtitle ? (
+            <p className="max-w-xl text-base opacity-80">{heroSubtitle}</p>
+          ) : null}
+          <p className="max-w-xl text-sm opacity-70">{labels.pageDescription}</p>
+        </div>
+      </section>
+
+      <AppearanceSettings savedTheme={user.theme} csrf={csrf} displayName={user.displayName} timezone={user.timezone} locale={user.locale ?? ''} />
 
       <section aria-labelledby="account-profile-heading" className="rounded-md border border-input bg-background">
         <div className="p-6 sm:p-8">

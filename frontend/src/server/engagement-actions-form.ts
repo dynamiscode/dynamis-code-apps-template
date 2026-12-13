@@ -70,7 +70,8 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
   const shell = await getShellOrNull({ session: cookies[sessionCookieName], origin: undefined, requestId: undefined }, id)
   const locale = localeFromShell(shell)
   const text = labels[locale]
-  const theme = shell?.user.theme === 'light' || shell?.user.theme === 'dark' ? ` data-theme="${shell.user.theme}"` : ''
+  const theme = shell?.user.theme === 'light' ? 'brand-light' : shell?.user.theme === 'dark' ? 'brand-dark' : 'brand'
+  const themeAttr = ` data-theme="${theme}"`
   const workspaceName = shell?.currentWorkspace?.name ?? ''
   let detail = ''
   let message = text.failed
@@ -93,6 +94,6 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
       detail = `<p>${text.unavailable}</p><p>${text.submitted}: ${escapeHTML(field('dueDate') || '—')}</p>`
     }
   }
-  const body = `<!doctype html><html lang="${locale}"${theme}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text.title}</title><link rel="stylesheet" href="/workspaces/${id}/engagements/actions/recovery-style"></head><body class="min-h-screen bg-muted text-foreground"><header class="border-b border-input bg-background px-4 py-4"><a class="font-semibold underline underline-offset-4" href="/workspaces/${id}">${escapeHTML(workspaceName || 'Workspace')}</a></header><main id="main-content" class="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4"><a class="w-fit underline underline-offset-4" href="${escapeHTML(returnTo)}">${text.back}</a><h1 class="text-2xl font-bold">${text.title}</h1><div role="alert" class="relative w-full rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-sm text-foreground"><span>${message}</span></div><section class="min-w-0 rounded-lg border border-input bg-card p-5 text-card-foreground">${detail}</section></main></body></html>`
+  const body = `<!doctype html><html lang="${locale}"${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text.title}</title><link rel="stylesheet" href="/workspaces/${id}/engagements/actions/recovery-style"></head><body class="min-h-screen bg-muted text-foreground"><header class="border-b border-input bg-background px-4 py-4"><a class="font-semibold underline underline-offset-4" href="/workspaces/${id}">${escapeHTML(workspaceName || 'Workspace')}</a></header><main id="main-content" class="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4"><a class="w-fit underline underline-offset-4" href="${escapeHTML(returnTo)}">${text.back}</a><h1 class="text-2xl font-bold">${text.title}</h1><div role="alert" class="relative w-full rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-sm text-foreground"><span>${message}</span></div><section class="min-w-0 rounded-lg border border-input bg-card p-5 text-card-foreground">${detail}</section></main></body></html>`
   return new Response(body, { status: response.status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } })
 }

@@ -21,7 +21,10 @@ import {
   updateWorkspaceCatalogPrice,
   workspaceCatalogOptions,
 } from '../../../server/catalog'
-import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../lib/table-classes'
+import {headingSectionClass, MUTED_TEXT, formHintClass, formLabelClass, pageStackClass, stickyTableHeadClass} from '../../../lib/table-classes'
+import { PageHeader } from '../../../components/PageHeader'
+import { StatCard } from '../../../components/charts'
+import { Coins, Plus, Tag } from 'lucide-react'
 import { EmptyState } from '../../../lib/empty-state'
 import { handleCatalogMutation } from '../../../server/catalog-native'
 import {
@@ -35,6 +38,7 @@ import {
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../lib/server-table'
 import { withCommonLabels, useLocale, type Locale, useLabels } from '../../../lib/locale'
+import { formatMoney, formatNumber } from '../../../lib/format'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../lib/auth-redirects'
 import { useWindowVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
@@ -352,7 +356,7 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
       <form.AppField name="mode">
         {(field) => (
           <field.NativeSelectField
-            id={`${idPrefix}-mode`} label={labels.mode} labelClassName="mt-1 block font-medium"
+            id={`${idPrefix}-mode`} label={labels.mode} labelClassName={formLabelClass}
             className={FIELD_CLASS}
           >
             <option value="fixed">{labels.fixed}</option>
@@ -363,7 +367,7 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
       <form.AppField name="amount">
         {(field) => (
           <field.TextField
-            id={`${idPrefix}-amount`} label={amountLabel} labelClassName="mt-1 block font-medium"
+            id={`${idPrefix}-amount`} label={amountLabel} labelClassName={formLabelClass}
             type="text" inputMode="decimal" autoComplete="off" disabled={mode === 'manual'}
             className={FIELD_CLASS}
           />
@@ -373,7 +377,7 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
       <form.AppField name="currency">
         {(field) => (
           <field.NativeSelectField
-            id={`${idPrefix}-currency`} label={labels.currency} labelClassName="mt-1 block font-medium" required
+            id={`${idPrefix}-currency`} label={labels.currency} labelClassName={formLabelClass} required
             className={FIELD_CLASS}
           >
             {currencies.map((c) => (
@@ -388,7 +392,7 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
       <form.AppField name="variant">
         {(field) => (
           <field.TextField
-            id={`${idPrefix}-variant`} label={labels.variant} labelClassName="mt-1 block font-medium"
+            id={`${idPrefix}-variant`} label={labels.variant} labelClassName={formLabelClass}
             type="text" required autoComplete="off"
             className={FIELD_CLASS}
           />
@@ -397,7 +401,7 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
       <form.AppField name="eligibility">
         {(field) => (
           <field.TextField
-            id={`${idPrefix}-eligibility`} label={labels.eligibility} labelClassName="mt-1 block font-medium"
+            id={`${idPrefix}-eligibility`} label={labels.eligibility} labelClassName={formLabelClass}
             type="text" autoComplete="off"
             className={FIELD_CLASS}
           />
@@ -431,7 +435,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
         <form.AppField name="name">
           {(field) => (
             <field.TextField
-              id="catalog-create-name" label={labels.name} labelClassName="mt-1 block font-medium"
+              id="catalog-create-name" label={labels.name} labelClassName={formLabelClass}
               type="text" required autoComplete="off"
               className={FIELD_CLASS}
             />
@@ -442,7 +446,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
         <form.AppField name="duration_minutes">
           {(field) => (
             <field.TextField
-              id="catalog-create-duration" label={labels.duration} labelClassName="mt-1 block font-medium"
+              id="catalog-create-duration" label={labels.duration} labelClassName={formLabelClass}
               type="number" min="1" step="1"
               className={FIELD_CLASS}
             />
@@ -455,9 +459,9 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
         <form.AppField name="amount">
           {(field) => (
             <field.TextField
-              id="catalog-create-amount" label={labels.createAmount} labelClassName="mt-1 block font-medium"
+              id="catalog-create-amount" label={labels.createAmount} labelClassName={formLabelClass}
               type="text" inputMode="decimal" autoComplete="off"
-              help={labels.priceHelp} helpId="catalog-create-amount-help" helpClassName="mt-1 text-sm opacity-80"
+              help={labels.priceHelp} helpId="catalog-create-amount-help" helpClassName={formHintClass}
               className={FIELD_CLASS}
             />
           )}
@@ -470,7 +474,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
             <form.AppField name="currency">
               {(field) => (
                 <field.NativeSelectField
-                  id="catalog-create-currency" label={labels.currency} labelClassName="mt-1 block font-medium" required
+                  id="catalog-create-currency" label={labels.currency} labelClassName={formLabelClass} required
                   className={FIELD_CLASS}
                 >
                   {currencies.map((c) => (
@@ -524,7 +528,7 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
         <form.AppField name="name">
           {(field) => (
             <field.TextField
-              id="catalog-entry-name" label={labels.name} labelClassName="mt-1 block font-medium"
+              id="catalog-entry-name" label={labels.name} labelClassName={formLabelClass}
               type="text" required autoComplete="off"
               className={FIELD_CLASS}
             />
@@ -535,7 +539,7 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
         <form.AppField name="duration_minutes">
           {(field) => (
             <field.TextField
-              id="catalog-entry-duration" label={labels.duration} labelClassName="mt-1 block font-medium"
+              id="catalog-entry-duration" label={labels.duration} labelClassName={formLabelClass}
               type="number" min="1" step="1"
               className={FIELD_CLASS}
             />
@@ -787,6 +791,11 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   }
 
   const context: WorkspaceCatalogContext | null = data.context
+  // Create form disclosure: native <details> so the no-JS toggle + ordinary
+  // form post work without JS (a <dialog> cannot open without JS). Initial
+  // open preserves ?create=true deep links and the legacy !canRead render.
+  const [createOpen, setCreateOpen] = useState(search.create === 'true' || !context?.canRead)
+  useEffect(() => { if (search.create === 'true') setCreateOpen(true) }, [search.create])
   const basePath = `/workspaces/${encodeURIComponent(params.workspaceId)}/catalog`
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.csrf
@@ -848,7 +857,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
         <>
           {row.original.prices.map((price) => (
             <span key={price.id} className="mr-2">
-              {price.variant}: {price.amount ?? labels.manual} {price.currency}
+              {price.variant}: {price.amount ? formatPriceAmount(price.amount, price.currency) : `${labels.manual} ${price.currency}`}
             </span>
           ))}
         </>
@@ -953,6 +962,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       createEntryFn({ data }),
     onSuccess: (outcome) =>
       settleCatalogOutcome(outcome, outcome.status === 201 || outcome.status === 200, () => {
+        setCreateOpen(false)
         setNotice(labels.saved)
         void navigate({ search: () => ({ includeArchived: undefined, entry: undefined, create: undefined, sort: undefined, direction: undefined, created: '1' }) })
       }),
@@ -1131,12 +1141,30 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     })
   }
 
+  // Catalog amounts are decimal strings in major units; convert to minor
+  // units (exact BigInt scaling) so formatMoney applies the currency scale.
+  const decimalsByCurrency = new Map((context?.currencies ?? []).map((c) => [c.code, c.decimals] as const))
+  const formatPriceAmount = (amount: string, currency: string): string => {
+    const parsed = parseDecimalAmount(amount)
+    if (!parsed) return `${amount} ${currency}`
+    const decimals = decimalsByCurrency.get(currency)
+    if (decimals === undefined || parsed.scale > decimals) {
+      const formatted = formatNumber(Number(amount), locale, {
+        minimumFractionDigits: parsed.scale,
+        maximumFractionDigits: parsed.scale,
+      })
+      return `${currency} ${formatted}`
+    }
+    const minor = parsed.digits * BigInt(10) ** BigInt(decimals - parsed.scale)
+    return formatMoney(Number(minor), currency, locale, decimals)
+  }
+
   const priceSummary = (price: CatalogPrice) => (
     <span>
       <strong>{price.variant}</strong>{' — '}
-      {price.amount !== null && price.amount !== undefined ? `${price.amount} ` : `${labels.manual} `}
-      <span>{price.currency}</span>
-      {price.amount !== null && price.amount !== undefined ? <span> · {labels.fixed}</span> : null}
+      {price.amount ? formatPriceAmount(price.amount, price.currency) : `${labels.manual} `}
+      {!price.amount ? <span>{price.currency}</span> : null}
+      {price.amount ? <span> · {labels.fixed}</span> : null}
       {price.eligibility ? <span> — {price.eligibility}</span> : null}
     </span>
   )
@@ -1214,19 +1242,35 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   )
 
   return (
-    <div className="catalog-page flex flex-col gap-6">
+    <div className={`catalog-page ${pageStackClass}`}>
       <noscript><style>{'.catalog-page button[type="button"] { display: none; }'}</style></noscript>
       {search.entry ? (
         <p><a href={basePath} className="text-primary underline underline-offset-4 hover:text-primary/80">{labels.back}</a></p>
       ) : null}
 
-      <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
-        <h1 className={headingPageClass}>{search.entry && detailEntry ? detailEntry.name : labels.title}</h1>
-        {!search.entry && canCreate && context?.canRead ? (
-          <a className={buttonVariants({ className: "min-h-11" })} href={`${basePath}?create=true`}>{labels.create}</a>
-        ) : null}
-      </div>
-      <p className={MUTED_TEXT}>{labels.description}</p>
+      <PageHeader
+        title={search.entry && detailEntry ? detailEntry.name : labels.title}
+        description={labels.description}
+        stats={context?.canRead && !search.entry && allEntries.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard
+              className="min-w-0"
+              label={labels.summaryEntries}
+              value={aggregates.totalEntries}
+              detail={<>{labels.active} {aggregates.activeEntries} · {labels.archived} {aggregates.archivedEntries}</>}
+              icon={Tag}
+            />
+            <StatCard
+              className="min-w-0"
+              label={labels.summaryPrices}
+              value={aggregates.totalPrices}
+              detail={<>{labels.summaryFixed} {aggregates.fixedPrices} · {labels.summaryManual} {aggregates.manualPrices}</>}
+              icon={Coins}
+              tone="success"
+            />
+          </div>
+        ) : undefined}
+      />
 
       {context && !context.catalogEnabled ? (
         <div role="alert" className={alertVariants({ variant: 'warning', className: 'outline-none' })}>
@@ -1235,40 +1279,24 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {context?.canRead && !search.entry && allEntries.length > 0 ? (
-        <section aria-labelledby="catalog-summary-title" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+        <section aria-labelledby="catalog-summary-title" className="rounded-lg border bg-card text-card-foreground shadow-card">
           <div className="p-6 sm:p-8">
             <h2 id="catalog-summary-title" className={headingSectionClass}>{labels.summary}</h2>
-            <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div>
-                <dt className="font-medium">{labels.summaryEntries}</dt>
-                <dd className="mt-1 text-2xl font-bold">
-                  {aggregates.totalEntries}
-                  <span className="ml-2 align-middle text-sm font-normal opacity-80">{labels.active} {aggregates.activeEntries} · {labels.archived} {aggregates.archivedEntries}</span>
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium">{labels.summaryPrices}</dt>
-                <dd className="mt-1 text-2xl font-bold">
-                  {aggregates.totalPrices}
-                  <span className="ml-2 align-middle text-sm font-normal opacity-80">{labels.summaryFixed} {aggregates.fixedPrices} · {labels.summaryManual} {aggregates.manualPrices}</span>
-                </dd>
-              </div>
-            </dl>
             {aggregates.byCurrency.length > 0 ? (
               <>
                 <h3 className="mt-6 font-semibold">{labels.priceStats}</h3>
                 <ul className="mt-2 flex flex-col gap-1 text-sm">
                   {aggregates.byCurrency.map((stats) => (
                     <li key={stats.code}>
-                      <strong>{stats.code}</strong> — {stats.count} {labels.summaryFixed} · {labels.minPrice}: {stats.min} · {labels.maxPrice}: {stats.max} · {labels.averagePrice}: {stats.average}
+                      <strong>{stats.code}</strong> — {formatNumber(stats.count, locale)} {labels.summaryFixed} · {labels.minPrice}: {formatPriceAmount(stats.min, stats.code)} · {labels.maxPrice}: {formatPriceAmount(stats.max, stats.code)} · {labels.averagePrice}: {formatPriceAmount(stats.average, stats.code)}
                     </li>
                   ))}
                 </ul>
               </>
             ) : (
-              <p className="mt-6 text-sm opacity-80">{labels.noFixedPrices}</p>
+              <p className="mt-6 text-sm text-muted-foreground">{labels.noFixedPrices}</p>
             )}
-            <p className="mt-4 text-sm opacity-80">{labels.summaryNote}</p>
+            <p className="mt-4 text-sm text-muted-foreground">{labels.summaryNote}</p>
           </div>
         </section>
       ) : null}
@@ -1283,16 +1311,16 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
         </div>
       ) : null}
 
-      {canCreate && (search.create === 'true' || !context?.canRead) && !search.entry ? (
-        <section aria-labelledby="catalog-create-title" className="rounded-lg border bg-card text-card-foreground shadow-xl">
-          <div className="p-6 sm:p-8">
-            <h2 id="catalog-create-title" className={headingSectionClass}>{labels.create}</h2>
+      {canCreate && !search.entry ? (
+        <details open={createOpen} onToggle={(event) => setCreateOpen(event.currentTarget.open)} className="rounded-lg border bg-card text-card-foreground shadow-xl">
+          <summary className={`${buttonVariants({ className: "min-h-11 cursor-pointer" })} m-4`}><Plus size={16} aria-hidden /> {labels.create}</summary>
+          <div className="p-6 pt-0 sm:p-8 sm:pt-0">
             <CreateEntryForm
               labels={labels} currencies={currencies} csrf={csrf} locale={locale} basePath={basePath}
               busy={busy !== null} canRead={Boolean(context?.canRead)} onSubmit={onCreate}
             />
           </div>
-        </section>
+        </details>
       ) : null}
 
       {context?.canRead && !search.entry && hasArchived ? (
@@ -1309,7 +1337,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
           }}
         >
           <div>
-            <label htmlFor="catalog-status" className="mt-1 block font-medium">{labels.status}</label>
+            <label htmlFor="catalog-status" className={formLabelClass}>{labels.status}</label>
             <NativeSelect
               id="catalog-status" name="includeArchived" defaultValue={includeArchived ? 'true' : 'false'}
               className="mt-1 min-h-11"
@@ -1329,20 +1357,16 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {context?.canRead && !search.entry && allEntries.length === 0 && !includeArchived ? (
-        <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
-          {canCreate ? (
-            <a className={buttonVariants({ className: "min-h-11" })} href={`${basePath}?create=true`}>{labels.create}</a>
-          ) : null}
-        </EmptyState>
+        <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription} />
       ) : context?.canRead && !search.entry && visible.length === 0 ? (
         <EmptyState as="p" role="status" className={MUTED_TEXT} description={includeArchived ? labels.emptyArchived : labels.empty} />
       ) : null}
 
       {context?.canRead && !search.entry && visible.length > 0 ? (
         <>
-          <p className="text-sm opacity-80 md:hidden">{labels.tableScroll}</p>
-          <div ref={desktopListRef} className="hidden overflow-x-auto md:block">
-            <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border" aria-label={labels.title}>
+          <p className="text-sm text-muted-foreground md:hidden">{labels.tableScroll}</p>
+          <div ref={desktopListRef} className="hidden overflow-x-auto md:block rounded-lg border border-border bg-surface shadow-card">
+              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`} aria-label={labels.title}>
               <thead>
                 <tr>
                   {table.getHeaderGroups()[0]?.headers
@@ -1396,15 +1420,15 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             {visible.map((entry) => (
               <li key={entry.id} className="rounded-lg border bg-card text-card-foreground p-4 shadow-xl">
                 <dl className="flex flex-col gap-1">
-                  <dt className="text-sm opacity-70">{labels.name}</dt>
+                  <dt className="text-sm text-muted-foreground">{labels.name}</dt>
                   <dd><a href={detailHref(entry)} className="text-primary underline underline-offset-4 hover:text-primary/80">{entry.name}</a></dd>
-                  <dt className="text-sm opacity-70">{labels.durationLabel}</dt>
+                  <dt className="text-sm text-muted-foreground">{labels.durationLabel}</dt>
                   <dd>{durationText(entry)}</dd>
-                  <dt className="text-sm opacity-70">{labels.prices}</dt>
+                  <dt className="text-sm text-muted-foreground">{labels.prices}</dt>
                   <dd>
                     {entry.prices.map((price) => (
                       <span key={price.id} className="mr-2">
-                        {price.variant}: {price.amount ?? labels.manual} {price.currency}
+                        {price.variant}: {price.amount ? formatPriceAmount(price.amount, price.currency) : `${labels.manual} ${price.currency}`}
                       </span>
                     ))}
                   </dd>
@@ -1487,7 +1511,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             />
           ) : null}
 
-          <h3 className="mt-6 text-lg font-semibold">{labels.prices}</h3>
+          <h3 className={`mt-6 ${headingSectionClass}`}>{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (
             <div className="mt-2">
               <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => { setAddingPrice(true); setError(null) }}>
