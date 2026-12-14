@@ -270,8 +270,8 @@ func TestPrivateUIComposition(t *testing.T) {
 	scopedTxnGrants := `[{"Permission":"currencies:read"},{"Permission":"transactions:read","Conditions":["created_by_current_member"]}]`
 	if _, err := app.DB.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'scoped'`, scopedTxnGrants, workspaceID); err != nil { t.Fatal(err) }
 	filteredTxn := request("GET", txnPath+"?direction=out", "", credential, scopedCookie, "")
-	var filteredResult struct { Total int `json:"total"`; Entries []json.RawMessage `json:"entries"`; Facets map[string][]struct { Value string `json:"value"`; Count int `json:"count"` } `json:"facets"` }
-	if err := json.Unmarshal(filteredTxn.Body.Bytes(), &filteredResult); filteredTxn.Code != http.StatusOK || err != nil || filteredResult.Total != 0 || len(filteredResult.Entries) != 0 || strings.Contains(filteredTxn.Body.String(), "Other") { t.Fatalf("scoped transaction filter: %d %s (%v)", filteredTxn.Code, filteredTxn.Body.String(), err) }
+	var filteredResult struct { Total int `json:"total"`; Entries []json.RawMessage `json:"entries"`; Summary []json.RawMessage `json:"summary"`; Facets map[string][]struct { Value string `json:"value"`; Count int `json:"count"` } `json:"facets"` }
+	if err := json.Unmarshal(filteredTxn.Body.Bytes(), &filteredResult); filteredTxn.Code != http.StatusOK || err != nil || filteredResult.Total != 0 || len(filteredResult.Entries) != 0 || len(filteredResult.Summary) != 0 || strings.Contains(filteredTxn.Body.String(), "Other") { t.Fatalf("scoped transaction filter: %d %s (%v)", filteredTxn.Code, filteredTxn.Body.String(), err) }
 	counts := map[string]int{}
 	for _, facet := range filteredResult.Facets["direction"] { counts[facet.Value] = facet.Count }
 	if counts["in"] != 1 || counts["out"] != 0 { t.Fatalf("scoped transaction facets: %s", filteredTxn.Body.String()) }

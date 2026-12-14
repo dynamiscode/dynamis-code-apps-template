@@ -147,6 +147,61 @@ func (s *Service) Schedule(ctx context.Context, actor identity.Principal, worksp
 	return bookings, zone, rows.Err()
 }
 
+type NextBooking struct {
+	Booking
+	ResourceName    string
+	EngagementLabel string
+}
+
+func (s *Service) NextBooking(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, now time.Time) (*NextBooking, error) {
+	for _, permission := range []identity.Permission{"bookings:read", "scheduling_resources:read"} {
+		if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, permission); err != nil {
+			return nil, err
+		}
+	}
+	available, err := s.auth.FeatureAvailable(ctx, workspace, "catalog")
+	if err != nil {
+		return nil, err
+	}
+	if !available {
+		return nil, identity.ErrForbidden
+	}
+	_, catalogErr := s.auth.AuthorizePrincipal(ctx, actor, workspace, "catalog_entries:read")
+	var result NextBooking
+	var start, end, zone string
+	err = s.db.QueryRowContext(ctx, `SELECT b.id, b.resource_id, b.entry_id, e.name, b.starts_at, b.ends_at, r.name, w.time_zone
+		FROM scheduling_bookings b
+		JOIN scheduling_resources r ON r.id = b.resource_id AND r.workspace_id = b.workspace_id
+		JOIN catalog_entries e ON e.id = b.entry_id AND e.workspace_id = b.workspace_id
+		JOIN workspaces w ON w.id = b.workspace_id
+		WHERE b.workspace_id = $1 AND b.status = 'booked' AND b.starts_at >= $2
+		ORDER BY b.starts_at, b.resource_id, b.id LIMIT 1`, workspace, now.UTC().Truncate(time.Minute).Format(bookingTimeLayout)).
+		Scan(&result.ID, &result.ResourceID, &result.EntryID, &result.EntryName, &start, &end, &result.ResourceName, &zone)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		return nil, err
+	}
+	result.Start, err = time.Parse(bookingTimeLayout, start)
+	if err != nil {
+		return nil, err
+	}
+	result.End, err = time.Parse(bookingTimeLayout, end)
+	if err != nil {
+		return nil, err
+	}
+	result.Start, result.End = result.Start.In(location), result.End.In(location)
+	if catalogErr != nil {
+		result.EntryID, result.EntryName = 0, ""
+	}
+	return &result, nil
+}
+
 func (s *Service) Book(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, entry catalogmodel.EntryID, start time.Time) (Booking, error) {
 	return s.BookLinked(ctx, actor, workspace, resource, entry, start, 0, nil)
 }

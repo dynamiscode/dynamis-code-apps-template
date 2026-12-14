@@ -997,6 +997,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewManagedLimits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyManagedLimits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/deletion": {
         parameters: {
             query?: never;
@@ -1263,6 +1295,22 @@ export interface paths {
         get: operations["getFileCopyContext"];
         put?: never;
         post: operations["copyFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFileDetailContext"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1599,6 +1647,22 @@ export interface paths {
         get: operations["getWorkspaceInvitations"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkWorkspaceInvitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2133,6 +2197,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/transactions/payment-methods/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkWorkspacePaymentMethod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/transactions/payment-methods": {
         parameters: {
             query?: never;
@@ -2229,6 +2309,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/transactions/categories/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkExpenseCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive": {
         parameters: {
             query?: never;
@@ -2303,6 +2399,22 @@ export interface paths {
         get: operations["getWorkspaceCurrencySettings"];
         put?: never;
         post: operations["saveWorkspaceCurrencySettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduling/next-booking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceNextBooking"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2783,6 +2895,22 @@ export interface paths {
         get: operations["getClientFields"];
         put?: never;
         post: operations["createClientField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/client-fields/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createClientFieldBatch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3970,6 +4098,27 @@ export interface components {
             retainedBytes?: string;
             revision: number;
         };
+        ManagedLimitsPreviewRequest: {
+            descendants?: string;
+            memberships?: string;
+            clients?: string;
+            retainedBytes?: string;
+            revision: number;
+        };
+        ManagedLimitsPreviewResult: {
+            reviewToken: string;
+            limits: components["schemas"]["ManagedLimits"];
+            revision: number;
+            expiresAt: string;
+        };
+        ManagedLimitsApplyRequest: {
+            descendants?: string;
+            memberships?: string;
+            clients?: string;
+            retainedBytes?: string;
+            revision: number;
+            reviewToken: string;
+        };
         ManagedLimitsValidationProblem: {
             type: string;
             title: string;
@@ -4255,6 +4404,13 @@ export interface components {
             operationId?: string;
             recovery?: components["schemas"]["FileVersionRecovery"] | null;
             versions: components["schemas"]["FileVersion"][];
+        };
+        FileDetailContext: {
+            workspaceId: number;
+            fileId: string;
+            name: string;
+            mime: string;
+            size: number;
         };
         FileVersionUploadRequest: {
             operationId?: string;
@@ -4971,11 +5127,57 @@ export interface components {
             id: string;
             name: string;
         };
+        FacetCount: {
+            value: string;
+            count: number;
+        };
+        ListFacets: {
+            [key: string]: components["schemas"]["FacetCount"][];
+        };
+        TransactionSummaryRow: {
+            currency: string;
+            direction: string;
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            amountMinor: number;
+        };
+        CreateClientFieldBatchRequest: {
+            label: string;
+            type: string;
+            options?: string[];
+        };
+        WorkspaceInvitationCheckRequest: {
+            email: string;
+            replaceInvitationId?: string;
+        };
+        WorkspaceInvitationCheckResult: {
+            email: string;
+            available: boolean;
+        };
+        ExpenseCategoryCheckRequest: {
+            name: string;
+            categoryId?: string;
+        };
+        ExpenseCategoryCheckResult: {
+            name: string;
+            available: boolean;
+        };
+        WorkspacePaymentMethodCheckRequest: {
+            name: string;
+            id?: string;
+        };
+        WorkspacePaymentMethodCheckResult: {
+            name: string;
+            available: boolean;
+        };
         TransactionsContext: {
             workspaceId: number;
             /** @enum {string} */
             mode: "full" | "create-only";
             locale: string;
+            summary?: components["schemas"]["TransactionSummaryRow"][];
+            facets?: components["schemas"]["ListFacets"];
             entries: components["schemas"]["TransactionEntry"][];
             total: number;
             page: number;
@@ -5107,6 +5309,13 @@ export interface components {
             label: string;
             clientId: string;
             clientUrl: string;
+        };
+        WorkspaceNextBooking: {
+            title: string;
+            startInput: string;
+            endLabel: string;
+            resourceName: string;
+            engagementLabel?: string;
         };
         WorkspaceSchedulingContext: {
             /** Format: int64 */
@@ -5326,6 +5535,7 @@ export interface components {
             page: number;
             limit: number;
             archived: string;
+            facets?: components["schemas"]["ListFacets"];
             archivedCount: number;
             canCreate: boolean;
             canUpdate: boolean;
@@ -5356,6 +5566,7 @@ export interface components {
             total: number;
             totalAll: number;
             page: number;
+            facets?: components["schemas"]["ListFacets"];
             limit: number;
             stages: components["schemas"]["EngagementStageItem"][];
             members: components["schemas"]["EngagementMember"][];
@@ -8033,6 +8244,88 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    previewManagedLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedLimitsPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Resolved proposed limits with a review token bound to the actor, target, limits, and revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsPreviewResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyManagedLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedLimitsApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved limits with the new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
     getWorkspaceDeletionPreview: {
         parameters: {
             query?: never;
@@ -8662,9 +8955,40 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
-    downloadFile: {
+    getFileDetailContext: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One ready file's name, detected MIME type, and size for the preview page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDetailContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    downloadFile: {
+        parameters: {
+            query?: {
+                preview?: "1";
+            };
             header?: never;
             path: {
                 workspaceId: number;
@@ -9344,6 +9668,41 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceInvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Advisory availability peek for the invitation email; creates, expires, and audits nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationCheckResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -10457,6 +10816,40 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    checkWorkspacePaymentMethod: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspacePaymentMethodCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Advisory availability peek for the payment method name; creates, seeds, and audits nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePaymentMethodCheckResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     getWorkspacePaymentMethods: {
         parameters: {
             query?: never;
@@ -10696,6 +11089,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["ExpenseCategoryValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkExpenseCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseCategoryCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Advisory availability peek for the category name; creates and audits nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryCheckResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -10949,6 +11377,35 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceNextBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Next authorized booked appointment, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["WorkspaceNextBooking"] | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -12153,6 +12610,41 @@ export interface operations {
         };
         responses: {
             /** @description Client field created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["ClientFieldValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createClientFieldBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientFieldBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Client field and options created atomically in one transaction; blind success conceals field and option details without client_fields:read */
             201: {
                 headers: {
                     [name: string]: unknown;

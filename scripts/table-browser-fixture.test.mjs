@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -20,8 +20,9 @@ test('fixture cleans up after a service fails to spawn', () => {
     mkdirSync(work)
     copyFileSync(path.join(root, 'scripts/table-browser-fixture.mjs'), path.join(project, 'scripts/table-browser-fixture.mjs'))
     const pidFile = path.join(temp, 'backend.pid')
+    const credentialFile = path.join(temp, 'credential')
     const server = path.join(temp, 'server')
-    writeFileSync(server, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} -e ${JSON.stringify(`const http = require('node:http'); require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); const [host, port] = process.env.HTTP_ADDRESS.split(':'); http.createServer((req, res) => res.end('ok')).listen(Number(port), host);`)}\n`)
+    writeFileSync(server, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} -e ${JSON.stringify(`const http = require('node:http'); const fs = require('node:fs'); fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); fs.writeFileSync(${JSON.stringify(credentialFile)}, process.env.PRIVATE_UI_SERVICE_CREDENTIAL); const [host, port] = process.env.HTTP_ADDRESS.split(':'); http.createServer((req, res) => res.end('ok')).listen(Number(port), host);`)}\n`)
     chmodSync(server, 0o755)
     const go = path.join(bin, 'go')
     writeFileSync(go, `#!/bin/sh\nif [ "$1" = build ]; then cp ${JSON.stringify(server)} "$3"; else echo '{"workspaceId":1}'; fi\n`)
@@ -34,6 +35,9 @@ test('fixture cleans up after a service fails to spawn', () => {
     assert.match(result.stderr, /ENOENT/)
     assert.deepEqual(readdirSync(work), [])
     assert.ok(existsSync(pidFile), result.stderr)
+    const credential = readFileSync(credentialFile, 'utf8')
+    assert.match(credential, /^[a-f0-9]{64}$/)
+    assert.equal((result.stdout + result.stderr).includes(credential), false)
     const pid = Number(readFileSync(pidFile, 'utf8'))
     assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
   } finally {
@@ -81,11 +85,19 @@ test('seeder refuses existing databases and SQLite URI paths', () => {
     const fresh = path.join(temp, 'fresh.db')
     const storage = path.join(temp, 'storage')
     mkdirSync(storage)
-    const blocked = spawnSync(binary, [], { env: { ...process.env, SQLITE_PATH: fresh, STORAGE_LOCAL_PATH: storage }, encoding: 'utf8', timeout: 5000 })
-    assert.equal(blocked.status, 1)
-    assert.match(blocked.stderr, /fixture storage/)
-    assert.equal(existsSync(fresh), false)
+    for (const target of [storage, 'relative-storage']) {
+      const blocked = spawnSync(binary, [], { env: { ...process.env, SQLITE_PATH: fresh, STORAGE_LOCAL_PATH: target }, encoding: 'utf8', timeout: 5000 })
+      assert.equal(blocked.status, 1)
+      assert.match(blocked.stderr, /fixture storage/)
+      assert.equal(existsSync(fresh), false)
+    }
     rmSync(storage, { recursive: true })
+    symlinkSync(path.join(temp, 'missing-storage'), storage)
+    const linked = spawnSync(binary, [], { env: { ...process.env, SQLITE_PATH: fresh, STORAGE_LOCAL_PATH: storage }, encoding: 'utf8', timeout: 5000 })
+    assert.equal(linked.status, 1)
+    assert.match(linked.stderr, /fixture storage/)
+    assert.equal(existsSync(fresh), false)
+    unlinkSync(storage)
     const seeded = spawnSync(binary, [], { env: { ...process.env, SQLITE_PATH: fresh, STORAGE_LOCAL_PATH: storage }, encoding: 'utf8', timeout: 20000 })
     assert.equal(seeded.status, 0, seeded.stderr || String(seeded.error))
     assert.ok(JSON.parse(seeded.stdout).workspaceId > 0)

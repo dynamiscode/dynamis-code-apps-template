@@ -35,8 +35,14 @@ func seed() error {
 	if !filepath.IsAbs(os.Getenv("SQLITE_PATH")) {
 		return fmt.Errorf("fixture database must use an absolute filesystem path")
 	}
-	if _, err := os.Stat(os.Getenv("STORAGE_LOCAL_PATH")); !os.IsNotExist(err) {
-		return fmt.Errorf("fixture storage must not exist")
+	if !filepath.IsAbs(os.Getenv("STORAGE_LOCAL_PATH")) {
+		return fmt.Errorf("fixture storage must use an absolute filesystem path")
+	}
+	if _, err := os.Lstat(os.Getenv("SQLITE_PATH")); !os.IsNotExist(err) {
+		return fmt.Errorf("fixture database must not exist")
+	}
+	if err := os.Mkdir(os.Getenv("STORAGE_LOCAL_PATH"), 0o700); err != nil {
+		return fmt.Errorf("fixture storage must not exist: %w", err)
 	}
 	file, err := os.OpenFile(os.Getenv("SQLITE_PATH"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {

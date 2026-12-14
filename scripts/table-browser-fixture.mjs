@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Run `node scripts/table-browser-fixture.mjs`, then stop it with Ctrl-C.
 import { spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
@@ -9,11 +10,11 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const credential = randomBytes(32).toString('hex')
 const work = mkdtempSync(path.join(os.tmpdir(), 'table-browser-'))
 const baseEnv = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'GOCACHE', 'GOMODCACHE', 'GOPATH', 'GOROOT'].filter(key => process.env[key]).map(key => [key, process.env[key]]))
 const db = path.join(work, 'app.db')
 const storage = path.join(work, 'files')
-const credential = 'isolated-table-fixture-service-credential'
 let children = []
 let stopping = false
 
@@ -58,7 +59,7 @@ async function ready(url) {
     const ok = await new Promise(resolve => {
       const req = http.get(url, res => { res.resume(); resolve(res.statusCode === 200) })
       req.on('error', () => resolve(false))
-      req.setTimeout(20000, () => req.destroy())
+      req.setTimeout(Math.max(1, deadline - Date.now()), () => req.destroy())
     })
     if (ok) return
     await new Promise(resolve => setTimeout(resolve, 100))
