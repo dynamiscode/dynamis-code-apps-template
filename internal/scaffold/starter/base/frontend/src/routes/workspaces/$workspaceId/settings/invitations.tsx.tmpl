@@ -502,12 +502,15 @@ function WorkspaceInvitationsPage() {
                                   <input type="hidden" name="action" value="revoke" />
                                   <input type="hidden" name="invitation_id" value={invitation.id} />
                                   <label className="flex min-h-11 items-center gap-2">
-                                    <Checkbox
+                                    {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (member-role NativeSelectField precedent). */}
+                                    <input
+                                      type="checkbox"
                                       data-webmcp-control=""
                                       name="confirm" value="yes" required
                                       checked={revokeConfirmed[invitation.id] === true}
                                       aria-label={`${labels.revokeConfirm} ${invitation.email}`}
                                       onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
+                                      className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
                                     />
                                     <span>{labels.revokeConfirm}</span>
                                   </label>

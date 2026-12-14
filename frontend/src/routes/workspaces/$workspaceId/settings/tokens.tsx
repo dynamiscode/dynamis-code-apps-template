@@ -1,5 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
+import { disabledClass, focusRingClass } from '../../../../components/ui/class-names'
 import { Input } from '../../../../components/ui/input'
 import { busyFormOptions, CsrfHidden, DateField, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
@@ -433,13 +434,21 @@ function RevokeTokenForm(props: {
       <input type="hidden" name="token_id" value={token.id} />
       <form.AppField name="confirm">
         {(field) => (
-          <field.CheckboxField
-            id={`revoke-confirm-${token.id}`}
-            data-webmcp-control=""
-            name="confirm" value="yes" required
-            label={revokeConfirmLabel}
-            aria-label={`${revokeConfirmLabel} ${token.name}`}
-          />
+          <label className="flex min-h-11 items-center gap-2">
+            {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (invitation-revoke precedent). */}
+            <input
+              type="checkbox"
+              id={`revoke-confirm-${token.id}`}
+              data-webmcp-control=""
+              name="confirm" value="yes" required
+              checked={confirmed === true}
+              aria-label={`${revokeConfirmLabel} ${token.name}`}
+              onChange={(event) => field.handleChange(event.target.checked)}
+              onBlur={field.handleBlur}
+              className={`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`}
+            />
+            <span>{revokeConfirmLabel}</span>
+          </label>
         )}
       </form.AppField>
       <form.SubmitButton
