@@ -12,7 +12,7 @@ import { clearSessionCookies } from '../../server/session'
 import { Button } from '../../components/ui/button'
 import { FocusAlert } from '../../lib/focus-alert'
 import { Badge } from '../../components/ui/badge'
-import { RoutePending } from '../../lib/route-boundaries'
+import { RoutePending, TableRouteError } from '../../lib/route-boundaries'
 import { createLabels, useLocale, formatDateTimeMedium, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingPageClass, eyebrowClass } from '../../lib/table-classes'
@@ -75,6 +75,7 @@ export const Route = createFileRoute('/account/sessions')({
   } } },
   head: () => ({ meta: [{ title: 'Sessions' }] }),
   pendingComponent: RoutePending,
+  errorComponent: TableRouteError,
   loader: async ({ context }) => {
     // QUERY-17: sessions is critical page data, so await (no .catch noop);
     // a failed load propagates to the error boundary as before. Key
@@ -234,6 +235,7 @@ function SessionsPage() {
             className="max-w-full overflow-x-auto"
             role="region"
             tabIndex={0}
+            aria-label={labels.title}
             aria-describedby="sessions-table-scroll-help"
           >
             <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">

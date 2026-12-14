@@ -5,6 +5,7 @@ import { loadSignInContext, signIn } from '../server/sign-in'
 import { publicOrigin } from '../server/private-ui'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { PasswordInput } from '../components/ui/password-input'
 
 const MFA_ENDED_ERROR =
   'The verification attempt ended. It may have expired or had too many failed attempts. Sign in again to retry.'
@@ -156,10 +157,9 @@ function SignIn() {
             </label>
             <label className="mt-4 grid w-full" htmlFor="password">
               <span className="pb-1 font-semibold">Password</span>
-              <Input
+              <PasswordInput
                 id="password"
                 name="password"
-                type="password"
                 autoComplete="current-password"
                 required
                 maxLength={1024}

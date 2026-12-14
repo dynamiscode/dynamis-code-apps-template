@@ -17,7 +17,8 @@ import {
   workspaceDeletionOptions,
   type WorkspaceDeletionView,
 } from '../../../../server/workspace-deletion'
-import { headingSectionClass } from '../../../../lib/table-classes'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, headingSectionClass, pageStackClass } from '../../../../lib/table-classes'
 import type { WorkspaceDeletionControl, WorkspaceDeletionPreview } from '../../../../server/private-ui-types'
 
 
@@ -148,7 +149,7 @@ function WorkspaceDeletionContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const confirmRef = useRef<HTMLInputElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
 
   const [busy, setBusy] = useState<'delete' | 'schedule' | 'cancel' | null>(null)
   const { error, notice, setError, setNotice, errorRef, noticeRef: successRef } = useErrorNotice()
@@ -236,8 +237,8 @@ function WorkspaceDeletionContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
+    <div className={pageStackClass}>
+      <h1 ref={headingRef} tabIndex={-1} className={`${headingPageClass} outline-none`}>{labels.title}</h1>
 
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
@@ -279,7 +280,7 @@ interface DeletionPreviewProps {
   locale: Locale
   preview: WorkspaceDeletionPreview
   labels: Record<string, string>
-  confirmRef: React.RefObject<HTMLInputElement | null>
+  confirmRef: React.RefObject<HTMLButtonElement | null>
   busy: 'delete' | 'schedule' | 'cancel' | null
   onDelete: (confirm: boolean) => Promise<boolean | null>
   onSchedule: (confirm: boolean, date: string) => Promise<boolean | null>
@@ -303,7 +304,7 @@ function DeletionPreview(props: DeletionPreviewProps) {
     },
   })
   return (
-    <section className="flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-sm" aria-labelledby="deletion-preview">
+    <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="deletion-preview">
       <h2 id="deletion-preview" className={headingSectionClass}>
         {labels.preview}: {preview.workspaceName}
       </h2>

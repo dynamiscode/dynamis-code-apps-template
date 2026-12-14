@@ -1,7 +1,8 @@
 import { Checkbox } from '../../../../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../../../../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../../../../components/ui/native-select'
-import { Input as ShadcnInput } from '../../../../../../../components/ui/input'
+import { Select as ShadcnSelect } from '../../../../../../../components/ui/select'
+import { NumberInput } from '../../../../../../../components/ui/number-input'
+import { Collapsible } from '../../../../../../../components/ui/collapsible'
 import { buttonVariants } from '../../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -116,6 +117,7 @@ const LABELS: Record<Locale, Labels> = {
     delegateYes: 'delegation allowed', delegateNo: 'delegation not allowed',
     limits: 'Limits', descendants: 'Managed workspaces', memberships: 'Memberships', clients: 'Clients',
     fileBytes: 'Retained file storage (bytes)', limitValue: 'Limit value for {{"{{"}}limit{{"}}"}}',
+    limitValueIncrease: 'Increase limit value', limitValueDecrease: 'Decrease limit value',
     set: 'Set', reset: 'Reset my control', unchanged: 'Leave unchanged',
     featuresTitle: 'Feature restrictions',
     featureClients: 'Clients', featureCatalog: 'Catalog', featureTransactions: 'Transactions', featureFiles: 'Files',
@@ -151,6 +153,7 @@ const LABELS: Record<Locale, Labels> = {
     delegateYes: 'delegación permitida', delegateNo: 'delegación no permitida',
     limits: 'Límites', descendants: 'Espacios administrados', memberships: 'Membresías', clients: 'Clientes',
     fileBytes: 'Almacenamiento de archivos retenidos (bytes)', limitValue: 'Valor del límite para {{"{{"}}limit{{"}}"}}',
+    limitValueIncrease: 'Aumentar el valor del límite', limitValueDecrease: 'Reducir el valor del límite',
     set: 'Establecer', reset: 'Restablecer mi control', unchanged: 'Dejar sin cambios',
     featuresTitle: 'Restricciones de funciones',
     featureClients: 'Clientes', featureCatalog: 'Catálogo', featureTransactions: 'Transacciones', featureFiles: 'Archivos',
@@ -309,17 +312,7 @@ function PresetApplyPage() {
   const actionSelect = (id: string, label: string, value: Action, onChange: (action: Action) => void, setLabel: string) => (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="font-semibold">{label}</label>
-      <ShadcnNativeSelect
-        id={id}
-        className="w-full max-w-xs"
-        value={value}
-        disabled={busy}
-        onChange={(event) => onChange(event.target.value as Action)}
-      >
-        <option value="">{labels.unchanged}</option>
-        <option value="set">{setLabel}</option>
-        <option value="reset">{labels.reset}</option>
-      </ShadcnNativeSelect>
+      <ShadcnSelect id={id} className="w-full max-w-xs" value={value} disabled={busy} onValueChange={(next) => onChange((typeof next === 'string' ? next : '') as Action)} items={[{ value: '', label: labels.unchanged }, { value: 'set', label: setLabel }, { value: 'reset', label: labels.reset }]} />
     </div>
   )
 
@@ -334,13 +327,6 @@ function PresetApplyPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <noscript>
-        <form method="post">
-          <input type="hidden" name="csrf" value={csrf ?? ''} />
-          <input type="hidden" name="locale" value={locale} />
-          <button type="submit" name="intent" value="edit">{labels.title}</button>
-        </form>
-      </noscript>
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
@@ -466,18 +452,9 @@ function PresetApplyPage() {
             <h2 id="preset-load-title" className="text-lg font-semibold">{labels.choose}</h2>
             <div className="mt-2 flex flex-col gap-3">
               <label htmlFor="preset-selected" className="font-semibold">{labels.choose}</label>
-              <ShadcnNativeSelect
-                id="preset-selected"
-                className="w-full max-w-xs"
-                value={selectedKey}
-                disabled={busy}
-                onChange={(event) => setSelectedKey(event.target.value)}
-              >
-                <option value="">{labels.choosePrompt}</option>
-                {context.presets.map((preset) => (
-                  <option key={preset.key} value={preset.key}>{preset.name}</option>
-                ))}
-              </ShadcnNativeSelect>
+              <ShadcnSelect id="preset-selected" className="w-full max-w-xs" value={selectedKey} disabled={busy} onValueChange={(next) => setSelectedKey((typeof next === 'string' ? next : ''))} items={[{ value: '', label: labels.choosePrompt }, ...context.presets.map((preset) => (
+                  ({ value: String(preset.key), label: preset.name })
+                ))]} />
               <label className="flex min-h-11 items-center gap-2" htmlFor="preset-replace-confirm">
                 <Checkbox
                   id="preset-replace-confirm"
@@ -511,23 +488,11 @@ function PresetApplyPage() {
           <form onSubmit={(event) => void submitReview(event)} className="flex flex-col gap-4" aria-busy={busy}>
             <p className="text-sm opacity-80">{labels.resetHelp}</p>
 
-            <details>
-              <summary className="min-h-11 cursor-pointer font-semibold">{labels.grants}</summary>
+            <Collapsible trigger={labels.grants} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-semibold hover:bg-transparent [&>svg:last-child]:hidden">
               <div className="mt-2 flex flex-col gap-3">
                 <p className="text-sm opacity-80">{labels.grantsExplanation}</p>
                 <label htmlFor="preset-grants-action" className="font-semibold">{labels.grants}</label>
-                <ShadcnNativeSelect
-                  id="preset-grants-action"
-                  className="w-full max-w-xs"
-                  value={draft.grantsAction}
-                  disabled={busy}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, grantsAction: event.target.value as Draft['grantsAction'] }))
-                  }
-                >
-                  <option value="">{labels.unchanged}</option>
-                  <option value="set">{labels.set}</option>
-                </ShadcnNativeSelect>
+                <ShadcnSelect id="preset-grants-action" className="w-full max-w-xs" value={draft.grantsAction} disabled={busy} onValueChange={(next) => setDraft((current) => ({ ...current, grantsAction: (typeof next === 'string' ? next : '') as Draft['grantsAction'] }))} items={[{ value: '', label: labels.unchanged }, { value: 'set', label: labels.set }]} />
                 {GRANT_CATEGORIES.map((category) => (
                   <fieldset key={category} className="flex flex-col gap-2">
                     <legend className="font-semibold">
@@ -570,10 +535,9 @@ function PresetApplyPage() {
                   </fieldset>
                 ))}
               </div>
-            </details>
+            </Collapsible>
 
-            <details>
-              <summary className="min-h-11 cursor-pointer font-semibold">{labels.limits}</summary>
+            <Collapsible trigger={labels.limits} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-semibold hover:bg-transparent [&>svg:last-child]:hidden">
               <div className="mt-2 flex flex-col gap-4">
                 {LIMIT_NAMES.map((name) => (
                   <div key={name} className="flex flex-col gap-2">
@@ -586,29 +550,27 @@ function PresetApplyPage() {
                     <label htmlFor={`preset-limit-${name}-value`}>
                       {labels.limitValue.replace('{{"{{"}}limit{{"}}"}}', limitLabel(name))}
                     </label>
-                    <ShadcnInput
+                    <NumberInput
                       id={`preset-limit-${name}-value`}
-                      type="number"
-                      min="0"
-                      step="1"
-                      inputMode="numeric"
+                      min={0}
+                      step={1}
+                      decrementLabel={labels.limitValueDecrease} incrementLabel={labels.limitValueIncrease}
                       className="w-full max-w-xs"
-                      value={draft.limits[name].value}
+                      value={draft.limits[name].value === '' || !Number.isFinite(Number(draft.limits[name].value)) ? null : Number(draft.limits[name].value)}
                       disabled={busy}
-                      onChange={(event) =>
+                      onValueChange={(next) =>
                         setDraft((current) => ({
                           ...current,
-                          limits: { ...current.limits, [name]: { ...current.limits[name], value: event.target.value } },
+                          limits: { ...current.limits, [name]: { ...current.limits[name], value: next === null ? '' : String(next) } },
                         }))
                       }
                     />
                   </div>
                 ))}
               </div>
-            </details>
+            </Collapsible>
 
-            <details>
-              <summary className="min-h-11 cursor-pointer font-semibold">{labels.featuresTitle}</summary>
+            <Collapsible trigger={labels.featuresTitle} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-semibold hover:bg-transparent [&>svg:last-child]:hidden">
               <div className="mt-2 flex flex-col gap-4">
                 {context.features.map((feature) => (
                   <div key={feature}>
@@ -618,17 +580,16 @@ function PresetApplyPage() {
                   </div>
                 ))}
               </div>
-            </details>
+            </Collapsible>
 
-            <details>
-              <summary className="min-h-11 cursor-pointer font-semibold">{labels.connectionTitle}</summary>
+            <Collapsible trigger={labels.connectionTitle} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-semibold hover:bg-transparent [&>svg:last-child]:hidden">
               <div className="mt-2 flex flex-col gap-3">
                 <p className="text-sm opacity-80">{labels.connectionHelp}</p>
                 {actionSelect('preset-connection-action', labels.connectionTitle, draft.connection, (action) =>
                   setDraft((current) => ({ ...current, connection: action })),
                 labels.set)}
               </div>
-            </details>
+            </Collapsible>
 
             <div>
               <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy}>

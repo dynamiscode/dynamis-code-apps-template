@@ -2,7 +2,9 @@ import { Checkbox } from './ui/checkbox'
 import { badgeVariants } from './ui/badge'
 import { Input as ShadcnInput } from './ui/input'
 import { buttonVariants } from './ui/button'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Menu } from './ui/menu'
+import { AlertDialog } from './ui/alert-dialog'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { mutateWorkspaceListView } from '../server/list-views'
 import type { ListViewsContext } from '../server/private-ui-types'
 
@@ -31,6 +33,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     loading: 'Loading saved views…',
     unavailable: 'Saved views are not available here.',
     deleteConfirm: 'Delete this saved view?',
+    cancel: 'Cancel',
     columns: 'Columns',
     moveUp: 'Move up',
     moveDown: 'Move down',
@@ -57,6 +60,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     loading: 'Cargando vistas guardadas…',
     unavailable: 'Las vistas guardadas no están disponibles aquí.',
     deleteConfirm: '¿Eliminar esta vista guardada?',
+    cancel: 'Cancelar',
     columns: 'Columnas',
     moveUp: 'Subir',
     moveDown: 'Bajar',
@@ -109,6 +113,13 @@ export function ListViewSwitcher({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const openedDefault = useRef(false)
+  // Panels are closed by default and render only when opened (SDK-105:
+  // was native disclosures): closed controls stay out of the DOM.
+  const [viewsOpen, setViewsOpen] = useState(false)
+  const [columnsOpen, setColumnsOpen] = useState(false)
+  const [deleteViewId, setDeleteViewId] = useState<number | null>(null)
+  const viewsTriggerRef = useRef<HTMLButtonElement>(null)
+  const columnsTriggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     setContext(initialViews)
@@ -141,7 +152,16 @@ export function ListViewSwitcher({
       if (result.status === 'ok') {
         setContext(result.context)
       } else if (result.status === 'applied' && result.applied) {
-        onApplied(result.applied.query)
+        const applied = result.applied
+        setContext((previous) => {
+          if (!previous) return previous
+          const visible = { ...previous.visible }
+          for (const [key, value] of Object.entries(applied.visible ?? {})) {
+            if (Object.hasOwn(visible, key)) visible[key] = value
+          }
+          return { ...previous, visible, order: (applied.order ?? []).filter((key) => Object.hasOwn(visible, key)) }
+        })
+        onApplied(applied.query)
       } else if (result.status === 'error') {
         setError(result.problem?.detail ?? labels.saveFailed)
       } else {
@@ -154,6 +174,22 @@ export function ListViewSwitcher({
     }
   }
 
+  function onSwitcherKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'Escape') return
+    // Layered dismissal: Escape inside the manage menu or delete dialog
+    // closes only that layer (their own handlers); the panel stays open.
+    if (deleteViewId != null || (event.target instanceof HTMLElement && event.target.closest('[data-slot="menu-content"], [role="alertdialog"]'))) return
+    if (columnsOpen) {
+      setColumnsOpen(false)
+      columnsTriggerRef.current?.focus()
+      return
+    }
+    if (viewsOpen) {
+      setViewsOpen(false)
+      viewsTriggerRef.current?.focus()
+    }
+  }
+
   function onCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -163,99 +199,18 @@ export function ListViewSwitcher({
   }
 
   const noneApplied = currentQuery === '' && !(context?.views.some((view) => sameQuery(view.query, currentQuery)) ?? false)
-  const pageSegments: Record<string, string> = {
-    clients: 'clients', files: 'files', members: 'settings/members', transactions: 'transactions',
-  }
-  const pagePath = `/workspaces/${workspaceId}/${pageSegments[listKey]}`
-  const actionPath = `/workspaces/${workspaceId}/lists/${listKey}/views`
-  const returnParams = new URLSearchParams(currentQuery)
-  if (currentQ) returnParams.set('q', currentQ)
-  const common = (
-    <>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="query" value={currentQuery} />
-      <input type="hidden" name="q" value={currentQ ?? ''} />
-      <input type="hidden" name="returnQuery" value={returnParams.toString()} />
-    </>
-  )
-  const nativeVisible = context?.visible ?? {}
-  const nativeOrder = [...(context?.order ?? []).filter((key) => key in nativeVisible)]
-  for (const key of Object.keys(nativeVisible)) if (!nativeOrder.includes(key)) nativeOrder.push(key)
-
   return (
-    <>
-    <noscript>
-      <style>{'.saved-views-enhanced{display:none}'}</style>
-      <details className="rounded-sm border border-border p-3">
-        <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.title}</summary>
-        <p>{labels.intro}</p>
-        <p><a className="underline underline-offset-4" href={`${pagePath}?all=1`}>{labels.all}</a></p>
-        {context?.views.map((view) => (
-          <section key={view.id} className="my-3 border-t border-border pt-3">
-            <h3 className="font-semibold">{view.name}{view.default ? ` · ${labels.default}` : ''}</h3>
-            <form method="post" action={actionPath}>
-              {common}<input type="hidden" name="action" value="apply" /><input type="hidden" name="viewId" value={view.id} />
-              <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{labels.apply}</button>
-            </form>
-            <form method="post" action={actionPath}>
-              {common}<input type="hidden" name="action" value={view.default ? 'clear-default' : 'default'} /><input type="hidden" name="viewId" value={view.id} />
-              <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{view.default ? labels.clearDefault : labels.makeDefault}</button>
-            </form>
-            {view.editable ? (
-              <>
-                <form method="post" action={actionPath}>
-                  {common}<input type="hidden" name="action" value="rename" /><input type="hidden" name="viewId" value={view.id} />
-                  <label>{labels.name}<ShadcnInput  name="name" defaultValue={view.name} required maxLength={60} /></label>
-                  <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{labels.rename}</button>
-                </form>
-                {canSave ? <form method="post" action={actionPath}>
-                  {common}<input type="hidden" name="action" value="update" /><input type="hidden" name="viewId" value={view.id} />
-                  <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{labels.updateView}</button>
-                </form> : null}
-              </>
-            ) : null}
-            {view.deletable ? <form method="post" action={actionPath}>
-              {common}<input type="hidden" name="action" value="confirm-delete" /><input type="hidden" name="viewId" value={view.id} />
-              <input type="hidden" name="viewName" value={view.name} />
-              <button className={buttonVariants({ variant: 'outline', className: 'min-h-11 border-destructive text-destructive' })} type="submit">{labels.deleteView}</button>
-            </form> : null}
-          </section>
-        ))}
-        <form method="post" action={actionPath} className="my-3 border-t border-border pt-3">
-          {common}<input type="hidden" name="action" value="columns" />
-          <fieldset><legend>{labels.columns}</legend>
-            {nativeOrder.map((key, index) => (
-              <div key={key} className="flex flex-wrap items-center gap-2">
-                <input type="hidden" name="column" value={key} />
-                <label className="flex min-h-11 items-center gap-2">
-                  <Checkbox name="visible" value={key} defaultChecked={nativeVisible[key]} />{columnLabels[key] ?? key}
-                </label>
-                <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit" name="move" value={`up:${key}`} disabled={index === 0} aria-label={`${labels.moveUp}: ${columnLabels[key] ?? key}`}>↑</button>
-                <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit" name="move" value={`down:${key}`} disabled={index === nativeOrder.length - 1} aria-label={`${labels.moveDown}: ${columnLabels[key] ?? key}`}>↓</button>
-              </div>
-            ))}
-          </fieldset>
-          <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit">{labels.columns}</button>
-        </form>
-        {canSave ? <form method="post" action={actionPath} className="my-3 border-t border-border pt-3">
-          {common}<input type="hidden" name="action" value="create" />
-          <label>{labels.name}<ShadcnInput  name="name" required maxLength={60} /></label>
-          {context?.canShare ? <label><Checkbox name="shared" value="1" />{labels.sharedLabel}</label> : null}
-          <button className={buttonVariants({ variant: 'default', className: 'min-h-11' })} type="submit">{labels.saveView}</button>
-        </form> : null}
-      </details>
-    </noscript>
-    <details className="relative inline-block saved-views-enhanced">
-      <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} aria-label={labels.title}>
+    <div className="relative inline-block saved-views-enhanced" onKeyDown={onSwitcherKeyDown}>
+      <button ref={viewsTriggerRef} type="button" className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 max-w-full text-left pointer-coarse:h-auto' })} aria-label={labels.title} aria-expanded={viewsOpen} aria-controls="list-view-panel" onClick={() => setViewsOpen((open) => !open)}>
         {labels.title}
         {context?.views.some((view) => sameQuery(view.query, currentQuery)) ? (
-          <span className={badgeVariants({ variant: 'default' })}>
+          <span className={badgeVariants({ variant: 'default', className: 'min-w-0 whitespace-normal [overflow-wrap:anywhere]' })}>
             {context.views.find((view) => sameQuery(view.query, currentQuery))?.name}
           </span>
         ) : null}
-      </summary>
-      <div className={`absolute ${listKey === 'clients' ? 'right-0' : 'left-0'} z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-sm border border-border bg-background p-3 shadow-lg sm:left-auto sm:right-0`}>
+      </button>
+      {viewsOpen ? (
+      <div id="list-view-panel" className="fixed inset-x-4 z-10 max-h-[75vh] overflow-y-auto rounded-sm border border-border bg-background p-3 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:w-80 sm:max-w-[90vw]">
         <p className="text-sm">{labels.intro}</p>
         {error ? (
           <p role="alert" className="mt-2 text-sm text-destructive">
@@ -265,14 +220,14 @@ export function ListViewSwitcher({
         {context ? (
           <>
             {context.visible ? (
-              <details className="mt-3 border-b border-border pb-3">
-                <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}>{labels.columns}</summary>
-                {(() => {
+              <div className="mt-3 border-b border-border pb-3">
+                <button ref={columnsTriggerRef} type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })} aria-expanded={columnsOpen} aria-controls="list-view-columns" onClick={() => setColumnsOpen((open) => !open)}>{labels.columns}</button>
+                {columnsOpen ? (() => {
                   const visible = context.visible ?? {}
                   const order = [...(context.order ?? []).filter((key) => key in visible)]
                   for (const key of Object.keys(visible)) if (!order.includes(key)) order.push(key)
                   return (
-                    <ul className="mt-2 flex flex-col gap-2">
+                    <ul id="list-view-columns" className="mt-2 flex flex-col gap-2">
                       {order.map((key, index) => (
                         <li key={key} className="flex items-center gap-2">
                           <label className="flex min-h-11 flex-1 items-center gap-2">
@@ -306,8 +261,8 @@ export function ListViewSwitcher({
                       ))}
                     </ul>
                   )
-                })()}
-              </details>
+                })() : null}
+              </div>
             ) : null}
             <ul className="mt-3 flex flex-col gap-2">
               <li>
@@ -327,31 +282,62 @@ export function ListViewSwitcher({
                     <div className="flex flex-wrap items-center gap-1">
                       <button
                         type="button"
-                        className={buttonVariants({ variant: 'ghost', className: `min-h-11 flex-1 justify-start ${applied ? 'bg-muted font-bold' : ''}` })}
+                        className={buttonVariants({ variant: 'ghost', className: `h-auto min-h-11 min-w-0 flex-1 flex-wrap justify-start text-left pointer-coarse:h-auto ${applied ? 'bg-muted font-bold' : ''}` })}
                         disabled={busy}
                         onClick={() => void mutate('apply', view.id)}
                       >
-                        {view.name}
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{view.name}</span>
                         {applied ? <span className={badgeVariants({ variant: 'default' })}>{labels.applied}</span> : null}
                         {view.default ? <span className={badgeVariants({ variant: 'outline' })}>{labels.default}</span> : null}
                         {view.shared ? <span className={badgeVariants({ variant: 'outline' })}>{labels.shared}</span> : null}
                       </button>
-                        <details className="w-full">
-                          <summary className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} aria-label={`${labels.manage}: ${view.name}`}>
-                            {labels.manage}
-                          </summary>
-                          <div className="mt-2 flex w-full flex-col gap-3 rounded-sm border border-border bg-background p-3">
-                            <button
-                              type="button"
-                              className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-                              disabled={busy}
-                              onClick={() => void mutate(view.default ? 'clear-default' : 'default', view.id)}
-                            >
-                              {view.default ? labels.clearDefault : labels.makeDefault}
-                            </button>
+                        <div className="w-full">
+                          <Menu
+                            trigger={labels.manage}
+                            triggerLabel={`${labels.manage}: ${view.name}`}
+                            triggerClassName={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })}
+                            align="end"
+                            contentClassName="w-72 max-w-[calc(100vw-1.5rem)] p-2"
+                            items={[
+                              {
+                                value: `default-${view.id}`,
+                                label: view.default ? labels.clearDefault : labels.makeDefault,
+                                disabled: busy,
+                                onSelect: () => void mutate(view.default ? 'clear-default' : 'default', view.id),
+                              },
+                              ...(view.editable
+                                ? [{
+                                    value: `rename-${view.id}`,
+                                    label: labels.rename,
+                                    disabled: busy,
+                                    closeOnSelect: false,
+                                    // Menu items own keyboard focus; move it into the
+                                    // rename form (children below) which is not an item.
+                                    onSelect: () => document.getElementById(`list-view-rename-${view.id}`)?.focus(),
+                                  }]
+                                : []),
+                              ...(view.editable && canSave
+                                ? [{
+                                    value: `update-${view.id}`,
+                                    label: labels.updateView,
+                                    disabled: busy,
+                                    onSelect: () => void mutate('update', view.id),
+                                  }]
+                                : []),
+                              ...(view.deletable
+                                ? [{
+                                    value: `delete-${view.id}`,
+                                    label: labels.deleteView,
+                                    disabled: busy,
+                                    destructive: true,
+                                    onSelect: () => setDeleteViewId(view.id),
+                                  }]
+                                : []),
+                            ]}
+                          >
                             {view.editable ? (
                               <form
-                                className="flex flex-col gap-2"
+                                className="mt-2 flex flex-col gap-2 border-t border-border px-1 pt-3"
                                 onSubmit={(event) => {
                                   event.preventDefault()
                                   const name = String(new FormData(event.currentTarget).get('view_rename') ?? '').trim()
@@ -375,30 +361,8 @@ export function ListViewSwitcher({
                                 </button>
                               </form>
                             ) : null}
-                            {view.editable && canSave ? (
-                              <button
-                                type="button"
-                                className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-                                disabled={busy}
-                                onClick={() => void mutate('update', view.id)}
-                              >
-                                {labels.updateView}
-                              </button>
-                            ) : null}
-                            {view.deletable ? (
-                              <button
-                                type="button"
-                                className={buttonVariants({ variant: 'outline', className: 'min-h-11 border-destructive text-destructive' })}
-                                disabled={busy}
-                                onClick={() => {
-                                  if (window.confirm(labels.deleteConfirm)) void mutate('delete', view.id)
-                                }}
-                              >
-                                {labels.deleteView}
-                              </button>
-                            ) : null}
-                          </div>
-                        </details>
+                          </Menu>
+                        </div>
                     </div>
                   </li>
                 )
@@ -429,7 +393,19 @@ export function ListViewSwitcher({
           </>
         ) : null}
       </div>
-    </details>
-    </>
+      ) : null}
+      <AlertDialog
+        open={deleteViewId != null}
+        title={labels.deleteView}
+        description={labels.deleteConfirm}
+        confirmLabel={labels.deleteView}
+        cancelLabel={labels.cancel}
+        confirmVariant="destructive"
+        onConfirm={() => (deleteViewId != null ? mutate('delete', deleteViewId) : undefined)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteViewId(null)
+        }}
+      />
+    </div>
   )
 }

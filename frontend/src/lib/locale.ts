@@ -13,6 +13,11 @@ export function useLabels<T>(dict: Record<Locale, T>): T {
   return dict[useLocale()]
 }
 
+// Signed-out locale source: `es*` Accept-Language → es, anything else → en.
+export function localeFromAcceptLanguage(header: string | null | undefined): Locale {
+  return header?.trim().toLowerCase().startsWith('es') ? 'es' : 'en'
+}
+
 // DC-X3 pilot: `en` is the key/type source; `esPartial` may omit keys,
 // which fall back to the `en` strings. Index signature keeps dynamic
 // lookups (e.g. `labels[\`reason_\${code}\`]`) typed as `string`.

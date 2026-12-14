@@ -58,14 +58,23 @@ export async function prepareWebMCP(name: string, tool: Tool, input: unknown): P
   if (tool.input === 'role' && args.role !== 'admin' && args.role !== 'member') return result('invalid-input')
   const target = targets(name).find((element) => !tool.id || element.dataset.webmcpId === args[tool.id])
   if (!target) return result('resource-not-found')
-  if (tool.input) {
-    const input = target.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${tool.input}"]`)
-    if (!input || input.disabled || !visible(input)) return result('visible-control-not-found')
-    const prototype = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
-    Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(input, args[tool.input])
-    input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }))
+  const inputName = tool.input
+  let prepared: HTMLInputElement | HTMLSelectElement | undefined
+  const applyValue = (): HTMLInputElement | HTMLSelectElement | undefined => {
+    if (!inputName) return undefined
+    const fresh = targets(name).find((element) => !tool.id || element.dataset.webmcpId === args[tool.id]) ?? target
+    const el = fresh.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${inputName}"]`)
+    if (!el || el.disabled || !visible(el)) return undefined
+    const prototype = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+    Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(el, args[inputName])
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }))
+    return el
+  }
+  if (inputName) {
+    prepared = applyValue()
+    if (!prepared) return result('visible-control-not-found')
     if (name === 'workspace-create-v1') {
-      input.focus()
+      prepared.focus()
       return result('ready-for-user-submission')
     }
   }
@@ -84,6 +93,8 @@ export async function prepareWebMCP(name: string, tool: Tool, input: unknown): P
   const deadline = Date.now() + 2000
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, 100))
+    // A refetch can remount the row, resetting the prepared value with the node.
+    if (prepared && inputName && (!document.contains(prepared) || prepared.value !== args[inputName])) prepared = applyValue() ?? prepared
     if (document.activeElement === control) return result(name === 'workspace-export-v1' ? 'ready-for-user-activation' : 'ready-for-user-submission')
     if (Date.now() >= deadline) return result('focus-not-ready')
     control = pick() ?? control

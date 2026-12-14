@@ -1,13 +1,14 @@
 import { Alert } from '../../../../components/ui/alert'
-import { Checkbox } from '../../../../components/ui/checkbox'
+import { disabledClass, focusRingClass } from '../../../../components/ui/class-names'
 import { Button } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { InviteSharePanel } from '../../../../components/InviteSharePanel'
+import { SelectField, busyFormOptions, CsrfHidden, NumberField, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
+import { invitationFieldErrors } from '../../../../lib/invitation-errors'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
-import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, formatTime, useLocale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
@@ -20,7 +21,9 @@ import {
   revokeWorkspaceInvitation,
   type WorkspaceInvitationsView,
 } from '../../../../server/workspace-invitations'
-import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import {headingSectionClass, MUTED_TEXT, pageStackClass} from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
 import type { WorkspaceInvitationItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
 import { clearInvitationBeforeHydration, readInvitationBeforeHydration } from '../../../../invitation-prehydration'
@@ -42,6 +45,7 @@ const LABELS = withCommonLabels({
     replace: 'Replace a pending invitation', noReplacement: 'Do not replace an invitation',
     replaceHelp: 'To replace an invitation, select it and enter the same email. Its old link will stop working.',
     lifetime: 'Lifetime (minutes)', optional: '(optional)',
+    lifetimeDecrease: 'Decrease lifetime', lifetimeIncrease: 'Increase lifetime',
     empty: 'No invitations yet.', status: 'Status', expires: 'expires', actions: 'Actions',
     pending: 'pending', accepted: 'accepted', revoked: 'revoked', expired: 'expired',
     resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'Revoke this invitation?',
@@ -49,9 +53,9 @@ const LABELS = withCommonLabels({
     copyLink: 'Copy this invitation link', copy: 'Copy', copied: 'Copied',
     processed: 'The request was processed. If email delivery is unavailable, an invitation reader can share the link.',
     activeExists: 'An active invitation already exists for this email. Resend or revoke the pending invitation instead.',
-    stale: 'This invitation is no longer available for that action. The list has been refreshed.',
+    stale: 'This invitation is no longer available for that action. Invitations have been refreshed.',
     confirmRequired: 'Confirm invitation revocation to continue.',
-    failure: 'The invitation could not be processed. Review the current list and try again.',
+    failure: 'The invitation could not be processed. Review the current invitations and try again.',
     checkFields: 'Check the highlighted fields, then try again.',
     restored: 'Your unsent invitation was restored.', discardDraft: 'Discard changes',
 }, {
@@ -63,6 +67,7 @@ const LABELS = withCommonLabels({
     replace: 'Reemplazar una invitación pendiente', noReplacement: 'No reemplazar una invitación',
     replaceHelp: 'Para reemplazar una invitación, selecciónala e introduce el mismo correo. Su enlace anterior dejará de funcionar.',
     lifetime: 'Duración (minutos)', optional: '(opcional)',
+    lifetimeDecrease: 'Reducir duración', lifetimeIncrease: 'Aumentar duración',
     empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'vence', actions: 'Acciones',
     pending: 'pendiente', accepted: 'aceptada', revoked: 'revocada', expired: 'vencida',
     resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: '¿Revocar esta invitación?',
@@ -70,9 +75,9 @@ const LABELS = withCommonLabels({
     copyLink: 'Copia este enlace de invitación', copy: 'Copiar', copied: 'Copiado',
     processed: 'La solicitud se procesó. Si no se puede enviar el correo, una persona con acceso a las invitaciones puede compartir el enlace.',
     activeExists: 'Ya existe una invitación activa para este correo. Reenvía o revoca la invitación pendiente.',
-    stale: 'Esta invitación ya no está disponible para esa acción. La lista se actualizó.',
+    stale: 'Esta invitación ya no está disponible para esa acción. Las invitaciones se actualizaron.',
     confirmRequired: 'Confirma la revocación de la invitación para continuar.',
-    failure: 'No se pudo procesar la invitación. Revisa la lista actual e inténtalo de nuevo.',
+    failure: 'No se pudo procesar la invitación. Revisa las invitaciones actuales e inténtalo de nuevo.',
     checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
     restored: 'Se restauró tu invitación sin enviar.', discardDraft: 'Descartar cambios',
   })
@@ -100,6 +105,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitati
     return result
   },
   pendingComponent: RoutePending,
+  errorComponent: TableRouteError,
   component: WorkspaceInvitationsPage,
 })
 
@@ -135,7 +141,6 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
-  const linkRef = useRef<HTMLInputElement>(null)
 
   const [preHydration, setPreHydration] = useState(readInvitationBeforeHydration)
   const [busy, setBusy] = useState<string | null>(null)
@@ -144,7 +149,6 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   const [link, setLink] = useState('')
   const [deliveryWarning, setDeliveryWarning] = useState('')
   const [processed, setProcessed] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [revokeConfirmed, setRevokeConfirmed] = useState<Record<string, boolean>>({})
   const [draftReady, setDraftReady] = useState<string | null>(null)
   const [restored, setRestored] = useState(false)
@@ -329,12 +333,15 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
                 <input type="hidden" name="action" value="revoke" />
                 <input type="hidden" name="invitation_id" value={invitation.id} />
                 <label className="flex min-h-11 items-center gap-2">
-                  <Checkbox
+                  {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (member-role NativeSelectField precedent). */}
+                  <input
+                    type="checkbox"
                     data-webmcp-control=""
                     name="confirm" value="yes" required
                     checked={revokeConfirmed[invitation.id] === true}
                     aria-label={`${labels.revokeConfirm} ${invitation.email}`}
                     onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
+                    className={`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`}
                   />
                   <span>{labels.revokeConfirm}</span>
                 </label>
@@ -379,7 +386,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
       setError,
       problemText: (problem) => {
         setProcessed(false)
-        const resultFields = problem?.fields ?? {}
+        const resultFields = invitationFieldErrors(problem, locale)
         setFields(resultFields)
         if (Object.keys(resultFields).length > 0) return labels.checkFields
         return showProblem(problem, {
@@ -405,7 +412,6 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   }
 
   function showResult(result: { link?: string; deliveryWarning?: string }) {
-    setCopied(false)
     if (result.link) {
       setLink(result.link)
       setDeliveryWarning(result.deliveryWarning ?? '')
@@ -439,21 +445,11 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
     })
   }
 
-  async function copyLink() {
-    if (link === '') return
-    try {
-      await navigator.clipboard.writeText(link)
-      setCopied(true)
-    } catch {
-      linkRef.current?.select()
-    }
-  }
-
   const pendingInvitations = (data.status === 'ok' ? data.invitations : []).filter((item) => item.status === 'pending')
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className={headingPageClass}>{labels.title}</h1>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} />
       {context ? <p className={MUTED_TEXT}>{context.workspaceName}</p> : null}
 
       {error ? (
@@ -470,34 +466,29 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
         <Alert variant="success" role="status" className="outline-none"><span>{labels.processed}</span></Alert>
       ) : null}
       {link ? (
-        <div className="flex flex-col gap-2">
-          <label htmlFor="invitation-link" role="status">{labels.copyLink}</label>
-          <div className="flex flex-wrap gap-2">
-            <Input
-              id="invitation-link" ref={linkRef} type="text" readOnly value={link}
-              aria-label={labels.copyLink} className="min-h-11 w-full max-w-xl"
-            />
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => void copyLink()}>
-              {copied ? labels.copied : labels.copy}
-            </Button>
-          </div>
-        </div>
+        <InviteSharePanel
+          link={link}
+          inputId="invitation-link"
+          linkLabel={labels.copyLink}
+          copyLabel={labels.copy}
+          copiedLabel={labels.copied}
+        />
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="invitation-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="invitation-create-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="invitation-create-title" className={headingSectionClass}>{labels.create}</h2>
             {restored ? <p role="status">{labels.restored}</p> : null}
             <form
-              className="mt-4 flex flex-col gap-4"
+              className="mt-4 flex min-w-0 flex-col gap-4"
               method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`}
               onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
             >
             <createForm.AppForm>
               <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
-              <fieldset disabled={busy === 'create'} className="flex flex-col gap-4">
+              <fieldset disabled={busy === 'create'} className="flex min-w-0 flex-col gap-4">
               <div>
                 <createForm.AppField
                   name="email"
@@ -524,18 +515,11 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
               <div>
                 <createForm.AppField name="role">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="invite-role" name="role"
-                      label={labels.membershipStatus} labelClassName="mt-1 block font-medium"
-                      error={fields.role ?? null} className={FIELD_CLASS}
-                    >
-                      <option value="member">{labels.member}</option>
-                      {context.canAdmin ? <option value="admin">{labels.admin}</option> : null}
-                    </field.NativeSelectField>
+                    <SelectField id="invite-role" name="role" label={labels.membershipStatus} labelClassName="mt-1 block font-medium" error={fields.role ?? null} className={FIELD_CLASS} items={[{ value: 'member', label: labels.member }, ...(context.canAdmin ? [{ value: 'admin', label: labels.admin }] : [])]} />
                   )}
                 </createForm.AppField>
               </div>
-              <fieldset aria-describedby="invitation-roles-help">
+              <fieldset aria-describedby="invitation-roles-help" className="min-w-0">
                 <legend className="font-medium">{labels.roles}</legend>
                 <p id="invitation-roles-help" className="mt-1 text-sm opacity-80">{labels.rolesHelp}</p>
                 <div className="mt-2 flex flex-col gap-2">
@@ -556,26 +540,19 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
                 <div>
                   <createForm.AppField name="replaceId">
                     {(field) => (
-                      <field.NativeSelectField
-                        id="replace-invitation" name="replace_invitation_id"
-                        label={labels.replace} labelClassName="mt-1 block font-medium"
-                        help={labels.replaceHelp} helpId="replace-invitation-help" helpClassName="mt-1 text-sm opacity-80"
-                        className={FIELD_CLASS}
-                      >
-                        <option value="">{labels.noReplacement}</option>
-                        {pendingInvitations.map((item) => (
-                          <option key={item.id} value={item.id}>{item.email}</option>
-                        ))}
-                      </field.NativeSelectField>
+                      <SelectField id="replace-invitation" name="replace_invitation_id" label={labels.replace} labelClassName="mt-1 block font-medium" help={labels.replaceHelp} helpId="replace-invitation-help" helpClassName="mt-1 text-sm opacity-80" className={FIELD_CLASS} items={[{ value: '', label: labels.noReplacement }, ...pendingInvitations.map((item) => (
+                          ({ value: String(item.id), label: item.email })
+                        ))]} />
                     )}
                   </createForm.AppField>
                 </div>
               ) : null}
               <div>
                 <createForm.AppField name="lifetime">
-                  {(field) => (
-                    <field.TextField
-                      id="invite-life" name="lifetime" type="number" min={1} max={43200}
+                  {() => (
+                    <NumberField
+                      id="invite-life" name="lifetime" min={1} max={43200} step={1}
+                      decrementLabel={labels.lifetimeDecrease} incrementLabel={labels.lifetimeIncrease}
                       label={`${labels.lifetime} ${labels.optional}`} labelClassName="mt-1 block font-medium"
                       error={fields.lifetime ?? null} className={FIELD_CLASS}
                     />
@@ -601,7 +578,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
       ) : null}
 
       {context?.canRead ? (
-        <section aria-labelledby="invitation-list-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
+        <section aria-labelledby="invitation-list-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="invitation-list-title" className={headingSectionClass}>{labels.title}</h2>
             {context.invitations.length === 0 ? (

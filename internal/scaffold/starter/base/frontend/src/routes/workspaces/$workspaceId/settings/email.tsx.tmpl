@@ -1,7 +1,9 @@
 import { cardClass } from '../../../../components/ui/card'
 import { alertVariants } from '../../../../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Select as ShadcnSelect } from '../../../../components/ui/select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { PasswordInput } from '../../../../components/ui/password-input'
+import { NumberInput } from '../../../../components/ui/number-input'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
@@ -20,8 +22,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unable: 'Unable to load workspace email settings.', unableSave: 'The email settings could not be saved.',
     intro: 'Invitations for this workspace are sent through the provider you choose here. Settings are checked before they are saved, and nothing is saved if the check fails. Account email, such as verification and password reset, always uses the instance settings.',
     effectiveTitle: 'Effective connection', provider: 'Provider', providerSmtp: 'SMTP', providerResend: 'Resend', providerPostmark: 'Postmark',
-    senderName: 'Sender name', optional: 'Optional', senderAddress: 'Sender address', host: 'SMTP host', port: 'Port', username: 'Username',
+    senderName: 'Sender name', optional: 'Optional', senderAddress: 'Sender address', host: 'SMTP host', port: 'Port', increase: 'Increase', decrease: 'Decrease', username: 'Username',
     password: 'Password', passwordHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored password for the same SMTP server and username. To use SMTP without authentication, clear both the username and password.',
+    showPassword: 'Show password',
     smtpSection: 'SMTP settings', smtpRequired: 'Required for SMTP.',
     resendSection: 'Resend settings', apiKey: 'API key', apiKeyHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored Resend key.',
     resendStep1: 'Sign in to resend.com, open Domains, and add your sender domain. Add the DNS records Resend shows.',
@@ -59,8 +62,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unable: 'No se pudo cargar la configuración de correo del espacio de trabajo.', unableSave: 'No se pudo guardar la configuración de correo.',
     intro: 'Las invitaciones de este espacio se envían con el proveedor que elijas aquí. La configuración se comprueba antes de guardarla y no se guarda nada si la comprobación falla. El correo de la cuenta, como la verificación y el restablecimiento de contraseña, siempre usa la configuración de la instancia.',
     effectiveTitle: 'Conexión activa', provider: 'Proveedor', providerSmtp: 'SMTP', providerResend: 'Resend', providerPostmark: 'Postmark',
-    senderName: 'Nombre del remitente', optional: 'Opcional', senderAddress: 'Dirección del remitente', host: 'Servidor SMTP', port: 'Puerto', username: 'Usuario',
+    senderName: 'Nombre del remitente', optional: 'Opcional', senderAddress: 'Dirección del remitente', host: 'Servidor SMTP', port: 'Puerto', increase: 'Aumentar', decrease: 'Reducir', username: 'Usuario',
     password: 'Contraseña', passwordHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la contraseña del mismo servidor SMTP y usuario. Para usar SMTP sin autenticación, borra el usuario y la contraseña.',
+    showPassword: 'Mostrar contraseña',
     smtpSection: 'Configuración SMTP', smtpRequired: 'Obligatorio para SMTP.',
     resendSection: 'Configuración de Resend', apiKey: 'Clave de API', apiKeyHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la clave de Resend guardada.',
     resendStep1: 'Inicia sesión en resend.com, abre Domains y añade tu dominio remitente. Agrega los registros DNS que muestra Resend.',
@@ -310,23 +314,23 @@ function WorkspaceEmailSettingsPage() {
 
       <section className={cardClass} aria-label={labels.title}>
         <div className="flex flex-col gap-2 p-5">
-          <form method="post" action={`${base}/settings/email`} onSubmit={onSubmit} aria-busy={saving}>
+          {/* noValidate: pre-hydration all provider sections render, so an unselected section's native constraints (e.g. SMTP port max) would block a Resend submission before it reaches the server; the server validates provider-specific fields in both modes. */}
+          <form method="post" action={`${base}/settings/email`} onSubmit={onSubmit} aria-busy={saving} noValidate>
             <input type="hidden" name="csrf" value={csrfToken} />
             <fieldset disabled={formDisabled}>
               <label htmlFor="email-provider" className={labelClass}>{labels.provider}</label>
-              <ShadcnNativeSelect
-                id="email-provider"
-                name="provider"
-                value={provider}
-                onChange={(event) => setProvider(event.target.value as Provider)}
-                aria-invalid={fieldError('provider') ? true : undefined}
-                aria-describedby={fieldError('provider') ? 'email-provider-error' : undefined}
-                className={selectClass}
-              >
-                {PROVIDERS.map((value) => (
-                  <option key={value} value={value}>{value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark}</option>
-                ))}
-              </ShadcnNativeSelect>
+              {/* Pre-hydration (incl. no-JS) the SDK select's named carrier is hidden, so provider cannot be changed without JS; render a real named <select> until mount, then swap to the SDK control (root number-input/checkbox precedent). */}
+              {!hydrated ? (
+                <select id="email-provider" name="provider" value={provider} onChange={(event) => setProvider(event.target.value as Provider)} aria-invalid={fieldError('provider') ? true : undefined} aria-describedby={fieldError('provider') ? 'email-provider-error' : undefined} className={selectClass}>
+                  {PROVIDERS.map((value) => (
+                    <option key={value} value={value}>{value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark}</option>
+                  ))}
+                </select>
+              ) : (
+                <ShadcnSelect id="email-provider" name="provider" value={provider} onValueChange={(next) => setProvider((typeof next === 'string' ? next : '') as Provider)} aria-invalid={fieldError('provider') ? true : undefined} aria-describedby={fieldError('provider') ? 'email-provider-error' : undefined} className={selectClass} items={[...PROVIDERS.map((value) => (
+                    ({ value: String(value), label: value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark })
+                  ))]} />
+              )}
               {renderFieldError('provider', 'email-provider-error')}
 
               <label htmlFor="email-sender-name" className={labelClass}>{labels.senderName} ({labels.optional})</label>
@@ -378,15 +382,15 @@ function WorkspaceEmailSettingsPage() {
                   {renderFieldError('host', 'email-host-error')}
 
                   <label htmlFor="email-port" className={labelClass}>{labels.port}</label>
-                  <ShadcnInput
+                  <NumberInput
                     id="email-port"
                     name="port"
-                    type={hydrated ? 'number' : 'text'}
-                    inputMode="numeric"
-                    min={hydrated ? 1 : undefined}
-                    max={hydrated ? 65535 : undefined}
-                    value={port}
-                    onChange={(event) => setPort(event.target.value)}
+                    min={1}
+                    max={65535}
+                    value={port === '' ? null : Number(port)}
+                    onValueChange={(next) => setPort(next === null ? '' : String(next))}
+                    incrementLabel={labels.increase}
+                    decrementLabel={labels.decrease}
                     aria-invalid={fieldError('port') ? true : undefined}
                     aria-describedby={fieldError('port') ? 'email-port-error' : undefined}
                     className={inputClass}
@@ -410,10 +414,10 @@ function WorkspaceEmailSettingsPage() {
 
                   <p id="email-password-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.passwordHelp}</p>
                   <label htmlFor="email-password" className={labelClass}>{labels.password}</label>
-                  <ShadcnInput
+                  <PasswordInput
                     id="email-password"
                     name="password"
-                    type="password"
+                    toggleLabel={labels.showPassword}
                     autoComplete="new-password"
                     value={smtpPassword}
                     maxLength={1024}
@@ -437,10 +441,10 @@ function WorkspaceEmailSettingsPage() {
                   </ol>
                   <p id="email-api-key-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.apiKeyHelp}</p>
                   <label htmlFor="email-api-key" className={labelClass}>{labels.apiKey}</label>
-                  <ShadcnInput
+                  <PasswordInput
                     id="email-api-key"
                     name="api_key"
-                    type="password"
+                    toggleLabel={labels.showPassword}
                     autoComplete="new-password"
                     value={apiKey}
                     maxLength={1024}
@@ -464,10 +468,10 @@ function WorkspaceEmailSettingsPage() {
                   </ol>
                   <p id="email-server-token-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.serverTokenHelp}</p>
                   <label htmlFor="email-server-token" className={labelClass}>{labels.serverToken}</label>
-                  <ShadcnInput
+                  <PasswordInput
                     id="email-server-token"
                     name="server_token"
-                    type="password"
+                    toggleLabel={labels.showPassword}
                     autoComplete="new-password"
                     value={serverToken}
                     maxLength={1024}
@@ -481,10 +485,10 @@ function WorkspaceEmailSettingsPage() {
                   <p id="email-account-token-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.accountTokenHelp}</p>
                   {email.accountTokenSet ? <p className="mt-1 max-w-xl text-sm">{labels.accountTokenSet}</p> : null}
                   <label htmlFor="email-account-token" className={labelClass}>{labels.accountToken}</label>
-                  <ShadcnInput
+                  <PasswordInput
                     id="email-account-token"
                     name="account_token"
-                    type="password"
+                    toggleLabel={labels.showPassword}
                     autoComplete="new-password"
                     value={accountToken}
                     maxLength={1024}

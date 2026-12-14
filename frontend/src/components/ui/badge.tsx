@@ -1,9 +1,9 @@
 import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '../../lib/utils'
-import { successVariantClass, warningVariantClass } from './class-names'
+import { infoVariantClass, successVariantClass, warningVariantClass } from './class-names'
 
-const badgeVariants = cva('inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium', {
+const badgeVariants = cva('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium', {
   variants: {
     variant: {
       default: 'border-transparent bg-primary text-primary-foreground',
@@ -12,7 +12,7 @@ const badgeVariants = cva('inline-flex items-center rounded-md border px-2 py-0.
       destructive: 'border-transparent bg-destructive text-destructive-foreground',
       success: successVariantClass,
       warning: warningVariantClass,
-      info: 'border-blue-700 bg-blue-50 text-blue-950 dark:border-blue-400 dark:bg-blue-950 dark:text-blue-100',
+      info: infoVariantClass,
     },
   },
   defaultVariants: { variant: 'default' },

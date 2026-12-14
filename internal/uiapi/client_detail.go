@@ -181,7 +181,8 @@ func (h *Handler) clientDetailDenied(w http.ResponseWriter, r *http.Request, ses
 }
 
 func (h *Handler) clientDetailActor(w http.ResponseWriter, r *http.Request, session identity.Session, workspaceID identity.WorkspaceID, permission identity.Permission) (identity.Principal, bool) {
-	principal, err := h.identity.Authorize(r.Context(), session.UserID, workspaceID, permission)
+	secret, _ := sessionSecret(r)
+	principal, err := h.identity.AuthenticateSessionForWorkspace(r.Context(), secret, workspaceID, permission)
 	if err != nil {
 		h.clientDetailDenied(w, r, session, workspaceID)
 		return identity.Principal{}, false
@@ -208,8 +209,10 @@ func (h *Handler) clientDetailContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	principal, ok := h.clientDetailActor(w, r, session, workspaceID, "clients:read")
-	if !ok {
+	secret, _ := sessionSecret(r)
+	principal, err := h.identity.AuthenticateSessionForWorkspace(ctx, secret, workspaceID, "clients:read")
+	if err != nil {
+		h.clientDetailDenied(w, r, session, workspaceID)
 		return
 	}
 	page := 1
@@ -249,10 +252,20 @@ func (h *Handler) buildClientDetail(w http.ResponseWriter, r *http.Request, sess
 		CustomValues: []clientDetailValueJSON{}, Timeline: []clientDetailTimelineJSON{},
 		Engagements: []clientDetailEngagementJSON{},
 	}
+	attributes := identity.ResourceAttributes{}
+	if client.CreatedByUserID != nil {
+		attributes.CreatedBy = *client.CreatedByUserID
+	}
 	for permission, set := range map[identity.Permission]func(*clientDetailContextJSON){
-		"clients:update":        func(c *clientDetailContextJSON) { c.CanUpdate = true },
-		"clients:archive":       func(c *clientDetailContextJSON) { c.CanArchive = true },
-		"clients:restore":       func(c *clientDetailContextJSON) { c.CanRestore = true },
+		"clients:update":  func(c *clientDetailContextJSON) { c.CanUpdate = true },
+		"clients:archive": func(c *clientDetailContextJSON) { c.CanArchive = true },
+		"clients:restore": func(c *clientDetailContextJSON) { c.CanRestore = true },
+	} {
+		if plan, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, permission); err == nil && plan.Allows(attributes) {
+			set(&result)
+		}
+	}
+	for permission, set := range map[identity.Permission]func(*clientDetailContextJSON){
 		"client_fields:create":  func(c *clientDetailContextJSON) { c.CanManageFields = true },
 		"client_fields:archive": func(c *clientDetailContextJSON) { c.CanManageFields = true },
 		"client_fields:restore": func(c *clientDetailContextJSON) { c.CanManageFields = true },

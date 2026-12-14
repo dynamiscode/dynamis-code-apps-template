@@ -3,6 +3,7 @@ import { Checkbox } from '../../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../../components/ui/alert'
 import { Input as ShadcnInput } from '../../../../../components/ui/input'
 import { buttonVariants } from '../../../../../components/ui/button'
+import { Collapsible } from '../../../../../components/ui/collapsible'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { applyRoleChange, loadRoleDetail, previewRoleChange } from '../../../../../server/role-detail'
@@ -461,11 +462,13 @@ function RoleDetailPage() {
                 <p className="mt-1">{labels.grantsHelp}</p>
                 {groups.map((group) => {
                   return (
-                    <details
+                    <Collapsible
                       key={group.name}
                       className="mt-3 rounded-sm border border-border bg-background"
+                      trigger={groupLabel(group.name)}
+                      // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+                      triggerClassName="px-4 font-medium [&>svg:last-child]:hidden"
                     >
-                      <summary className="flex min-h-11 cursor-pointer items-center px-4 font-medium">{groupLabel(group.name)}</summary>
                       <div className="px-4 pb-4">
                         {group.entries.map((entry) => (
                           <fieldset key={entry.permission} className="mt-2">
@@ -489,7 +492,7 @@ function RoleDetailPage() {
                           </fieldset>
                         ))}
                       </div>
-                    </details>
+                    </Collapsible>
                   )
                 })}
               </fieldset>

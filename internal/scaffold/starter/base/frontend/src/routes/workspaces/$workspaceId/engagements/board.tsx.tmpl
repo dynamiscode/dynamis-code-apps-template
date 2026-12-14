@@ -1,7 +1,7 @@
 import { cardClass } from '../../../../components/ui/card'
 import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Select } from '../../../../components/ui/select'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -250,26 +250,26 @@ function EngagementBoardPage() {
                       <p className="text-sm opacity-80">{item.clientName}</p>
                       {item.canUpdate && csrf ? (
                         <form method="post" className="mt-2 flex flex-col gap-2" noValidate onSubmit={(event) => onPick(item, event)}>
+                          {/* SDK-074 class A/SDK-083 MAY-REPLACE re-checked: no action=, no route POST handler, onPick reads targets state and confirm calls the board-move server fn (Go endpoint is _internal JSON, not a form post) — JS-only proven. */}
                           <label htmlFor={`move-target-${item.id}`} className="text-sm font-medium">
                             {labels.moveTo}
                           </label>
-                          <ShadcnNativeSelect
+                          <Select
                             id={`move-target-${item.id}`}
                             name="stageId"
                             required
                             className="min-h-11 w-full"
+                            items={[
+                              { value: '', label: labels.moveTo, disabled: true },
+                              ...board.moveTargets
+                                .filter((stage) => stage.id !== item.stageId)
+                                .map((stage) => ({ value: stage.id, label: stage.name })),
+                            ]}
                             value={targets[item.id] ?? ''}
-                            onChange={(event) =>
-                              setTargets((prev) => ({ ...prev, [item.id]: event.target.value }))
+                            onValueChange={(value) =>
+                              setTargets((prev) => ({ ...prev, [item.id]: value ?? '' }))
                             }
-                          >
-                            <option value="" disabled>{labels.moveTo}</option>
-                            {board.moveTargets
-                              .filter((stage) => stage.id !== item.stageId)
-                              .map((stage) => (
-                                <option key={stage.id} value={stage.id}>{stage.name}</option>
-                              ))}
-                          </ShadcnNativeSelect>
+                          />
                           <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busyId !== ''}>
                             {labels.move}
                           </button>

@@ -11,7 +11,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import type { ManagedFeaturesContext } from '../../../../../../server/private-ui-types'
 import { loadManagedFeatures, managedFeaturesOptions, setManagedFeatureRestriction } from '../../../../../../server/managed-features'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 type Labels = Record<string, string>
 
@@ -157,11 +157,11 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={pageStackClass}>
       <header>
-        <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
+        <h1 tabIndex={-1} className={`${headingPageClass} outline-none`}>{labels.title}</h1>
         <p className="mt-2">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
         {context.targetName ? (
           <p className="mt-2">{labels.workspace.replace('{{workspace}}', context.targetName)}</p>

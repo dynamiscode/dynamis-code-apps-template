@@ -1,8 +1,10 @@
 import { cardClass } from '../../../../components/ui/card'
 import { Table } from '../../../../components/ui/table'
 import { alertVariants } from '../../../../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
-import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { Select } from '../../../../components/ui/select'
+import { Input as ShadcnInput, InputClear, InputGroup } from '../../../../components/ui/input'
+import { NumberInput } from '../../../../components/ui/number-input'
+import { Progress } from '../../../../components/ui/atoms'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -27,9 +29,12 @@ const LABELS: Record<Locale, Record<string, string>> = {
     progress: 'Upload progress',
     success: 'Upload complete.',
     search: 'Search file names',
+    clearSearch: 'Clear search',
     type: 'File type',
     minSize: 'Minimum size in bytes',
     maxSize: 'Maximum size in bytes',
+    increase: 'Increase',
+    decrease: 'Decrease',
     filterLegend: 'Sort and filter files',
     matchAll: 'Match all filters',
     matchAny: 'Match any filter',
@@ -83,9 +88,12 @@ const LABELS: Record<Locale, Record<string, string>> = {
     progress: 'Progreso de carga',
     success: 'Carga completada.',
     search: 'Buscar nombres de archivo',
+    clearSearch: 'Borrar búsqueda',
     type: 'Tipo de archivo',
     minSize: 'Tamaño mínimo en bytes',
     maxSize: 'Máximo tamaño en bytes',
+    increase: 'Aumentar',
+    decrease: 'Reducir',
     filterLegend: 'Ordenar y filtrar archivos',
     matchAll: 'Coincidir con todos los filtros',
     matchAny: 'Coincidir con cualquier filtro',
@@ -435,10 +443,11 @@ function FilesPage() {
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="operationId" value={context.operationId ?? ''} />
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
+            {/* SDK-083 re-verified KEEP NATIVE: starter ships a live no-JS multipart endpoint (files/actions POST) and submit reads the carrier via namedItem('file'); the FileInput trigger is inert pre-hydration, so migrating would kill no-JS upload. Frontend SDK-055.2 migrated in its JS-only server-fn context. */}
             <ShadcnInput id="file-upload" name="file" type="file" required className="w-full max-w-lg" disabled={busy} />
             {busy ? (
               <>
-                <progress className="h-2 rounded-full accent-primary  w-full max-w-lg" aria-label={labels.progress} />
+                <Progress value={null} className="w-full max-w-lg" aria-label={labels.progress} />
                 <p role="status" aria-live="polite">{labels.uploading}</p>
               </>
             ) : null}
@@ -456,13 +465,15 @@ function FilesPage() {
           <form method="get" action={pagePath} className="flex flex-col gap-3" aria-label={labels.filterLegend}>
             <div>
               <label htmlFor="file-q" className="block font-medium">{labels.search}</label>
-              <ShadcnInput
-                id="file-q"
-                name="q"
-                type="search"
-                defaultValue={context.search}
-                className="mt-1 min-h-11 w-full sm:w-auto"
-              />
+              <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
+                <ShadcnInput
+                  id="file-q"
+                  name="q"
+                  type="search"
+                  defaultValue={context.search}
+                />
+                <InputClear aria-label={labels.clearSearch} />
+              </InputGroup>
             </div>
             <div className="flex flex-wrap items-end gap-3">
               <div>
@@ -471,18 +482,16 @@ function FilesPage() {
               </div>
               <div>
                 <label htmlFor="file-min-size" className="block font-medium">{labels.minSize}</label>
-                <ShadcnInput id="file-min-size" name="min_size" type="number" min={0} defaultValue={context.minSize ?? ''} className="mt-1 min-h-11 w-full sm:w-40" />
+                {/* SDK-055.4/SDK-083: NumberInput as in frontend; hidden carrier submits the raw number (SSR default without JS, SDK-021 caveat). */}
+                <NumberInput id="file-min-size" name="min_size" min={0} step={1} locale={locale} incrementLabel={labels.increase} decrementLabel={labels.decrease} defaultValue={context.minSize ?? null} className="mt-1 w-full sm:w-40" />
               </div>
               <div>
                 <label htmlFor="file-max-size" className="block font-medium">{labels.maxSize}</label>
-                <ShadcnInput id="file-max-size" name="max_size" type="number" min={0} defaultValue={context.maxSize ?? ''} className="mt-1 min-h-11 w-full sm:w-40" />
+                <NumberInput id="file-max-size" name="max_size" min={0} step={1} locale={locale} incrementLabel={labels.increase} decrementLabel={labels.decrease} defaultValue={context.maxSize ?? null} className="mt-1 w-full sm:w-40" />
               </div>
               <div>
                 <label htmlFor="file-match" className="block font-medium">{labels.filterLegend}</label>
-                <ShadcnNativeSelect id="file-match" name="match" defaultValue={context.match} className="mt-1 min-h-11 w-full sm:w-auto">
-                  <option value="all">{labels.matchAll}</option>
-                  <option value="any">{labels.matchAny}</option>
-                </ShadcnNativeSelect>
+                <Select id="file-match" name="match" defaultValue={context.match} items={[{ value: 'all', label: labels.matchAll }, { value: 'any', label: labels.matchAny }]} className="mt-1 min-h-11 w-full sm:w-auto" />
               </div>
               <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.apply}</button>
             </div>
@@ -585,11 +594,7 @@ function FilesPage() {
               <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
                 <div>
                   <label htmlFor="file-limit" className="block text-sm font-medium">{labels.pageSize}</label>
-                  <ShadcnNativeSelect id="file-limit" name="limit" defaultValue={String(limit)} className="mt-1 min-h-11">
-                    {[10, 30, 50, 100].map((size) => (
-                      <option key={size} value={size}>{size}</option>
-                    ))}
-                  </ShadcnNativeSelect>
+                  <Select id="file-limit" name="limit" defaultValue={String(limit)} items={[10, 30, 50, 100].map((size) => ({ value: String(size), label: String(size) }))} className="mt-1 min-h-11" />
                 </div>
                 {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
                 {search.mime ? <input type="hidden" name="mime" value={search.mime} /> : null}

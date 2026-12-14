@@ -331,6 +331,9 @@ func (h *Handler) txnEntryJSON(r *http.Request, principal identity.Principal, wo
 		out.RefundOfEntryID = entry.RefundOfEntryID.String()
 	}
 	attrs := identity.ResourceAttributes{CreatedBy: entry.CreatedBy}
+	if entry.OwnEntry {
+		attrs.CreatedBy = principal.UserID
+	}
 	if hasUpdate {
 		out.CanUpdate = updatePlan.Allows(attrs)
 	}
@@ -381,15 +384,20 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 		return
 	}
 	prm := identity.Permission("transactions:read")
-	principal, readErr := h.identity.Authorize(r.Context(), session.UserID, workspaceID, prm)
+	secret, _ := sessionSecret(r)
+	principal, readErr := h.identity.AuthenticateSessionForWorkspace(r.Context(), secret, workspaceID, prm)
 	createOnly := false
+	if errors.Is(readErr, identity.ErrForbidden) {
+		principal, readErr = h.identity.AuthenticateSessionForWorkspace(r.Context(), secret, workspaceID, identity.Permission("transactions:create"))
+		createOnly = readErr == nil
+	}
 	if readErr != nil {
-		principal, readErr = h.identity.Authorize(r.Context(), session.UserID, workspaceID, identity.Permission("transactions:create"))
-		if readErr != nil {
+		if errors.Is(readErr, identity.ErrMFARequired) {
+			writeProblem(w, http.StatusForbidden, "mfa-required", "Multi-factor authentication is required.", requestID(r))
+		} else {
 			writeProblem(w, http.StatusForbidden, "transactions-denied", "The requested workspace is not available.", requestID(r))
-			return
 		}
-		createOnly = true
+		return
 	}
 	locale := txnLocale(h, r, session, workspaceID)
 	ctx := r.Context()
@@ -633,23 +641,17 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 			}
 		}
 	}
-	var updatePlan, voidPlan identity.ResourceAccessPlan
-	hasUpdate := principal.Permissions["transactions:update"]
-	hasVoid := principal.Permissions["transactions:void"]
-	if hasUpdate {
-		updatePlan, err = h.identity.PlanResourceAccess(ctx, principal, workspaceID, "transactions:update")
-		if err != nil {
-			h.txnError(w, r, err)
-			return
-		}
+	updatePlan, updateErr := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "transactions:update")
+	if updateErr != nil && !errors.Is(updateErr, identity.ErrForbidden) {
+		h.txnError(w, r, updateErr)
+		return
 	}
-	if hasVoid {
-		voidPlan, err = h.identity.PlanResourceAccess(ctx, principal, workspaceID, "transactions:void")
-		if err != nil {
-			h.txnError(w, r, err)
-			return
-		}
+	voidPlan, voidErr := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "transactions:void")
+	if voidErr != nil && !errors.Is(voidErr, identity.ErrForbidden) {
+		h.txnError(w, r, voidErr)
+		return
 	}
+	hasUpdate, hasVoid := updateErr == nil, voidErr == nil
 	for i, e := range entries {
 		result.Entries = append(result.Entries, h.txnEntryJSON(r, principal, workspaceID, e, locale, clientNames, memberNames, refundCounts, updatePlan, voidPlan, hasUpdate, hasVoid, i >= listCount))
 	}
@@ -715,9 +717,14 @@ func (h *Handler) txnMutationActor(w http.ResponseWriter, r *http.Request, permi
 	if !h.accountCSRF(w, r, session) {
 		return identity.Session{}, identity.Principal{}, 0, false
 	}
-	principal, err := h.identity.Authorize(r.Context(), session.UserID, workspaceID, permission)
+	secret, _ := sessionSecret(r)
+	principal, err := h.identity.AuthenticateSessionForWorkspace(r.Context(), secret, workspaceID, permission)
 	if err != nil {
-		writeProblem(w, http.StatusForbidden, "transactions-denied", "The requested workspace is not available.", requestID(r))
+		if errors.Is(err, identity.ErrMFARequired) {
+			writeProblem(w, http.StatusForbidden, "mfa-required", "Multi-factor authentication is required.", requestID(r))
+		} else {
+			writeProblem(w, http.StatusForbidden, "transactions-denied", "The requested workspace is not available.", requestID(r))
+		}
 		return identity.Session{}, identity.Principal{}, 0, false
 	}
 	return session, principal, workspaceID, true

@@ -1,4 +1,7 @@
-import { NativeSelect } from '../../../components/ui/native-select'
+import { Combobox } from '../../../components/ui/combobox'
+import { Select } from '../../../components/ui/select'
+import { TimeInput } from '../../../components/ui/time-input'
+import { Collapsible } from '../../../components/ui/collapsible'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../components/ui/button'
@@ -231,24 +234,14 @@ function SchedulingPage() {
   const userSelect = (props: { id: string; value: string; onChange: (value: string) => void }) => (
     <div>
       <label htmlFor={props.id} className="mt-1 block font-medium">{labels.user}</label>
-      <NativeSelect id={props.id} name="user_id" value={props.value} onChange={(e) => props.onChange(e.target.value)} className={selectClass}>
-        <option value="">{labels.noUser}</option>
-        {members.map((member) => (
-          <option key={member.id} value={member.id}>{member.email}</option>
-        ))}
-      </NativeSelect>
+      <Combobox id={props.id} name="user_id" value={props.value} onValueChange={(next) => props.onChange(typeof next === 'string' ? next : '')} items={[{ value: '', label: labels.noUser }, ...members.map((member) => ({ value: member.id, label: member.email }))]} className={selectClass} />
     </div>
   )
 
   const engagementSelect = (props: { id: string; value: string; onChange: (value: string) => void }) => (
     <div>
       <label htmlFor={props.id} className="mt-1 block font-medium">{labels.engagement}</label>
-      <NativeSelect id={props.id} name="engagement_id" value={props.value} onChange={(e) => props.onChange(e.target.value)} className={selectClass}>
-        <option value="">{labels.noEngagement}</option>
-        {engagements.map((option) => (
-          <option key={option.id} value={option.id}>{option.label}</option>
-        ))}
-      </NativeSelect>
+      <Combobox id={props.id} name="engagement_id" value={props.value} onValueChange={(next) => props.onChange(typeof next === 'string' ? next : '')} items={[{ value: '', label: labels.noEngagement }, ...engagements.map((option) => ({ value: option.id, label: option.label }))]} className={selectClass} />
     </div>
   )
 
@@ -457,16 +450,20 @@ function SchedulingPage() {
                                 {booking.startLabel}–{booking.endLabel}: {booking.entryName} ({booking.status})
                               </p>
                               {booking.history.length > 0 ? (
-                                <details>
-                                  <summary className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })}>{labels.history}</summary>
-                                  <ul className="mt-2 flex flex-col gap-1">
+                                <Collapsible
+                                  trigger={labels.history}
+                                  triggerClassName={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11 w-fit justify-start' })}
+                                  panelClassName="mt-2"
+                                >
+                                  {/* SDK-058/SDK-083: read-only history, Collapsible as in frontend; no form or state to lose on unmount. */}
+                                  <ul className="flex flex-col gap-1">
                                     {booking.history.map((move, index) => (
                                       <li key={index} className="break-words">
                                         {move.oldLabel} → {move.newLabel}; {move.actorEmail || move.actorId || ''}; {move.movedLabel}
                                       </li>
                                     ))}
                                   </ul>
-                                </details>
+                                </Collapsible>
                               ) : null}
                               {booking.engagementId && booking.engagementLabel ? (
                                 <p>
@@ -535,24 +532,20 @@ function SchedulingPage() {
                   ) : null}
 
                   {canCreateBooking ? (
-                    <details>
-                      <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.book}</summary>
+                    <Collapsible trigger={labels.book} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
                       <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onBook(e, resource)}>
                         <input type="hidden" name="csrf" value={csrf} />
                         <input type="hidden" name="intent" value="book" />
                         <input type="hidden" name="resource_id" value={resource.id} />
                         <div>
                           <label htmlFor={`booking-entry-${resource.id}`} className="mt-1 block font-medium">{labels.entry}</label>
-                          <NativeSelect
+                          <Select
                             id={`booking-entry-${resource.id}`} name="entry_id" required
                             value={bookingEntry[resource.id] ?? entries[0]?.id ?? ''}
-                            onChange={(e) => setBookingEntry((prev) => ({ ...prev, [resource.id]: e.target.value }))}
+                            onValueChange={(next) => setBookingEntry((prev) => ({ ...prev, [resource.id]: typeof next === 'string' ? next : '' }))}
+                            items={entries.map((entry) => ({ value: entry.id, label: entry.name }))}
                             className={selectClass}
-                          >
-                            {entries.map((entry) => (
-                              <option key={entry.id} value={entry.id}>{entry.name}</option>
-                            ))}
-                          </NativeSelect>
+                          />
                         </div>
                         {engagements.length > 0
                           ? engagementSelect({
@@ -574,7 +567,7 @@ function SchedulingPage() {
                         </div>
                         <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.book}</Button>
                       </form>
-                    </details>
+                    </Collapsible>
                   ) : null}
 
                   {context.canReadHours ? (
@@ -616,8 +609,7 @@ function SchedulingPage() {
                   ) : null}
 
                   {canUpdateResource ? (
-                    <details>
-                      <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.edit}</summary>
+                    <Collapsible trigger={labels.edit} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
                       <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onEdit(e, resource)}>
                         <input type="hidden" name="csrf" value={csrf} />
                         <input type="hidden" name="intent" value="edit" />
@@ -638,7 +630,7 @@ function SchedulingPage() {
                         })}
                         <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.save}</Button>
                       </form>
-                    </details>
+                    </Collapsible>
                   ) : null}
                 </div>
               </li>
@@ -668,8 +660,7 @@ function HoursEditor(props: {
     setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)))
 
   return (
-    <details>
-      <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.editHours}</summary>
+    <Collapsible trigger={labels.editHours} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
       <form
         method="post"
         action={props.action}
@@ -689,29 +680,26 @@ function HoursEditor(props: {
             <legend className="sr-only">{labels.range}</legend>
             <div>
               <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-day`} className="block font-medium">{labels.day}</label>
-              <NativeSelect
+              <Select
                 id={`scheduling-hours-${props.resourceId}-${index}-day`} name="weekday"
-                value={row.weekday} onChange={(e) => update(index, { weekday: e.target.value })}
+                value={row.weekday} onValueChange={(next) => update(index, { weekday: typeof next === 'string' ? next : '' })}
+                items={[0, 1, 2, 3, 4, 5, 6].map((day) => ({ value: String(day), label: labels[`day_${day}`] }))}
                 className="mt-1 min-h-11 w-full max-w-xs"
-              >
-                {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-                  <option key={day} value={String(day)}>{labels[`day_${day}`]}</option>
-                ))}
-              </NativeSelect>
+              />
             </div>
             <div>
               <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-start`} className="block font-medium">{labels.start}</label>
-              <Input
-                id={`scheduling-hours-${props.resourceId}-${index}-start`} name="start" type="time"
-                value={row.start} onChange={(e) => update(index, { start: e.target.value })}
+              <TimeInput
+                id={`scheduling-hours-${props.resourceId}-${index}-start`} name="start"
+                value={row.start === '' ? null : row.start} onValueChange={(next) => update(index, { start: next ?? '' })}
                 className="mt-1 min-h-11 w-full max-w-xs"
               />
             </div>
             <div>
               <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-end`} className="block font-medium">{labels.end}</label>
-              <Input
-                id={`scheduling-hours-${props.resourceId}-${index}-end`} name="end" type="time"
-                value={row.end} onChange={(e) => update(index, { end: e.target.value })}
+              <TimeInput
+                id={`scheduling-hours-${props.resourceId}-${index}-end`} name="end"
+                value={row.end === '' ? null : row.end} onValueChange={(next) => update(index, { end: next ?? '' })}
                 className="mt-1 min-h-11 w-full max-w-xs"
               />
             </div>
@@ -719,6 +707,6 @@ function HoursEditor(props: {
         ))}
         <Button type="submit" className="min-h-11 w-fit" disabled={props.disabled}>{labels.save}</Button>
       </form>
-    </details>
+    </Collapsible>
   )
 }

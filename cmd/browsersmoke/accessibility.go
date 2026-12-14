@@ -103,6 +103,13 @@ func (s *a11yRun) flow() error {
 	if err := s.press("\t"); err != nil {
 		return err
 	}
+	// The password visibility toggle is a tab stop between field and submit.
+	if err := s.waitUntil(`document.activeElement?.matches('button[aria-pressed]')`); err != nil {
+		return fmt.Errorf("login password toggle keyboard order: %w", err)
+	}
+	if err := s.press("\t"); err != nil {
+		return err
+	}
 	if err := s.waitUntil(`document.activeElement?.matches('form:has(#email) button[type="submit"]')`); err != nil {
 		return fmt.Errorf("login submit keyboard order: %w", err)
 	}
@@ -143,17 +150,26 @@ func (s *a11yRun) flow() error {
 		return err
 	}
 	// The server renders this form before React attaches its submit handler.
+	// SDK radio inputs carry no React onChange (the primitive binds its own
+	// press handlers in the same commit), so the form handler is the signal.
 	if err := s.waitUntil(`(() => {
 		const form = document.querySelector('form:has(input[name="locale"])');
-		const input = form?.querySelector('input[name="locale"]');
-		const props = (node) => node && Object.keys(node).find((key) => key.startsWith("__reactProps$"));
-		const formKey = props(form), inputKey = props(input);
-		return Boolean(formKey && inputKey && typeof form[formKey].onSubmit === "function" && typeof input[inputKey].onChange === "function");
+		const formKey = form && Object.keys(form).find((key) => key.startsWith("__reactProps$"));
+		return Boolean(formKey && typeof form[formKey].onSubmit === "function");
 	})()`); err != nil {
 		return fmt.Errorf("language form did not hydrate: %w", err)
 	}
-	if err := s.click(`input[name="locale"][value="` + s.locale + `"]`); err != nil {
+	// SDK radios render a visible button[role=radio] plus a hidden native
+	// carrier input (pointer-events:none, clipped 1px). Clicking the carrier
+	// misses the label, so the group value never changes and the submit
+	// silently posts the previous value. Click the button instead, and
+	// require it checked before submitting.
+	radioButton := `label:has(> input[name="locale"][value="` + s.locale + `"]) > button[role="radio"]`
+	if err := s.click(radioButton); err != nil {
 		return err
+	}
+	if err := s.waitUntil(`document.querySelector(` + jsString(radioButton) + `)?.getAttribute("aria-checked") === "true"`); err != nil {
+		return fmt.Errorf("language option %q not checked: %w", s.locale, err)
 	}
 	if err := s.click(`form:has(input[name="locale"]) button[type="submit"]`); err != nil {
 		return err
@@ -229,7 +245,7 @@ func (s *a11yRun) signIn() error {
 	if err := s.click(`button[type="submit"]`); err != nil {
 		return err
 	}
-	if err := s.waitUntil(`/^\/workspaces\/[^/]+$/.test(location.pathname)`); err != nil {
+	if err := s.waitUntilTimeout(`/^\/workspaces\/[^/]+$/.test(location.pathname)`, navigationTimeout); err != nil {
 		return err
 	}
 	return nil

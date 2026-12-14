@@ -2,12 +2,12 @@ import { useRef, useState } from 'react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { FocusAlert, useFocusOnSignal } from '../../lib/focus-alert'
-import { Textarea } from '../../components/ui/textarea'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { handlePublicIntakeNative, publicIntakeOptions, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
 import { RoutePending } from '../../lib/route-boundaries'
 import { CardShell, StatePage } from '../../lib/state-page'
 import { headingPageClass } from '../../lib/table-classes'
+import { Checkbox } from '../../components/ui/checkbox'
 
 type FieldName = 'name' | 'phone' | 'email' | 'notes' | 'consent'
 
@@ -110,10 +110,6 @@ function IntakeForm({ consentText }: { consentText: string }) {
     )
   }
 
-  const inputClass = 'min-h-11 w-full'
-  const labelClassName = 'mt-4 block pb-1 text-sm font-semibold'
-  const errorClassName = 'mt-1 block text-sm'
-
   return (
     <CardShell headingId="intake-heading" title="Contact us">
           <p id="intake-contact-help" className="mt-1">
@@ -128,7 +124,24 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
           <form className="mt-4" method="post" action={`/intake/${encodeURIComponent(token)}`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} noValidate><form.AppForm>
             <form.AppField name="website">
-              {(field) => <field.TextField type="text" tabIndex={-1} aria-hidden="true" autoComplete="off" className="hidden" />}
+              {(field) => (
+                // Honeypot deliberately native, not SDK/ui Input: state-bound so the JS
+                // submit path still sees a bot fill, while `hidden` + tabIndex={-1} +
+                // aria-hidden keep it invisible and unreachable for humans. The no-JS
+                // native POST (handlePublicIntakeNative) reads name="website" directly
+                // and its fallback page renders the same native element. See SDK-065 notes.
+                <input
+                  type="text"
+                  name="website"
+                  value={field.state.value ?? ''}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  autoComplete="off"
+                  hidden
+                />
+              )}
             </form.AppField>
 
             <form.AppField name="name">
@@ -139,10 +152,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
                   maxLength={200}
                   autoComplete="name"
                   label="Name"
-                  labelClassName={labelClassName}
                   error={fieldErrors.name ?? null}
-                  errorClassName={errorClassName}
-                  className={inputClass}
                 />
               )}
             </form.AppField>
@@ -154,10 +164,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
                   maxLength={50}
                   autoComplete="tel"
                   label="Phone"
-                  labelClassName={labelClassName}
                   error={fieldErrors.phone ?? null}
-                  errorClassName={errorClassName}
-                  className={inputClass}
                   aria-describedby="intake-contact-help"
                 />
               )}
@@ -170,10 +177,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
                   maxLength={254}
                   autoComplete="email"
                   label="Email"
-                  labelClassName={labelClassName}
                   error={fieldErrors.email ?? null}
-                  errorClassName={errorClassName}
-                  className={inputClass}
                   aria-describedby="intake-contact-help"
                 />
               )}
@@ -181,41 +185,36 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
             <form.AppField name="notes">
               {(field) => (
-                <>
-                  <label className={labelClassName} htmlFor="notes">
-                    Notes (optional)
-                  </label>
-                  <Textarea
-                    id="notes"
-                    name="notes"
-                    maxLength={2000}
-                    rows={4}
-                    className="w-full"
-                    value={field.state.value}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    onBlur={field.handleBlur}
-                    aria-invalid={fieldErrors.notes ? true : undefined}
-                    aria-describedby={fieldErrors.notes ? 'notes-error' : undefined}
-                  />
-                  {fieldErrors.notes ? (
-                    <span id="notes-error" className="mt-1 block text-sm">
-                      {fieldErrors.notes}
-                    </span>
-                  ) : null}
-                </>
+                <field.TextareaField
+                  label="Notes (optional)"
+                  maxLength={2000}
+                  rows={4}
+                  error={fieldErrors.notes ?? null}
+                />
               )}
             </form.AppField>
 
             <form.AppField name="consent">
               {(field) => (
-                <field.CheckboxField
-                  required
-                  label={<span className="min-w-0">{consentText}</span>}
-                  wrapperClassName="mt-4 flex items-start gap-2"
-                  className="mt-0.5 shrink-0"
-                  error={fieldErrors.consent ?? null}
-                  errorClassName={errorClassName}
-                />
+                <>
+                  <label htmlFor="consent" className="mt-4 flex items-start gap-2">
+                    <Checkbox
+                      id="consent"
+                      name="consent"
+                      required
+                      checked={Boolean(field.state.value)}
+                      onCheckedChange={(next) => field.handleChange(next === true)}
+                      onBlur={field.handleBlur}
+                      aria-invalid={fieldErrors.consent ? true : undefined}
+                      aria-describedby={fieldErrors.consent ? 'consent-error' : undefined}
+                      className="mt-0.5 shrink-0"
+                    />
+                    <span className="min-w-0">{consentText}</span>
+                  </label>
+                  {fieldErrors.consent ? (
+                    <p id="consent-error" className="mt-1 text-sm text-destructive">{fieldErrors.consent}</p>
+                  ) : null}
+                </>
               )}
             </form.AppField>
 

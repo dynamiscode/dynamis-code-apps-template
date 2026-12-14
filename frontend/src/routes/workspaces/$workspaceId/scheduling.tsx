@@ -1,4 +1,5 @@
 import { alertVariants } from '../../../components/ui/alert'
+import { Collapsible } from '../../../components/ui/collapsible'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
@@ -6,7 +7,8 @@ import { useServerFn } from '@tanstack/react-start'
 import { useSelector } from '@tanstack/react-form'
 import { z } from 'zod'
 import { Button, buttonVariants } from '../../../components/ui/button'
-import { applyProblem, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
+import { SelectField, ComboboxField, applyProblem, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
+import type { ListData } from '../../../components/ui/select'
 import { parseRouteId } from '../../../lib/route-id'
 import {
   bookWorkspaceScheduling,
@@ -36,7 +38,10 @@ import { handleSchedulingCreate } from '../../../server/scheduling-form'
 import { withCommonLabels, useLabels } from '../../../lib/locale'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../lib/auth-redirects'
-import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT, formLabelClass, pageStackClass} from '../../../lib/table-classes'
+import { PageHeader } from '../../../components/PageHeader'
+import { StatCard } from '../../../components/charts'
+import { CalendarDays, CalendarRange } from 'lucide-react'
 
 
 // Legacy scheduling strings, kept word for word in both locales.
@@ -49,7 +54,7 @@ const LABELS = withCommonLabels({
   unavailableBody: 'Scheduling is not available for this workspace.',
   readOnlyTitle: 'Read-only access',
   readOnlyBody: 'You can view the schedule, but you cannot make changes.',
-  save: 'Save', create: 'Create', cancel: 'Cancel', edit: 'Edit', saved: 'Item saved.',
+  save: 'Save', create: 'Create', createResource: 'Create resource', cancel: 'Cancel', edit: 'Edit', saved: 'Item saved.',
   name: 'Resource name', user: 'Linked workspace member (optional)', noUser: 'No linked member',
   zone: 'Workspace time zone (IANA name)',
   invalid: 'Check the resource name, linked member, or time zone and try again.',
@@ -83,7 +88,7 @@ const LABELS = withCommonLabels({
   unavailableBody: 'La agenda no está disponible para este espacio de trabajo.',
   readOnlyTitle: 'Acceso de solo lectura',
   readOnlyBody: 'Puedes ver la agenda, pero no puedes hacer cambios.',
-  save: 'Guardar', create: 'Crear', cancel: 'Cancelar', edit: 'Editar', saved: 'Elemento guardado.',
+  save: 'Guardar', create: 'Crear', createResource: 'Crear recurso', cancel: 'Cancelar', edit: 'Editar', saved: 'Elemento guardado.',
   name: 'Nombre del recurso', user: 'Miembro vinculado (opcional)', noUser: 'Sin miembro vinculado',
   zone: 'Zona horaria del espacio de trabajo (nombre IANA)',
   invalid: 'Comprueba el nombre, el miembro vinculado o la zona horaria e inténtalo de nuevo.',
@@ -190,6 +195,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(search.saved ? labels.saved : null)
+  const [createResourceOverride, setCreateResourceOverride] = useState<boolean | null>(null)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -365,32 +371,32 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const zone = context?.timeZone ?? ''
 
   
-  const memberOptions: ReactNode = (
-    <>
-      <option value="">{labels.noUser}</option>
-      {members.map((member) => (
-        <option key={member.id} value={member.id}>{member.email}</option>
-      ))}
-    </>
-  )
-  const engagementOptions: ReactNode = (
-    <>
-      <option value="">{labels.noEngagement}</option>
-      {engagements.map((option) => (
-        <option key={option.id} value={option.id}>{option.label}</option>
-      ))}
-    </>
-  )
+  const memberOptions: ListData = [
+    { value: '', label: labels.noUser },
+    ...members.map((member) => ({ value: member.id, label: member.email })),
+  ]
+  const engagementOptions: ListData = [
+    { value: '', label: labels.noEngagement },
+    ...engagements.map((option) => ({ value: option.id, label: option.label })),
+  ]
 
   const onStatus = (resourceId: string, bookingId: string, status: string) => {
     statusMutation.mutate({ workspaceId, resourceId, bookingId, csrf, body: { status } })
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
-        <h1 className={headingPageClass}>{labels.title}</h1>
-      </div>
+    <div className={pageStackClass}>
+      <PageHeader
+        title={labels.title}
+        stats={context?.canReadResources && resources.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard className="min-w-0" label={labels.title} value={resources.length} icon={CalendarDays} tone="primary" />
+            {context.canReadBookings ? (
+              <StatCard className="min-w-0" label={labels.bookings} value={resources.reduce((sum, resource) => sum + resource.bookings.length, 0)} icon={CalendarRange} tone="success" />
+            ) : null}
+          </div>
+        ) : undefined}
+      />
 
       {!enabled ? (
         <div role="alert" className={alertVariants({ variant: 'warning', className: 'outline-none' })}>
@@ -428,7 +434,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     {(field) => (
                       <field.TextField
                         id="scheduling-zone" name="time_zone" type="text" required autoComplete="off"
-                        label={labels.zone} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
+                        label={labels.zone} labelClassName={formLabelClass} className={FIELD_CLASS}
                       />
                     )}
                   </zoneForm.AppField>
@@ -441,9 +447,14 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       ) : null}
 
       {canCreateResource ? (
-        <section aria-labelledby="scheduling-create-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
-          <div className="p-6">
-            <h2 id="scheduling-create-title" className={headingSectionClass}>{labels.create}</h2>
+        <Collapsible
+          open={createResourceOverride ?? (resources.length === 0 || Boolean(error))}
+          onOpenChange={setCreateResourceOverride}
+          className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl"
+          trigger={labels.create}
+          triggerClassName={`${buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })} m-4`}
+        >
+          <div className="p-6 pt-0 sm:p-8 sm:pt-0">
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
               <createForm.AppForm>
                 <input type="hidden" name="csrf" value={csrf} />
@@ -452,7 +463,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     {(field) => (
                       <field.TextField
                         id="scheduling-create-name" name="name" type="text" required autoComplete="off"
-                        label={labels.name} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
+                        label={labels.name} labelClassName={formLabelClass} className={FIELD_CLASS}
                       />
                     )}
                   </createForm.AppField>
@@ -460,20 +471,19 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 <div>
                   <createForm.AppField name="userId">
                     {(field) => (
-                      <field.NativeSelectField
+                      <ComboboxField
                         id="scheduling-create-user" name="user_id"
-                        label={labels.user} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
-                      >
-                        {memberOptions}
-                      </field.NativeSelectField>
+                        label={labels.user} labelClassName={formLabelClass} className={FIELD_CLASS}
+                        items={memberOptions}
+                      />
                     )}
                   </createForm.AppField>
                 </div>
-                <createForm.SubmitButton className="min-h-11 w-fit" disabled={busy !== null}>{labels.create}</createForm.SubmitButton>
+                <createForm.SubmitButton className="min-h-11 w-fit" disabled={busy !== null}>{labels.createResource}</createForm.SubmitButton>
               </createForm.AppForm>
             </form>
           </div>
-        </section>
+        </Collapsible>
       ) : null}
 
       {!context?.canReadResources && canUpdateResource ? (
@@ -489,7 +499,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     {(field) => (
                       <field.TextField
                         id="scheduling-target-id" name="resource_id" type="text" required autoComplete="off"
-                        label={`${labels.name} ID`} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
+                        label={`${labels.name} ID`} labelClassName={formLabelClass} className={FIELD_CLASS}
                       />
                     )}
                   </targetForm.AppField>
@@ -499,7 +509,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     {(field) => (
                       <field.TextField
                         id="scheduling-target-name" name="name" type="text" required autoComplete="off"
-                        label={labels.name} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
+                        label={labels.name} labelClassName={formLabelClass} className={FIELD_CLASS}
                       />
                     )}
                   </targetForm.AppField>
@@ -507,12 +517,11 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 <div>
                   <targetForm.AppField name="userId">
                     {(field) => (
-                      <field.NativeSelectField
+                      <ComboboxField
                         id="scheduling-target-user" name="user_id"
-                        label={labels.user} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
-                      >
-                        {memberOptions}
-                      </field.NativeSelectField>
+                        label={labels.user} labelClassName={formLabelClass} className={FIELD_CLASS}
+                        items={memberOptions}
+                      />
                     )}
                   </targetForm.AppField>
                 </div>
@@ -531,7 +540,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
             {resources.map((resource) => (
               <li key={resource.id} className="rounded-lg border bg-card text-card-foreground shadow-xl">
                 <div className="p-6 flex flex-col gap-4">
-                  <h2 className="text-lg font-semibold break-words">{resource.name}</h2>
+                  <h2 className={`${headingSectionClass} break-words`}>{resource.name}</h2>
                   {resource.userId ? <p className="break-words">{members.find((m) => m.id === resource.userId)?.email ?? ''}</p> : null}
 
                   {context.canReadBookings ? (
@@ -547,16 +556,19 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                                 {booking.startLabel}–{booking.endLabel}: {booking.entryName} ({booking.status})
                               </p>
                               {booking.history.length > 0 ? (
-                                <details>
-                                  <summary className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })}>{labels.history}</summary>
-                                  <ul className="mt-2 flex flex-col gap-1">
+                                <Collapsible
+                                  trigger={labels.history}
+                                  triggerClassName={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11 w-fit justify-start' })}
+                                  panelClassName="mt-2"
+                                >
+                                  <ul className="flex flex-col gap-1">
                                     {booking.history.map((move, index) => (
                                       <li key={index} className="break-words">
                                         {move.oldLabel} → {move.newLabel}; {move.actorEmail || move.actorId || ''}; {move.movedLabel}
                                       </li>
                                     ))}
                                   </ul>
-                                </details>
+                                </Collapsible>
                               ) : null}
                               {booking.engagementId && booking.engagementLabel ? (
                                 <p>
@@ -619,24 +631,21 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                   ) : null}
 
                   {canCreateBooking ? (
-                    <details>
-                      <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.book}</summary>
+                    <Collapsible trigger={labels.book} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })} panelClassName="mt-2">
                       <BookEntryForm
                         action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
                         workspaceId={workspaceId}
                         csrf={csrf}
                         resourceId={resource.id}
                         initialEntryId={entries[0]?.id ?? ''}
-                        entryOptions={entries.map((entry) => (
-                          <option key={entry.id} value={entry.id}>{entry.name}</option>
-                        ))}
+                        entryOptions={entries.map((entry) => ({ value: entry.id, label: entry.name }))}
                         engagementOptions={engagements.length > 0 ? engagementOptions : null}
                         labels={labels}
                         zone={zone}
                         disabled={busy !== null}
                         onBook={bookMutation.mutate}
                       />
-                    </details>
+                    </Collapsible>
                   ) : null}
 
                   {context.canReadHours ? (
@@ -674,8 +683,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                   ) : null}
 
                   {canUpdateResource ? (
-                    <details>
-                      <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.edit}</summary>
+                    <Collapsible trigger={labels.edit} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })} panelClassName="mt-2">
                       <RenameResourceForm
                         action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
                         workspaceId={workspaceId}
@@ -688,7 +696,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                         disabled={busy !== null}
                         onUpdate={updateResourceMutation.mutate}
                       />
-                    </details>
+                    </Collapsible>
                   ) : null}
                 </div>
               </li>
@@ -751,7 +759,7 @@ function LinkBookingForm(props: {
   csrf: string
   bookingId: string
   initialEngagementId: string
-  engagementOptions: ReactNode
+  engagementOptions: ListData
   labels: Record<string, string>
   disabled: boolean
   onLink: (vars: { workspaceId: number; bookingId: string; csrf: string; body: SetSchedulingBookingEngagementRequest }) => void
@@ -772,13 +780,12 @@ function LinkBookingForm(props: {
         <div>
           <form.AppField name="engagementId">
             {(field) => (
-              <field.NativeSelectField
+              <ComboboxField
                 id={`booking-engagement-${props.bookingId}`} name="engagement_id"
-                label={labels.engagement} labelClassName="mt-1 block font-medium"
+                label={labels.engagement} labelClassName={formLabelClass}
                 className={FIELD_CLASS}
-              >
-                {props.engagementOptions}
-              </field.NativeSelectField>
+                items={props.engagementOptions}
+              />
             )}
           </form.AppField>
         </div>
@@ -794,8 +801,8 @@ function BookEntryForm(props: {
   csrf: string
   resourceId: string
   initialEntryId: string
-  entryOptions: ReactNode
-  engagementOptions: ReactNode | null
+  entryOptions: ListData
+  engagementOptions: ListData | null
   labels: Record<string, string>
   zone: string
   disabled: boolean
@@ -822,25 +829,23 @@ function BookEntryForm(props: {
         <div>
           <form.AppField name="entryId">
             {(field) => (
-              <field.NativeSelectField
+              <SelectField
                 id={`booking-entry-${props.resourceId}`} name="entry_id" required
-                label={labels.entry} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
-              >
-                {props.entryOptions}
-              </field.NativeSelectField>
+                label={labels.entry} labelClassName={formLabelClass} className={FIELD_CLASS}
+                items={props.entryOptions}
+              />
             )}
           </form.AppField>
         </div>
-        {props.engagementOptions ? (
+        {props.engagementOptions !== null ? (
           <div>
             <form.AppField name="engagementId">
-              {(field) => (
-                <field.NativeSelectField
+              {() => (
+                <ComboboxField
                   id={`booking-new-engagement-${props.resourceId}`} name="engagement_id"
-                  label={labels.engagement} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
-                >
-                  {props.engagementOptions}
-                </field.NativeSelectField>
+                  label={labels.engagement} labelClassName={formLabelClass} className={FIELD_CLASS}
+                  items={props.engagementOptions ?? []}
+                />
               )}
             </form.AppField>
           </div>
@@ -850,7 +855,7 @@ function BookEntryForm(props: {
             {(field) => (
               <field.TextField
                 id={`booking-new-start-${props.resourceId}`} name="start" type="datetime-local" required
-                label={`${labels.start} (${props.zone})`} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
+                label={`${labels.start} (${props.zone})`} labelClassName={formLabelClass} className={FIELD_CLASS}
               />
             )}
           </form.AppField>
@@ -868,7 +873,7 @@ function RenameResourceForm(props: {
   resourceId: string
   initialName: string
   initialUserId: string
-  memberOptions: ReactNode
+  memberOptions: ListData
   labels: Record<string, string>
   disabled: boolean
   onUpdate: (vars: { workspaceId: number; resourceId: string; csrf: string; body: UpdateSchedulingResourceRequest }) => void
@@ -896,7 +901,7 @@ function RenameResourceForm(props: {
             {(field) => (
               <field.TextField
                 id={`scheduling-edit-name-${props.resourceId}`} name="name" type="text" required autoComplete="off"
-                label={labels.name} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
+                label={labels.name} labelClassName={formLabelClass} className={FIELD_CLASS}
               />
             )}
           </form.AppField>
@@ -904,12 +909,11 @@ function RenameResourceForm(props: {
         <div>
           <form.AppField name="userId">
             {(field) => (
-              <field.NativeSelectField
+              <ComboboxField
                 id={`scheduling-edit-user-${props.resourceId}`} name="user_id"
-                label={labels.user} labelClassName="mt-1 block font-medium" className={FIELD_CLASS}
-              >
-                {props.memberOptions}
-              </field.NativeSelectField>
+                label={labels.user} labelClassName={formLabelClass} className={FIELD_CLASS}
+                items={props.memberOptions}
+              />
             )}
           </form.AppField>
         </div>
@@ -942,8 +946,7 @@ function HoursEditor(props: {
   const rows = useSelector(form.store, (state) => state.values.rows)
 
   return (
-    <details>
-      <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.editHours}</summary>
+    <Collapsible trigger={labels.editHours} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
       <form
         method="post"
         action={props.action}
@@ -964,24 +967,21 @@ function HoursEditor(props: {
               <legend className="sr-only">{labels.range}</legend>
               <div>
                 <form.AppField name={`rows[${index}].weekday`}>
-                  {(field) => (
-                    <field.NativeSelectField
+                  {() => (
+                    <SelectField
                       id={`scheduling-hours-${props.resourceId}-${index}-day`} name="weekday"
                       label={labels.day} labelClassName="block font-medium"
                       className="mt-1 min-h-11 w-full max-w-xs"
-                    >
-                      {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-                        <option key={day} value={String(day)}>{labels[`day_${day}`]}</option>
-                      ))}
-                    </field.NativeSelectField>
+                      items={[0, 1, 2, 3, 4, 5, 6].map((day) => ({ value: String(day), label: labels[`day_${day}`] }))}
+                    />
                   )}
                 </form.AppField>
               </div>
               <div>
                 <form.AppField name={`rows[${index}].start`}>
                   {(field) => (
-                    <field.TextField
-                      id={`scheduling-hours-${props.resourceId}-${index}-start`} name="start" type="time"
+                    <field.TimeField
+                      id={`scheduling-hours-${props.resourceId}-${index}-start`} name="start"
                       label={labels.start} labelClassName="block font-medium"
                       className="mt-1 min-h-11 w-full max-w-xs"
                     />
@@ -991,8 +991,8 @@ function HoursEditor(props: {
               <div>
                 <form.AppField name={`rows[${index}].end`}>
                   {(field) => (
-                    <field.TextField
-                      id={`scheduling-hours-${props.resourceId}-${index}-end`} name="end" type="time"
+                    <field.TimeField
+                      id={`scheduling-hours-${props.resourceId}-${index}-end`} name="end"
                       label={labels.end} labelClassName="block font-medium"
                       className="mt-1 min-h-11 w-full max-w-xs"
                     />
@@ -1004,6 +1004,6 @@ function HoursEditor(props: {
           <form.SubmitButton className="min-h-11 w-fit" disabled={props.disabled}>{labels.save}</form.SubmitButton>
         </form.AppForm>
       </form>
-    </details>
+    </Collapsible>
   )
 }

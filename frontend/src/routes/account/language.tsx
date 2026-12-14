@@ -10,6 +10,7 @@ import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../lib/table-classes'
+import { Radio, RadioGroup } from '../../components/ui/radio'
 
 type AccountLocale = '' | 'en' | 'es'
 
@@ -118,25 +119,23 @@ function LanguagePage() {
                 {(field) => (
                   <fieldset className="mt-4" aria-describedby={error ? 'language-error' : undefined}>
                     <legend className="mb-1 font-medium">{labels.title}</legend>
-                    <div className="flex flex-col gap-2">
+                    <RadioGroup
+                      name="locale"
+                      value={field.state.value}
+                      onValueChange={(next) => field.handleChange((next ?? '') as AccountLocale)}
+                      onBlur={field.handleBlur}
+                      className="flex flex-col gap-2"
+                    >
                       {OPTIONS.map((value) => (
                         <label key={value || 'automatic'} className="flex min-h-11 cursor-pointer items-center gap-3">
-                          <input
-                            type="radio"
-                            name="locale"
-                            value={value}
-                            checked={field.state.value === value}
-                            onChange={() => field.handleChange(value)}
-                            onBlur={field.handleBlur}
-                            className="size-6 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                          />
+                          <Radio value={value} className="size-6" />
                           <span>
                             <span className="block font-medium">{optionLabel(value)}</span>
                             <span className="block text-sm">{optionDescription(value)}</span>
                           </span>
                         </label>
                       ))}
-                    </div>
+                    </RadioGroup>
                     {error ? <p id="language-error" className="mt-1 text-sm">{error}</p> : null}
                   </fieldset>
                 )}

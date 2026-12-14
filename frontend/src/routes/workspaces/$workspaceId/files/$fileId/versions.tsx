@@ -4,11 +4,12 @@ import type { FormEvent } from 'react'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
-import { Input } from '../../../../../components/ui/input'
+import { FileInput } from '../../../../../components/ui/file-input'
 import { withCommonLabels, useLocale, useLabels } from '../../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
 import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
+import { formLabelClass, pageStackClass } from '../../../../../lib/table-classes'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acknowledgeFileUpload,
@@ -28,6 +29,7 @@ const LABELS = withCommonLabels({
   download: 'Download',
   addVersion: 'Add a version',
   choose: 'File',
+  removeFile: 'Remove',
   upload: 'Upload file',
   uploading: 'Uploading file…',
   success: 'Upload complete.',
@@ -56,6 +58,7 @@ const LABELS = withCommonLabels({
   download: 'Descargar',
   addVersion: 'Añadir una versión',
   choose: 'Archivo',
+  removeFile: 'Quitar',
   upload: 'Cargar archivo',
   uploading: 'Subiendo archivo…',
   success: 'Carga completada.',
@@ -258,8 +261,8 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 tabIndex={-1} autoFocus className="text-2xl font-bold outline-none">{labels.title}</h1>
+    <div className={pageStackClass}>
+      <h1 tabIndex={-1} autoFocus className="text-[1.75rem] leading-tight font-semibold tracking-tight outline-none">{labels.title}</h1>
 
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
@@ -323,8 +326,8 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
           <form method="post" action={selfPath} encType="multipart/form-data" onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
             <input type="hidden" name="csrf" value={csrf} />
             {data.context.operationId ? <input type="hidden" name="operationId" value={data.context.operationId} /> : null}
-            <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
-            <Input id="file-upload" name="file" type="file" required className="h-auto min-h-11 w-full max-w-lg file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:font-medium" disabled={busy} />
+            <label htmlFor="file-upload" className={formLabelClass}>{labels.choose}</label>
+            <FileInput id="file-upload" name="file" required trigger={labels.choose} removeLabel={(fileName) => `${labels.removeFile}: ${fileName}`} disabled={busy} className="max-w-lg" />
             <Button type="submit" className="min-h-11 self-start" disabled={busy} aria-busy={busy}>
               {busy ? labels.uploading : labels.upload}
             </Button>

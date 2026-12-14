@@ -1,12 +1,13 @@
 import { cardClass } from '../../../../components/ui/card'
 import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Select as ShadcnSelect } from '../../../../components/ui/select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { createClientField, createClientFieldOption, loadClientFields } from '../../../../server/client-fields'
+import { createClientField, createClientFieldOption, deleteClientField, deleteClientFieldOption, loadClientFields } from '../../../../server/client-fields'
+import { AlertDialog } from '../../../../components/ui/alert-dialog'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -105,6 +106,13 @@ function ClientFieldsPage() {
   const [error, setError] = useState<string | null>(null)
   const [errorTarget, setErrorTarget] = useState('')
   const [saved, setSaved] = useState(false)
+  // Pending destructive confirm (SDK-067): one AlertDialog for both
+  // delete sites.
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: 'field'; field: ClientSettingsFieldItem }
+    | { kind: 'option'; field: ClientSettingsFieldItem; option: ClientSettingsFieldItem['options'][number] }
+    | null
+  >(null)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -172,6 +180,17 @@ function ClientFieldsPage() {
     await run('new', () => createClientField({ data: { workspaceId, label: newLabel, type: newType, csrf } }))
   }
 
+  async function confirmPendingDelete() {
+    if (!pendingDelete) return
+    if (pendingDelete.kind === 'field') {
+      const { field } = pendingDelete
+      await run(field.id, () => deleteClientField({ data: { workspaceId, fieldId: field.id, csrf } }))
+    } else {
+      const { field, option } = pendingDelete
+      await run(field.id, () => deleteClientFieldOption({ data: { workspaceId, fieldId: field.id, optionId: option.id, csrf } }))
+    }
+  }
+
   async function onAddOption(event: FormEvent, field: ClientSettingsFieldItem) {
     event.preventDefault()
     await run(field.id, () =>
@@ -229,16 +248,9 @@ function ClientFieldsPage() {
             </div>
             <div>
               <label htmlFor="client-field-new-type" className="block font-medium">{labels.type}</label>
-              <ShadcnNativeSelect
-                id="client-field-new-type" name="type"
-                value={newType}
-                onChange={(event) => setNewType(event.target.value)}
-                className="mt-1 min-h-11 w-full"
-              >
-                {Object.keys(TYPE_LABELS).map((type) => (
-                  <option key={type} value={type}>{typeLabel(type)}</option>
-                ))}
-              </ShadcnNativeSelect>
+              <ShadcnSelect id="client-field-new-type" name="type" value={newType} onValueChange={(next) => setNewType((typeof next === 'string' ? next : ''))} className="mt-1 min-h-11 w-full" items={[...Object.keys(TYPE_LABELS).map((type) => (
+                  ({ value: String(type), label: typeLabel(type) })
+                ))]} />
             </div>
             <div>
               <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null}>
@@ -276,17 +288,7 @@ function ClientFieldsPage() {
                                 <li key={option.id} className="flex flex-wrap items-center gap-2">
                                   <span>{option.label}</span>
                                   {context.canDelete ? (
-                                    <details>
-                                      <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 cursor-pointer border-destructive text-destructive' })}>{labels.deleteOption}: {option.label}</summary>
-                                      <form method="post" className={alertVariants({ variant: 'warning' })}>
-                                        <span>{labels.optionDeleteConfirm}</span>
-                                        <input type="hidden" name="csrf" value={csrf} />
-                                        <input type="hidden" name="fieldId" value={field.id} />
-                                        <input type="hidden" name="optionId" value={option.id} />
-                                        <input type="hidden" name="confirm" value="yes" />
-                                        <button type="submit" name="action" value="delete-option" className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })}>{labels.confirm}</button>
-                                      </form>
-                                    </details>
+                                    <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 border-destructive text-destructive hover:text-destructive' })} disabled={busy !== null} onClick={() => setPendingDelete({ kind: 'option', field, option })}>{labels.deleteOption}: {option.label}</button>
                                   ) : null}
                                 </li>
                               )
@@ -328,16 +330,7 @@ function ClientFieldsPage() {
                         </form>
                       ) : null}
                       {context.canDelete ? (
-                        <details>
-                          <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 cursor-pointer border-destructive text-destructive' })}>{labels.deleteField}: {field.label}</summary>
-                          <form method="post" className={alertVariants({ variant: 'warning' })}>
-                            <span>{labels.deleteConfirm}</span>
-                            <input type="hidden" name="csrf" value={csrf} />
-                            <input type="hidden" name="fieldId" value={field.id} />
-                            <input type="hidden" name="confirm" value="yes" />
-                            <button type="submit" name="action" value="delete" className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })}>{labels.confirm}</button>
-                          </form>
-                        </details>
+                        <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 border-destructive text-destructive hover:text-destructive' })} disabled={busy !== null} onClick={() => setPendingDelete({ kind: 'field', field })}>{labels.deleteField}: {field.label}</button>
                       ) : null}
                     </div>
                   </li>
@@ -347,6 +340,22 @@ function ClientFieldsPage() {
           )
         ) : null}
       </section>
+      <AlertDialog
+        open={pendingDelete !== null}
+        title={
+          pendingDelete?.kind === 'option'
+            ? `${labels.deleteOption}: ${pendingDelete.option.label}`
+            : pendingDelete
+              ? `${labels.deleteField}: ${pendingDelete.field.label}`
+              : labels.deleteField
+        }
+        description={pendingDelete?.kind === 'option' ? labels.optionDeleteConfirm : labels.deleteConfirm}
+        confirmLabel={labels.confirm}
+        cancelLabel={labels.cancel}
+        confirmVariant="destructive"
+        onConfirm={confirmPendingDelete}
+        onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
+      />
     </div>
   )
 }

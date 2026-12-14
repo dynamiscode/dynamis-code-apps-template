@@ -1,6 +1,6 @@
 import { cardClass } from '../../components/ui/card'
 import { alertVariants } from '../../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../../components/ui/native-select'
+import { Select as ShadcnSelect } from '../../components/ui/select'
 import { Input as ShadcnInput } from '../../components/ui/input'
 import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -291,16 +291,7 @@ function ManagedInvitationContinuationPage() {
             <label className="mt-4 block" htmlFor="managed-locale">
               <span className="text-sm">{labels.languageFallback}</span>
             </label>
-            <ShadcnNativeSelect
-              id="managed-locale"
-              name="locale"
-              value={selectedLocale}
-              onChange={(event) => setSelectedLocale(event.target.value === 'es' ? 'es' : 'en')}
-              className="mt-1 w-full"
-            >
-              <option value="en">{labels.english}</option>
-              <option value="es">{labels.spanish}</option>
-            </ShadcnNativeSelect>
+            <ShadcnSelect id="managed-locale" name="locale" value={selectedLocale} onValueChange={(next) => setSelectedLocale((typeof next === 'string' ? next : '') === 'es' ? 'es' : 'en')} className="mt-1 w-full" items={[{ value: 'en', label: labels.english }, { value: 'es', label: labels.spanish }]} />
             <div className="mt-4 flex flex-wrap gap-2">
               <button type="submit" disabled={submitting || !csrf || !offer.modeEnabled} className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>
                 {submitting ? '…' : labels.create}

@@ -12,12 +12,16 @@ export const loadShellContext = createServerFn({ method: 'GET' })
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
     const query = data.workspaceId ? `?workspaceId=${data.workspaceId}` : ''
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/shell-context${query}`,
+    const fetchShell = (path: string) => privateUIFetch({
+      path,
       method: 'GET',
       session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
+    let response = await fetchShell(`/_internal/ui/v1/shell-context${query}`)
+    if (response.status === 403 && data.workspaceId) {
+      response = await fetchShell('/_internal/ui/v1/shell-context')
+    }
     if (response.status === 401) {
       clearSessionCookies()
       return { shell: null, csrf: null }

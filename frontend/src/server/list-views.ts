@@ -35,10 +35,14 @@ export function resolveDefaultListView(result: WorkspaceListViewsLoadResult | nu
   query.sort()
   expected.sort()
   if (marker !== String(view.id) || query.toString() !== expected.toString()) return { result, redirectQuery: null }
+  const visible = { ...result.views.visible }
+  for (const [key, value] of Object.entries(view.visible ?? {})) {
+    if (Object.hasOwn(visible, key)) visible[key] = value
+  }
   return {
     result: {
       ...result,
-      views: { ...result.views, visible: { ...result.views.visible, ...view.visible }, order: view.order ?? [] },
+      views: { ...result.views, visible, order: (view.order ?? []).filter((key) => Object.hasOwn(visible, key)) },
     },
     redirectQuery: null,
   }

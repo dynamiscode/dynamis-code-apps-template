@@ -398,7 +398,7 @@ func (h *handler) getFileContent(writer http.ResponseWriter, request *http.Reque
 
 func (h *handler) fileContent(writer http.ResponseWriter, request *http.Request) {
 	workspaceID, fileID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId")), appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
-	if h.service == nil || !httpapi.OnlyQuery(request, "export") || (request.URL.Query().Has("export") && request.URL.Query().Get("export") != "1") {
+	if h.service == nil || !httpapi.OnlyQuery(request, "export", "preview") || (request.URL.Query().Has("export") && request.URL.Query().Get("export") != "1") || (request.URL.Query().Has("preview") && request.URL.Query().Get("preview") != "1") || (request.URL.Query().Get("export") == "1" && request.URL.Query().Has("preview")) {
 		h.InvalidRequest(writer, request, "The file parameters are invalid.")
 		return
 	}
@@ -425,7 +425,13 @@ func (h *handler) fileContent(writer http.ResponseWriter, request *http.Request)
 	defer reader.Close()
 	writer.Header().Set("Cache-Control", "private, no-store")
 	writer.Header().Set("Content-Type", contentType(file))
-	writer.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.OriginalName}))
+	if request.URL.Query().Get("preview") == "1" && appfiles.PreviewableMIME(contentType(file)) {
+		writer.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": file.OriginalName}))
+		writer.Header().Set("X-Content-Type-Options", "nosniff")
+		writer.Header().Set("Content-Security-Policy", "sandbox")
+	} else {
+		writer.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.OriginalName}))
+	}
 	writer.Header().Set("Content-Length", strconv.FormatInt(file.Size, 10))
 	writer.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(writer, reader)

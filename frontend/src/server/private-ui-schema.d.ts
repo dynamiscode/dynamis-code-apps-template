@@ -1301,6 +1301,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFileDetailContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/files/{fileId}/content": {
         parameters: {
             query?: never;
@@ -4372,6 +4388,13 @@ export interface components {
             operationId?: string;
             recovery?: components["schemas"]["FileVersionRecovery"] | null;
             versions: components["schemas"]["FileVersion"][];
+        };
+        FileDetailContext: {
+            workspaceId: number;
+            fileId: string;
+            name: string;
+            mime: string;
+            size: number;
         };
         FileVersionUploadRequest: {
             operationId?: string;
@@ -8909,9 +8932,40 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
-    downloadFile: {
+    getFileDetailContext: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One ready file's name, detected MIME type, and size for the preview page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDetailContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    downloadFile: {
+        parameters: {
+            query?: {
+                preview?: "1";
+            };
             header?: never;
             path: {
                 workspaceId: number;

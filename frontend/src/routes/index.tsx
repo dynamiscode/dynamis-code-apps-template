@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { z } from 'zod'
-import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, notFound, redirect, useNavigate } from '@tanstack/react-router'
 import { FocusAlert } from '../lib/focus-alert'
 import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { Input } from '../components/ui/input'
@@ -69,6 +69,7 @@ export const Route = createFileRoute('/')({
     if (!shell) throwSignedOut({ returnTo: '/' })
     const selected = findMember(shell.workspaces, deps.workspaceId)
     if (selected) throw redirect({ href: `/workspaces/${selected.id}` })
+    if (requested) throw notFound()
     if (shell.workspaces.length === 1 && deps.workspaces !== '1') throw redirect({ href: `/workspaces/${shell.workspaces[0]!.id}` })
     return { shell, csrf }
   },

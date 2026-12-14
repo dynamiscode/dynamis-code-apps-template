@@ -2,6 +2,7 @@ import { cardClass } from '../../../../components/ui/card'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../components/ui/alert'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { DateInput } from '../../../../components/ui/date-input'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -337,12 +338,12 @@ function WorkspaceAPITokensPage() {
                 {fields.scopes ? <p id="token-scopes-error" className="text-destructive mt-1 text-sm">{fields.scopes}</p> : null}
               </fieldset>
               <div>
-                <label htmlFor="token-expiry" className="mt-1 block font-medium">
+                <label id="token-expiry-label" className="mt-1 block font-medium">
                   {labels.expiration} {labels.optional}
                 </label>
-                <ShadcnInput
-                  id="token-expiry" name="expires_at" type="date"
-                  value={expiry} onChange={(event) => setExpiry(event.target.value)}
+                <DateInput
+                  id="token-expiry" name="expires_at" aria-labelledby="token-expiry-label"
+                  value={expiry || null} onValueChange={(next) => setExpiry(next ?? '')}
                   aria-invalid={fields.expiresAt ? true : undefined}
                   aria-describedby={fields.expiresAt ? 'token-expiry-error' : undefined}
                   className="min-h-11 w-full max-w-md"
@@ -388,12 +389,15 @@ function WorkspaceAPITokensPage() {
                           <input type="hidden" name="action" value="revoke" />
                           <input type="hidden" name="token_id" value={token.id} />
                           <label className="flex min-h-11 items-center gap-2">
-                            <Checkbox
+                            {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (invitation-revoke precedent). */}
+                            <input
+                              type="checkbox"
                               data-webmcp-control=""
                               name="confirm" value="yes" required
                               checked={revokeConfirmed[token.id] === true}
                               aria-label={`${labels.revokeConfirm} ${token.name}`}
                               onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [token.id]: event.target.checked }))}
+                              className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
                             />
                             <span>{labels.revokeConfirm}</span>
                           </label>

@@ -1,7 +1,8 @@
 import { Alert } from '../../../../components/ui/alert'
-import { MUTED_TEXT } from '../../../../lib/table-classes'
+import { badgeVariants } from '../../../../components/ui/badge'
+import { MUTED_TEXT, stickyTableHeadClass, headingPageClass, headingSectionClass, pageStackClass } from '../../../../lib/table-classes'
 import { parseRouteId } from '../../../../lib/route-id'
-import { NativeSelect } from '../../../../components/ui/native-select'
+import { Select } from '../../../../components/ui/select'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
@@ -11,6 +12,7 @@ import { uploadFile, workspaceFilesOptions, type FilesQuery, type FilesView } fr
 import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file-versions'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { FilterPanel } from '../../../../components/FilterPanel'
 import {
   type ColumnDef,
   type ColumnFilter,
@@ -19,9 +21,14 @@ import {
 import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
 import type { FileItem, ListViewsContext } from '../../../../server/private-ui-types'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
+import { Input, InputClear, InputGroup } from '../../../../components/ui/input'
+import { Collapsible } from '../../../../components/ui/collapsible'
+import { FileInput } from '../../../../components/ui/file-input'
+import { NumberInput } from '../../../../components/ui/number-input'
+import { Progress } from '../../../../components/ui/progress'
 import { withCommonLabels, useLocale, formatDateMedium, useLabels } from '../../../../lib/locale'
-import { RoutePending, RouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { formatNumber } from '../../../../lib/format'
+import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut, throwRedirectQuery, goToLogin } from '../../../../lib/auth-redirects'
 import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
@@ -29,7 +36,9 @@ import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
-import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
+import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
+import { StatCard } from '../../../../components/charts'
+import { Folder } from 'lucide-react'
 
 
 // Legacy file-list strings, kept word for word in both locales.
@@ -37,6 +46,7 @@ const LABELS = withCommonLabels({
   title: 'Files',
   description: 'Upload private workspace files.',
   recent: 'Workspace files',
+  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   upload: 'Upload file',
   choose: 'File',
   uploading: 'Uploading file…',
@@ -46,11 +56,21 @@ const LABELS = withCommonLabels({
   type: 'File type',
   minSize: 'Minimum size in bytes',
   maxSize: 'Maximum size in bytes',
+  increase: 'Increase',
+  decrease: 'Decrease',
   filterLegend: 'Sort and filter files',
   matchAll: 'Match all filters',
   matchAny: 'Match any filter',
   apply: 'Search',
   clearFilters: 'Clear filters',
+  clearSearch: 'Clear search',
+  filters: 'Filters',
+  removeFilter: 'Remove',
+  removeFile: 'Remove',
+  sort: 'Sort',
+  defaultSort: 'Default',
+  ascending: 'Ascending',
+  descending: 'Descending',
   name: 'File name',
   size: 'Size in bytes',
   createdAt: 'Created',
@@ -60,6 +80,8 @@ const LABELS = withCommonLabels({
   copy: 'Copy file',
   bytes: 'bytes',
   none: 'No files yet.',
+  noMatches: 'No files match these filters.',
+  noResults: 'No results',
   emptyTitle: 'Upload your first file',
   emptyDescription: 'Files live here with their stored content. Use the upload panel to add the first one.',
   recoveryHeading: 'Previous upload',
@@ -90,6 +112,7 @@ const LABELS = withCommonLabels({
   title: 'Archivos',
   description: 'Carga archivos privados del espacio de trabajo.',
   recent: 'Archivos del espacio de trabajo',
+  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   upload: 'Cargar archivo',
   choose: 'Archivo',
   uploading: 'Subiendo archivo…',
@@ -99,11 +122,22 @@ const LABELS = withCommonLabels({
   type: 'Tipo de archivo',
   minSize: 'Tamaño mínimo en bytes',
   maxSize: 'Máximo tamaño en bytes',
+  increase: 'Aumentar',
+  decrease: 'Reducir',
   filterLegend: 'Ordenar y filtrar archivos',
   matchAll: 'Coincidir con todos los filtros',
   matchAny: 'Coincidir con cualquier filtro',
   apply: 'Buscar',
   clearFilters: 'Borrar filtros',
+  clearSearch: 'Borrar búsqueda',
+  filters: 'Filtros',
+  removeFilter: 'Quitar',
+  removeFile: 'Quitar',
+  sort: 'Ordenar',
+  defaultSort: 'Predeterminado',
+  ascending: 'Ascendente',
+  descending: 'Descendente',
+
   name: 'Nombre del archivo',
   size: 'Tamaño en bytes',
   createdAt: 'Creado',
@@ -113,6 +147,8 @@ const LABELS = withCommonLabels({
   copy: 'Copiar archivo',
   bytes: 'bytes',
   none: 'Aún no hay archivos.',
+  noMatches: 'Ningún archivo coincide con estos filtros.',
+  noResults: 'Sin resultados',
   emptyTitle: 'Sube tu primer archivo',
   emptyDescription: 'Los archivos viven aquí con su contenido guardado. Usa el panel de subida para agregar el primero.',
   recoveryHeading: 'Carga anterior',
@@ -206,10 +242,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
     const saved = page.status === 'ok' && page.context.canRead ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
     throwRedirectQuery({ baseHref: returnTo, redirectQuery: resolved.redirectQuery })
+    if (page.status === 'ok' && page.context.canRead) {
+      const href = pageRecoveryHref(returnTo, location.searchStr, deps.page, page.total, page.limit)
+      if (href) throw redirect({ href })
+    }
     return { page, saved: resolved.result }
   },
   pendingComponent: RoutePending,
-  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
+  errorComponent: TableRouteError,
   component: FilesPage,
 })
 
@@ -298,20 +338,24 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const { data } = useSuspenseQuery(
     workspaceFilesOptions(filesQueryFor(workspaceIdNum, search)),
   )
+  usePageRecovery(search.page, data.status === 'ok' && data.context.canRead ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
   const queryClient = useQueryClient()
   const locale = useLocale()
   const labels = LABELS[locale]
 
+  const limitFormRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
+  const [uploadOverride, setUploadOverride] = useState<boolean | null>(null)
+  const [uploadFiles, setUploadFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
 
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => { if (error) { setUploadOverride(null); errorRef.current?.focus() } }, [error])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
   const navigate = Route.useNavigate()
   const formatDate = (value: string) => formatDateMedium(locale, value)
@@ -350,12 +394,18 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     enableSorting: column.key !== 'id' && column.key !== 'detected_mime',
     enableColumnFilter: column.key === 'detected_mime' || column.key === 'size',
     enableGlobalFilter: column.key === 'original_name',
-    cell: ({ getValue }) =>
+    cell: ({ getValue, row }) =>
       column.key === 'size'
-        ? `${getValue()} ${labels.bytes}`
+        ? `${formatNumber(row.original.size, locale)} ${labels.bytes}`
         : column.key === 'created_at'
           ? formatDate(String(getValue()))
-          : getValue(),
+          : column.key === 'original_name'
+            ? (
+              <a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/files/${encodeURIComponent(row.original.id)}`}>
+                {String(getValue())}
+              </a>
+            )
+            : getValue(),
   }))
   const seededSorting = sortingFromSearch(search, SORTABLE_FILE_KEYS, { prefixed: true, defaultSort: '-created_at', fallbackId: 'created_at' })
   const seededColumnFilters = columnFiltersFromSearch(search)
@@ -373,6 +423,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   }
   const table = useServerTable({
     columns: tableColumns,
+    getRowId: (row) => row.id,
     data: data.status === 'ok' ? data.files : [],
     rowCount: data.status === 'ok' ? data.total : 0,
     sorting: seededSorting,
@@ -434,14 +485,20 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           ? labels.cleanup
           : labels.stopped
     : null
+  const uploadOpen = uploadOverride ?? Boolean(error || recovery || busy)
   const hasFilters = Boolean(search.q || search.mime || search.min_size !== undefined || search.max_size !== undefined)
+  const sortNonDefault = Boolean(search.sort && search.sort !== '-created_at')
+  const filterCount =
+    [search.mime, search.min_size, search.max_size].filter((value) => value !== undefined && value !== '').length +
+    (sortNonDefault ? 1 : 0)
+  const sortLabels: Record<string, string> = { original_name: labels.name, size: labels.size, created_at: labels.createdAt }
   const page = context.page
   const limit = context.limit
   const pageCount = pageCountFor(context.total, limit)
   const sortHref = (key: string) => {
     const active = (context.sort ?? '').replace(/^-/, '') === key
     const descending = active ? !(context.sort ?? '').startsWith('-') : key !== 'original_name'
-    return hrefFor(pagePath, search, { sort: descending ? `-${key}` : key, page: 1 })
+    return `${hrefFor(pagePath, search, { sort: descending ? `-${key}` : key, page: 1 })}#files-table`
   }
   const sortState = (key: string) =>
     (context.sort ?? '').replace(/^-/, '') === key
@@ -464,8 +521,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     event.preventDefault()
     if (busy) return
     const form = event.currentTarget
-    const input = form.elements.namedItem('file') as HTMLInputElement | null
-    const file = input?.files?.[0]
+    const file = uploadFiles[0]
     if (!file) {
       setError(labels.chooseFile)
       return
@@ -486,6 +542,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       }
       if (outcome.status === 200 && outcome.result) {
         setNotice(labels.success)
+        setUploadFiles([])
         form.reset()
         await queryClient.invalidateQueries({ queryKey: ['workspace-files', { workspaceId }] })
         return
@@ -526,11 +583,16 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={pageStackClass}>
       <div className="flex flex-col gap-1">
-        <h1 tabIndex={-1} autoFocus className="text-2xl font-bold outline-none">{labels.title}</h1>
-        <p>{labels.description}</p>
+        <h1 tabIndex={-1} autoFocus className={`${headingPageClass} outline-none`}>{labels.title}</h1>
+        <p className="text-muted-foreground">{labels.description}</p>
       </div>
+      {context.canRead && context.total > 0 ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard className="min-w-0" label={labels.recent} value={context.total} icon={Folder} tone="warning" />
+        </div>
+      ) : null}
       {context.canRead ? (
         <ListViewSwitcher
           workspaceId={workspaceId}
@@ -576,7 +638,14 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
       {context.canUpload ? (
         <section aria-labelledby="file-upload-heading" className="flex flex-col gap-4 rounded-2xl p-4">
-          <h2 id="file-upload-heading" className="text-xl font-bold">{labels.upload}</h2>
+          <Collapsible
+            open={uploadOpen}
+            onOpenChange={setUploadOverride}
+            className="flex flex-col gap-4"
+            trigger={<span id="file-upload-heading">{labels.upload}</span>}
+            // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+            triggerClassName={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full cursor-pointer self-start sm:w-auto [&>svg:last-child]:hidden' })}
+          >
 
           {recovery && recoveryText ? (
             <div className="flex flex-col gap-3" aria-labelledby="file-recovery-heading">
@@ -607,10 +676,10 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="operationId" value={context.operationId ?? ''} />
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
-            <Input id="file-upload" name="file" type="file" required className="h-auto min-h-11 w-full max-w-lg file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:font-medium" disabled={busy} />
+            <FileInput id="file-upload" name="file" required disabled={busy} value={uploadFiles} onValueChange={setUploadFiles} trigger={labels.choose} removeLabel={(fileName) => `${labels.removeFile}: ${fileName}`} className="max-w-lg" />
             {busy ? (
               <>
-                <progress className="h-2 overflow-hidden rounded-full accent-primary w-full max-w-lg" aria-label={labels.progress} />
+                <Progress value={null} className="max-w-lg" aria-label={labels.progress} />
                 <p role="status" aria-live="polite">{labels.uploading}</p>
               </>
             ) : null}
@@ -618,51 +687,95 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               {busy ? labels.uploading : labels.upload}
             </Button>
           </form>
+          </Collapsible>
         </section>
       ) : null}
 
       {context.canRead ? (
         <section aria-labelledby="files-list-heading" className="flex flex-col gap-4">
-          <h2 id="files-list-heading" className="text-xl font-bold">{labels.recent}</h2>
+          <h2 id="files-list-heading" className={headingSectionClass}>{labels.recent}</h2>
 
-          <form method="get" action={pagePath} className="flex flex-col gap-3" aria-label={labels.filterLegend}>
+          {[search.mime, search.min_size, search.max_size].filter((value) => value !== undefined && value !== '').length > 0 ? (
+            <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
+              {search.mime ? (
+                <li className="flex items-center gap-2">
+                  <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
+                    {`${labels.type}: ${search.mime}`}
+                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={hrefFor(pagePath, search, { mime: undefined, page: 1 })} aria-label={`${labels.removeFilter}: ${labels.type}`}>
+                      ×
+                    </a>
+                  </span>
+                </li>
+              ) : null}
+              {search.min_size !== undefined ? (
+                <li className="flex items-center gap-2">
+                  <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
+                    {`${labels.minSize}: ${search.min_size}`}
+                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={hrefFor(pagePath, search, { min_size: undefined, page: 1 })} aria-label={`${labels.removeFilter}: ${labels.minSize}`}>
+                      ×
+                    </a>
+                  </span>
+                </li>
+              ) : null}
+              {search.max_size !== undefined ? (
+                <li className="flex items-center gap-2">
+                  <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
+                    {`${labels.maxSize}: ${search.max_size}`}
+                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={hrefFor(pagePath, search, { max_size: undefined, page: 1 })} aria-label={`${labels.removeFilter}: ${labels.maxSize}`}>
+                      ×
+                    </a>
+                  </span>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
+
+          <form method="get" action={pagePath} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end" aria-label={labels.filterLegend}>
             <div>
               <label htmlFor="file-q" className="block font-medium">{labels.search}</label>
-              <Input
-                id="file-q"
-                name="q"
-                type="search"
-                defaultValue={context.search}
-                className="mt-1 min-h-11 w-full sm:w-auto"
-              />
+              <InputGroup className="mt-1 sm:w-56">
+                <Input
+                  id="file-q"
+                  name="q"
+                  type="search"
+                  defaultValue={context.search}
+                />
+                <InputClear aria-label={labels.clearSearch} />
+              </InputGroup>
             </div>
-            <div className="flex flex-wrap items-end gap-3">
-              <div>
-                <label htmlFor="file-mime" className="block font-medium">{labels.type}</label>
-                <Input id="file-mime" name="mime" type="text" defaultValue={context.mime} className="mt-1 min-h-11 w-full sm:w-auto" />
+            <HiddenInputs fields={[['limit', search.limit !== undefined ? String(search.limit) : undefined]]} />
+            <FilterPanel count={filterCount} labels={{ filters: labels.filters }}>
+              <div className="flex flex-col gap-4 p-4">
+                <div>
+                  <label htmlFor="file-sort" className="block font-medium">{labels.sort}</label>
+                  <Select id="file-sort" name="sort" defaultValue={search.sort ?? ''} items={[{ value: '', label: labels.defaultSort }, ...SORTS.map((value) => ({ value, label: `${sortLabels[value.replace(/^-/, '')]} — ${value.startsWith('-') ? labels.descending : labels.ascending}` }))]} className="mt-1 min-h-11 w-full sm:w-auto" />
+                </div>
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <label htmlFor="file-mime" className="block font-medium">{labels.type}</label>
+                    <Input id="file-mime" name="mime" type="text" defaultValue={context.mime} className="mt-1 min-h-11 w-full sm:w-auto" />
+                  </div>
+                  <div>
+                    <label htmlFor="file-min-size" className="block font-medium">{labels.minSize}</label>
+                    <NumberInput id="file-min-size" name="min_size" min={0} step={1} locale={locale} defaultValue={context.minSize ?? null} incrementLabel={labels.increase} decrementLabel={labels.decrease} className="mt-1 sm:w-40" />
+                  </div>
+                  <div>
+                    <label htmlFor="file-max-size" className="block font-medium">{labels.maxSize}</label>
+                    <NumberInput id="file-max-size" name="max_size" min={0} step={1} locale={locale} defaultValue={context.maxSize ?? null} incrementLabel={labels.increase} decrementLabel={labels.decrease} className="mt-1 sm:w-40" />
+                  </div>
+                  <div>
+                    <label htmlFor="file-match" className="block font-medium">{labels.filterLegend}</label>
+                    <Select id="file-match" name="match" defaultValue={context.match} items={[{ value: 'all', label: labels.matchAll }, { value: 'any', label: labels.matchAny }]} className="mt-1 min-h-11 w-full sm:w-auto" />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
+                  {hasFilters ? (
+                    <a className="underline underline-offset-2 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 })}>{labels.clearFilters}</a>
+                  ) : <span />}
+                  <Button type="submit" className="min-h-11">{labels.apply}</Button>
+                </div>
               </div>
-              <div>
-                <label htmlFor="file-min-size" className="block font-medium">{labels.minSize}</label>
-                <Input id="file-min-size" name="min_size" type="number" min={0} defaultValue={context.minSize ?? ''} className="mt-1 min-h-11 w-full sm:w-40" />
-              </div>
-              <div>
-                <label htmlFor="file-max-size" className="block font-medium">{labels.maxSize}</label>
-                <Input id="file-max-size" name="max_size" type="number" min={0} defaultValue={context.maxSize ?? ''} className="mt-1 min-h-11 w-full sm:w-40" />
-              </div>
-              <div>
-                <label htmlFor="file-match" className="block font-medium">{labels.filterLegend}</label>
-                <NativeSelect id="file-match" name="match" defaultValue={context.match} className="mt-1 min-h-11 w-full sm:w-auto">
-                  <option value="all">{labels.matchAll}</option>
-                  <option value="any">{labels.matchAny}</option>
-                </NativeSelect>
-              </div>
-              <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">{labels.apply}</Button>
-            </div>
-            {hasFilters ? (
-              <p>
-                <a className="underline underline-offset-2" href={pagePath}>{labels.clearFilters}</a>
-              </p>
-            ) : null}
+            </FilterPanel>
           </form>
 
           {context.files.length === 0 ? (
@@ -671,12 +784,12 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 <a className="underline underline-offset-2" href={hrefFor(pagePath, search, { page: 1 })}>{labels.firstPage}</a>
               </EmptyState>
             ) : hasFilters ? (
-              <EmptyState role="status" className={MUTED_TEXT} description={labels.none}>
-                <a className="underline underline-offset-2" href={pagePath}>{labels.clearFilters}</a>
+              <EmptyState role="status" className={MUTED_TEXT} title={labels.noResults} description={labels.noMatches}>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 })}>{search.q && !search.mime && search.min_size === undefined && search.max_size === undefined ? labels.clearSearch : labels.clearFilters}</a>
               </EmptyState>
             ) : (
               <div className="flex flex-col items-center gap-4 px-4 text-center">
-                <h3 className="text-xl font-semibold">{labels.emptyTitle}</h3>
+                <h3 className={headingSectionClass}>{labels.emptyTitle}</h3>
                 <p>{labels.emptyDescription}</p>
                 {context.canUpload ? (
                   <a className={buttonVariants({ className: 'min-h-11' })} href="#file-upload-heading">{labels.upload}</a>
@@ -684,8 +797,10 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               </div>
             )
           ) : (
-            <div className="overflow-x-auto rounded-2xl">
-              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border" aria-label={labels.recent}>
+            <>
+            <p id="files-table-scroll" className="text-sm text-muted-foreground">{labels.tableScroll}</p>
+            <div id="files-table" className="max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.recent} aria-describedby="files-table-scroll" tabIndex={0}>
+              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border ${stickyTableHeadClass}`} aria-label={labels.recent}>
                 <thead>
                   <tr>
                     {table.getHeaderGroups()[0]?.headers.map((header) => {
@@ -699,6 +814,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                           active={sortDir !== undefined}
                           descending={sortDir === 'descending'}
                           sortable={!nonSortable}
+                          className={key === 'size' ? 'text-right tabular-nums' : undefined}
                           href={nonSortable ? undefined : sortHref(key)}
                           ariaLabel={nonSortable ? undefined : labels.sortBy.replace('{name}', label)}
                         >
@@ -706,7 +822,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                         </SortHeaderCell>
                       )
                     })}
-                    <th>{labels.actions}</th>
+                    <th scope="col">{labels.actions}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -715,7 +831,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     return (
                       <tr key={file.id}>
                         {row.getAllCells().map((cell) => (
-                          <td key={cell.id}>
+                          <td key={cell.id} className={cell.column.id === 'size' ? 'text-right tabular-nums [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>
                             <table.FlexRender cell={cell} />
                           </td>
                         ))}
@@ -740,6 +856,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {context.total > 0 ? (
@@ -750,20 +867,15 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               labels={labels}
               navLabel={labels.recent}
               linkClassName="min-h-11 content-center"
-              disabledClassName="pointer-events-none min-h-11 opacity-50"
+              disabledClassName="pointer-events-none min-h-11 text-muted-foreground"
             >
-              <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
+              <form ref={limitFormRef} method="get" action={pagePath} className="ml-auto flex items-end gap-2">
                 <div>
                   <label htmlFor="file-limit" className="block text-sm font-medium">{labels.pageSize}</label>
-                  <NativeSelect id="file-limit" name="limit" defaultValue={String(limit)} className="mt-1 min-h-11">
-                    {[10, 30, 50, 100].map((size) => (
-                      <option key={size} value={size}>{size}</option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="file-limit" name="limit" defaultValue={String(limit)} items={[10, 30, 50, 100].map((size) => ({ value: String(size), label: String(size) }))} className="mt-1 min-h-11" onValueChange={() => { window.setTimeout(() => limitFormRef.current?.requestSubmit(), 0) }} />
                 </div>
+                <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.apply}</button>
                 <HiddenInputs fields={[['q', search.q], ['mime', search.mime], ['min_size', search.min_size !== undefined ? String(search.min_size) : undefined], ['max_size', search.max_size !== undefined ? String(search.max_size) : undefined], ['sort', search.sort], ['match', search.match]]} />
-
-                <Button type="submit" variant="outline" className="min-h-11">{labels.apply}</Button>
               </form>
             </PaginationFooter>
           ) : null}

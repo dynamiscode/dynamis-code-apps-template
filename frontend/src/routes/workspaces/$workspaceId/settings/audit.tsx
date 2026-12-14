@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { RoutePending } from '../../../../lib/route-boundaries'
+import { RoutePending, TableRouteError } from '../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../lib/route-id'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
@@ -7,7 +7,8 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { workspaceAuditHistoryOptions, type WorkspaceAuditHistoryView } from '../../../../server/audit-history'
 import type { AuditHistoryEvent } from '../../../../server/private-ui-types'
-import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { headingPageClass, pageStackClass, textLinkClass, stickyTableHeadClass } from '../../../../lib/table-classes'
 
 // TABLE-26 core-only: capped at 100 recent events, no search params for
 // sort/page/filter exist, so no optional features (and no client row
@@ -20,7 +21,7 @@ const LABELS = withCommonLabels({
     eyebrow: 'Data & activity',
     title: 'Audit history',
     description: 'Shows up to 100 recent workspace events. Payment method IDs are shown; other target IDs, metadata, request details, and source addresses are hidden.',
-    time: 'Time',
+    time: 'Time (UTC)',
     event: 'Event',
     actor: 'Actor',
     authMethod: 'Authentication',
@@ -32,6 +33,7 @@ const LABELS = withCommonLabels({
     scrollHelp: 'Scroll horizontally, or focus the table and use the arrow keys.',
     outcomeSuccess: 'Success',
     outcomeFailure: 'Failed',
+    outcomeDenied: 'Denied',
     categoryName: 'Expense category',
     categoryBefore: 'Previous category name',
     categoryAfter: 'New category name',
@@ -44,7 +46,7 @@ const LABELS = withCommonLabels({
     eyebrow: 'Datos y actividad',
     title: 'Historial de auditoría',
     description: 'Muestra hasta 100 eventos recientes del espacio de trabajo. Se muestran los identificadores de métodos de pago; se ocultan otros identificadores de destino, los metadatos, los detalles de solicitud y las direcciones de origen.',
-    time: 'Hora',
+    time: 'Hora (UTC)',
     event: 'Evento',
     actor: 'Actor',
     authMethod: 'Autenticación',
@@ -56,6 +58,7 @@ const LABELS = withCommonLabels({
     scrollHelp: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
     outcomeSuccess: 'Correcto',
     outcomeFailure: 'Fallido',
+    outcomeDenied: 'Denegado',
     categoryName: 'Categoría de gasto',
     categoryBefore: 'Nombre anterior de la categoría',
     categoryAfter: 'Nuevo nombre de la categoría',
@@ -70,6 +73,7 @@ const LABELS = withCommonLabels({
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/audit')({
   pendingComponent: RoutePending,
+  errorComponent: TableRouteError,
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const, events: [] }
@@ -143,6 +147,7 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
   function outcomeLabel(event: AuditHistoryEvent): string {
     if (event.outcome === 'success') return labels.outcomeSuccess
     if (event.outcome === 'failure') return labels.outcomeFailure
+    if (event.outcome === 'denied') return labels.outcomeDenied
     return event.outcome
   }
 
@@ -227,10 +232,8 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
   }
 
   return (
-    <main>
-      <p className="eyebrow">{labels.eyebrow}</p>
-      <h1 className="text-2xl font-bold wrap-anywhere">{labels.title}</h1>
-      <p className="settings-intro">{labels.description}</p>
+    <main className={pageStackClass}>
+      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
       {events.length > 0 ? (
         <>
           <p id="audit-table-scroll-help">{labels.scrollHelp}</p>
@@ -241,7 +244,7 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
             aria-label={labels.title}
             aria-describedby="audit-table-scroll-help"
           >
-            <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+            <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
               <caption className="sr-only">{labels.title}</caption>
               <thead>
                 <tr>
@@ -260,7 +263,7 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
                       {row.getAllCells().map((cell) => (
                         <td
                           key={cell.id}
-                          className={cell.column.id === 'time' ? undefined : 'max-w-64 whitespace-normal wrap-anywhere'}
+                          className={cell.column.id === 'time' ? 'min-w-40' : 'min-w-32 max-w-64 whitespace-normal wrap-anywhere'}
                         >
                           <table.FlexRender cell={cell} />
                         </td>

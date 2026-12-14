@@ -12,6 +12,7 @@ import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { CardShell, StatePage } from '../../lib/state-page'
+import { Radio, RadioGroup } from '../../components/ui/radio'
 
 
 const LABELS = createLabels({
@@ -224,24 +225,22 @@ function ConsentForm({ labels, scopeLabels, context, csrf }: { labels: Labels; s
             {(field) => (
               <fieldset>
                 <legend className="font-medium">{labels.workspace}</legend>
-                <div className="mt-2 space-y-2">
+                <RadioGroup
+                  name="workspace_id"
+                  required
+                  value={field.state.value}
+                  onValueChange={(next) => field.handleChange(next ?? '')}
+                  onBlur={field.handleBlur}
+                  disabled={submitting}
+                  className="mt-2 space-y-2"
+                >
                   {context.workspaces.map((workspace) => (
-                    <label key={workspace.id} htmlFor={`workspace-${workspace.id}`} className="flex min-h-11 items-center gap-3">
-                      <input
-                        id={`workspace-${workspace.id}`}
-                        type="radio"
-                        name="workspace_id"
-                        value={workspace.id}
-                        required
-                        checked={field.state.value === workspace.id}
-                        onChange={() => field.handleChange(workspace.id)}
-                        onBlur={field.handleBlur}
-                        disabled={submitting}
-                      />
+                    <label key={workspace.id} htmlFor={`workspace-${workspace.id}`} className="flex min-h-11 cursor-pointer items-center gap-3">
+                      <Radio id={`workspace-${workspace.id}`} value={workspace.id} />
                       <span className="break-words">{workspace.name}</span>
                     </label>
                   ))}
-                </div>
+                </RadioGroup>
               </fieldset>
             )}
           </form.AppField>

@@ -1,6 +1,6 @@
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { NativeSelect } from '../../../../components/ui/native-select'
+import { Select } from '../../../../components/ui/select'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
@@ -339,22 +339,9 @@ function NewEngagementPage() {
 
             <div>
               <label htmlFor="engagement-client" className="mt-1 block font-medium">{labels.client}</label>
-              <NativeSelect
-                id="engagement-client" name="client" required
-                value={clientId} disabled={busy || pickerBusy}
-                aria-invalid={fieldErrors.client ? true : undefined}
-                aria-describedby="engagement-create-requirements engagement-client-error"
-                onChange={(event) => setClientId(event.target.value)}
-                className="mt-1 min-h-11 w-full max-w-md"
-              >
-                <option value="">{labels.chooseClient}</option>
-                {selectedOption ? (
-                  <option value={selectedOption.id}>{selectedOption.displayName}</option>
-                ) : null}
-                {picker.clients.map((client) => (
-                  <option key={client.id} value={client.id}>{client.displayName}</option>
-                ))}
-              </NativeSelect>
+              <Select id="engagement-client" name="client" required value={clientId} disabled={busy || pickerBusy} aria-invalid={fieldErrors.client ? true : undefined} aria-describedby="engagement-create-requirements engagement-client-error" onValueChange={(next) => setClientId((typeof next === 'string' ? next : ''))} className="mt-1 min-h-11 w-full max-w-md" items={[{ value: '', label: labels.chooseClient }, ...(selectedOption ? [{ value: String(selectedOption.id), label: selectedOption.displayName }] : []), ...picker.clients.map((client) => (
+                  ({ value: String(client.id), label: client.displayName })
+                ))]} />
               <p id="engagement-client-error" className="mt-1 text-sm text-foreground">
                 {fieldErrors.client ?? ''}
               </p>
@@ -391,7 +378,6 @@ function NewEngagementPage() {
                 >
                   {labels.search}
                 </Button>
-                <noscript><Button type="submit" name="intent" value="search" variant="outline" className="min-h-11">{labels.search}</Button></noscript>
                 {pickerBusy ? (
                   <span id="engagement-client-search-loading" role="status" className="text-sm">{labels.loading}</span>
                 ) : null}
@@ -414,29 +400,15 @@ function NewEngagementPage() {
                       {labels.nextPage}
                     </Button>
                   ) : null}
-                  <noscript>
-                    {hasPrev ? <Button type="submit" name="intent" value="previous" variant="outline" size="sm" className="min-h-11">{labels.previousPage}</Button> : null}
-                    {hasNext ? <Button type="submit" name="intent" value="next" variant="outline" size="sm" className="min-h-11">{labels.nextPage}</Button> : null}
-                  </noscript>
                 </nav>
               ) : null}
             </div>
 
             <div>
               <label htmlFor="engagement-stage" className="mt-1 block font-medium">{labels.stage}</label>
-              <NativeSelect
-                id="engagement-stage" name="stage" required
-                value={stageId} disabled={busy}
-                aria-invalid={fieldErrors.stage ? true : undefined}
-                aria-describedby={fieldErrors.stage ? 'engagement-stage-error' : undefined}
-                onChange={(event) => setStageId(event.target.value)}
-                className="mt-1 min-h-11 w-full max-w-md"
-              >
-                <option value="">{labels.selectStage}</option>
-                {stages.map((stage) => (
-                  <option key={stage.id} value={stage.id}>{stage.name}</option>
-                ))}
-              </NativeSelect>
+              <Select id="engagement-stage" name="stage" required value={stageId} disabled={busy} aria-invalid={fieldErrors.stage ? true : undefined} aria-describedby={fieldErrors.stage ? 'engagement-stage-error' : undefined} onValueChange={(next) => setStageId((typeof next === 'string' ? next : ''))} className="mt-1 min-h-11 w-full max-w-md" items={[{ value: '', label: labels.selectStage }, ...stages.map((stage) => (
+                  ({ value: String(stage.id), label: stage.name })
+                ))]} />
               {fieldErrors.stage ? (
                 <p id="engagement-stage-error" className="mt-1 text-sm text-foreground">{fieldErrors.stage}</p>
               ) : null}
@@ -467,7 +439,6 @@ function NewEngagementPage() {
               <Button type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" className="min-h-11" disabled={busy} onClick={onCancel}>
                 {labels.cancel}
               </Button>
-              <noscript><a href={backHref} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.cancel}</a></noscript>
               {busy ? <span role="status" aria-live="polite" className="text-sm">{labels.saving}</span> : null}
             </div>
           </form>

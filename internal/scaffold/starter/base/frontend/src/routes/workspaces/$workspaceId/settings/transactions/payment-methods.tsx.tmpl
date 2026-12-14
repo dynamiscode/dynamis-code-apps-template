@@ -1,6 +1,7 @@
 import { cardClass } from '../../../../../components/ui/card'
 import { alertVariants } from '../../../../../components/ui/alert'
 import { Input as ShadcnInput } from '../../../../../components/ui/input'
+import { Checkbox } from '../../../../../components/ui/checkbox'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -274,8 +275,8 @@ function WorkspacePaymentMethodsPage() {
                           />
                         </div>
                         <label htmlFor={enabledId} className="flex min-h-11 items-center gap-2">
-                          <input
-                            id={enabledId} name="enabled" type="checkbox"
+                          <Checkbox
+                            id={enabledId} name="enabled"
                             checked={draft.enabled}
                             aria-label={`${labels.enabled} — ${label}`}
                             onChange={(event) =>

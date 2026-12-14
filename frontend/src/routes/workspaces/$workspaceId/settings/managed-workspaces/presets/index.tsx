@@ -8,7 +8,8 @@ import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { managementPresetsOptions, type ManagementPresetsView } from '../../../../../../server/management-presets'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
+import { PageHeader } from '../../../../../../components/PageHeader'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 
 const LABELS = withCommonLabels({
@@ -178,20 +179,14 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
   const roleLabel = labels[context.role]
 
   return (
-    <div className="flex flex-col gap-6">
-      <header>
+    <div className={pageStackClass}>
         <p className="text-sm">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings" params={{ workspaceId }}>{labels.settings}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.settings}</Link>
           {' · '}
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId }}>{labels.managedWorkspaces}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.managedWorkspaces}</Link>
         </p>
-        <h1 className="mt-1 text-2xl font-bold">{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">
-          {context.workspaceName}
-          {roleLabel ? ` · ${roleLabel}` : null}
-        </p>
+        <PageHeader title={labels.title} description={<>{context.workspaceName}{roleLabel ? ` · ${roleLabel}` : null}</>} />
         <p className="mt-2 text-sm opacity-80">{labels.futureOnly}</p>
-      </header>
 
       {context.presetUnavailable ? (
         <section aria-labelledby="preset-unavailable-title">
@@ -199,7 +194,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
             <h2 id="preset-unavailable-title" className="font-semibold">{labels.unavailableTitle}</h2>
             <p>{labels.unavailableBody}</p>
             <p className="mt-1">
-              <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }}>{labels.viewPresets}</Link>
+              <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.viewPresets}</Link>
             </p>
           </Alert>
         </section>
@@ -217,7 +212,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
               return (
                 <li key={preset.key} className="rounded-2xl bg-background p-3">
                   <h3 className="font-semibold">
-                    <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }} search={{ preset: preset.key }} aria-current={selected ? 'true' : undefined}>
+                    <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" activeOptions={{ exact: true, includeSearch: true }} params={{ workspaceId }} search={{ preset: preset.key }} aria-current={selected ? 'true' : undefined}>
                       {preset.name}
                     </Link>
                     {selected ? <Badge variant="secondary" className="ml-2">{labels.selected}</Badge> : null}
@@ -242,7 +237,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
         )}
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
           <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.newInvite}</Link>
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId }}>{labels.applyLink}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.applyLink}</Link>
         </p>
       </section>
     </div>

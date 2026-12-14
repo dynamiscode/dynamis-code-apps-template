@@ -1,6 +1,6 @@
 import { cardClass } from '../../components/ui/card'
 import { alertVariants } from '../../components/ui/alert'
-import { Input as ShadcnInput } from '../../components/ui/input'
+import { PasswordInput } from '../../components/ui/password-input'
 import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
@@ -172,10 +172,9 @@ function ResetForm() {
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
             <label className="flex flex-col mt-4 w-full" htmlFor="password">
               <span className="text-sm pb-1 font-semibold">New password</span>
-              <ShadcnInput
+              <PasswordInput
                 id="password"
                 name="password"
-                type="password"
                 required
                 minLength={12}
                 maxLength={1024}
@@ -199,10 +198,9 @@ function ResetForm() {
 
             <label className="flex flex-col mt-4 w-full" htmlFor="password-confirmation">
               <span className="text-sm pb-1 font-semibold">Confirm new password</span>
-              <ShadcnInput
+              <PasswordInput
                 id="password-confirmation"
                 name="passwordConfirmation"
-                type="password"
                 required
                 maxLength={1024}
                 autoComplete="new-password"

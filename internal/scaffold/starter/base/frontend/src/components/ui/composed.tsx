@@ -1,7 +1,11 @@
-import { useId, type ReactNode } from 'react'
-import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog'
-import { Button, Input, Label, Select } from './atoms'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { Pagination as PaginationPrimitive, PaginationItem, PaginationLink, PaginationList, PaginationNext, PaginationPrevious } from '@ui-sdk/react/pagination'
+import { Button, Input, Label } from './atoms'
+import { Select } from './select'
+import { AlertDialog } from './alert-dialog'
 import { buttonVariants } from './button'
+import { Menu } from './menu'
+import { toaster } from './toast'
 
 type FieldGroupProps = {
   legend: string
@@ -52,9 +56,7 @@ export function SearchFilterBar({ query, searchLabel, onQueryChange, filterLabel
     </div>
     <div className="atom-field">
       <Label htmlFor={`pattern-filter-${id}`}>{filterLabel}</Label>
-      <Select id={`pattern-filter-${id}`} value={filterValue} onChange={event => onFilterChange(event.currentTarget.value)}>
-        {filterOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </Select>
+      <Select id={`pattern-filter-${id}`} value={filterValue} onValueChange={next => onFilterChange(typeof next === 'string' ? next : '')} items={filterOptions} />
     </div>
   </div>
 }
@@ -70,42 +72,51 @@ type ConfirmationDialogProps = {
 }
 
 export function ConfirmationDialog({ open, title, description, confirmLabel, cancelLabel = 'Cancel', onConfirm, onOpenChange }: ConfirmationDialogProps) {
-  return <Dialog open={open} onOpenChange={onOpenChange} closeOnOutsidePress={false}>
-    <DialogBackdrop className="fixed inset-0 z-40 bg-black/45" />
-    <DialogContent className="composed-dialog__box fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 p-6">
-      <DialogTitle>{title}</DialogTitle>
-      <DialogDescription>{description}</DialogDescription>
-      <div className="mt-6 flex justify-end gap-3">
-        <Button variant="secondary" autoFocus onClick={() => onOpenChange(false)}>{cancelLabel}</Button>
-        <Button onClick={() => { onConfirm(); onOpenChange(false) }}>{confirmLabel}</Button>
-      </div>
-    </DialogContent>
-  </Dialog>
+  return <AlertDialog open={open} title={title} description={description} confirmLabel={confirmLabel} cancelLabel={cancelLabel} onConfirm={onConfirm} onOpenChange={onOpenChange} />
 }
 
 type ActionMenuItem = { label: string; onSelect: () => void }
 
 export function ActionMenu({ label = 'Actions', items }: { label?: string; items: ActionMenuItem[] }) {
-  return <details className="composed-menu">
-    <summary className={buttonVariants({ variant: 'outline', className: 'atom-button atom-button--secondary' })}>{label}</summary>
-    <ul className="composed-menu__items m-0 list-none">
-      {items.map(item => <li key={item.label}><button type="button" onClick={event => {
-        const details = event.currentTarget.closest('details')
-        details?.removeAttribute('open')
-        details?.querySelector('summary')?.focus()
-        item.onSelect()
-      }}>{item.label}</button></li>)}
-    </ul>
-  </details>
+  // SDK-009 transform: same {label, items} API onto ui/menu.tsx (Menu, not
+  // TriggerMenu). value reuses item.label, the old <li> key — labels stay
+  // the unique key. SDK Menu owns arrow/typeahead/Esc/outside dismissal and
+  // focus return to the trigger; the old manual details close is gone.
+  // The outline trigger styling (was <summary>) passes through menu's
+  // triggerClassName, merged last after its ghost/sm default.
+  return <Menu
+    trigger={label}
+    triggerClassName={buttonVariants({ variant: 'outline', className: 'atom-button atom-button--secondary' })}
+    items={items.map(item => ({ value: item.label, label: item.label, onSelect: item.onSelect }))}
+  />
 }
 
+// Fires into ui/toast.tsx's toaster on mount (ToastHost renders it in the
+// root); unmount dismisses it. onDismiss forwards every close reason.
 export function Toast({ message, onDismiss }: { message: string; onDismiss: () => void }) {
-  return <div className="composed-toast" role="status" aria-live="polite" aria-atomic="true">
-    <div className="composed-toast__alert flex items-center gap-2 rounded-sm p-3">
-      <span>{message}</span>
-      <Button variant="quiet" aria-label="Dismiss notification" onClick={onDismiss}>Dismiss</Button>
-    </div>
-  </div>
+  const dismissRef = useRef(onDismiss)
+  useEffect(() => {
+    dismissRef.current = onDismiss
+  })
+  const toastId = useId().replaceAll(':', '')
+  useEffect(() => {
+    let unmounted = false
+    const id = toaster({
+      id: toastId,
+      title: message,
+      cancel: { label: 'Dismiss' },
+      onDismiss: () => {
+        if (!unmounted) dismissRef.current()
+      },
+    })
+    return () => {
+      unmounted = true
+      toaster.dismiss(id)
+    }
+    // Mount-only, like the old presentational contract's lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toastId])
+  return null
 }
 
 export function EmptyState({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
@@ -146,14 +157,24 @@ export function ResponsiveDataView<T>({ caption, rows, columns, rowKey, cardTitl
 }
 
 export function Pagination({ page, pageCount, onPageChange }: { page: number; pageCount: number; onPageChange: (page: number) => void }) {
-  return <nav className="composed-pagination" aria-label="Example record pages">
+  const stepClass = (disabled = false) =>
+    buttonVariants({ variant: 'secondary', className: `atom-button atom-button--secondary${disabled ? ' cursor-not-allowed opacity-50 saturate-50' : ''}` })
+  return <PaginationPrimitive aria-label="Example record pages" className="composed-pagination" page={page} pageCount={pageCount} onPageChange={nextPage => onPageChange(nextPage)}>
     <span>Page {page} of {pageCount}</span>
     <div className="composed-pagination__controls flex gap-1" aria-label="Pagination controls">
-      <Button variant="secondary" aria-label="Previous page" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>Previous</Button>
-      <Button variant="secondary" aria-current="page">{page}</Button>
-      <Button variant="secondary" aria-label="Next page" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>Next</Button>
+      <PaginationList className="m-0 flex gap-1 p-0">
+        <PaginationItem>
+          <PaginationPrevious aria-label="Previous page" className={state => stepClass(state.disabled)}>Previous</PaginationPrevious>
+        </PaginationItem>
+        <PaginationItem>
+          <PaginationLink page={page} className={stepClass()} />
+        </PaginationItem>
+        <PaginationItem>
+          <PaginationNext aria-label="Next page" className={state => stepClass(state.disabled)}>Next</PaginationNext>
+        </PaginationItem>
+      </PaginationList>
     </div>
-  </nav>
+  </PaginationPrimitive>
 }
 
 export function FormActionBar({ children }: { children: ReactNode }) {

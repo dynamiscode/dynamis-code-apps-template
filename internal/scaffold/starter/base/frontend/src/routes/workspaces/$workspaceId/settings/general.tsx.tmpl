@@ -1,6 +1,6 @@
 import { cardClass } from '../../../../components/ui/card'
 import { alertVariants } from '../../../../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Select as ShadcnSelect } from '../../../../components/ui/select'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
@@ -225,20 +225,9 @@ function WorkspaceGeneralSettingsPage() {
             <input type="hidden" name="csrf" value={csrfToken} />
             <input type="hidden" name="operation" value="locale" />
             <label htmlFor="workspace-locale" className="mt-4 block font-medium">{labels.language}</label>
-            <ShadcnNativeSelect
-              id="workspace-locale"
-              name="locale"
-              value={choice}
-              disabled={!general.canManage}
-              onChange={(event) => setChoice(event.target.value as WorkspaceLocale)}
-              aria-describedby={localeError ? 'workspace-locale-help workspace-locale-error' : 'workspace-locale-help'}
-              aria-invalid={localeError ? true : undefined}
-              className="mt-1 min-h-11 w-full max-w-md"
-            >
-              {LOCALES.map((value) => (
-                <option key={value || 'choose'} value={value}>{localeOptionLabel(value)}</option>
-              ))}
-            </ShadcnNativeSelect>
+            <ShadcnSelect id="workspace-locale" name="locale" value={choice} disabled={!general.canManage} onValueChange={(next) => setChoice((typeof next === 'string' ? next : '') as WorkspaceLocale)} aria-describedby={localeError ? 'workspace-locale-help workspace-locale-error' : 'workspace-locale-help'} aria-invalid={localeError ? true : undefined} className="mt-1 min-h-11 w-full max-w-md" items={[...LOCALES.map((value) => (
+                ({ value: String(value), label: localeOptionLabel(value) })
+              ))]} />
             {localeError ? <p id="workspace-locale-error" className="mt-1 text-sm">{localeError}</p> : null}
             {general.canManage ? (
               <button type="submit" disabled={savingLocale} className={buttonVariants({ variant: 'default', className: 'mt-6 min-h-11 w-full sm:w-auto' })}>{savingLocale ? labels.saving : labels.save}</button>
@@ -275,30 +264,13 @@ function WorkspaceGeneralSettingsPage() {
               <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
                 <div>
                   <label htmlFor="workspace-notification-type" className="block font-medium">{labels.notificationType}</label>
-                  <ShadcnNativeSelect
-                    id="workspace-notification-type"
-                    name="notification_type"
-                    value={notificationKind}
-                    onChange={(event) => setNotificationKind(event.target.value as NotificationKind)}
-                    className="mt-1 min-h-11 w-full sm:w-auto"
-                  >
-                    {NOTIFICATION_KINDS.map((kind) => (
-                      <option key={kind} value={kind}>{notificationLabel(kind)}</option>
-                    ))}
-                  </ShadcnNativeSelect>
+                  <ShadcnSelect id="workspace-notification-type" name="notification_type" value={notificationKind} onValueChange={(next) => setNotificationKind((typeof next === 'string' ? next : '') as NotificationKind)} className="mt-1 min-h-11 w-full sm:w-auto" items={[...NOTIFICATION_KINDS.map((kind) => (
+                      ({ value: String(kind), label: notificationLabel(kind) })
+                    ))]} />
                 </div>
                 <div>
                   <label htmlFor="workspace-notification-enabled" className="block font-medium">{labels.notificationDelivery}</label>
-                  <ShadcnNativeSelect
-                    id="workspace-notification-enabled"
-                    name="enabled"
-                    value={notificationEnabled ? 'true' : 'false'}
-                    onChange={(event) => setNotificationEnabled(event.target.value === 'true')}
-                    className="mt-1 min-h-11 w-full sm:w-auto"
-                  >
-                    <option value="true">{labels.enabled}</option>
-                    <option value="false">{labels.disabled}</option>
-                  </ShadcnNativeSelect>
+                  <ShadcnSelect id="workspace-notification-enabled" name="enabled" value={notificationEnabled ? 'true' : 'false'} onValueChange={(next) => setNotificationEnabled((typeof next === 'string' ? next : '') === 'true')} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: 'true', label: labels.enabled }, { value: 'false', label: labels.disabled }]} />
                 </div>
               </div>
               {notificationError ? <p id="workspace-notification-error" className="mt-1 text-sm">{notificationError}</p> : null}

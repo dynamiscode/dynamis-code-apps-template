@@ -158,7 +158,8 @@ func (h *Handler) engagementsListContext(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	ctx := r.Context()
-	principal, err := h.identity.Authorize(ctx, session.UserID, workspaceID, identity.Permission("engagements:read"))
+	secret, _ := sessionSecret(r)
+	principal, err := h.identity.AuthenticateSessionForWorkspace(ctx, secret, workspaceID, identity.Permission("engagements:read"))
 	if err != nil {
 		status, code := http.StatusNotFound, "engagements-not-found"
 		if h.workspaceExportIsMember(r, session.UserID, workspaceID) {
@@ -225,8 +226,8 @@ func (h *Handler) engagementsListContext(w http.ResponseWriter, r *http.Request)
 	for _, member := range memberList {
 		result.Members = append(result.Members, engagementMemberJSON{ID: member.UserID, Email: member.Email})
 	}
-	if _, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "engagements:create"); err == nil {
-		result.CanCreate = true
+	if plan, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "engagements:create"); err == nil {
+		result.CanCreate = plan.Allows(identity.ResourceAttributes{})
 	}
 	if _, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, identity.Permission("engagement_stages:read")); err == nil {
 		result.CanReadStages = true
@@ -278,7 +279,8 @@ func (h *Handler) bulkMoveEngagements(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	principal, err := h.identity.Authorize(r.Context(), session.UserID, workspaceID, identity.Permission("engagements:update"))
+	secret, _ := sessionSecret(r)
+	principal, err := h.identity.AuthenticateSessionForWorkspace(r.Context(), secret, workspaceID, identity.Permission("engagements:update"))
 	if err != nil {
 		status, code := http.StatusNotFound, "engagements-not-found"
 		if h.workspaceExportIsMember(r, session.UserID, workspaceID) {

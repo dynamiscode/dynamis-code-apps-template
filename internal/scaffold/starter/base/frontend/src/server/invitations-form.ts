@@ -1,4 +1,5 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
+import { invitationFieldErrors } from '../lib/invitation-errors'
 import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { CreateWorkspaceInvitationRequest, ShellContext, WorkspaceInvitationResult, WorkspaceInvitationValidationProblem, WorkspaceInvitationsContext } from './private-ui-types'
@@ -63,7 +64,7 @@ export const handleInvitationsForm = createServerOnlyFn(async (request: Request,
       if (contextResponse?.ok) {
         const context: WorkspaceInvitationsContext = await contextResponse.json()
         if (context.canCreate) {
-          const fields = problem?.fields ?? {}
+          const fields = invitationFieldErrors(problem, es ? 'es' : 'en')
           const fieldError = (name: string) => fields[name] ? `<p role="alert">${escapeHTML(fields[name])}</p>` : ''
           const roles = context.roles.map((entry) => `<label><input type="checkbox" name="role_ids" value="${escapeHTML(entry.id)}"${roleIds.includes(entry.id) ? ' checked' : ''}> ${escapeHTML(entry.name)}</label>`).join(' ')
           const replacements = context.canRead && context.canDelete ? `<label>${t('Replace a pending invitation', 'Reemplazar una invitación pendiente')} <select name="replace_invitation_id"><option value="">${t('Do not replace an invitation', 'No reemplazar una invitación')}</option>${context.invitations.filter((item) => item.status === 'pending').map((item) => `<option value="${escapeHTML(item.id)}"${item.id === replaceId ? ' selected' : ''}>${escapeHTML(item.email)}</option>`).join('')}</select></label><p>${t('Enter the same email. The old link will stop working.', 'Introduce el mismo correo. El enlace anterior dejará de funcionar.')}</p>` : ''

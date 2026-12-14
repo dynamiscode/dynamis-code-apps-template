@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	actionTimeout = 15 * time.Second
-	waitTimeout   = 5 * time.Second
-	runTimeout    = 15 * time.Minute
+	actionTimeout     = 15 * time.Second
+	waitTimeout       = 5 * time.Second
+	navigationTimeout = 15 * time.Second
+	runTimeout        = 15 * time.Minute
 )
 
 // errUsage marks a misconfigured invocation, which exits with status 2.
@@ -183,13 +184,20 @@ func (b *browser) waitFor(selector string) error {
 
 // waitUntil polls a page expression for up to waitTimeout.
 func (b *browser) waitUntil(expr string) error {
-	deadline := time.Now().Add(waitTimeout)
+	return b.waitUntilTimeout(expr, waitTimeout)
+}
+
+// waitUntilTimeout polls a page expression for up to timeout. Navigation
+// waits (sign-in redirect under vite-dev on CI) pass navigationTimeout;
+// instant DOM/focus polls keep the shorter waitTimeout default.
+func (b *browser) waitUntilTimeout(expr string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
 	for {
 		if ok, err := eval[bool](b, expr); err == nil && ok {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out after %s waiting for %s", waitTimeout, expr)
+			return fmt.Errorf("timed out after %s waiting for %s", timeout, expr)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

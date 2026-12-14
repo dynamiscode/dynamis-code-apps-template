@@ -11,9 +11,13 @@ import { Alert } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button, buttonVariants } from '../components/ui/button'
 import { RoutePending } from '../lib/route-boundaries'
-import { createLabels, useLocale, formatDateTimeMedium, type Locale } from '../lib/locale'
+import { createLabels, useLocale, formatDateTimeMedium, intlLocale, type Locale } from '../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../lib/auth-redirects'
-import { headingPageClass, eyebrowClass, headingSectionClass } from '../lib/table-classes'
+import { pageStackClass } from '../lib/table-classes'
+import { PageHeader } from '../components/PageHeader'
+import { EmptyState } from '../lib/empty-state'
+import { Tooltip } from '../components/ui/tooltip'
+import { Bell } from 'lucide-react'
 
 
 const LABELS = createLabels({
@@ -96,6 +100,21 @@ export const Route = createFileRoute('/notifications')({
 
 function formatDate(locale: Locale, iso: string): string {
   return formatDateTimeMedium(locale, iso)
+}
+
+// §2.19: relative visible timestamp, absolute in `title`; ≥30d (or an
+// unparseable/future date) stays absolute. Client-only via `hydrated`
+// gate at call site so SSR/no-JS markup keeps the absolute string.
+function formatRelative(locale: Locale, iso: string): string {
+  const parsed = new Date(iso)
+  if (Number.isNaN(parsed.getTime())) return formatDate(locale, iso)
+  const diffSeconds = Math.max(0, Math.floor((Date.now() - parsed.getTime()) / 1000))
+  if (diffSeconds >= 30 * 24 * 60 * 60) return formatDate(locale, iso)
+  const rtf = new Intl.RelativeTimeFormat(intlLocale(locale), { numeric: 'auto' })
+  if (diffSeconds >= 24 * 60 * 60) return rtf.format(-Math.floor(diffSeconds / (24 * 60 * 60)), 'day')
+  if (diffSeconds >= 60 * 60) return rtf.format(-Math.floor(diffSeconds / (60 * 60)), 'hour')
+  if (diffSeconds >= 60) return rtf.format(-Math.floor(diffSeconds / 60), 'minute')
+  return rtf.format(-diffSeconds, 'second')
 }
 
 
@@ -246,12 +265,8 @@ function NotificationsPage() {
   const emptyTitle = filter === 'unread' ? labels.emptyUnread : filter === 'read' ? labels.emptyRead : labels.emptyAll
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <p className={eyebrowClass}>{labels.eyebrow}</p>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1">{labels.description}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
 
       <p className="flex w-fit items-center gap-3 rounded-lg border border-input bg-background px-3 py-2 text-sm" role="status">
         <span>{labels.unread}</span>
@@ -275,6 +290,7 @@ function NotificationsPage() {
             <Link
               key={item.value}
               to="/notifications"
+              activeOptions={{ exact: true, includeSearch: true }}
               search={{ filter: item.value, page: 1 }}
               aria-current={filter === item.value ? 'page' : undefined}
               className={buttonVariants({ variant: filter === item.value ? 'secondary' : 'outline', size: 'sm' })}
@@ -286,22 +302,29 @@ function NotificationsPage() {
       </nav>
 
       {notifications.length === 0 ? (
-        <section aria-labelledby="notifications-empty-title" className="rounded-lg border border-input border-l-4 border-l-primary bg-background p-5 shadow-xl">
-          <h2 id="notifications-empty-title" className={headingSectionClass}>{emptyTitle}</h2>
-          <p className="mt-1">{labels.emptyDescription}</p>
-          <p className="mt-3">
-            <Link to="/account" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'h-auto whitespace-normal py-2 text-center' })}>{labels.managePreferences}</Link>
-          </p>
-        </section>
+        <EmptyState
+          as="section"
+          className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center"
+          title={<><Bell size={32} aria-hidden className="mx-auto mb-4 text-text-muted" />{emptyTitle}</>}
+          description={labels.emptyDescription}
+        >
+          <Link to="/account" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.managePreferences}</Link>
+        </EmptyState>
       ) : (
         <>
         <ul className="flex flex-col gap-4">
           {notifications.map((notification) => (
-            <li key={notification.id} className="rounded-lg border border-input bg-background p-5 shadow-xl">
+            <li
+              key={notification.id}
+              className={notification.read
+                ? 'rounded-lg border border-border bg-surface p-5 text-text-muted shadow-card'
+                : 'rounded-lg border border-border bg-surface-raised p-5 shadow-card'}
+            >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-3">
-                    <h2 className="text-lg font-semibold break-words">{notification.title}</h2>
+                    {!notification.read ? <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" /> : null}
+                    <h2 className={`text-lg break-words ${notification.read ? 'font-medium' : 'font-semibold'}`}>{notification.title}</h2>
                     {notification.read ? (
                       <Badge variant="outline">{labels.read}</Badge>
                     ) : (
@@ -315,8 +338,12 @@ function NotificationsPage() {
                   ) : notification.body ? (
                     <p className="mt-2 break-words">{notification.body}</p>
                   ) : null}
-                  <p className="mt-2 text-sm opacity-70">
-                    <time dateTime={notification.createdAt}>{formatDate(locale, notification.createdAt)}</time>
+                  <p className="mt-2 text-sm text-text-muted">
+                    <Tooltip label={formatDate(locale, notification.createdAt)}>
+                      <time dateTime={notification.createdAt}>
+                        {hydrated ? formatRelative(locale, notification.createdAt) : formatDate(locale, notification.createdAt)}
+                      </time>
+                    </Tooltip>
                   </p>
                 </div>
                 {!notification.read ? (
@@ -337,7 +364,7 @@ function NotificationsPage() {
           ))}
         </ul>
         {hydrated && atCap && infiniteQuery.hasNextPage ? (
-          <p className="text-sm opacity-70">{labels.capNotice}</p>
+          <p className="text-sm text-text-muted">{labels.capNotice}</p>
         ) : null}
         {hydrated && infiniteQuery.hasNextPage && !atCap ? (
           <div>
@@ -373,7 +400,7 @@ function NotificationsPage() {
           ) : (
             <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none opacity-50' })} aria-disabled="true">{labels.next}</span>
           )}
-          <span className="text-sm opacity-70">({total})</span>
+          <span className="text-sm text-text-muted tabular-nums">({total})</span>
         </nav>
       ) : null}
     </div>

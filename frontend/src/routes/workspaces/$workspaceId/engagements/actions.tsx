@@ -1,9 +1,9 @@
 import { Alert } from '../../../../components/ui/alert'
-import { NativeSelect } from '../../../../components/ui/native-select'
+import { Combobox } from '../../../../components/ui/combobox'
 import { Panel } from '../../../../components/ui/panel'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useState, type FormEvent } from 'react'
-import { useAppForm } from '../../../../lib/app-form'
+import { DateField, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -36,7 +36,7 @@ const LABELS = createLabels({
   complete: 'Complete', reopen: 'Reopen',
   emptyUrgent: 'No urgent actions. Review upcoming or undated work.',
   empty: 'No actions match these filters.', clearFilters: 'Clear filters',
-  previous: 'Previous', next: 'Next', pagination: 'Action queue pages',
+  previous: 'Previous', next: 'Next', pagination: 'Action queue pages', currentPage: 'Page {page}',
   queueLabel: 'Action queue filters',
   savedCompleted: 'Action completed.', savedRescheduled: 'Action rescheduled.', savedReopened: 'Action reopened.',
   stale: 'This action changed or is no longer available. Refresh the queue and try again.',
@@ -59,7 +59,7 @@ const LABELS = createLabels({
   complete: 'Completar', reopen: 'Reabrir',
   emptyUrgent: 'No hay acciones urgentes. Revisa las próximas o las que no tienen fecha.',
   empty: 'No hay acciones que coincidan con estos filtros.', clearFilters: 'Borrar filtros',
-  previous: 'Anterior', next: 'Siguiente', pagination: 'Páginas de la cola de acciones',
+  previous: 'Anterior', next: 'Siguiente', pagination: 'Páginas de la cola de acciones', currentPage: 'Página {page}',
   queueLabel: 'Filtros de la cola de acciones',
   savedCompleted: 'Acción completada.', savedRescheduled: 'Acción reprogramada.', savedReopened: 'Acción reabierta.',
   stale: 'Esta acción cambió o ya no está disponible. Actualiza la cola e inténtalo de nuevo.',
@@ -197,11 +197,10 @@ function RescheduleForm({ engagementId, version, initialDueDate, actionText, csr
       <input type="hidden" name="owner" value={owner} />
       <input type="hidden" name="page" value={page} />
       <form.AppField name="dueDate">
-        {(field) => (
-          <field.TextField
+        {() => (
+          <DateField
             id={`reschedule-${engagementId}`}
             name="dueDate"
-            type="date"
             label={`${labels.rescheduleDate}: ${actionText}`}
             labelClassName="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none"
             className="min-h-11 w-full sm:w-48"
@@ -339,20 +338,9 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         <input type="hidden" name="filter" value={search.filter} />
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none">
           {labels.owner}
-          <NativeSelect
-            name="owner"
-            className="min-h-11 w-full sm:w-56"
-            value={ownerDraft}
-            onChange={(event) => setOwnerDraft(event.target.value)}
-          >
-            <option value="">{labels.all}</option>
-            <option value="unassigned">{labels.unassigned}</option>
-            {(queue?.members ?? []).map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.email}
-              </option>
-            ))}
-          </NativeSelect>
+          <Combobox name="owner" className="min-h-11 w-full sm:w-56" value={ownerDraft} onValueChange={(next) => setOwnerDraft((typeof next === 'string' ? next : ''))} items={[{ value: '', label: labels.all }, { value: 'unassigned', label: labels.unassigned }, ...(queue?.members ?? []).map((member) => (
+              ({ value: String(member.id), label: member.email })
+            ))]} />
         </label>
         <Button type="submit" className="min-h-11">
           {labels.apply}

@@ -1,4 +1,4 @@
-import { Input as ShadcnInput } from '../../../../../components/ui/input'
+import { FileInput } from '../../../../../components/ui/file-input'
 import { alertVariants } from '../../../../../components/ui/alert'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
@@ -24,6 +24,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     download: 'Download',
     addVersion: 'Add a version',
     choose: 'File',
+    removeFile: 'Remove',
     upload: 'Upload file',
     uploading: 'Uploading file…',
     success: 'Upload complete.',
@@ -55,6 +56,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     download: 'Descargar',
     addVersion: 'Añadir una versión',
     choose: 'Archivo',
+    removeFile: 'Quitar',
     upload: 'Cargar archivo',
     uploading: 'Subiendo archivo…',
     success: 'Carga completada.',
@@ -290,7 +292,7 @@ function FileVersionsPage() {
             <input type="hidden" name="csrf" value={csrf} />
             {data.context.operationId ? <input type="hidden" name="operationId" value={data.context.operationId} /> : null}
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
-            <ShadcnInput id="file-upload" name="file" type="file" required className="w-full max-w-lg" disabled={busy} />
+            <FileInput id="file-upload" name="file" required trigger={labels.choose} removeLabel={(fileName) => `${labels.removeFile}: ${fileName}`} disabled={busy} className="max-w-lg" />
             <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 self-start' })} disabled={busy} aria-busy={busy}>
               {busy ? labels.uploading : labels.upload}
             </button>

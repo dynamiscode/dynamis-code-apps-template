@@ -2,7 +2,7 @@ import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '../../lib/utils'
 
-const panelVariants = cva('flex flex-col rounded-2xl bg-background shadow-xl', {
+const panelVariants = cva('flex flex-col rounded-lg border border-border bg-card shadow-card', {
   variants: {
     padding: {
       p5: 'p-5',
