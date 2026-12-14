@@ -33,7 +33,7 @@ import {
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
-import { SelectField, NumberField, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { NativeSelectField, NumberField, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 
 
 const LABELS = withCommonLabels({
@@ -273,7 +273,10 @@ function MemberRoleForm({ member, labels, csrfToken, pagePath, onRoleChange }: {
       <input type="hidden" name="member_id" value={member.id} />
       <form.AppField name="role">
         {(field) => (
-          <SelectField id={`role-${member.id}`} name="role" label={labels.adminStatus} labelClassName="block text-sm font-medium" className="mt-1 min-h-11 w-full" items={[{ value: 'admin', label: labels.admin }, { value: 'member', label: labels.member }]} />
+          <NativeSelectField id={`role-${member.id}`} name="role" label={labels.adminStatus} labelClassName="block text-sm font-medium" className="mt-1 min-h-11 w-full">
+            <option value="admin">{labels.admin}</option>
+            <option value="member">{labels.member}</option>
+          </NativeSelectField>
         )}
       </form.AppField>
       <fieldset className="mt-3">

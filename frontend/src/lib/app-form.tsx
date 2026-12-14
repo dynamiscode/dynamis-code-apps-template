@@ -12,6 +12,7 @@ import { Select, type SelectProps } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
 import { TimeInput, type TimeInputProps } from '../components/ui/time-input'
 import { DateInput, type DateInputProps } from '../components/ui/date-input'
+import { controlClass, focusRingClass } from '../components/ui/class-names'
 
 const { fieldContext, useFieldContext, formContext, useFormContext } = createFormHookContexts()
 
@@ -174,6 +175,33 @@ function SelectField({ label, labelClassName = 'mt-4 block font-medium', help, h
           aria-describedby={ariaDescribedBy}
           className={className}
         />
+      )}
+    </FieldChrome>
+  )
+}
+
+type NativeSelectFieldProps = FieldChromeProps &
+  Omit<ComponentProps<'select'>, 'id' | 'name' | 'value' | 'onChange' | 'onBlur' | 'defaultValue'> & { children: ReactNode }
+
+/** Native select for WebMCP-driven forms: tool preparation sets a visible named control, but the SDK select's named control is hidden. */
+function NativeSelectField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, children, ...props }: NativeSelectFieldProps) {
+  const field = useFieldContext<string>()
+  return (
+    <FieldChrome field={field} label={label} labelClassName={labelClassName} help={help} helpId={helpId} helpBeforeLabel={helpBeforeLabel} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']}>
+      {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) => (
+        <select
+          {...props}
+          id={id}
+          name={name}
+          value={field.state.value ?? ''}
+          onChange={(event) => field.handleChange(event.target.value)}
+          onBlur={field.handleBlur}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          className={`${controlClass} ${focusRingClass} ${className ?? ''}`}
+        >
+          {children}
+        </select>
       )}
     </FieldChrome>
   )
@@ -638,4 +666,4 @@ export const { useAppForm } = createFormHook({
   formComponents: { SubmitButton },
 })
 
-export { SubmitButton, TextField, TextareaField, CheckboxField, PasswordField, SelectField, ComboboxField, NumberField, TimeField, DateField }
+export { SubmitButton, TextField, TextareaField, CheckboxField, PasswordField, SelectField, NativeSelectField, ComboboxField, NumberField, TimeField, DateField }

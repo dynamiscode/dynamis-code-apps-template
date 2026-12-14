@@ -553,7 +553,10 @@ function WorkspaceMembersPage() {
                             <label htmlFor={`role-${member.id}`} className="block text-sm font-medium">
                               {labels.adminStatus}
                             </label>
-                            <ShadcnSelect id={`role-${member.id}`} name="role" defaultValue={member.role === 'admin' ? 'admin' : 'member'} className="mt-1 min-h-11 w-full" items={[{ value: 'admin', label: labels.admin }, { value: 'member', label: labels.member }]} />
+                            <select id={`role-${member.id}`} name="role" defaultValue={member.role === 'admin' ? 'admin' : 'member'} className="mt-1 min-h-11 w-full rounded-sm border border-input bg-surface px-3 py-2 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50">
+                              <option value="admin">{labels.admin}</option>
+                              <option value="member">{labels.member}</option>
+                            </select>
                             <fieldset className="mt-3">
                               <legend className="text-sm">{labels.adminChangeConsequence}</legend>
                               <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
