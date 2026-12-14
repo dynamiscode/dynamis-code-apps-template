@@ -257,8 +257,8 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
       <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
         <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]" />
         <div className="relative flex flex-col gap-2">
-          <p><Link className="text-sm font-medium text-primary underline underline-offset-2" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
-          <p className="text-xs font-semibold tracking-wide text-primary uppercase">{labels.eyebrow}</p>
+          <p><Link className="text-sm font-medium text-[oklch(76%_0.17_76)] underline underline-offset-2" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+          <p className="text-xs font-semibold tracking-wide text-[oklch(76%_0.17_76)] uppercase">{labels.eyebrow}</p>
           <h1 className={`${headingPageClass} wrap-anywhere`}>{context.webhookName}</h1>
         </div>
       </section>
