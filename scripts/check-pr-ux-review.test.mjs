@@ -118,6 +118,10 @@ test("revision updates validate actual commits and preserve review evidence", ()
     { name: "missing evidence", changes: { "internal/example_test.go": "updated" }, noEvidence: true },
     { name: "duplicate update", changes: { "internal/example_test.go": "updated" }, duplicate: true },
     { name: "visual change later reverted", changes: { "internal/view.html": "updated" }, revert: true },
+    { name: "nonvisual merge", changes: { "internal/example_test.go": "updated" }, mergeChanges: { "scripts/ui-sdk-verify.mjs": "updated" }, passes: true },
+    { name: "visual merge", changes: { "internal/example_test.go": "updated" }, mergeChanges: { "internal/view.html": "updated" } },
+    { name: "visual merge later reverted", changes: { "internal/example_test.go": "updated" }, mergeChanges: { "internal/view.html": "updated" }, mergeRevert: true },
+    { name: "visual merge resolution", changes: { "internal/example_test.go": "updated" }, mergeChanges: { "scripts/ui-sdk-verify.mjs": "updated" }, mergeResolution: true },
   ];
   for (const scenario of cases) {
     const dir = mkdtempSync(join(tmpdir(), "ux-review-"));
@@ -140,6 +144,7 @@ test("revision updates validate actual commits and preserve review evidence", ()
       git("add", ".");
       git("commit", "-qm", "reviewed");
       const base = git("rev-parse", "HEAD");
+      if (scenario.mergeChanges) git("branch", "side");
       for (const [path, content] of Object.entries(scenario.changes)) put(path, content);
       git("add", "-A");
       git("commit", "-qm", "update");
@@ -147,6 +152,24 @@ test("revision updates validate actual commits and preserve review evidence", ()
         put("internal/view.html", "original");
         git("add", ".");
         git("commit", "-qm", "revert visual change");
+      }
+      if (scenario.mergeChanges) {
+        git("switch", "-q", "side");
+        for (const [path, content] of Object.entries(scenario.mergeChanges)) put(path, content);
+        git("add", "-A");
+        git("commit", "-qm", "side update");
+        if (scenario.mergeRevert) {
+          put("internal/view.html", "original");
+          git("add", ".");
+          git("commit", "-qm", "revert visual change");
+        }
+        git("switch", "-q", "-");
+        git("merge", "--no-ff", "--no-commit", "side");
+        if (scenario.mergeResolution) {
+          put("internal/view.html", "modified during merge");
+          git("add", ".");
+        }
+        git("commit", "-qm", "merge");
       }
       const head = scenario.unrelated
         ? git("commit-tree", git("rev-parse", "HEAD^{tree}"), "-m", "unrelated")

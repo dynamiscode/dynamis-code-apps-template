@@ -25,7 +25,7 @@ and checks every intervening commit. Eligible added or modified paths are Go
 `*_test.go` files, JavaScript test files under `scripts/`, GitHub workflow
 files, `.githooks/pre-push`, `Makefile`, `docs/*.md` (direct children only),
 `scripts/scaffold-smoke.sh`, `scripts/webmcp-smoke.sh`,
-`scripts/check-pr-ux-review.mjs`, and Go files in
+`scripts/check-pr-ux-review.mjs`, `scripts/ui-sdk-verify.mjs`, and Go files in
 these backend packages:
 
 `internal/{catalog,clients,currency,engagement,files,identity,intake,jobs,portability,scheduling,transactions}/`
@@ -34,7 +34,8 @@ and `internal/platform/{backup,database,id,mail,maintenance,secretbox,sourceaudi
 Backend Go paths containing `config`, `migrat`, `render`, `templ`, `locale`,
 `i18n`, `frontend`, `browser`, `handler`, `view`, `route`, `html`, or a `ui`
 path or filename component are excluded. Unknown paths, other production files,
-renames, deletions, and merges require a full review.
+renames, and deletions require a full review. A merge can retain the review only
+when every intervening commit and the merge resolution meet these same rules.
 
 The reason must explain why the actual changes have no user-facing effect.
 Backend paths alone do not prove that: if changes affect rendered or interactive
