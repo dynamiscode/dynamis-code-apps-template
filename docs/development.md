@@ -83,6 +83,15 @@ in-process S3-compatible endpoint. Set `S3_CONFORMANCE_ENDPOINT` and
 
 Browser tests should wait for application-managed focus before sending keyboard input. Treat fixture rendering canceled by a client navigation as a canceled request, not a rendering failure.
 
+For manual table verification, run `node scripts/table-browser-fixture.mjs`
+once and reuse its printed origin for all checks. One owner starts and stops the
+stack; coordinate access instead of starting parallel stacks on the same host.
+Use the exact printed origin in a separate browser profile or context to avoid
+sharing cookies and storage with another run. The fixture uses a private
+temporary database, storage, and Vite cache. Stop it with Ctrl-C to terminate its
+services and remove that data. Run `node --test scripts/table-browser-fixture.test.mjs`
+for its focused cleanup and isolation checks.
+
 Ordinary features stay vertical: application behavior first, transport
 adapters second. Reuse shared authorization, Problem Details, audit,
 telemetry, and rendering code. Add no optional capability until its trigger in

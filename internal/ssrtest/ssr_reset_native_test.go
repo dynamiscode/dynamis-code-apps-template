@@ -83,12 +83,25 @@ func TestSSRPasswordResetNative(t *testing.T) {
 					enter("#password-confirmation", "reset-mismatch-fixture-456")
 					click(t, tab, `form button[type="submit"]`)
 					eventually(t, tab, `document.body.textContent.includes('The passwords do not match.')`, "reset mismatch did not show recovery")
+					if mode == "before-hydration" && eval[bool](t, tab, `Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))`) {
+						t.Fatal("reset recovery form hydrated before submission")
+					}
 					enter("#password", "reset-password-fixture-123")
 					enter("#password-confirmation", "reset-password-fixture-123")
+					if !eval[bool](t, tab, fmt.Sprintf(`document.querySelector('#password').value === %s && document.querySelector('#password-confirmation').value === %s`, jsString("reset-password-fixture-123"), jsString("reset-password-fixture-123"))) {
+						t.Fatal("reset fields did not contain the entered password")
+					}
+					if mode == "before-hydration" && eval[bool](t, tab, `Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))`) {
+						t.Fatal("reset recovery form hydrated during input")
+					}
 					click(t, tab, `form button[type="submit"]`)
 					eventually(t, tab, `location.pathname === '/login'`, "valid reset did not return to sign-in")
+					eventually(t, tab, `document.activeElement === document.querySelector('#email')`, "sign-in email did not receive autofocus")
 					enter("#email", fixtureOwnerEmail)
 					enter("#password", "reset-password-fixture-123")
+					if !eval[bool](t, tab, fmt.Sprintf(`document.querySelector('#email').value === %s && document.querySelector('#password').value === %s`, jsString(fixtureOwnerEmail), jsString("reset-password-fixture-123"))) {
+						t.Fatal("sign-in fields did not contain the entered credentials")
+					}
 					click(t, tab, `form button[type="submit"]`)
 					eventually(t, tab, `location.pathname !== '/login'`, "new password did not sign in")
 					mu.Lock()

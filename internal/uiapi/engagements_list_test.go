@@ -372,7 +372,11 @@ func testEngagementsListScopedFacets(t *testing.T, f clientsListFixture, driver 
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if facetCountOf(got.Facets["stage"], stage1.ID.String()) != 1 || facetCountOf(got.Facets["stage"], stage2.ID.String()) != 1 {
+	stages := make(map[string]string)
+	for _, item := range got.Engagements {
+		stages[item.ID] = item.StageID
+	}
+	if stages[visible.ID.String()] != stage1.ID.String() || stages[hidden.ID.String()] != stage2.ID.String() {
 		t.Fatalf("denied move changed records: %s", rec.Body.String())
 	}
 	if rec := move(visible.ID.String()); rec.Code != http.StatusOK {
@@ -385,7 +389,11 @@ func testEngagementsListScopedFacets(t *testing.T, f clientsListFixture, driver 
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if facetCountOf(got.Facets["stage"], stage1.ID.String()) != 0 || facetCountOf(got.Facets["stage"], stage2.ID.String()) != 2 {
+	clear(stages)
+	for _, item := range got.Engagements {
+		stages[item.ID] = item.StageID
+	}
+	if stages[visible.ID.String()] != stage2.ID.String() || stages[hidden.ID.String()] != stage2.ID.String() {
 		t.Fatalf("authorized move did not persist: %s", rec.Body.String())
 	}
 }

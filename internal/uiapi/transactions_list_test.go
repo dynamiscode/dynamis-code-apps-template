@@ -384,7 +384,7 @@ func testTransactionsListScopedFacets(t *testing.T, f clientsListFixture, driver
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Total != 0 || len(got.Entries) != 0 || facetCountOf(got.Facets["direction"], "in") != 1 || facetCountOf(got.Facets["direction"], "out") != 0 || strings.Contains(rec.Body.String(), "Hidden transaction") {
+	if got.Total != 0 || len(got.Entries) != 0 || len(got.Summary) != 0 || facetCountOf(got.Facets["direction"], "in") != 1 || facetCountOf(got.Facets["direction"], "out") != 0 || strings.Contains(rec.Body.String(), "Hidden transaction") {
 		t.Fatalf("scoped filtered list = %s", rec.Body.String())
 	}
 	rec = f.request(fmt.Sprintf("/workspaces/%d/transactions", f.owner.WorkspaceID), f.viewer)

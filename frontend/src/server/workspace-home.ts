@@ -8,7 +8,7 @@ import type {
   PostSelectView,
   TransactionsContext,
   WorkspaceHome,
-  WorkspaceSchedulingContext,
+  WorkspaceNextBooking,
 } from './private-ui-types'
 import { loadAuthedGet, type PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
@@ -25,22 +25,14 @@ import { clearSessionCookies } from './session'
 //    Net is in-minus-out for the workspace default currency; when the
 //    default has no rows but exactly one currency does, that currency is
 //    used; multiple currencies without a default row stay null (unknown).
-//  - nextBooking: earliest 'booked' booking at/after now in the workspace
-//    time zone (startInput is wall-clock "YYYY-MM-DDTHH:MM" in that zone,
-//    so now is formatted into the same zone and string-compared).
+//  - nextBooking: the next authorized booked appointment.
 export type WorkspaceHomeMoneyMonth = {
   netMinor: number
   currency: string
   decimals: number | null
 }
 
-export type WorkspaceHomeNextBooking = {
-  title: string
-  startInput: string
-  endLabel: string
-  resourceName: string
-  engagementLabel?: string
-}
+export type WorkspaceHomeNextBooking = WorkspaceNextBooking
 
 export type WorkspaceHomeExtras = {
   fileCount: number | null
@@ -99,22 +91,6 @@ function currentMonthBounds(now = new Date()): { from: string; to: string } {
   return { from: `${year}-${mm}-01`, to: `${year}-${mm}-${lastDay}` }
 }
 
-// Wall-clock "YYYY-MM-DDTHH:MM" for `date` in `timeZone`, matching the
-// scheduling startInput format so the two string-compare correctly.
-function wallClock(timeZone: string, date = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(date)
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
-  return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`
-}
-
 async function loadDashboardExtras(
   context: PrivateUIContext,
   workspaceId: number,
@@ -154,40 +130,14 @@ async function loadDashboardExtras(
     const decimals = ctx.currencies.find((c) => c.code === currency)?.decimals ?? null
     return { netMinor, currency, decimals }
   }
-  const nextBooking = async (): Promise<WorkspaceHomeNextBooking | null> => {
-    const ctx = await get<WorkspaceSchedulingContext>(
-      `/_internal/ui/v1/workspaces/${workspaceId}/scheduling`,
-    )
-    if (!ctx || !ctx.schedulingEnabled || !ctx.canReadBookings) return null
-    let nowWall: string
-    try {
-      nowWall = wallClock(ctx.timeZone)
-    } catch {
-      return null
-    }
-    let best: WorkspaceHomeNextBooking | null = null
-    for (const resource of ctx.resources) {
-      for (const booking of resource.bookings) {
-        if (booking.status !== 'booked') continue
-        if (booking.startInput < nowWall) continue
-        if (best && booking.startInput >= best.startInput) continue
-        best = {
-          title: booking.entryName,
-          startInput: booking.startInput,
-          endLabel: booking.endLabel,
-          resourceName: resource.name,
-          ...(booking.engagementLabel ? { engagementLabel: booking.engagementLabel } : {}),
-        }
-      }
-    }
-    return best
-  }
-  const [files, money, booking] = await Promise.all([
+  const [files, money, nextBooking] = await Promise.all([
     get<FilesListContext>(`/_internal/ui/v1/workspaces/${workspaceId}/files?limit=1`),
     moneyMonth(),
-    nextBooking(),
+    get<{ booking: WorkspaceHomeNextBooking | null }>(
+      `/_internal/ui/v1/workspaces/${workspaceId}/scheduling/next-booking`,
+    ),
   ])
-  return { fileCount: files?.total ?? null, moneyMonth: money, nextBooking: booking }
+  return { fileCount: files?.total ?? null, moneyMonth: money, nextBooking: nextBooking?.booking ?? null }
 }
 
 // QUERY-11: component-facing shape after select. The cache stores the raw

@@ -10590,6 +10590,49 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/scheduling/next-booking": {
+      "get": {
+        "operationId": "getWorkspaceNextBooking",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Next authorized booked appointment, or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["booking"],
+                  "properties": {
+                    "booking": {
+                      "nullable": true,
+                      "allOf": [{ "$ref": "#/components/schemas/WorkspaceNextBooking" }]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/scheduling": {
       "get": {
         "operationId": "getWorkspaceScheduling",
@@ -23674,6 +23717,17 @@
           "clientId",
           "clientUrl"
         ]
+      },
+      "WorkspaceNextBooking": {
+        "type": "object",
+        "required": ["title", "startInput", "endLabel", "resourceName"],
+        "properties": {
+          "title": { "type": "string" },
+          "startInput": { "type": "string" },
+          "endLabel": { "type": "string" },
+          "resourceName": { "type": "string" },
+          "engagementLabel": { "type": "string" }
+        }
       },
       "WorkspaceSchedulingContext": {
         "type": "object",
