@@ -245,7 +245,7 @@ func (s *a11yRun) signIn() error {
 	if err := s.click(`button[type="submit"]`); err != nil {
 		return err
 	}
-	if err := s.waitUntil(`/^\/workspaces\/[^/]+$/.test(location.pathname)`); err != nil {
+	if err := s.waitUntilTimeout(`/^\/workspaces\/[^/]+$/.test(location.pathname)`, navigationTimeout); err != nil {
 		return err
 	}
 	return nil
