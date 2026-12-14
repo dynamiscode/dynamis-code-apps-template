@@ -107,7 +107,7 @@ func TestSSRSetupWizard(t *testing.T) {
 					fill(t, tab, "#password-confirmation", "éééééé")
 					run(t, tab, chromedp.Focus("#password-confirmation"), chromedp.KeyEvent("\r"))
 					eventually(t, tab, `!document.querySelector('#workspace-name').closest('fieldset').hidden && document.activeElement.tagName === 'LEGEND'`, "Enter did not advance and focus workspace")
-					click(t, tab, `form button[type="button"]`)
+					click(t, tab, `//button[@type="button" and normalize-space()="Back"]`)
 					eventually(t, tab, `!document.querySelector('#email').closest('fieldset').hidden && document.querySelector('#email').value === 'owner@example.com'`, "Back lost account values")
 					click(t, tab, `form button[type="submit"]`)
 					waitVisible(t, tab, "#workspace-name")

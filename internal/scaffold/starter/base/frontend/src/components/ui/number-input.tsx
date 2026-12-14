@@ -17,9 +17,12 @@ import { cn } from '../../lib/utils'
 // internal. `value`/`defaultValue` are numbers (null = empty) and
 // `format`/`locale` pass through to the SDK root, which formats with
 // `Intl.NumberFormat` in the given locale (page `lang` when omitted).
-// `name`/`required` also pass through: the SDK root renders a hidden
-// native input submitting the raw number (never the formatted text),
-// so the field posts and validates like a native number input.
+// `name`/`required` also pass through: after hydration the SDK root
+// renders a hidden native input submitting the raw number (never the
+// formatted text). Pre-hydration (incl. no-JS) that carrier would submit
+// only the SSR value while the visible control is plain text, so a named
+// instance renders a real named `<input type="number">` until mount, then
+// swaps to the SDK control — the entered value posts either way.
 // `incrementLabel`/`decrementLabel` are required with no default, like
 // Dialog's `closeLabel`: the consumer supplies its locale text for the
 // icon-only steppers. `id` lands on the text control (the labelled
@@ -64,6 +67,17 @@ function NumberInput({
   placeholder,
   incrementLabel,
   decrementLabel,
+  name,
+  value,
+  defaultValue,
+  onValueChange,
+  form,
+  required,
+  disabled,
+  readOnly,
+  min,
+  max,
+  step,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
   'aria-describedby': ariaDescribedBy,
@@ -71,8 +85,37 @@ function NumberInput({
   ref,
   ...props
 }: NumberInputProps) {
+  const [hydrated, setHydrated] = React.useState(false)
+  React.useEffect(() => { setHydrated(true) }, [])
+  if (!hydrated && name !== undefined) {
+    return (
+      <input
+        type="number"
+        id={id}
+        name={name}
+        form={form}
+        required={required}
+        disabled={disabled}
+        readOnly={readOnly}
+        min={min}
+        max={max}
+        step={step}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid}
+        {...(value !== undefined ? { value: value ?? '' } : { defaultValue: defaultValue ?? '' })}
+        onChange={onValueChange ? (event) => onValueChange(event.target.value === '' ? null : Number(event.target.value), { reason: 'input-change', source: 'keyboard', cancel: () => {}, canceled: false }) : undefined}
+        className={cn(
+          'min-h-11 w-full min-w-0 rounded-sm border border-input bg-surface px-2 py-2 text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 focus:outline-2 focus:outline-offset-2 focus:outline-ring [aria-invalid="true"]:border-destructive',
+          className,
+        )}
+      />
+    )
+  }
   return (
-    <NumberInputPrimitive data-slot="number-input" {...props}>
+    <NumberInputPrimitive data-slot="number-input" name={name} value={value} defaultValue={defaultValue} onValueChange={onValueChange} form={form} required={required} disabled={disabled} readOnly={readOnly} min={min} max={max} step={step} {...props}>
       <NumberInputGroup
         className={cn(
           'flex min-h-11 w-full min-w-0 items-center gap-1 rounded-sm border border-input bg-surface px-1 py-0 text-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring has-[[aria-invalid="true"]]:border-destructive data-[disabled]:bg-muted data-[disabled]:opacity-50',
