@@ -79,9 +79,9 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 	_, sharedReadErr := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.Permission("shared_views:read"))
 	rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `
 		SELECT id, list_key, name, shared, created_by_user_id, state FROM list_views
-		WHERE workspace_id = ? AND list_key = ? AND ((shared = ? AND ? = ?) OR (shared = ? AND created_by_user_id = ?))
+		WHERE workspace_id = ? AND list_key = ? AND ((shared = ? AND shared = ?) OR (shared = ? AND created_by_user_id = ?))
 		ORDER BY shared, id
-	`), workspaceID, listKey, true, sharedReadErr == nil, true, false, actor.UserID)
+	`), workspaceID, listKey, true, sharedReadErr == nil, false, actor.UserID)
 	if err != nil {
 		return nil, 0, err
 	}
