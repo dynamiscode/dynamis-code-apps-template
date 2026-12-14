@@ -172,6 +172,25 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: make scaffold-smoke
 
+  template-smoke:
+    if: always()
+    needs: [scaffold-changes, scaffold-smoke]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require scaffold smoke when applicable
+        env:
+          CHANGES_RESULT: ${{ needs.scaffold-changes.result }}
+          RUN_SMOKE: ${{ needs.scaffold-changes.outputs.run }}
+          SMOKE_RESULT: ${{ needs.scaffold-smoke.result }}
+        run: |
+          test "$CHANGES_RESULT" = success
+          if [ "$RUN_SMOKE" = true ]; then
+            test "$SMOKE_RESULT" = success
+          else
+            test "$RUN_SMOKE" = false
+            test "$SMOKE_RESULT" = skipped
+          fi
+
   go-race:
     if: always()
     needs: [postgres, go-web, go-scaffold]
