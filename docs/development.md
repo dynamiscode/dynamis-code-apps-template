@@ -77,9 +77,15 @@ in-process S3-compatible endpoint. Set `S3_CONFORMANCE_ENDPOINT` and
 3. Make one bounded change. Update OpenAPI, migrations, behavior docs, and
    capability evidence only when affected. Changelog timing follows the
    change obligations in [AGENTS.md](../AGENTS.md).
-4. Run focused package checks (e.g. `go test ./internal/<affected-feature>/...`)
-   during iteration to maintain fast feedback loops, then applicable checks
-   listed below.
+4. Run `make change-check` during iteration. It selects checks for changed files
+   relative to the merge base with `origin/main` and includes staged, unstaged,
+   and untracked files. For a stacked PR, use
+   `make change-check ARGS='--base <base-commit>'` with the actual base commit.
+   Unknown paths trigger broader checks. Hosted CI remains authoritative.
+5. For parallel work, assign one owner to shared builds and browser fixtures.
+   Workers run focused checks for their own changes; the owner runs shared
+   checks after the related edits settle. For lockfile changes, also verify a
+   clean Linux install for each affected app and generated starter.
 
 Browser tests should wait for application-managed focus before sending keyboard input. Treat fixture rendering canceled by a client navigation as a canceled request, not a rendering failure.
 
@@ -211,7 +217,9 @@ conformance test fails if the link changes.
    node scripts/watch-pr-checks.mjs
    ```
    The PR watcher needs read access to branch protection and rulesets. It reports
-   an inconclusive result when it cannot establish the required checks.
+   an inconclusive result when it cannot establish the required checks. For a
+   stacked PR, use its actual base branch; rerun verification when either its
+   head or base changes.
    For an Actions-only summary of the latest run per workflow, run:
    ```sh
    node scripts/watch-ci.mjs dynamiscode/dynamis-code-apps-template --watch

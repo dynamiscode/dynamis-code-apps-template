@@ -67,7 +67,7 @@ try {
   if (!Number.isInteger(number)) throw new Error("Invalid PR number");
   const prPath = `repos/${repo}/pulls/${number}`;
   const initial = api(prPath);
-  if (initial.state !== "open" || initial.head?.sha !== localHead || initial.head?.ref !== branch || !initial.base?.ref) throw new Error("PR head does not match the current branch and HEAD");
+  if (initial.state !== "open" || initial.head?.sha !== localHead || initial.head?.ref !== branch || !initial.base?.ref || !initial.base?.sha) throw new Error("PR head or base does not match the current branch and HEAD");
   const base = encodeURIComponent(initial.base.ref);
   const protection = api(`repos/${repo}/branches/${base}/protection/required_status_checks`);
   if (!Array.isArray(protection.checks) && !Array.isArray(protection.contexts)) throw new Error("Required checks unavailable");
@@ -80,7 +80,7 @@ try {
   let previous = new Map();
   for (;;) {
     const pr = api(prPath);
-    if (pr.state !== "open" || pr.head?.sha !== localHead || pr.head?.ref !== branch || pr.base?.ref !== initial.base.ref) throw new Error("PR head, base or state changed; restart the watcher");
+    if (pr.state !== "open" || pr.head?.sha !== localHead || pr.head?.ref !== branch || pr.base?.ref !== initial.base.ref || pr.base?.sha !== initial.base.sha) throw new Error("PR head, base or state changed; restart the watcher");
     const workflows = new Map();
     for (const page of paged(`repos/${repo}/actions/runs?head_sha=${localHead}&per_page=100`)) {
       if (!Array.isArray(page.workflow_runs)) throw new Error("Invalid workflow runs response");
@@ -128,11 +128,11 @@ try {
     if (failed) throw new Error("CI failed or was cancelled");
     const pending = !workflows.size || startupFailures.length > 0 || [...workflows.values(), ...jobs].some((run) => run.status !== "completed") || [...current.values()].some((state) => /^(missing|none reported|queued|in_progress|pending|requested|waiting|expected|unknown)\b/.test(state)) || [...runs.values()].some((run) => run.status !== "completed") || [...statuses.values()].some((status) => status.state !== "success");
     if (!pending) {
-      const final = api(prPath);
-      if (final.state !== "open" || final.head?.sha !== localHead || final.base?.ref !== initial.base.ref) throw new Error("PR changed before completion; restart the watcher");
       const finalProtection = api(`repos/${repo}/branches/${base}/protection/required_status_checks`);
       const finalRulesets = paged(`repos/${repo}/rulesets?includes_parents=true&per_page=100`).flat();
       if (JSON.stringify(finalProtection) !== JSON.stringify(protection) || finalRulesets.some((rule) => rule.enforcement === "active" && rule.target === "branch")) throw new Error("Required checks changed during the watch; restart the watcher");
+      const final = api(prPath);
+      if (final.state !== "open" || final.head?.sha !== localHead || final.head?.ref !== branch || final.base?.ref !== initial.base.ref || final.base?.sha !== initial.base.sha) throw new Error("PR changed before completion; restart the watcher");
       console.log("CI complete for current head");
       break;
     }
