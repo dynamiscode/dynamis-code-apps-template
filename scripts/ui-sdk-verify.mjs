@@ -303,12 +303,60 @@ const PROBE_EXPR = `(() => {
   };
 })()`;
 
-const VISIBLE_EXPR = (selector) => `(() => {
-  const el = document.querySelector(${JSON.stringify(selector)});
+// Page-side functions run via Runtime.callFunctionOn (see evaluateWithArg):
+// args travel as CDP values, never interpolated into evaluated source.
+function pageIsVisible(selector) {
+  const el = document.querySelector(selector);
   if (!el) return false;
   const s = getComputedStyle(el);
   return s.display !== "none" && s.visibility !== "hidden" && el.getClientRects().length > 0;
-})()`;
+}
+
+function pageCenter(selector) {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  el.scrollIntoView({ block: "center", behavior: "instant" });
+  const r = el.getBoundingClientRect();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}
+
+function pageIsFocused(selector) {
+  return document.querySelector(selector) === document.activeElement;
+}
+
+function pageReadAttr([selector, attr]) {
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  if (attr === "value" && "value" in el) return String(el.value);
+  const a = el.getAttribute(attr);
+  return a ?? (attr in el ? String(el[attr]) : null);
+}
+
+function pageSetDir(dir) {
+  document.documentElement.setAttribute("dir", dir);
+}
+
+async function evaluateWithArg(browser, pageFn, arg) {
+  const fail = (r) => {
+    throw new Error(`page evaluation failed: ${r.exceptionDetails?.exception?.description || r.exceptionDetails?.text || "unknown evaluation error"}`);
+  };
+  const win = await browser.client.send("Runtime.evaluate", { expression: "window", returnByValue: false });
+  if (win.exceptionDetails) fail(win);
+  const objectId = win.result?.objectId;
+  if (!objectId) throw new Error("page evaluation failed: window handle unavailable");
+  try {
+    const result = await browser.client.send("Runtime.callFunctionOn", {
+      objectId,
+      functionDeclaration: pageFn.toString(),
+      arguments: [{ value: arg }],
+      returnByValue: true,
+    });
+    if (result.exceptionDetails) fail(result);
+    return result.result?.value;
+  } finally {
+    await browser.client.send("Runtime.releaseObject", { objectId }).catch(() => {});
+  }
+}
 
 export function summarizeProbe(probe, where) {
   const failures = [];
@@ -378,7 +426,7 @@ async function tabSweep(browser, count, where) {
 }
 
 async function centerOf(browser, selector) {
-  const rect = await browser.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.scrollIntoView({block:"center", behavior:"instant"}); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const rect = await evaluateWithArg(browser, pageCenter, selector);
   if (!rect) throw new Error(`selector not found: ${selector}`);
   return rect;
 }
@@ -404,16 +452,16 @@ async function runSteps(browser, steps, outDir, report, scenarioName = null) {
       } else if (step.action === "key") {
         await pressKey(browser, step.key);
       } else if (step.action === "assertVisible") {
-        if (!(await browser.evaluate(VISIBLE_EXPR(step.selector)))) throw new Error(`not visible: ${step.selector}`);
+        if (!(await evaluateWithArg(browser, pageIsVisible, step.selector))) throw new Error(`not visible: ${step.selector}`);
       } else if (step.action === "assertHidden") {
-        if (await browser.evaluate(VISIBLE_EXPR(step.selector))) throw new Error(`still visible: ${step.selector}`);
+        if (await evaluateWithArg(browser, pageIsVisible, step.selector)) throw new Error(`still visible: ${step.selector}`);
       } else if (step.action === "assertFocused") {
-        const ok = await browser.evaluate(`document.querySelector(${JSON.stringify(step.selector)}) === document.activeElement`);
+        const ok = await evaluateWithArg(browser, pageIsFocused, step.selector);
         if (!ok) throw new Error(`not focused: ${step.selector} (active: ${(await probe(browser)).active})`);
       } else if (step.action === "assertAttr") {
         // `value` reads the live property: the attribute stays at the SSR
         // default after stepping/typing (stale-read bug, SDK-118).
-        const actual = await browser.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(step.selector)}); if (!el) return null; if (${JSON.stringify(step.attr)} === "value" && "value" in el) return String(el.value); const a = el.getAttribute(${JSON.stringify(step.attr)}); return a ?? (${JSON.stringify(step.attr)} in el ? String(el[${JSON.stringify(step.attr)}]) : null); })()`);
+        const actual = await evaluateWithArg(browser, pageReadAttr, [step.selector, step.attr]);
         if (actual === null) throw new Error(`attr ${step.attr} missing on ${step.selector}`);
         if ("value" in step && actual !== String(step.value)) throw new Error(`attr ${step.attr} on ${step.selector}: expected ${JSON.stringify(String(step.value))}, got ${JSON.stringify(actual)}`);
       } else if (step.action === "screenshot") {
@@ -513,7 +561,7 @@ async function main(argv) {
     const rtlProbe = await probe(browser);
     report.failures.push(...summarizeProbe(rtlProbe, "rtl-390"));
     report.screenshots.push(await shot(browser, outDir, "rtl-390"));
-    if (originalDir) await browser.evaluate(`document.documentElement.setAttribute('dir', ${JSON.stringify(originalDir)})`);
+    if (originalDir) await evaluateWithArg(browser, pageSetDir, originalDir);
     else await browser.evaluate("document.documentElement.removeAttribute('dir')");
     console.log(`rtl-390: overflow=${rtlProbe.overflowX}`);
 
