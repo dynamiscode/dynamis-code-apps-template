@@ -25,6 +25,7 @@ doc-links:
 	node scripts/check-formal-verification.mjs
 
 test-unit:
+	node --test scripts/change-check.test.mjs
 	node --test frontend/src/webmcp.test.mjs
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/webmcp-smoke.test.mjs
@@ -143,7 +144,10 @@ scaffold-smoke:
 # webmcp-smoke, scaffold-smoke, and the Postgres job. See docs/development.md.
 ci-local: lint test-unit race deps-check generate-check build secret-check
 
-.PHONY: pre-pr
+.PHONY: change-check pre-pr
+change-check:
+	node scripts/change-check.mjs $(ARGS)
+
 pre-pr:
 	sh scripts/pre-pr-check.sh
 

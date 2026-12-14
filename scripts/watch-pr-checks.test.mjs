@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const script = fileURLToPath(new URL("./watch-pr-checks.mjs", import.meta.url));
-const pr = { number: 12, state: "open", head: { sha: "head", ref: "feature" }, base: { ref: "main" } };
+const pr = { number: 12, state: "open", head: { sha: "head", ref: "feature" }, base: { ref: "main", sha: "base" } };
 const run = { id: 1, head_sha: "head", name: "go", status: "completed", conclusion: "success", app: { id: 5 }, html_url: "https://github.com/acme/app/actions/runs/1" };
 const workflow = { id: 1, workflow_id: 10, run_attempt: 1, head_sha: "head", name: "CI", status: "completed", conclusion: "success" };
 
@@ -213,5 +213,33 @@ test("rejects a head change during the watch", () => check((f) => {
   f.data[key] = { sequence: [pr, { ...pr, head: { ...pr.head, sha: "new-head" } }] };
   const result = f.invoke();
   assert.notEqual(result.status, 0);
+  assert.doesNotMatch(result.stdout, /CI complete/);
+}));
+
+test("uses the actual stacked base protection and rejects a missing required check", () => check((f) => {
+  f.data["repos/acme/app/pulls/12"] = { ...pr, base: { ref: "feature/parent", sha: "parent" } };
+  f.data["repos/acme/app/branches/feature%2Fparent/protection/required_status_checks"] = { checks: [{ context: "parent-check", app_id: 5 }] };
+  const result = f.invoke();
+  assert.equal(result.status, 3);
+  assert.match(result.stdout, /required parent-check: missing/);
+  assert.doesNotMatch(result.stdout, /CI complete/);
+}));
+
+test("rejects base revision changes during polling and before completion", () => check((f) => {
+  const key = "repos/acme/app/pulls/12";
+  const changed = { ...pr, base: { ...pr.base, sha: "new-base" } };
+  for (const sequence of [[pr, changed], [pr, pr, changed]]) {
+    f.data[key] = { sequence };
+    const result = f.invoke();
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.stdout, /CI complete/);
+  }
+}));
+
+test("rejects a head change before completion", () => check((f) => {
+  const key = "repos/acme/app/pulls/12";
+  f.data[key] = { sequence: [pr, pr, { ...pr, head: { ...pr.head, sha: "new-head" } }] };
+  const result = f.invoke();
+  assert.equal(result.status, 1);
   assert.doesNotMatch(result.stdout, /CI complete/);
 }));
