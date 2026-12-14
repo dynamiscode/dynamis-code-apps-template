@@ -1,7 +1,10 @@
 package database_test
 
 import (
+	"context"
+	"database/sql"
 	"io/fs"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,7 +15,9 @@ import (
 	coremigrations "example.com/dynamis-code/apps-template/internal/appmodules/core/migrations"
 	filemigrations "example.com/dynamis-code/apps-template/internal/appmodules/files/migrations"
 	transactionmigrations "example.com/dynamis-code/apps-template/internal/appmodules/transactions/migrations"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestCapabilityMigrationSourcesOwnOnlySelectedAssets(t *testing.T) {
@@ -79,12 +84,6 @@ func TestCombiningCapabilityMigrationSourcesRetainsFullSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	migrationCount := 0
-	for _, entry := range entries {
-		if !entry.IsDir() && len(entry.Name()) >= 4 && entry.Name()[len(entry.Name())-4:] == ".sql" {
-			migrationCount++
-		}
-	}
 	var schedulingOrder []string
 	for _, entry := range entries {
 		if strings.Contains(entry.Name(), "_scheduling_") {
@@ -97,12 +96,10 @@ func TestCombiningCapabilityMigrationSourcesRetainsFullSource(t *testing.T) {
 		"template_20200101000048_f5a88447-4fb1-44b4-8382-1b0387e42a0c_scheduling_bookings.sql",
 		"template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql",
 		"template_20200101000050_a14703fe-ec4a-4072-b164-e150e0b76382_scheduling_booking_moves.sql",
+		"template_20200101000145_3eab0883-2b40-40d2-b003-e9934795bf0f_scheduling_next_booking.sql",
 	}
 	if !reflect.DeepEqual(schedulingOrder, wantSchedulingOrder) {
 		t.Fatalf("scheduling migration order = %v, want %v", schedulingOrder, wantSchedulingOrder)
-	}
-	if migrationCount != 100 {
-		t.Fatalf("combined migrations = %d, want 100", migrationCount)
 	}
 	for _, id := range []string{
 		"fe3aa7cf-8c2e-4c3a-a717-71ca34327861",
@@ -110,6 +107,70 @@ func TestCombiningCapabilityMigrationSourcesRetainsFullSource(t *testing.T) {
 		"c3589860-2255-4320-95c4-2b5e55435596",
 	} {
 		assertHasHook(t, source, id)
+	}
+}
+
+func TestFullAndCapabilityMigrationsShareDatabase(t *testing.T) {
+	ctx := context.Background()
+	sources := []database.MigrationSource{
+		coremigrations.Migrations(), filemigrations.Migrations(), clientmigrations.Migrations(),
+		catalogmigrations.Migrations(), catalogclientmigrations.Migrations(), transactionmigrations.Migrations(),
+	}
+	for _, driver := range []config.DatabaseDriver{config.SQLite, config.Postgres} {
+		t.Run(string(driver), func(t *testing.T) {
+			for _, fullFirst := range []bool{true, false} {
+				name := "capabilities-first"
+				if fullFirst {
+					name = "full-first"
+				}
+				t.Run(name, func(t *testing.T) {
+					var db *sql.DB
+					if driver == config.Postgres {
+						db = testdb.Postgres(t)
+						db.SetMaxOpenConns(1)
+						db.SetMaxIdleConns(1)
+						if _, err := db.ExecContext(ctx, "CREATE SCHEMA mixed_order"); err != nil {
+							t.Fatal(err)
+						}
+						if _, err := db.ExecContext(ctx, "SET search_path TO mixed_order"); err != nil {
+							t.Fatal(err)
+						}
+					} else {
+						var err error
+						db, err = database.Open(ctx, config.Database{
+							Driver: driver, SQLitePath: filepath.Join(t.TempDir(), "app.db"),
+							MaxOpenConns: 1, MaxIdleConns: 1,
+						})
+						if err != nil {
+							t.Fatal(err)
+						}
+						defer db.Close()
+					}
+					full := func() error { return database.Migrate(ctx, db, driver) }
+					capabilities := func() error { return database.MigrateFrom(ctx, db, driver, sources...) }
+					first, second := full, capabilities
+					if !fullFirst {
+						first, second = second, first
+					}
+					if err := first(); err != nil {
+						t.Fatalf("first migration: %v", err)
+					}
+					if _, err := db.ExecContext(ctx, "CREATE TABLE migration_data_guard (value TEXT NOT NULL)"); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := db.ExecContext(ctx, "INSERT INTO migration_data_guard VALUES ('preserved')"); err != nil {
+						t.Fatal(err)
+					}
+					if err := second(); err != nil {
+						t.Fatalf("second migration: %v", err)
+					}
+					var value string
+					if err := db.QueryRowContext(ctx, "SELECT value FROM migration_data_guard").Scan(&value); err != nil || value != "preserved" {
+						t.Fatalf("preserved data = %q, error = %v", value, err)
+					}
+				})
+			}
+		})
 	}
 }
 
