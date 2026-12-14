@@ -3,7 +3,7 @@
     Brand logomark (see src/components/BrandMark.tsx): three ledger lines feeding
     a flow arc that forms the bowl of a "D", 24px grid, stroke 2, round caps/joins.
     currentColor -> fixed brand amber: dark-variant shadcn-primary
-    oklch(76% 0.17 76) = #ED9F00 (light variant oklch(66% 0.16 78) = #C78200).
+    oklch(76% 0.17 76) = #ED9F00 (light variant oklch(49% 0.16 78), darkened for text contrast).
     Background: dark-variant shadcn-background oklch(16% 0.006 70) = #0F0D0B.
     Mark placed at 2x in a 64 grid: translate(8 8) scale(2) — paths verbatim.
   -->
