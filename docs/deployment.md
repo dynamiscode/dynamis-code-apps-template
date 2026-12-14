@@ -7,10 +7,20 @@ a "Deploy on Railway" button for each.
 
 - **Minimal:** the app plus one volume mounted at `/data`. SQLite and local
   file storage live on the volume. Run one instance only.
-- **Full:** the app, a PostgreSQL service, and a Railway bucket. `DATABASE_URL`
-  is referenced from the PostgreSQL service. The app reads the bucket's
-  S3-compatible values with `STORAGE_DRIVER=s3`. Uploads stream through the
-  application, so the bucket needs no CORS rule for uploads.
+- **Full:** the app, a PostgreSQL service, a Railway bucket, and the React
+  frontend (`frontend/`, TanStack Start SSR, built by `frontend/Dockerfile`;
+  the frontend service's root directory is `/frontend`).
+  `DATABASE_URL` is referenced from the PostgreSQL service. The app reads the
+  bucket's S3-compatible values with `STORAGE_DRIVER=s3`. Uploads stream
+  through the application, so the bucket needs no CORS rule for uploads. The
+  frontend service holds the public domain; the app is reached only over
+  Railway private networking (`PRIVATE_UI_API_URL` on the frontend,
+  `PRIVATE_UI_SERVICE_CREDENTIAL` shared by both services). `APP_PUBLIC_URL`
+  on the app and `PUBLIC_ORIGIN` on the frontend both resolve to the frontend
+  service's public domain. Do not set an HTTP healthcheck path on the
+  frontend service: Railway's healthcheck Host does not match
+  `PUBLIC_ORIGIN`, so the host guard rejects it with 403. Railway's
+  port-based detection applies instead.
 
 Both templates generate `BOOTSTRAP_SETUP_TOKEN`. After deploy, open the
 generated public domain at `/setup`, paste the token from the app service's

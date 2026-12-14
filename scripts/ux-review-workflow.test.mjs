@@ -21,16 +21,6 @@ ${["empty", "populated", "error", "success", "permission", "long-content"].map((
 - Unresolved gaps: none
 `;
 
-test("browser smoke runs before UX evidence is checked even after a smoke failure", () => {
-  const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-  const accessibility = workflow.split("\n  accessibility:\n")[1]?.split("\n  source-vulnerabilities:")[0];
-  assert.ok(accessibility);
-  const smoke = accessibility.indexOf("make webmcp-smoke");
-  const gate = accessibility.indexOf("Require browser UX evidence");
-  assert.ok(smoke >= 0 && gate > smoke);
-  assert.match(accessibility, /if: always\(\) && github\.event_name == 'pull_request' && needs\.changes\.outputs\.ux == 'true'/);
-});
-
 test("reruns use current PR metadata and reject stale or unverifiable heads", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "ux-gate-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

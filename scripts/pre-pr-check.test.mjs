@@ -24,11 +24,14 @@ test("collects failures, refuses dirty trees, and reports successful checks", (t
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Failed checks: lint/);
   assert.match(readFileSync(calls, "utf8"), /scaffold-smoke/);
+  assert.match(readFileSync(calls, "utf8"), /^frontend-build$/m);
   result = run({ DIRTY: "1" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /clean working tree/);
+  writeFileSync(calls, "");
   result = run({});
   assert.equal(result.status, 0);
+  assert.doesNotMatch(readFileSync(calls, "utf8"), /^frontend-build$/m);
   assert.match(result.stdout, /All local checks passed at abc123/);
   assert.match(result.stdout, /Not run: PostgreSQL/);
 });
