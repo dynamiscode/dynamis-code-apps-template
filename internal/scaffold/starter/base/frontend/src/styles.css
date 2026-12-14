@@ -30,8 +30,8 @@
   --cue-shell: #18304b;
   --cue-canvas: #f0f4f5;
   --cue-priority: #f2b544;
-  --cue-overdue: #cc5b52;
-  --cue-overdue-ink: #1b0806;
+  --cue-overdue: #ad3f38;
+  --cue-overdue-ink: #ffffff;
   --cue-ink: #1c2d3b;
   --cue-muted: #4d606e;
   --cue-surface: #fff;
@@ -66,7 +66,7 @@
   --cue-shell: #9fc4e1;
   --cue-canvas: #111f2c;
   --cue-priority: #f2b544;
-  --cue-overdue: #f18b80;
+  --cue-overdue: #f79085;
   --cue-overdue-ink: #290d0a;
   --cue-ink: #edf4f7;
   --cue-muted: #bdcdd6;
@@ -83,7 +83,7 @@
     --cue-shell: #9fc4e1;
     --cue-canvas: #111f2c;
     --cue-priority: #f2b544;
-    --cue-overdue: #f18b80;
+    --cue-overdue: #f79085;
     --cue-overdue-ink: #290d0a;
     --cue-ink: #edf4f7;
     --cue-muted: #bdcdd6;
@@ -549,7 +549,15 @@ body {
 .atom-skeleton--title { width: 42%; height: 1.1rem; margin-bottom: 0.45rem; }
 .atom-skeleton--line { width: 82%; height: 0.8rem; }
 .atom-progress-label { display: flex; justify-content: space-between; margin-top: 1rem; }
-.atom-progress { display: block; width: 100%; height: 0.65rem; margin-top: 0.35rem; accent-color: var(--cue-shell); }
+.atom-progress { display: block; width: 100%; margin-top: 0.35rem; }
+.atom-progress-track { height: 0.65rem; border-radius: 999px; background: var(--muted); overflow: hidden; }
+.atom-progress-indicator { height: 100%; border-radius: inherit; background: var(--cue-shell); transition: width 0.2s ease; }
+.atom-progress-indicator[data-indeterminate] { width: 40%; animation: atom-progress-sweep 1.2s ease-in-out infinite; }
+@keyframes atom-progress-sweep { from { margin-inline-start: -40%; } to { margin-inline-start: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .atom-progress-indicator { transition: none; }
+  .atom-progress-indicator[data-indeterminate] { width: 100%; animation: none; }
+}
 .atom-demo-icon { width: 1.35rem; height: 1.35rem; color: var(--cue-shell); }
 
 *:focus-visible {

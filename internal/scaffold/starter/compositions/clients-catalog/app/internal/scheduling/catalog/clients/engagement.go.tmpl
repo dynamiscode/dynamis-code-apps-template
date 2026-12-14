@@ -77,6 +77,43 @@ func wrapBookings(bookings []bookingcatalog.Booking, links map[bookingcatalog.Bo
 	return result
 }
 
+func (s *Service) NextBooking(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, now time.Time) (*bookingcatalog.NextBooking, error) {
+	booking, err := s.Service.NextBooking(ctx, actor, workspace, now)
+	if err != nil || booking == nil {
+		return booking, err
+	}
+	engagementPlan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "engagements:read")
+	if err != nil {
+		return booking, nil
+	}
+	clientPlan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "clients:read")
+	if err != nil {
+		return booking, nil
+	}
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, "engagement_stages:read"); err != nil {
+		return booking, nil
+	}
+	var id engagement.ID
+	var client, stage string
+	var assigned, creator identity.UserID
+	err = s.db.QueryRowContext(ctx, `SELECT e.id, c.display_name, st.name, COALESCE(e.assignee_id, 0), COALESCE(c.created_by_user_id, 0)
+		FROM scheduling_bookings b
+		JOIN engagements e ON e.id = b.engagement_id AND e.workspace_id = b.workspace_id
+		JOIN clients c ON c.id = e.client_id AND c.workspace_id = e.workspace_id
+		JOIN engagement_stages st ON st.id = e.stage_id AND st.workspace_id = e.workspace_id
+		WHERE b.workspace_id = $1 AND b.id = $2`, workspace, booking.ID).Scan(&id, &client, &stage, &assigned, &creator)
+	if errors.Is(err, sql.ErrNoRows) {
+		return booking, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if engagementPlan.Allows(identity.ResourceAttributes{AssignedTo: assigned}) && clientPlan.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
+		booking.EngagementLabel = client + " — " + stage + " (" + id.String() + ")"
+	}
+	return booking, nil
+}
+
 func (s *Service) EngagementOptions(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]EngagementOption, error) {
 	engagementPlan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "engagements:read")
 	if err != nil {

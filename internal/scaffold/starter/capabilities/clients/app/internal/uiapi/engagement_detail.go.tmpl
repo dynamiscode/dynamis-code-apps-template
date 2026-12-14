@@ -208,7 +208,8 @@ func (h *Handler) engagementDetailDenied(w http.ResponseWriter, r *http.Request,
 }
 
 func (h *Handler) engagementDetailActor(w http.ResponseWriter, r *http.Request, session identity.Session, workspaceID identity.WorkspaceID, permission identity.Permission) (identity.Principal, bool) {
-	principal, err := h.identity.Authorize(r.Context(), session.UserID, workspaceID, permission)
+	secret, _ := sessionSecret(r)
+	principal, err := h.identity.AuthenticateSessionForWorkspace(r.Context(), secret, workspaceID, permission)
 	if err != nil {
 		h.engagementDetailDenied(w, r, session, workspaceID)
 		return identity.Principal{}, false
@@ -269,8 +270,13 @@ func (h *Handler) engagementDetailContext(w http.ResponseWriter, r *http.Request
 		writeProblem(w, http.StatusInternalServerError, "engagement-detail-failed", "Unable to load the engagement.", requestID(r))
 		return
 	}
+	profile, err := h.identity.GetUserProfile(ctx, session.UserID)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "engagement-detail-failed", "Unable to load the engagement.", requestID(r))
+		return
+	}
 	result := engagementDetailContextJSON{
-		WorkspaceID: int64(workspaceID), Locale: txnLocale(h, r, session, workspaceID),
+		WorkspaceID: int64(workspaceID), Locale: profile.Locale,
 		Stages: []engagementDetailStageJSON{}, Members: []engagementDetailMemberJSON{},
 		Activity: []engagementDetailActivityJSON{}, ActivityPage: activityPage,
 		AgreementFiles: []engagementDetailFileJSON{}, AgreementFilesPage: filePage,

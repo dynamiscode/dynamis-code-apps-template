@@ -1,13 +1,14 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { RoutePending, TableRouteError } from '../../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../../lib/route-id'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLocale, useLabels, formatDateTimeMedium } from '../../../../../../lib/locale'
+import { formatNumber } from '../../../../../../lib/format'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
 import type { WebhookDeliveriesContext } from '../../../../../../server/private-ui-types'
-import { headingPageClass, textLinkClass } from '../../../../../../lib/table-classes'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../../../lib/table-classes'
 
 type WebhookDelivery = WebhookDeliveriesContext['deliveries'][number]
 
@@ -35,6 +36,9 @@ const LABELS = withCommonLabels({
     pending: 'Pending',
     deliveredStatus: 'Delivered',
     failed: 'Failed',
+    noResponse: 'No response',
+    notDelivered: 'Not delivered',
+    noError: 'No error',
     'error-authorization-unavailable': 'Delivery authorization unavailable. Check the credential and its permissions.',
     'error-secret-unavailable': 'Signing secret unavailable. Check the server encryption configuration.',
     'error-request-invalid': 'The delivery request is invalid. Check the endpoint settings.',
@@ -64,6 +68,9 @@ const LABELS = withCommonLabels({
     pending: 'Pendiente',
     deliveredStatus: 'Entregado',
     failed: 'Fallido',
+    noResponse: 'Sin respuesta',
+    notDelivered: 'No entregado',
+    noError: 'Sin error',
     'error-authorization-unavailable': 'Autorización de entrega no disponible. Comprueba la credencial y sus permisos.',
     'error-secret-unavailable': 'Secreto de firma no disponible. Comprueba la configuración de cifrado del servidor.',
     'error-request-invalid': 'La solicitud de entrega no es válida. Comprueba la configuración del endpoint.',
@@ -99,6 +106,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks
     }))
   },
   pendingComponent: RoutePending,
+  errorComponent: TableRouteError,
   component: WebhookDeliveriesPage,
 })
 
@@ -119,10 +127,14 @@ function WebhookDeliveriesPage() {
 
 function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: WebhookDeliveriesView; workspaceIdParam: string }) {
   const labels = useLabels(LABELS)
+  const backLink = (
+    <p className="mt-2"><Link className={textLinkClass} to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: workspaceIdParam }}>{labels.back}</Link></p>
+  )
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
+        {backLink}
         <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </main>
     )
@@ -130,6 +142,7 @@ function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: Webhook
   if (data.status === 'denied') {
     return (
       <DeniedScreen title={labels.denied} body={labels.deniedBody} alert={false}>
+        {backLink}
         <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </DeniedScreen>
     )
@@ -176,13 +189,13 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
       id: 'attempts',
       header: labels.attempts,
       accessorFn: (delivery) => delivery.attemptCount,
-      cell: ({ row }) => row.original.attemptCount,
+      cell: ({ row }) => formatNumber(row.original.attemptCount, locale),
     },
     {
       id: 'httpStatus',
       header: labels.httpStatus,
       accessorFn: (delivery) => delivery.lastStatusCode,
-      cell: ({ row }) => row.original.lastStatusCode ?? '—',
+      cell: ({ row }) => row.original.lastStatusCode ?? labels.noResponse,
     },
     {
       id: 'created',
@@ -194,22 +207,26 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
       id: 'delivered',
       header: labels.delivered,
       accessorFn: (delivery) => delivery.deliveredAt,
-      cell: ({ row }) => row.original.deliveredAt ? formatDateTimeMedium(locale, row.original.deliveredAt) : '—',
+      cell: ({ row }) => row.original.deliveredAt ? formatDateTimeMedium(locale, row.original.deliveredAt) : labels.notDelivered,
     },
     {
       id: 'error',
       header: labels.error,
       accessorFn: (delivery) => delivery.lastErrorKey,
-      cell: ({ row }) => row.original.lastErrorKey ? labels[`error-${row.original.lastErrorKey}`] : '—',
+      cell: ({ row }) => row.original.lastErrorKey ? labels[`error-${row.original.lastErrorKey}`] : labels.noError,
     },
   ]
 
   const table = useTable({ features: deliveriesTableFeatures, columns: deliveryColumns, data: deliveries })
 
+  const contentBackLink = (
+    <p className="mt-2"><Link className={textLinkClass} to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+  )
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
+        {contentBackLink}
         <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </main>
     )
@@ -217,6 +234,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
   if (data.status === 'denied') {
     return (
       <DeniedScreen title={labels.denied} body={labels.deniedBody} alert={false}>
+        {contentBackLink}
         <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
       </DeniedScreen>
     )
@@ -235,11 +253,17 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
   const { context } = data
 
   return (
-    <main>
-      <p className="eyebrow">{labels.eyebrow}</p>
-      <p><Link className={textLinkClass} to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
-      <h1 className="text-2xl font-bold wrap-anywhere">{context.webhookName}</h1>
-      <h2 className="mt-4 text-xl font-bold">{labels.history}</h2>
+    <main className={pageStackClass}>
+      <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
+        <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]" />
+        <div className="relative flex flex-col gap-2">
+          <p><Link className="text-sm font-medium text-[oklch(76%_0.17_76)] underline underline-offset-2" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+          <p className="text-xs font-semibold tracking-wide text-[oklch(76%_0.17_76)] uppercase">{labels.eyebrow}</p>
+          <h1 className={`${headingPageClass} wrap-anywhere`}>{context.webhookName}</h1>
+        </div>
+      </section>
+      <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card">
+      <h2 className="text-xl font-bold">{labels.history}</h2>
       {context.deliveries.length > 0 ? (
         <>
           <p id="webhook-deliveries-scroll-help">{labels.scrollHelp}</p>
@@ -294,6 +318,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
       ) : (
         <p className="empty-state">{labels.none}</p>
       )}
+      </section>
     </main>
   )
 }

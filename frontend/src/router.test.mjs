@@ -2,6 +2,9 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { createMemoryHistory } from '@tanstack/react-router'
 import { getRouter } from './router.tsx'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { Route as rootRoute } from './routes/__root.tsx'
 
 // UNBLOCK-R3: getRouter({history}) is harness-only; prod calls getRouter()
 // with no args (SSR per-request), so the default history is unchanged.
@@ -35,6 +38,15 @@ test('getRouter uses the injected memory history and re-matches on push', async 
     router.state.matches.map((m) => m.routeId),
     ['__root__', '/setup'],
   )
+})
+
+test('root error offers a native retry in English and Spanish', () => {
+  const html = renderToStaticMarkup(createElement(rootRoute.options.errorComponent))
+  assert.match(html, /lang="en"/)
+  assert.match(html, /lang="es"/)
+  assert.match(html, /<a [^>]*href=""/)
+  assert.match(html, /Try again/)
+  assert.match(html, /Volver a intentar/)
 })
 
 test('getRouter returns a fresh router (and history) per call', () => {

@@ -18,7 +18,7 @@ import {
   managedConnectionsOptions,
   removeManagedConnection,
 } from '../../../../../../server/managed-connections'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../../../lib/table-classes'
 import { ReviewApplyShell } from '../../../../../../components/review-apply-shell'
 
 type Review = '' | 'apply' | 'remove'
@@ -124,7 +124,7 @@ function ManagedConnectionsPage() {
     return (
       <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </DeniedScreen>
     )
@@ -205,7 +205,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
     return (
       <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </DeniedScreen>
     )
@@ -241,11 +241,11 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
 
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={pageStackClass}>
       <header>
-        <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
+        <h1 ref={headingRef} tabIndex={-1} className={`${headingPageClass} outline-none`}>{labels.title}</h1>
         <p className="mt-2">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
         <p className="mt-2">{labels.target.replace('{{workspace}}', view.targetName)}</p>
       </header>
@@ -290,24 +290,6 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
       </section>
 
       <p>{labels.rotationWarning}</p>
-      <noscript>
-        {view.source.configured ? <details><summary>{labels.reviewApply}</summary>{summary(view.afterApply)}
-          <form method="post">
-            <CsrfHidden token={data.csrf ?? ''} />
-            <input type="hidden" name="action" value="apply" />
-            <input type="hidden" name="reviewToken" value={view.reviewToken} />
-            <Button type="submit" disabled={!data.csrf}>{labels.apply}</Button>
-          </form>
-        </details> : null}
-        {view.applied ? <details><summary>{labels.reviewRemove}</summary><p>{labels.fallback}</p>{summary(view.afterRemoval)}
-          <form method="post">
-            <CsrfHidden token={data.csrf ?? ''} />
-            <input type="hidden" name="action" value="remove" />
-            <input type="hidden" name="reviewToken" value={view.reviewToken} />
-            <Button type="submit" disabled={!data.csrf || !view.afterRemoval.configured}>{labels.remove}</Button>
-          </form>
-        </details> : null}
-      </noscript>
 
       {review === 'apply' ? (
         <ReviewApplyShell

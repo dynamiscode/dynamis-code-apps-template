@@ -1,6 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
-import { busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { SelectField, busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -9,7 +9,9 @@ import { createLabels, withCommonLabels, useLabels } from '../../../../lib/local
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, workspaceGeneralSettingsOptions, type WorkspaceGeneralSettingsView } from '../../../../server/workspace-general'
 import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 
 type WorkspaceLocale = '' | 'en' | 'es'
 type NotificationKind = 'security' | 'workspace' | 'system'
@@ -191,15 +193,8 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
     kind === 'security' ? labels.notificationSecurity : kind === 'workspace' ? labels.notificationWorkspace : kind === 'system' ? labels.notificationSystem : kind
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">
-          {labels.subtitle}
-          {general.workspaceName ? ` · ${general.workspaceName}` : null}
-          {roleLabel ? ` · ${roleLabel}` : null}
-        </p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={<>{labels.subtitle}{general.workspaceName ? ` · ${general.workspaceName}` : null}{roleLabel ? ` · ${roleLabel}` : null}</>} />
 
       {saved ? (
         <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
@@ -215,7 +210,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
       </div>
 
       {general.catalogEnabled ? (
-        <section aria-labelledby="currency-settings-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="currency-settings-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="currency-settings-title" className={headingSectionClass}>{labels.currencies}</h2>
             <p className="mt-1">{labels.currenciesIntro}</p>
@@ -226,7 +221,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
         </section>
       ) : null}
 
-      <section aria-labelledby="workspace-locale-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="workspace-locale-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="workspace-locale-title" className={headingSectionClass}>{labels.languageFallback}</h2>
           <p id="workspace-locale-help" className="mt-1">{labels.languageFallbackDescription}</p>
@@ -240,11 +235,9 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
             <input type="hidden" name="operation" value="locale" />
             <localeForm.AppField name="locale">
               {(field) => (
-                <field.NativeSelectField id="workspace-locale" name="locale" label={labels.language} disabled={!general.canManage} aria-describedby="workspace-locale-help" error={localeError} errorClassName="mt-1 text-sm" className={FIELD_CLASS}>
-                  {LOCALES.map((value) => (
-                    <option key={value || 'choose'} value={value}>{localeOptionLabel(value)}</option>
-                  ))}
-                </field.NativeSelectField>
+                <SelectField id="workspace-locale" name="locale" label={labels.language} disabled={!general.canManage} aria-describedby="workspace-locale-help" error={localeError} errorClassName="mt-1 text-sm" className={FIELD_CLASS} items={[...LOCALES.map((value) => (
+                    ({ value: String(value), label: localeOptionLabel(value) })
+                  ))]} />
               )}
             </localeForm.AppField>
             {general.canManage ? (
@@ -255,7 +248,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
       </section>
 
       {general.canRead ? (
-        <section aria-labelledby="workspace-notifications-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="workspace-notifications-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="workspace-notifications-title" className={headingSectionClass}>{labels.notifications}</h2>
 
@@ -283,21 +276,16 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
                 <div>
                   <notificationForm.AppField name="notificationType">
                     {(field) => (
-                      <field.NativeSelectField id="workspace-notification-type" name="notification_type" label={labels.notificationType} labelClassName="block font-medium" error={notificationError} errorClassName="mt-1 text-sm" className="mt-1 min-h-11 w-full sm:w-auto">
-                        {NOTIFICATION_KINDS.map((kind) => (
-                          <option key={kind} value={kind}>{notificationLabel(kind)}</option>
-                        ))}
-                      </field.NativeSelectField>
+                      <SelectField id="workspace-notification-type" name="notification_type" label={labels.notificationType} labelClassName="block font-medium" error={notificationError} errorClassName="mt-1 text-sm" className="mt-1 min-h-11 w-full sm:w-auto" items={[...NOTIFICATION_KINDS.map((kind) => (
+                          ({ value: String(kind), label: notificationLabel(kind) })
+                        ))]} />
                     )}
                   </notificationForm.AppField>
                 </div>
                 <div>
                   <notificationForm.AppField name="enabled">
                     {(field) => (
-                      <field.NativeSelectField id="workspace-notification-enabled" name="enabled" label={labels.notificationDelivery} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto">
-                        <option value="true">{labels.enabled}</option>
-                        <option value="false">{labels.disabled}</option>
-                      </field.NativeSelectField>
+                      <SelectField id="workspace-notification-enabled" name="enabled" label={labels.notificationDelivery} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: 'true', label: labels.enabled }, { value: 'false', label: labels.disabled }]} />
                     )}
                   </notificationForm.AppField>
                 </div>

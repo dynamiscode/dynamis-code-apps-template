@@ -1,6 +1,7 @@
 import { Checkbox } from '../../../../../../../components/ui/checkbox'
+import { Collapsible } from '../../../../../../../components/ui/collapsible'
 import { alertVariants } from '../../../../../../../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../../../../components/ui/native-select'
+import { Select as ShadcnSelect } from '../../../../../../../components/ui/select'
 import { Input as ShadcnInput } from '../../../../../../../components/ui/input'
 import { buttonVariants } from '../../../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -299,10 +300,7 @@ function PresetInvitationPage() {
           <div className="flex flex-col gap-2">
             <label htmlFor="preset-choose">{labels.choosePreset}</label>
             <div className="flex flex-wrap items-end gap-3">
-              <ShadcnNativeSelect id="preset-choose" name="selectedPresetId" value={selectedPresetId} onChange={(event) => setSelectedPresetId(event.target.value)}>
-                <option value="">{labels.choosePrompt}</option>
-                {context.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-              </ShadcnNativeSelect>
+              <ShadcnSelect id="preset-choose" name="selectedPresetId" value={selectedPresetId} onValueChange={(next) => setSelectedPresetId((typeof next === 'string' ? next : ''))} items={[{ value: '', label: labels.choosePrompt }, ...context.presets.map((preset) => ({ value: String(preset.id), label: preset.name }))]} />
               <button type="submit" name="action" value="load" formNoValidate className={buttonVariants({ variant: 'outline' })} onClick={(event) => {
                 event.preventDefault()
                 const preset = context.presets.find((candidate) => candidate.id === selectedPresetId)
@@ -323,8 +321,11 @@ function PresetInvitationPage() {
             ) : null}
           </div>
 
-          <details>
-            <summary className="cursor-pointer font-semibold">{labels.grants}</summary>
+          <Collapsible
+            trigger={labels.grants}
+            // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+            triggerClassName="cursor-pointer font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+          >
             <div className="mt-3 flex flex-col gap-3">
               <ActionSelect id="preset-grants-action" label={labels.grants} value={grantsAction} labels={labels} onChange={setGrantsAction} options={['', 'set']} />
               {GRANT_CATEGORIES.map((category) => (
@@ -340,10 +341,12 @@ function PresetInvitationPage() {
                 </fieldset>
               ))}
             </div>
-          </details>
+          </Collapsible>
 
-          <details>
-            <summary className="cursor-pointer font-semibold">{labels.limits}</summary>
+          <Collapsible
+            trigger={labels.limits}
+            triggerClassName="cursor-pointer font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+          >
             <div className="mt-3 flex flex-col gap-4">
               {LIMIT_KEYS.map((key) => (
                 <LimitControl key={key} id={`preset-${key}`} label={labels[key]} fieldError={fields[key]} labels={labels}
@@ -352,10 +355,12 @@ function PresetInvitationPage() {
                   onValue={(value) => setLimits((current) => ({ ...current, [key]: { ...current[key], value } }))} />
               ))}
             </div>
-          </details>
+          </Collapsible>
 
-          <details>
-            <summary className="cursor-pointer font-semibold">{labels.features}</summary>
+          <Collapsible
+            trigger={labels.features}
+            triggerClassName="cursor-pointer font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+          >
             <div className="mt-3 flex flex-col gap-3">
               {context.features.map((name) => (
                 <ActionSelect key={name} id={`preset-feature-${name}`} label={name} value={featureActions[name] ?? ''} labels={labels}
@@ -363,15 +368,17 @@ function PresetInvitationPage() {
                   onChange={(action) => setFeatureActions((current) => ({ ...current, [name]: action }))} />
               ))}
             </div>
-          </details>
+          </Collapsible>
 
-          <details>
-            <summary className="cursor-pointer font-semibold">{labels.connection}</summary>
+          <Collapsible
+            trigger={labels.connection}
+            triggerClassName="cursor-pointer font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+          >
             <div className="mt-3 flex flex-col gap-3">
               <p className="text-sm opacity-80">{labels.connectionHelp}</p>
               <ActionSelect id="preset-connection-action" label={labels.connection} value={connection} labels={labels} error={fields.connection} onChange={setConnection} />
             </div>
-          </details>
+          </Collapsible>
 
           <button type="submit" className={buttonVariants({ variant: 'outline', className: 'w-fit' })} disabled={!context.modeEnabled || busy}>{busy ? labels.sending : labels.review}</button>
         </form>
@@ -386,11 +393,7 @@ function ActionSelect(props: { id: string; label: string; value: ActionChoice; l
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={props.id}>{props.label}</label>
-      <ShadcnNativeSelect id={props.id} name={props.id} className="w-full max-w-xl" value={props.value} aria-invalid={props.error ? true : undefined}
-        aria-describedby={props.error ? `${props.id}-error` : undefined}
-        onChange={(event) => props.onChange(event.target.value as ActionChoice)}>
-        {options.map((option) => <option key={option || 'empty'} value={option}>{optionLabel(option)}</option>)}
-      </ShadcnNativeSelect>
+      <ShadcnSelect id={props.id} name={props.id} className="w-full max-w-xl" value={props.value} aria-invalid={props.error ? true : undefined} aria-describedby={props.error ? `${props.id}-error` : undefined} onValueChange={(next) => props.onChange((typeof next === 'string' ? next : '') as ActionChoice)} items={[...options.map((option) => ({ value: String(option), label: optionLabel(option) }))]} />
       {props.error ? <p id={`${props.id}-error`} className="text-destructive text-sm">{props.error}</p> : null}
     </div>
   )

@@ -6,7 +6,7 @@ import { successVariantClass, warningVariantClass } from './class-names'
 const alertVariants = cva('relative w-full rounded-lg border px-4 py-3 text-sm', {
   variants: {
     variant: {
-      default: 'border-input bg-background text-foreground',
+      default: 'border-border-strong bg-surface text-foreground',
       destructive: 'border-destructive bg-destructive/10 text-foreground',
       success: successVariantClass,
       warning: warningVariantClass,

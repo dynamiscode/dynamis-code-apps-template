@@ -1301,6 +1301,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFileDetailContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/files/{fileId}/content": {
         parameters: {
             query?: never;
@@ -2383,6 +2399,22 @@ export interface paths {
         get: operations["getWorkspaceCurrencySettings"];
         put?: never;
         post: operations["saveWorkspaceCurrencySettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/scheduling/next-booking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceNextBooking"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4373,6 +4405,13 @@ export interface components {
             recovery?: components["schemas"]["FileVersionRecovery"] | null;
             versions: components["schemas"]["FileVersion"][];
         };
+        FileDetailContext: {
+            workspaceId: number;
+            fileId: string;
+            name: string;
+            mime: string;
+            size: number;
+        };
         FileVersionUploadRequest: {
             operationId?: string;
             /** Format: binary */
@@ -5270,6 +5309,13 @@ export interface components {
             label: string;
             clientId: string;
             clientUrl: string;
+        };
+        WorkspaceNextBooking: {
+            title: string;
+            startInput: string;
+            endLabel: string;
+            resourceName: string;
+            engagementLabel?: string;
         };
         WorkspaceSchedulingContext: {
             /** Format: int64 */
@@ -8909,9 +8955,40 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
-    downloadFile: {
+    getFileDetailContext: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One ready file's name, detected MIME type, and size for the preview page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDetailContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    downloadFile: {
+        parameters: {
+            query?: {
+                preview?: "1";
+            };
             header?: never;
             path: {
                 workspaceId: number;
@@ -11300,6 +11377,35 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceNextBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Next authorized booked appointment, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["WorkspaceNextBooking"] | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

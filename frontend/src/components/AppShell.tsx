@@ -1,33 +1,45 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useMatch, useMatchRoute, useNavigate } from '@tanstack/react-router'
 import { useIsMutating } from '@tanstack/react-query'
+import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { buttonVariants } from './ui/button'
 import { cn } from '../lib/utils'
 import { createLabels, type Locale } from '../lib/locale'
+import { focusRingClass } from './ui/class-names'
+import { navDividerClass, navHeadingClass, navListClass, navSectionClass } from '../lib/table-classes'
+import { ArrowLeftRight, Bell, Briefcase, Calendar, ChevronRight, Folder, House, Languages, LogOut, Monitor, Settings, ShieldCheck, Tag, User, Users, type LucideIcon } from 'lucide-react'
+import { AccountNav } from './AccountNav'
+import { CommandPalette } from './CommandPalette'
+import { HelpMenu } from './HelpMenu'
+import { Menu, type MenuItemDef } from './ui/menu'
+import { TopbarLanguageMenu, TopbarThemeMenu } from './TopbarControls'
+import { BrandMark } from './BrandMark'
+import { SettingsNav } from './SettingsNav'
+import { ShortcutsHelp } from './ShortcutsHelp'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 
 const LABELS = createLabels({
     skip: 'Skip to content', menu: 'Menu', closeMenu: 'Close menu', workspaceNav: 'Workspace navigation',
     accountNav: 'Account navigation', account: 'Account', workspace: 'Workspace', home: 'Home',
+    overview: 'Overview', work: 'Work', business: 'Business', configure: 'Configure',
     members: 'Members & invitations', settings: 'Settings', audit: 'Audit history', export: 'Export',
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
     switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb', busy: 'Working…',
     catalog: 'Items', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', files: 'Files',
     scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
-    provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', general: 'General',
+    provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
-    navShortcuts: 'Workspace navigation keyboard shortcuts',
   }, {
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
     accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
+    overview: 'Resumen', work: 'Trabajo', business: 'Negocios', configure: 'Configuración',
     members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
     switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación', busy: 'Trabajando…',
     catalog: 'Elementos', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', files: 'Archivos',
     scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
-    provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', general: 'General',
+    provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
-    navShortcuts: 'Atajos de teclado de navegación del espacio de trabajo',
   })
 
 // Segment -> label key, derived from the en label keys (URL segments are
@@ -50,20 +62,18 @@ function workspacePath(id: number, suffix = ''): string {
 /**
  * Active-link test shared by workspace and account nav.
  * `exactRoot`: pathname must equal href (fuzzy would mark the root section
- * active on every subpage). `excludeSiblings`: settings precedence — active
- * on an exact match, or under href/ only when no sibling href prefixes the
- * pathname; useMatchRoute fuzzy matching cannot express that precedence.
- * Otherwise `link.matches()` supplies the per-link fuzzy route match.
+ * active on every subpage). Otherwise `link.matches()` supplies the
+ * per-link fuzzy route match. No remaining workspace sibling href prefixes
+ * another link's pathname (settings subpages are reached via the settings
+ * subnav, not sibling sidebar links), so plain fuzzy + exact-root needs
+ * no precedence rule and yields at most one active sidebar link.
  */
 function isLinkActive(
   link: { href: string; matches: () => boolean },
   pathname: string,
-  { exactRoot = false, excludeSiblings }: { exactRoot?: boolean; excludeSiblings?: readonly { href: string }[] } = {},
+  { exactRoot = false }: { exactRoot?: boolean } = {},
 ): boolean {
   if (exactRoot) return pathname === link.href
-  if (excludeSiblings) {
-    return pathname === link.href || (pathname.startsWith(`${link.href}/`) && !excludeSiblings.some((sibling) => pathname.startsWith(sibling.href)))
-  }
   return link.matches()
 }
 
@@ -115,80 +125,25 @@ function useDismiss({
   return { dismiss, onKeyDown }
 }
 
-/** Button-triggered menu: Escape/outside close restores focus to the trigger; arrows move between items. */
-function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactNode; children: ReactNode; alignEnd?: boolean }) {
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const closeMenu = useCallback(() => setOpen(false), [])
-  useDismiss({ open, onClose: closeMenu, rootRef, restoreRef: buttonRef, outside: true, documentEscape: true })
-
-  const onItemKeyDown = (event: React.KeyboardEvent) => {
-    const items = [...(rootRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
-    const index = items.indexOf(document.activeElement as HTMLElement)
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      const next = event.key === 'ArrowDown' ? Math.min(index + 1, items.length - 1) : Math.max(index - 1, 0)
-      items[next < 0 ? 0 : next]?.focus()
-    } else if (event.key === 'Home') {
-      event.preventDefault()
-      items[0]?.focus()
-    } else if (event.key === 'End') {
-      event.preventDefault()
-      items[items.length - 1]?.focus()
-    }
-  }
-
-  return (
-    <div ref={rootRef} className="relative" onKeyDown={onItemKeyDown}>
-      <button
-        ref={buttonRef}
-        type="button"
-        className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11' })}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        {buttonLabel}
-      </button>
-      {open ? (
-        <ul
-          role="menu"
-          className={cn('absolute z-40 mt-2 w-64 max-w-[90vw] rounded-md border border-input bg-background p-2 shadow-lg [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:rounded-md [&_a]:px-3 [&_a:hover]:bg-accent [&_a:hover]:text-accent-foreground [&_button]:min-h-11 [&_button]:w-full [&_button]:rounded-md [&_button]:px-3 [&_button]:text-left [&_button:hover]:bg-accent [&_button:hover]:text-accent-foreground', alignEnd ? 'right-0' : 'left-0')}
-          onClick={(event) => {
-            if ((event.target as HTMLElement).closest('a')) setOpen(false)
-          }}
-        >
-          {children}
-        </ul>
-      ) : null}
-    </div>
-  )
-}
-
-function NavLink({ href, active, onClick, shortcut, children }: { href: string; active: boolean; onClick?: () => void; shortcut?: number; children: ReactNode }) {
+function NavLink({ href, active, exact, onClick, shortcut, icon: Icon, children }: { href: string; active: boolean; exact?: boolean; onClick?: () => void; shortcut?: number; icon?: LucideIcon; children: ReactNode }) {
   return (
     <li>
       <Link
         to={href}
+        activeOptions={{ exact: Boolean(exact) }}
         onClick={onClick}
         aria-current={active ? 'page' : undefined}
         aria-keyshortcuts={shortcut ? `Alt+${shortcut}` : undefined}
-        title={shortcut ? `Alt+${shortcut}: ${children}` : undefined}
-        className={cn('flex min-h-11 items-center rounded-md px-3 hover:bg-accent hover:text-accent-foreground', active && 'bg-accent font-semibold text-accent-foreground')}
+        className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 hover:bg-accent hover:text-accent-foreground', active && 'bg-accent font-semibold text-accent-foreground shadow-[inset_2px_0_0_var(--color-primary)]')}
       >
-        {children}
+        {Icon ? <Icon size={18} strokeWidth={2} aria-hidden="true" className="shrink-0" /> : null}{children}
       </Link>
     </li>
   )
 }
 
-function NavList({ links, variant, onSelect, shortcuts = false }: { links: readonly { href: string; label: string; active?: boolean }[]; variant: 'menu' | 'noscript' | 'sidebar'; onSelect?: () => void; shortcuts?: boolean }) {
-  return <>{links.map((link, index) => variant === 'menu'
-    ? <li key={link.href}><Link role="menuitem" to={link.href} aria-current={link.active ? 'page' : undefined}>{link.label}</Link></li>
-    : variant === 'noscript'
-      ? <li key={link.href}><a href={link.href}>{link.label}</a></li>
-      : <NavLink key={link.href} href={link.href} onClick={onSelect} active={Boolean(link.active)} shortcut={shortcuts && index < 5 ? index + 1 : undefined}>{link.label}</NavLink>)}</>
+function NavList({ links, onSelect }: { links: readonly { href: string; label: string; active?: boolean; exact?: boolean; shortcut?: number; icon?: LucideIcon }[]; onSelect?: () => void }) {
+  return <>{links.map((link) => <NavLink key={link.href} href={link.href} exact={link.exact} onClick={onSelect} active={Boolean(link.active)} shortcut={link.shortcut} icon={link.icon}>{link.label}</NavLink>)}</>
 }
 function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels: Record<string, string>; pathname: string }) {
   const roleMatch = useMatch({ from: '/workspaces/$workspaceId/settings/roles/$roleId', shouldThrow: false })
@@ -211,15 +166,19 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
     crumbs.push({ label: label!, href: i === rest.length - 1 ? undefined : href })
   })
   return (
-    <nav aria-label={labels.breadcrumb} className="max-w-full py-1 text-sm">
-      <ol className="flex flex-wrap gap-x-2 whitespace-normal!">
+    <nav aria-label={labels.breadcrumb} className="mb-2 max-w-full text-sm">
+      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         {crumbs.map((crumb, i) => (
-          <li key={`${crumb.label}-${i}`} className="flex max-w-full min-w-0 items-start gap-2">
-            {i > 0 && <span aria-hidden="true">/</span>}
+          <li key={`${crumb.label}-${i}`} className="flex min-w-0 items-center gap-1.5">
+            {i > 0 && <ChevronRight size={12} strokeWidth={2} aria-hidden="true" className="shrink-0 text-muted-foreground/50" />}
             {crumb.href && i < crumbs.length - 1 ? (
-              <Link className="block! [overflow-wrap:anywhere]" to={crumb.href}>{crumb.label}</Link>
+              <Link
+                className={cn('block max-w-56 truncate rounded-sm px-1 py-0.5 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline', focusRingClass)}
+                activeOptions={{ exact: true }}
+                to={crumb.href}
+              >{crumb.label}</Link>
             ) : (
-              <span className="block! [overflow-wrap:anywhere]" aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
+              <span className="block max-w-56 truncate px-1 py-0.5 font-medium text-foreground" aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
             )}
           </li>
         ))}
@@ -232,6 +191,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const pathname = useLocation({ select: (location) => location.pathname })
+  const wideContent = /^\/workspaces\/[^/]+\/(?:clients|engagements|files|catalog|transactions|scheduling)\/?$/.test(pathname)
   const matchRoute = useMatchRoute()
   const mutating = useIsMutating()
   const navigate = useNavigate()
@@ -245,40 +205,44 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
 
   const visibleWorkspaceLinks = current
     ? [
-        { to: '/workspaces/$workspaceId' as const, label: labels.home!, visible: can('workspace:read') },
-        { to: '/workspaces/$workspaceId/clients' as const, label: labels.clients!, visible: features.has('clients') && can('clients:read') },
-        { to: '/workspaces/$workspaceId/engagements' as const, label: labels.engagements!, visible: features.has('clients') && can('engagements:read') },
-        { to: '/workspaces/$workspaceId/files' as const, label: labels.files!, visible: features.has('files') && (can('files:read') || can('files:create')) },
-        { to: '/workspaces/$workspaceId/catalog' as const, label: labels.catalog!, visible: features.has('catalog') && (can('catalog_entries:read') || (can('catalog_entries:create') && can('prices:create') && can('currencies:read'))) },
-        { to: '/workspaces/$workspaceId/transactions' as const, label: labels.transactions!, visible: features.has('transactions') && (can('transactions:read') || can('transactions:create')) },
-        { to: '/workspaces/$workspaceId/scheduling' as const, label: labels.scheduling!, visible: features.has('catalog') && (can('scheduling_resources:read') || can('scheduling_resources:create') || can('working_hours:update') || (can('scheduling_resources:update') && can('members:read'))) },
-        { to: '/workspaces/$workspaceId/settings/members' as const, label: labels.members!, visible: can('members:read') },
-        { to: '/workspaces/$workspaceId/settings' as const, label: labels.settings!, visible: can('workspace:read') },
-        { to: '/workspaces/$workspaceId/settings/audit' as const, label: labels.audit!, visible: can('audit:read') },
-        { to: '/workspaces/$workspaceId/settings/export' as const, label: labels.export!, visible: can('workspace:export') },
+        { to: '/workspaces/$workspaceId' as const, label: labels.home!, icon: House, group: 0, visible: can('workspace:read') },
+        { to: '/workspaces/$workspaceId/clients' as const, label: labels.clients!, icon: Users, group: 1, visible: features.has('clients') && can('clients:read') },
+        { to: '/workspaces/$workspaceId/engagements' as const, label: labels.engagements!, icon: Briefcase, group: 1, visible: features.has('clients') && can('engagements:read') },
+        { to: '/workspaces/$workspaceId/files' as const, label: labels.files!, icon: Folder, group: 1, visible: features.has('files') && (can('files:read') || can('files:create')) },
+        { to: '/workspaces/$workspaceId/catalog' as const, label: labels.catalog!, icon: Tag, group: 2, visible: features.has('catalog') && (can('catalog_entries:read') || (can('catalog_entries:create') && can('prices:create') && can('currencies:read'))) },
+        { to: '/workspaces/$workspaceId/transactions' as const, label: labels.transactions!, icon: ArrowLeftRight, group: 2, visible: features.has('transactions') && (can('transactions:read') || can('transactions:create')) },
+        { to: '/workspaces/$workspaceId/scheduling' as const, label: labels.scheduling!, icon: Calendar, group: 2, visible: features.has('catalog') && (can('scheduling_resources:read') || can('scheduling_resources:create') || can('working_hours:update') || (can('scheduling_resources:update') && can('members:read'))) },
+        { to: '/workspaces/$workspaceId/settings' as const, label: labels.settings!, icon: Settings, group: 3, visible: can('workspace:read') || can('workspace:export') || can('members:read') || can('audit:read') || can('exports:create') },
         // href is derived from the typed `to` template below (single source).
       ].filter((link) => link.visible).map((link) => ({ ...link, href: link.to.replace('$workspaceId', String(current.id)) }))
     : []
   const workspaceId = current ? String(current.id) : ''
-  const workspaceLinks = visibleWorkspaceLinks.map((link) => ({
+  const workspaceLinks = visibleWorkspaceLinks.map((link, index) => ({
     ...link,
+    exact: link.to === '/workspaces/$workspaceId',
+    shortcut: index < 5 ? index + 1 : undefined,
     // Root links match exactly (fuzzy would mark Home on every subpage);
     // section links match fuzzily so subpages keep their section active.
-    // Settings keeps the manual rule (exact, or under /settings/ unless a sibling link matches): useMatchRoute fuzzy matching cannot express that precedence.
+    // Settings fuzzy now covers every /settings/** subpage (incl. members,
+    // audit, export, managed-workspaces, danger zone) with no sibling
+    // sidebar link nested under it to double-activate.
     active: isLinkActive(
       { href: link.href, matches: () => Boolean(matchRoute({ to: link.to, params: { workspaceId }, includeSearch: false, caseSensitive: true })) },
       pathname,
-      link.to === '/workspaces/$workspaceId'
-        ? { exactRoot: true }
-        : link.to === '/workspaces/$workspaceId/settings'
-          ? { excludeSiblings: visibleWorkspaceLinks.filter((other) => other.to !== link.to) }
-          : {},
+      link.to === '/workspaces/$workspaceId' ? { exactRoot: true } : {},
     ),
   }))
 
   // Alt+1..5 pilot: first five visible workspace links only. event.code (not
   // key) so macOS Option+digit glyphs still match; ignored while typing or
   // with Ctrl/Cmd/Shift held.
+  // SDK-029/SDK-039 evaluation: kept hand-rolled. SDK useShortcut matches
+  // Digit codes equivalently, but adoption needs five fixed registrations
+  // for this dynamic first-five href list, and SDK page shortcuts pause
+  // only under a modal — AppShell menus are now SDK layers (SDK-038) but
+  // a Menu is a non-modal popup, so the [role="menu"] guard below still
+  // has no verified useShortcut equivalent. Revisit if the SDK pauses
+  // page shortcuts inside Menu or a harness proves it does.
   const shortcutHrefs = workspaceLinks.slice(0, 5).map((link) => link.href).join(',')
   useEffect(() => {
     const hrefs = shortcutHrefs ? shortcutHrefs.split(',') : []
@@ -300,14 +264,31 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     return () => document.removeEventListener('keydown', onKey)
   }, [shortcutHrefs, navigate])
 
+  // P14 help/search keys (JS enhancement; no-JS unaffected): '?' opens the
+  // shortcuts dialog, '/' focuses the first search field on the page.
+  // SDK-029: adopted useShortcut. Its guards reproduce the old hand-rolled
+  // ones — plain keys blocked while typing, repeat/composing ignored —
+  // and page shortcuts pause while a blocking layer (the shortcuts Dialog
+  // itself) is open, replacing the old `dialog[open]` check, which never
+  // matched SDK Dialogs. `when` preserves the off-while-open short-circuit.
+  // Delta: SDK preventDefaults '/' even when no search field exists.
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  useShortcut('?', () => setShortcutsOpen(true), { when: () => !shortcutsOpen })
+  useShortcut('/', () => {
+    const search = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="search"]'))
+      .find((input) => !input.disabled && input.getClientRects().length > 0)
+    search?.focus()
+  }, { when: () => !shortcutsOpen })
+
   const accountLinks = [
-    { to: '/account' as const, label: labels.account! },
-    { to: '/notifications' as const, label: labels.notifications! },
-    { to: '/account/language' as const, label: labels.language! },
-    { to: '/account/security' as const, label: labels.security! },
-    { to: '/account/sessions' as const, label: labels.sessions! },
+    { to: '/account' as const, label: labels.account!, icon: User },
+    { to: '/notifications' as const, label: labels.notifications!, icon: Bell },
+    { to: '/account/language' as const, label: labels.language!, icon: Languages },
+    { to: '/account/security' as const, label: labels.security!, icon: ShieldCheck },
+    { to: '/account/sessions' as const, label: labels.sessions!, icon: Monitor },
   ].map((link) => ({
     ...link,
+    exact: link.to === '/account',
     href: link.to.replace('$workspaceId', workspaceId),
     // /account root matches exactly; fuzzy would duplicate aria-current
     // with /account/* links on every account subpage.
@@ -318,16 +299,33 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     ),
   }))
 
+  // Sidebar groups (P2): visibility filtering stays per link above;
+  // empty groups drop their heading.
+  const sidebarGroups = [
+    { heading: labels.overview!, group: 0 },
+    { heading: labels.work!, group: 1 },
+    { heading: labels.business!, group: 2 },
+    { heading: labels.configure!, group: 3 },
+  ].map((group) => ({ ...group, links: workspaceLinks.filter((link) => link.group === group.group) })).filter((group) => group.links.length > 0)
+
+  // Panel swap (P1): /settings/** shows SettingsNav, /account/** the
+  // account subnav — never both panels, so each visible nav context
+  // keeps exactly one aria-current. verify-email keeps the workspace
+  // panel (one-shot flow, no persistent account nav).
+  const settingsWorkspaceId = /^\/workspaces\/([^/]+)\/settings(?:\/|$)/.exec(pathname)?.[1]
+  const inSettings = Boolean(current && settingsWorkspaceId === String(current.id) && !/\/managed-workspaces(?:\/|$)/.test(pathname))
+  const inAccount = (pathname === '/account' || pathname.startsWith('/account/')) && !pathname.startsWith('/account/verify-email')
+
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
-  const sidebarDismiss = useDismiss({ open: sidebarOpen, onClose: closeSidebar, restoreRef: toggleRef })
+  const sidebarDismiss = useDismiss({ open: sidebarOpen, onClose: closeSidebar, restoreRef: toggleRef, documentEscape: true })
 
   return (
     <div className="min-h-screen bg-muted text-foreground" onKeyDown={sidebarDismiss.onKeyDown}>
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
       </a>
-      <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between bg-background px-3 shadow-sm">
-        <div className="flex min-w-0 items-center gap-1">
+      <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between bg-background px-3 shadow-sm">
+        <div className="flex w-full min-w-0 items-center gap-1 sm:w-auto">
           <button
             ref={toggleRef}
             type="button"
@@ -339,41 +337,43 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           >
             <span aria-hidden="true">☰</span>
           </button>
+          <span className="hidden sm:inline-flex"><BrandMark className="text-primary" /></span>
           {current && shell.workspaces.length > 1 ? (
-            <Menu buttonLabel={<>{current.name} <span aria-hidden="true">▾</span></>}>
-              <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.switchWorkspace}</li>
-              {shell.workspaces.map((workspace) => (
-                <li key={workspace.id}>
-                  <Link
-                    role="menuitem"
-                    to="/"
-                    search={{ workspaceId: String(workspace.id) }}
-                    aria-current={workspace.id === current.id ? 'true' : undefined}
-                  >
-                    <span>
-                      <strong>{workspace.name}</strong>{' '}
-                      <span className="opacity-70">{workspace.role}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </Menu>
+            <Menu
+              trigger={<><span className="min-w-0 truncate">{current.name}</span> <span aria-hidden="true">▾</span></>}
+              triggerClassName="min-w-0 shrink"
+              items={[{
+                type: 'group',
+                label: labels.switchWorkspace,
+                items: shell.workspaces.map((workspace) => ({
+                  value: String(workspace.id),
+                  label: <span><strong>{workspace.name}</strong>{' '}<span className="opacity-70">{workspace.role}</span></span>,
+                  current: workspace.id === current.id,
+                  render: <Link to="/" search={{ workspaceId: String(workspace.id) }} />,
+                })),
+              }]}
+            />
           ) : current ? (
-            <Link className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 max-w-[55vw] justify-start truncate text-base font-bold' })} to="/workspaces/$workspaceId" params={{ workspaceId: String(current.id) }}>
-              {current.name}
+            <Link className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 min-w-0 max-w-full shrink justify-start text-base font-bold' })} to="/workspaces/$workspaceId" params={{ workspaceId: String(current.id) }}>
+              <span className="truncate">{current.name}</span>
             </Link>
           ) : null}
         </div>
-        <div className="flex items-center justify-end">
+        <div className="flex w-full shrink-0 items-center justify-end sm:w-auto">
           {mutating > 0 ? (
             <span role="status" className="mr-2 inline-flex items-center">
               <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-primary" />
               <span className="sr-only">{labels.busy}</span>
             </span>
           ) : null}
+          <TopbarThemeMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
+          <TopbarLanguageMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
+          <CommandPalette destinations={[...workspaceLinks, ...accountLinks]} locale={locale} />
+          <HelpMenu locale={locale} onOpenShortcuts={() => setShortcutsOpen(true)} />
           <Menu
-            alignEnd
-            buttonLabel={
+            align="end"
+            triggerClassName="min-w-0 shrink"
+            trigger={
               <>
                 <span aria-hidden="true" className="inline-flex">
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
@@ -383,39 +383,55 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                 <span className="sr-only">{labels.account}: {displayName}</span>
               </>
             }
-          >
-            <li className="px-3 py-2 text-sm font-semibold text-foreground">
-              {displayName}
-              <span className="block text-xs font-normal normal-case opacity-70">{shell.user.email}</span>
-            </li>
-            <NavList links={accountLinks} variant="menu" />
-            {csrf ? <li><form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><button role="menuitem" type="submit">{labels.signOut}</button></form></li> : null}
-          </Menu>
+            items={[
+              {
+                type: 'group',
+                label: (
+                  <>
+                    {displayName}
+                    <span className="block text-xs font-normal normal-case opacity-70">{shell.user.email}</span>
+                  </>
+                ),
+                items: accountLinks.map((link) => ({
+                  value: link.href,
+                  label: link.label,
+                  icon: <link.icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />,
+                  current: link.active,
+                  render: <Link to={link.href} activeOptions={{ exact: Boolean(link.exact) }} />,
+                })),
+              },
+              ...(csrf ? [{
+                value: 'sign-out',
+                label: labels.signOut,
+                icon: <LogOut size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />,
+                form: { action: '/account/sessions', method: 'post' as const, fields: { csrf } },
+              }] satisfies MenuItemDef[] : []),
+            ]}
+          />
         </div>
       </header>
-      <noscript>
-        <nav aria-label={labels.workspaceNav}><ul><NavList links={workspaceLinks} variant="noscript" /></ul></nav>
-        <nav aria-label={labels.accountNav}><ul><NavList links={accountLinks} variant="noscript" /></ul>{csrf ? <form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><button type="submit">{labels.signOut}</button></form> : null}</nav>
-
-      </noscript>
 
       <div className="flex items-start">
         <aside
           id="app-sidebar"
-          className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] overflow-y-auto bg-background pt-16 shadow-lg lg:sticky lg:top-16 lg:pt-3 lg:z-0 lg:block lg:h-[calc(100vh-4rem)] lg:w-64 lg:shrink-0 lg:shadow-none')}
+          className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-64 max-w-[85vw] overflow-y-auto bg-background pt-14 shadow-lg lg:sticky lg:top-(--topbar-h) lg:pt-3 lg:z-0 lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:shadow-none')}
         >
-          <nav aria-label={labels.workspaceNav} className="p-3">
-            <ul className="w-full list-none p-0">
-              <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.workspace}</li>
-              <NavList links={workspaceLinks} variant="sidebar" shortcuts onSelect={() => setSidebarOpen(false)} />
-            </ul>
-          </nav>
-          <nav aria-label={labels.accountNav} className="p-3 pt-0">
-            <ul className="w-full list-none p-0">
-              <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.account}</li>
-              <NavList links={accountLinks} variant="sidebar" onSelect={() => setSidebarOpen(false)} />
-            </ul>
-          </nav>
+          {inSettings ? (
+            <SettingsNav workspaceId={workspaceId} onSelect={closeSidebar} />
+          ) : inAccount ? (
+            <AccountNav onSelect={closeSidebar} />
+          ) : (
+            <nav aria-label={labels.workspaceNav} className="p-3">
+              {sidebarGroups.map((group) => (
+                <div key={group.heading} className={cn(navSectionClass, navDividerClass)}>
+                  <h2 className={navHeadingClass}>{group.heading}</h2>
+                  <ul className={cn('w-full list-none p-0', navListClass)}>
+                    <NavList links={group.links} onSelect={closeSidebar} />
+                  </ul>
+                </div>
+              ))}
+            </nav>
+          )}
         </aside>
         {sidebarOpen ? (
           <button
@@ -428,11 +444,12 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
 
         <div className="min-w-0 flex-1 px-3 py-2 sm:px-5">
           <Breadcrumbs shell={shell} labels={labels} pathname={pathname} />
-          <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-5xl py-4 outline-none">
+          <main id="main-content" tabIndex={-1} className={cn('w-full py-4 outline-none', wideContent ? 'px-1 lg:px-2' : 'mx-auto max-w-5xl')}>
             {children}
           </main>
         </div>
       </div>
+      <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} locale={locale} />
     </div>
   )
 }

@@ -4,10 +4,11 @@ import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
+import { RoutePending } from '../../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { createLabels, withCommonLabels, useLocale, type Locale, useLabels } from '../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
+import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { CsrfHidden, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { applyRoleChange, previewRoleChange, roleDetailOptions, type RoleDetailView } from '../../../../../server/role-detail'
@@ -18,8 +19,11 @@ import type {
   RoleDetailGrant,
   RoleDetailImpact,
 } from '../../../../../server/private-ui-types'
-import { headingPageClass, textLinkClass } from '../../../../../lib/table-classes'
+import { PageHeader } from '../../../../../components/PageHeader'
+import { panelVariants } from '../../../../../components/ui/panel'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../../lib/table-classes'
 import { goToLogin } from '../../../../../lib/auth-redirects'
+import { DeniedScreen } from '../../../../../lib/status-screen'
 
 type ChangeKind = RoleChangeRequest['kind']
 type ErrorKind = 'invalid' | 'stale' | 'denied' | 'confirm-required' | 'not-found' | 'failure'
@@ -46,6 +50,8 @@ saved: 'Role saved.',
     confirm: 'I reviewed the impact and confirm this change.',
     apply: 'Apply change', applying: 'Applying…',
     create: 'Create role',
+    duplicate: 'Duplicate role',
+    duplicateHint: 'Prefilled from an existing role. Review the name and grants before previewing.',
     confirmRequired: 'Review and confirm the impact before applying.',
     stale: 'This preview is out of date. Refresh the role and review your changes again.',
     forbidden: 'You no longer have authority for this change. Adjust your draft or ask an administrator.',
@@ -76,6 +82,8 @@ saved: 'Rol guardado.',
     confirm: 'He revisado el impacto y confirmo este cambio.',
     apply: 'Aplicar cambio', applying: 'Aplicando…',
     create: 'Crear rol',
+    duplicate: 'Duplicar rol',
+    duplicateHint: 'Completado desde un rol existente. Revisa el nombre y los permisos antes de previsualizar.',
     confirmRequired: 'Revisa y confirma el impacto antes de aplicar.',
     stale: 'Esta vista previa está desactualizada. Actualiza el rol y revisa los cambios de nuevo.',
     forbidden: 'Ya no tienes autorización para este cambio. Ajusta el borrador o consulta a un administrador.',
@@ -125,15 +133,29 @@ const CONDITIONS = createLabels({
 
 
 
+// catch+prefault: missing/invalid -> undefined (same textParam shape as engagements/new).
+const roleDetailSearchSchema = z.object({
+  from: z.string().min(1).optional().catch(undefined).prefault(undefined),
+})
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles/$roleId')({
   head: () => ({ meta: [{ title: 'Roles' }] }),
-  loader: async ({ params, context }) => {
+  validateSearch: roleDetailSearchSchema,
+  loaderDeps: ({ search }) => ({ from: search.from }),
+  loader: async ({ params, deps, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: role detail is critical page data, so await (no .catch
     // noop); a failed load propagates to the error boundary as before.
     // QUERY-10: this await is the mandatory prefetch for useSuspenseQuery.
-    return context.queryClient.query(roleDetailOptions({ workspaceId, roleId: params.roleId }))
+    const result = await context.queryClient.query(roleDetailOptions({ workspaceId, roleId: params.roleId }))
+    // Duplicate (P3 clone): ?from=<roleId> on the create route prefetches the
+    // source role through the same authorized detail read; the component
+    // uses it only as create-form initial values. No new endpoint.
+    if (params.roleId === 'new' && deps.from && deps.from !== 'new') {
+      await context.queryClient.query(roleDetailOptions({ workspaceId, roleId: deps.from }))
+    }
+    return result
   },
   pendingComponent: RoutePending,
   component: RoleDetailPage,
@@ -183,17 +205,23 @@ function RoleDetailPage() {
   // render via RoleDetailContent (all hooks live there), whose options
   // the loader already prefetched through queryClient.query.
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0 || params.roleId.length === 0) {
-    return <RoleDetailStatusView data={loaderData} />
+    return <RoleDetailStatusView data={loaderData} workspaceIdParam={params.workspaceId} />
   }
   return <RoleDetailContent workspaceIdNum={workspaceIdNum} roleId={params.roleId} />
 }
 
-function RoleDetailStatusView({ data }: { data: RoleDetailView }) {
+function RoleDetailStatusView({ data, workspaceIdParam }: { data: RoleDetailView; workspaceIdParam: string }) {
   const labels = useLabels(LABELS)
+  const backLink = (
+    <p className="mt-2">
+      <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles" params={{ workspaceId: workspaceIdParam }}>{labels.back}</Link>
+    </p>
+  )
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
+        {backLink}
         <p className="mt-2">
           <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
@@ -201,13 +229,18 @@ function RoleDetailStatusView({ data }: { data: RoleDetailView }) {
     )
   }
   if (data.status === 'denied') {
-    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+    return (
+      <DeniedScreen title={labels.denied} body={labels.deniedBody}>
+        {backLink}
+      </DeniedScreen>
+    )
   }
   if (data.status === 'not-found') {
     return (
       <main role="alert">
         <h1 className={headingPageClass}>{labels.notFound}</h1>
         <p className="mt-2">{labels.notFoundBody}</p>
+        {backLink}
       </main>
     )
   }
@@ -227,11 +260,23 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
 
   const context: RoleDetailContext | null = data.status === 'ok' ? data.context : null
   const isCreate = context?.roleId === 'new'
+  // Duplicate (P3 clone): create route + ?from=<id> reads the source role via
+  // the same detail options (same query when not duplicating, so no extra
+  // fetch). Source only seeds initial form values below; kind stays create
+  // with expectedVersion 0, and backend preview/apply re-authorize as usual.
+  // Invalid/denied/not-found source -> sourceRole null -> blank create.
+  const search = Route.useSearch()
+  const duplicateFrom = routeRoleId === 'new' && search.from && search.from !== 'new' ? search.from : null
+  const { data: sourceData } = useSuspenseQuery(roleDetailOptions({ workspaceId: workspaceIdNum, roleId: duplicateFrom ?? routeRoleId }))
+  const sourceRole = duplicateFrom && sourceData.status === 'ok' ? sourceData.context.role : null
+  const initialName = context?.role?.name ?? (sourceRole ? `${sourceRole.name} (${locale === 'es' ? 'copia' : 'copy'})`.slice(0, 120) : '')
+  const initialParentIds = context?.role?.parentIds ?? sourceRole?.parentIds ?? []
+  const initialGrants = (context?.role?.grants ?? sourceRole?.grants ?? []).map((g) => grantValue(g.permission, g.conditions))
   const [version, setVersion] = useState(() => context?.role?.version ?? 0)
   const [baseline, setBaseline] = useState(() => draftSnapshotOf({
-    name: context?.role?.name ?? '',
-    parentIds: context?.role?.parentIds ?? [],
-    grants: (context?.role?.grants ?? []).map((g) => grantValue(g.permission, g.conditions)),
+    name: initialName,
+    parentIds: initialParentIds,
+    grants: initialGrants,
   }))
   // Single app form (no withForm split: preview->apply reuses these values plus
   // previewToken/confirm held outside the form, and delete stays a native
@@ -240,9 +285,9 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
   // membership; no-JS posts repeated parent=/grant= params as before.
   const form = useAppForm({
     defaultValues: {
-      name: context?.role?.name ?? '',
-      parentIds: [...(context?.role?.parentIds ?? [])],
-      grants: (context?.role?.grants ?? []).map((g) => grantValue(g.permission, g.conditions)),
+      name: initialName,
+      parentIds: [...initialParentIds],
+      grants: initialGrants,
     } satisfies RoleDraftValues,
     onSubmit: async ({ value }) => {
       await runPreview(isCreate ? 'create' : 'update', '', 1, value)
@@ -275,10 +320,16 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
+  const statusBackLink = (
+    <p className="mt-2">
+      <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles" params={{ workspaceId: String(workspaceIdNum) }}>{labels.back}</Link>
+    </p>
+  )
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className={headingPageClass}>{labels.signedOut}</h1>
+        {statusBackLink}
         <p className="mt-2">
           <Link className={textLinkClass} to="/">{labels.home}</Link>
         </p>
@@ -286,13 +337,18 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
     )
   }
   if (data.status === 'denied') {
-    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+    return (
+      <DeniedScreen title={labels.denied} body={labels.deniedBody}>
+        {statusBackLink}
+      </DeniedScreen>
+    )
   }
   if (data.status === 'not-found' || !context) {
     return (
       <main role="alert">
         <h1 className={headingPageClass}>{labels.notFound}</h1>
         <p className="mt-2">{labels.notFoundBody}</p>
+        {statusBackLink}
       </main>
     )
   }
@@ -429,16 +485,21 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
   const hasNext = impact !== null && (impactPage * 20 < impact.memberCount || impactPage * 20 < impact.roleCount)
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className={pageStackClass}>
       <p>
         <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles" params={{ workspaceId: String(workspaceId) }}>{labels.back}</Link>
       </p>
 
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-        <p className="mt-2">{labels.intro}</p>
-      </header>
+      <PageHeader title={labels.title} description={labels.subtitle} />
+      <p>{labels.intro}</p>
+        {isCreate && sourceRole ? <p className="mt-2" role="status">{labels.duplicateHint}</p> : null}
+        {!isCreate && context.canCreate ? (
+          <p className="mt-3">
+            <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(workspaceId), roleId: 'new' }} search={{ from: roleId }}>
+              {labels.duplicate}
+            </Link>
+          </p>
+        ) : null}
 
       {saved ? (
         <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
@@ -479,7 +540,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
         <CsrfHidden token={csrfToken} />
         <input type="hidden" name="kind" value={isCreate ? 'create' : 'update'} />
         <input type="hidden" name="expectedVersion" value={isCreate ? 0 : version} />
-        <div className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <div className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
             <fieldset disabled={!canEdit || impact !== null} className="flex flex-col gap-4">
               <div>
@@ -519,14 +580,15 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
               <fieldset className="rounded-2xl border border-border p-4">
                 <legend className="font-semibold">{labels.grants}</legend>
                 <p className="mt-1">{labels.grantsHelp}</p>
-                {groups.map((group) => {
+                {groups.map((group, groupIndex) => {
                   return (
-                    <details
+                    <section
                       key={group.name}
-                      className="mt-3 rounded-lg border bg-background"
+                      aria-labelledby={`role-grants-group-${groupIndex}`}
+                      className="mt-3 rounded-lg border bg-background px-4 pb-4"
                     >
-                      <summary className="flex min-h-11 cursor-pointer items-center px-4 font-medium">{groupLabel(group.name)}</summary>
-                      <div className="px-4 pb-4">
+                      <h3 id={`role-grants-group-${groupIndex}`} className="flex min-h-11 items-center font-medium">{groupLabel(group.name)}</h3>
+                      <div>
                         {group.entries.map((entry) => (
                           <fieldset key={entry.permission} className="mt-2">
                             <legend className="font-medium">{actionLabel(entry.action)}</legend>
@@ -550,7 +612,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
                           </fieldset>
                         ))}
                       </div>
-                    </details>
+                    </section>
                   )
                 })}
               </fieldset>
@@ -572,7 +634,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
         </div>
 
         {impact ? (
-          <section aria-labelledby="role-impact-title" className="flex flex-col rounded-2xl bg-background shadow-xl mt-8">
+          <section aria-labelledby="role-impact-title" className={panelVariants({ className: 'p-0 mt-8' })}>
             <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
               <h2 id="role-impact-title" ref={impactRef} tabIndex={-1} className="text-xl font-bold outline-none">
                 {labels.impact}
@@ -677,7 +739,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
       </form>
 
       {!isCreate && context.canDelete ? (
-        <form method="post" action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`} aria-labelledby="role-delete-title" className="flex flex-col rounded-2xl bg-background shadow-xl" onSubmit={(event) => { event.preventDefault(); void runPreview('delete', '', 1) }}>
+        <form method="post" action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`} aria-labelledby="role-delete-title" className={panelVariants({ className: 'p-0' })} onSubmit={(event) => { event.preventDefault(); void runPreview('delete', '', 1) }}>
           <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
             <CsrfHidden token={csrfToken} />
             <input type="hidden" name="kind" value="delete" />

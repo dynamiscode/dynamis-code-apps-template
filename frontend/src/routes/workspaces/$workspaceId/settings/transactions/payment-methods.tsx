@@ -3,7 +3,7 @@ import { applyProblem, busyFormOptions, CsrfHidden, useAppForm, FIELD_CLASS } fr
 import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, type Locale, useLabels } from '../../../../../lib/locale'
@@ -14,14 +14,18 @@ import {
   workspacePaymentMethodsOptions,
   type WorkspacePaymentMethodsView,
 } from '../../../../../server/payment-methods'
-import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../../../lib/table-classes'
+import {headingSectionClass, pageStackClass} from '../../../../../lib/table-classes'
+import { PageHeader } from '../../../../../components/PageHeader'
+import { panelVariants } from '../../../../../components/ui/panel'
 import { handlePaymentMethodForm } from '../../../../../server/payment-methods-form'
 import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-types'
+import { HubTabs } from '../../../../../components/HubTabs'
 
 
 // Legacy payment-method strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
     title: 'Manage payment methods',
+    moneyNav: 'Money', settingsTab: 'Transaction settings', categoriesTab: 'Expense categories', paymentMethodsTab: 'Payment methods',
     help: 'Disabled methods remain on past entries but cannot be used for new entries.',
     name: 'Payment method name',
     add: 'Add payment method',
@@ -39,6 +43,7 @@ const LABELS = withCommonLabels({
     seed_card: 'Card',
 }, {
     title: 'Administrar métodos de pago',
+    moneyNav: 'Dinero', settingsTab: 'Configuración de transacciones', categoriesTab: 'Categorías de gastos', paymentMethodsTab: 'Métodos de pago',
     help: 'Los métodos deshabilitados se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
     name: 'Nombre del método de pago',
     add: 'Añadir método de pago',
@@ -78,6 +83,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/transact
   pendingComponent: RoutePending,
   component: WorkspacePaymentMethodsPage,
 })
+
+
 
 function WorkspacePaymentMethodsPage() {
   const loaderData = Route.useLoaderData()
@@ -203,9 +210,13 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
   const errorId = 'payment-method-error'
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className={headingPageClass}>{labels.title}</h1>
-      <p className={MUTED_TEXT}>{labels.help}</p>
+    <div className={pageStackClass}>
+      <HubTabs workspaceId={params.workspaceId} navLabel={labels.moneyNav} variant="pill" tabs={[
+        { to: '/workspaces/$workspaceId/settings/transactions', label: labels.settingsTab },
+        { to: '/workspaces/$workspaceId/settings/transactions/categories', label: labels.categoriesTab },
+        { to: '/workspaces/$workspaceId/settings/transactions/payment-methods', label: labels.paymentMethodsTab, active: true },
+      ]} />
+      <PageHeader title={labels.title} description={labels.help} />
 
       {saved ? (
         <Alert role="status" variant="success">
@@ -220,7 +231,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="payment-method-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="payment-method-create-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className={headingSectionClass}>{labels.add}</h2>
             <form method="post" className="mt-4 flex flex-col gap-4" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
@@ -288,7 +299,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
               const label = methodLabel(method)
               const failed = failedId === method.id
               return (
-                <li key={method.id} className="flex flex-col rounded-2xl bg-background shadow-xl">
+                <li key={method.id} className={panelVariants({ className: 'p-0' })}>
                   <div className="flex flex-col gap-2 p-6">
                     <h3 className="font-semibold">
                       {label} · {method.enabled ? labels.statusEnabled : labels.statusDisabled}

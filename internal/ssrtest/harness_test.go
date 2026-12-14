@@ -129,7 +129,12 @@ func run(t *testing.T, tab context.Context, steps ...chromedp.Action[chromedp.Vo
 	t.Helper()
 	deadline := time.Now().Add(actionWait)
 	for {
-		ctx, cancel := context.WithTimeout(tab, actionWait)
+		// Per-attempt budget is navigationWait, not actionWait: Navigate and
+		// Reload wait for the document load event, which under vite-dev cold
+		// compile (first styles.css variant + client module graph) exceeds
+		// 5s (same latency as the click() readyState gate above). The retry
+		// deadline for missing-node polls stays actionWait.
+		ctx, cancel := context.WithTimeout(tab, navigationWait)
 		err := chromedp.Do(ctx, steps...)
 		cancel()
 		if err == nil {
@@ -145,7 +150,9 @@ func run(t *testing.T, tab context.Context, steps ...chromedp.Action[chromedp.Vo
 
 func call[P, R any](t *testing.T, tab context.Context, command cdp.Command[P, R], params P) R {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(tab, actionWait)
+	// navigationWait: protocol commands can stall past 5s while the tab is
+	// busy with vite-dev cold-compile work (see run()).
+	ctx, cancel := context.WithTimeout(tab, navigationWait)
 	defer cancel()
 	result, err := chromedp.Run[R](ctx, func(ctx context.Context, target *chromedp.Target) (R, error) {
 		return cdp.Call(ctx, target, command, params)
@@ -219,7 +226,17 @@ func click(t *testing.T, tab context.Context, selector string) {
 		marker, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.__bt === 1`))
 		cancel()
 		if err != nil || !marker {
-			eventually(t, tab, `document.readyState === "complete"`, "navigation did not finish loading")
+			// Navigation committed (marker gone / context replaced). Do NOT
+			// gate on readyState==="complete": under vite-dev the load event
+			// waits on first-transform of the per-route styles.css variant
+			// and the client module graph, which took >5s and, in one run,
+			// >15s (pageSummary diag: readyState=loading, stylesheet pending,
+			// body already rendered) — dev-compile latency, not app
+			// readiness. Browsersmoke's click likewise waits only for the
+			// caller's own pathname/visibility predicates. Here we wait only
+			// for the new document's body to exist; callers then poll their
+			// assertions (eventually/waitVisible) as before.
+			eventuallyWithin(t, tab, `document.body !== null`, "navigation did not start loading", navigationWait)
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -248,5 +265,12 @@ func pageSummary(tab context.Context) string {
 	defer cancel()
 	location, _ := chromedp.Run(ctx, chromedp.Location())
 	text, _ := chromedp.Run(ctx, chromedp.Evaluate[string](`document.body ? document.body.innerText.slice(0, 600) : ""`))
-	return fmt.Sprintf("\n  page: %s\n  text: %q", location, text)
+	diag, _ := chromedp.Run(ctx, chromedp.Evaluate[string](`(() => {
+		const pending = performance.getEntriesByType('resource').filter(e => e.responseEnd === 0).map(e => e.name + ' [dur=' + e.duration + ']');
+		const sheets = Array.from(document.styleSheets).map(s => s.href + ' rules=' + (() => { try { return s.cssRules.length; } catch (e) { return 'ERR:' + e.message; } })());
+		const links = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(l => l.rel + ' ' + l.href + ' media=' + l.media);
+		const scripts = Array.from(document.querySelectorAll('script[src]')).map(s => s.src + ' type=' + s.type);
+		return 'readyState=' + document.readyState + ' pendingResources=' + JSON.stringify(pending) + ' sheets=' + JSON.stringify(sheets) + ' links=' + JSON.stringify(links) + ' scripts=' + JSON.stringify(scripts);
+	})()`))
+	return fmt.Sprintf("\n  page: %s\n  text: %q\n  diag: %s", location, text, diag)
 }

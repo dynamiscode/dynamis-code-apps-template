@@ -128,6 +128,110 @@ func (f clientDetailFixture) path() string {
 	return fmt.Sprintf("/workspaces/%d/clients/%s/detail", f.owner.WorkspaceID, f.client.ID.String())
 }
 
+func TestClientDetailScopedMutations(t *testing.T) {
+	f := newClientDetailFixture(t)
+	ctx := context.Background()
+	grants := `[{"Permission":"clients:read"},{"Permission":"clients:update","Conditions":["created_by_current_member"]},{"Permission":"clients:archive","Conditions":["created_by_current_member"]},{"Permission":"clients:restore","Conditions":["created_by_current_member"]}]`
+	if _, err := f.db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'client-reader-full'`, grants, f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE clients SET created_by_user_id = (SELECT id FROM users WHERE email = 'reader@example.com') WHERE id = ?`, f.client.ID); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := f.auth.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, "clients:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := appclients.NewService(f.db, config.SQLite, f.auth, 50).Create(ctx, owner, f.owner.WorkspaceID, appclients.Input{DisplayName: "Other client"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherPath := fmt.Sprintf("/workspaces/%d/clients/%s/detail", f.owner.WorkspaceID, hidden.ID.String())
+	for _, tc := range []struct {
+		name, grants             string
+		update, archive, restore bool
+	}{
+		{"update", `[{"Permission":"clients:read"},{"Permission":"clients:update","Conditions":["created_by_current_member"]}]`, true, false, false},
+		{"archive", `[{"Permission":"clients:read"},{"Permission":"clients:archive","Conditions":["created_by_current_member"]}]`, false, true, false},
+		{"restore", `[{"Permission":"clients:read"},{"Permission":"clients:restore","Conditions":["created_by_current_member"]}]`, false, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := f.db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'client-reader-full'`, tc.grants, f.owner.WorkspaceID); err != nil {
+				t.Fatal(err)
+			}
+			for _, target := range []struct {
+				path  string
+				owned bool
+			}{{f.path(), true}, {otherPath, false}} {
+				rec := f.request(http.MethodGet, target.path, "", f.reader, "")
+				if rec.Code != http.StatusOK {
+					t.Fatalf("detail %s: %d %s", target.path, rec.Code, rec.Body.String())
+				}
+				body := decodeDetail(t, rec)
+				if body.CanUpdate != (target.owned && tc.update) || body.CanArchive != (target.owned && tc.archive) || body.CanRestore != (target.owned && tc.restore) {
+					t.Fatalf("detail %s action flags: update=%v archive=%v restore=%v", target.path, body.CanUpdate, body.CanArchive, body.CanRestore)
+				}
+			}
+		})
+	}
+	if _, err := f.db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'client-reader-full'`, grants, f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []struct {
+		suffix string
+		body   string
+	}{
+		{"", fmt.Sprintf(`{"version":%d,"displayName":"Changed","email":"","phone":"","notes":""}`, f.client.Version)},
+		{"/archive", `{}`},
+		{"/unarchive", `{}`},
+	} {
+		denied := f.request(http.MethodPost, otherPath+action.suffix, action.body, f.reader, f.readerCSRF)
+		if denied.Code != http.StatusNotFound && denied.Code != http.StatusForbidden {
+			t.Fatalf("other client %s: %d %s", action.suffix, denied.Code, denied.Body.String())
+		}
+		allowed := f.request(http.MethodPost, f.path()+action.suffix, action.body, f.reader, f.readerCSRF)
+		if allowed.Code != http.StatusOK {
+			t.Fatalf("owned client %s: %d %s", action.suffix, allowed.Code, allowed.Body.String())
+		}
+	}
+	var name string
+	var archivedAt sql.NullString
+	if err := f.db.QueryRow(`SELECT display_name, archived_at FROM clients WHERE id = ?`, hidden.ID).Scan(&name, &archivedAt); err != nil {
+		t.Fatal(err)
+	}
+	if name != "Other client" || archivedAt.Valid {
+		t.Fatalf("other client changed: name=%q archived=%v", name, archivedAt.Valid)
+	}
+}
+
+func TestClientDetailScopedReader(t *testing.T) {
+	f := newClientDetailFixture(t)
+	ctx := context.Background()
+	if _, err := f.db.Exec(`UPDATE workspace_roles SET grants = '[{"Permission":"clients:read","Conditions":["created_by_current_member"]}]' WHERE workspace_id = ? AND id = 'client-reader-plain'`, f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE clients SET created_by_user_id = (SELECT id FROM users WHERE email = 'plain@example.com') WHERE id = ?`, f.client.ID); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.request(http.MethodGet, f.path(), "", f.plain, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Ada Lovelace") {
+		t.Fatalf("owned detail: %d %s", rec.Code, rec.Body.String())
+	}
+	owner, err := f.auth.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, "clients:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := appclients.NewService(f.db, config.SQLite, f.auth, 50).Create(ctx, owner, f.owner.WorkspaceID, appclients.Input{DisplayName: "Hidden client"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/workspaces/%d/clients/%s/detail", f.owner.WorkspaceID, hidden.ID.String())
+	rec = f.request(http.MethodGet, path, "", f.plain, "")
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Hidden client") {
+		t.Fatalf("hidden detail: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 type clientDetailBody struct {
 	WorkspaceID int64 `json:"workspaceId"`
 	Client      struct {
@@ -164,6 +268,8 @@ type clientDetailBody struct {
 	HasOpenStage        bool `json:"hasOpenStage"`
 	CanCreateEngagement bool `json:"canCreateEngagement"`
 	CanUpdate           bool `json:"canUpdate"`
+	CanArchive          bool `json:"canArchive"`
+	CanRestore          bool `json:"canRestore"`
 }
 
 func decodeDetail(t *testing.T, rec *httptest.ResponseRecorder) clientDetailBody {

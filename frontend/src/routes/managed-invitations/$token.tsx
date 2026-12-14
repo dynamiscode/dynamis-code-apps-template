@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { buttonVariants } from '../../components/ui/button'
+import { Panel } from '../../components/ui/panel'
 import { startManagedInvitation } from '../../server/managed-invitation-start'
 import { StatePage } from '../../lib/state-page'
 import { headingPageClass } from '../../lib/table-classes'
@@ -36,22 +37,20 @@ function ManagedInvitationStartPage() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-invitation-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="managed-invitation-heading" ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">
-            Workspace creation invitation
-          </h1>
-          <p className="mt-2">
-            You have been invited to create a workspace. Continue to review what is offered
-            and sign in or register your account.
-          </p>
-          <p className="mt-6">
-            <Link className={buttonVariants()} to="/managed-invitations/continue">
-              Continue
-            </Link>
-          </p>
-        </div>
-      </section>
+      <Panel padding="p6" aria-labelledby="managed-invitation-heading" className="gap-2">
+        <h1 id="managed-invitation-heading" ref={headingRef} tabIndex={-1} className={`${headingPageClass} outline-none`}>
+          Workspace creation invitation
+        </h1>
+        <p className="mt-2">
+          You have been invited to create a workspace. Continue to review what is offered
+          and sign in or register your account.
+        </p>
+        <p className="mt-6">
+          <Link className={buttonVariants()} to="/managed-invitations/continue">
+            Continue
+          </Link>
+        </p>
+      </Panel>
     </div>
   )
 }

@@ -187,6 +187,10 @@ func TestMFAVerifyTOTPCompletesSignInAndRejectsBadCSRFAndCode(t *testing.T) {
 	if _, err := fixture.service.AuthenticateSession(ctx, result.SessionSecret); err != nil {
 		t.Fatalf("returned session does not authenticate: %v", err)
 	}
+	response = mfaRequest(fixture.handler, http.MethodPost, "/auth/mfa/verify-totp", challenge.Token, "csrf-token", "csrf-token", `{"code":"`+code+`"}`)
+	if response.Code != http.StatusUnauthorized || strings.Contains(response.Body.String(), "sessionSecret") {
+		t.Fatalf("replayed challenge: %d %s", response.Code, response.Body.String())
+	}
 }
 
 func TestMFAVerifyRecoveryCompletesSignIn(t *testing.T) {

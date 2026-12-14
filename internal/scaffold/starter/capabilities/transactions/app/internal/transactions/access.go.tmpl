@@ -122,6 +122,7 @@ func (s *Service) outputAccess(ctx context.Context, actor identity.Principal, wo
 func (s *Service) maskEntries(ctx context.Context, workspace identity.WorkspaceID, access outputAccess, entries []Entry) error {
 	for i := range entries {
 		entry := &entries[i]
+		entry.OwnEntry = entry.CreatedBy != 0 && entry.CreatedBy == access.transactions.UserID
 		if !access.currency {
 			entry.Currency = ""
 		}

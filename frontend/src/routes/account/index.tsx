@@ -7,11 +7,15 @@ import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../server/private-ui'
 import { clearSessionCookies } from '../../server/session'
 import { Input } from '../../components/ui/input'
-import { busyFormOptions, useAppForm } from '../../lib/app-form'
+import { Switch } from '../../components/ui/switch'
+import { AppearanceSettings } from '../../components/AppearanceSettings'
+import { busyFormOptions, SelectField, useAppForm } from '../../lib/app-form'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLabels } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { headingPageClass, headingSectionClass } from '../../lib/table-classes'
+import { headingSectionClass } from '../../lib/table-classes'
+import { User } from 'lucide-react'
+import { BrandMarkIcon } from '../../components/BrandMark'
 import { useFocusOnSignal } from '../../lib/focus-alert'
 
 type NotificationType = 'security' | 'workspace' | 'system'
@@ -49,6 +53,14 @@ const LABELS = createLabels({
   })
 
 
+// AppearanceSettings radios submit the saved theme directly
+// (system|light|dark); the topbar language form submits it as `theme`.
+function appearanceTheme(form: FormData): string {
+  const appearance = String(form.get('appearance') ?? '')
+  if (appearance === 'light' || appearance === 'dark' || appearance === 'system') return appearance
+  return String(form.get('theme') ?? '')
+}
+
 export const Route = createFileRoute('/account/')({
   server: { handlers: { POST: async ({ request }) => {
     const cookies = getCookies()
@@ -59,7 +71,7 @@ export const Route = createFileRoute('/account/')({
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/account', method: 'PATCH', session: cookies[sessionCookieName], csrf,
       origin: request.headers.get('origin') ?? undefined,
-      body: JSON.stringify({ displayName: String(form.get('displayName') ?? ''), timezone: String(form.get('timezone') ?? ''), locale: String(form.get('locale') ?? ''), theme: String(form.get('theme') ?? '') }),
+      body: JSON.stringify({ displayName: String(form.get('displayName') ?? ''), timezone: String(form.get('timezone') ?? ''), locale: String(form.get('locale') ?? ''), theme: appearanceTheme(form) }),
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -69,7 +81,8 @@ export const Route = createFileRoute('/account/')({
       const problem = await readProblem(response)
       return new Response(problem?.detail ?? 'Unable to save account settings.', { status: response.status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' } })
     }
-    return new Response(null, { status: 303, headers: { Location: '/account', 'Cache-Control': 'private, no-store' } })
+    const location = '/account'
+    return new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
   } } },
   head: () => ({ meta: [{ title: 'Account' }] }),
   pendingComponent: RoutePending,
@@ -108,7 +121,7 @@ function AccountPage() {
   const [notifError, setNotifError] = useState<string | null>(null)
   const [notifSaved, setNotifSaved] = useState(false)
   const timezoneRef = useRef<HTMLInputElement>(null)
-  const localeRef = useRef<HTMLSelectElement>(null)
+  const localeRef = useRef<HTMLButtonElement>(null)
   const profileErrorRef = useRef<HTMLDivElement>(null)
   const notifErrorRef = useRef<HTMLDivElement>(null)
 
@@ -182,14 +195,38 @@ function AccountPage() {
   const savingNotifs = notifBusy !== null
 
   const timezoneDescribedBy = [labels.timezoneHint ? 'timezone-hint' : undefined, timezoneError ? 'timezone-error' : undefined].filter(Boolean).join(' ') || undefined
-  const localeDescribedBy = localeError ? 'locale-error' : undefined
+  const heroName = user.displayName?.trim() ?? ''
+  const heroEmail = user.email?.trim() ?? ''
+  const heroSubtitle = heroEmail || heroName
 
   return (
     <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.account}</h1>
-        <p className="mt-1">{labels.pageDescription}</p>
-      </header>
+      <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
+        <div
+          aria-hidden
+          className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]"
+        />
+        <BrandMarkIcon
+          className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary opacity-10"
+        />
+        <div className="relative flex flex-col gap-2">
+          {heroName && heroEmail ? (
+            <p className="flex items-center gap-2 text-sm font-medium text-[oklch(76%_0.17_76)]">
+              <User size={16} aria-hidden />
+              {heroName}
+            </p>
+          ) : null}
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            {labels.account}
+          </h1>
+          {heroSubtitle ? (
+            <p className="max-w-xl text-base opacity-80">{heroSubtitle}</p>
+          ) : null}
+          <p className="max-w-xl text-sm opacity-70">{labels.pageDescription}</p>
+        </div>
+      </section>
+
+      <AppearanceSettings savedTheme={user.theme} csrf={csrf} displayName={user.displayName} timezone={user.timezone} locale={user.locale ?? ''} />
 
       <section aria-labelledby="account-profile-heading" className="rounded-md border border-input bg-background">
         <div className="p-6 sm:p-8">
@@ -223,29 +260,18 @@ function AccountPage() {
               {timezoneError ? <p id="timezone-error" className="mt-1 text-sm">{timezoneError}</p> : null}
             </div>
             <div className="mt-4">
-              <label htmlFor="account-theme" className="mb-1 block font-medium">{labels.theme}</label>
               <profileForm.AppField name="theme">
-                {(field) => (
-                  <select id="account-theme" name="theme" value={field.state.value} onChange={(e) => field.handleChange(e.target.value as Theme)} onBlur={field.handleBlur} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
-                    <option value="system">{labels.themeSystem}</option>
-                    <option value="light">{labels.themeLight}</option>
-                    <option value="dark">{labels.themeDark}</option>
-                  </select>
+                {() => (
+                  <SelectField id="account-theme" name="theme" label={labels.theme} labelClassName="mb-1 block font-medium" items={[{ value: 'system', label: labels.themeSystem }, { value: 'light', label: labels.themeLight }, { value: 'dark', label: labels.themeDark }]} className="min-h-11 w-full" />
                 )}
               </profileForm.AppField>
             </div>
             <div className="mt-4">
-              <label htmlFor="account-locale" className="mb-1 block font-medium">{labels.language}</label>
               <profileForm.AppField name="locale">
-                {(field) => (
-                  <select id="account-locale" name="locale" value={field.state.value} onChange={(e) => field.handleChange(e.target.value as AccountLocale)} onBlur={field.handleBlur} ref={localeRef} aria-invalid={localeError ? true : undefined} aria-describedby={localeDescribedBy} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
-                    <option value="">{labels.automatic}</option>
-                    <option value="en">{labels.english}</option>
-                    <option value="es">{labels.spanish}</option>
-                  </select>
+                {() => (
+                  <SelectField id="account-locale" name="locale" label={labels.language} labelClassName="mb-1 block font-medium" items={[{ value: '', label: labels.automatic }, { value: 'en', label: labels.english }, { value: 'es', label: labels.spanish }]} ref={localeRef} error={localeError} errorClassName="mt-1 text-sm" className="min-h-11 w-full" />
                 )}
               </profileForm.AppField>
-              {localeError ? <p id="locale-error" className="mt-1 text-sm">{localeError}</p> : null}
             </div>
             <profileForm.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</profileForm.SubmitButton>
           </profileForm.AppForm></form>
@@ -278,7 +304,7 @@ function AccountPage() {
                           return (
                             <span className="flex items-center gap-3">
                               <span aria-hidden="true">{enabled ? labels.enabled : labels.disabled}</span>
-                              <input id={`notification-${type}`} name={type} type="checkbox" role="switch" aria-checked={enabled} checked={enabled} onChange={(e) => field.handleChange(e.target.checked)} onBlur={field.handleBlur} className="size-5 accent-primary" />
+                              <Switch id={`notification-${type}`} name={type} checked={enabled} onCheckedChange={(next) => field.handleChange(next === true)} onBlur={field.handleBlur} aria-label={labels[labelKey]} />
                             </span>
                           )
                         }}

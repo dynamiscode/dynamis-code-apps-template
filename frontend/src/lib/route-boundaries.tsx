@@ -1,4 +1,7 @@
-import { buttonVariants } from '../components/ui/button'
+import { useQueryErrorResetBoundary } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
+import { Button } from '../components/ui/button'
+import { useLocale } from './locale'
 import { DeniedScreen } from './status-screen'
 import { cn } from './utils'
 
@@ -10,11 +13,12 @@ import { cn } from './utils'
 // screen (autoFocus heading + home Link), not a RouteError; not folded here.
 
 export function RoutePending({ className }: { className?: string }) {
+  const locale = useLocale()
   return (
-    <div aria-busy="true" className={cn('mx-auto max-w-xl p-6', className)}>
+    <div role="status" aria-busy="true" className={cn('mx-auto max-w-xl p-6', className)}>
       <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
       <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
+      <span className="sr-only">{locale === 'es' ? 'Cargando…' : 'Loading…'}</span>
     </div>
   )
 }
@@ -28,15 +32,37 @@ export function InvalidIdScreen({ title, body }: { title: string; body: string }
   return <DeniedScreen title={title} body={body} />
 }
 
+export function TableRouteError({ reset }: { reset: () => void }) {
+  const locale = useLocale()
+  const router = useRouter()
+  const queryError = useQueryErrorResetBoundary()
+  const labels = locale === 'es'
+    ? { title: 'No se pudo cargar la página', message: 'Comprueba tu conexión y vuelve a intentarlo.', retry: 'Volver a intentar' }
+    : { title: 'Unable to load this page', message: 'Check your connection and try again.', retry: 'Try again' }
+
+  return (
+    <div role="alert" className="mx-auto max-w-xl p-6">
+      <h1 className="text-2xl font-bold">{labels.title}</h1>
+      <p className="mt-2">{labels.message}</p>
+      <Button type="button" className="mt-4" onClick={() => {
+        queryError.reset()
+        void router.invalidate().then(reset)
+      }}>
+        {labels.retry}
+      </Button>
+    </div>
+  )
+}
+
 export function RouteError({ title, message, onReset }: { title: string; message: string; onReset?: () => void }) {
   return (
     <div role="alert" className="mx-auto max-w-xl p-6">
       <h1 className="text-2xl font-bold">{title}</h1>
       <p className="mt-2">{message}</p>
       {onReset ? (
-        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={onReset}>
+        <Button type="button" className="mt-4" onClick={onReset}>
           Try again
-        </button>
+        </Button>
       ) : null}
     </div>
   )

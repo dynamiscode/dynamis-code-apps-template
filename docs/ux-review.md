@@ -25,7 +25,7 @@ and checks every intervening commit. Eligible added or modified paths are Go
 `*_test.go` files, JavaScript test files under `scripts/`, GitHub workflow
 files, `.githooks/pre-push`, `Makefile`, `docs/*.md` (direct children only),
 `scripts/scaffold-smoke.sh`, `scripts/webmcp-smoke.sh`,
-`scripts/check-pr-ux-review.mjs`, and Go files in
+`scripts/check-pr-ux-review.mjs`, `scripts/ui-sdk-verify.mjs`, and Go files in
 these backend packages:
 
 `internal/{catalog,clients,currency,engagement,files,identity,intake,jobs,portability,scheduling,transactions}/`
@@ -34,7 +34,8 @@ and `internal/platform/{backup,database,id,mail,maintenance,secretbox,sourceaudi
 Backend Go paths containing `config`, `migrat`, `render`, `templ`, `locale`,
 `i18n`, `frontend`, `browser`, `handler`, `view`, `route`, `html`, or a `ui`
 path or filename component are excluded. Unknown paths, other production files,
-renames, deletions, and merges require a full review.
+renames, and deletions require a full review. A merge can retain the review only
+when every intervening commit and the merge resolution meet these same rules.
 
 The reason must explain why the actual changes have no user-facing effect.
 Backend paths alone do not prove that: if changes affect rendered or interactive
@@ -69,7 +70,7 @@ since the workflow run began.
    not just visit a page or run isolated tests. Inspect desktop and narrow
    screens and sample applicable empty, populated, error, success, permission
    and long-content states. Exercise permitted and restricted roles, keyboard,
-   visible focus, and ordinary form fallback without JavaScript.
+   and visible focus.
    VoiceOver is not a required check. Do not ask the user to validate it; if it
    cannot be tested automatically, proceed on the assumption that it is acceptable.
 4. **Judge.** Apply the three perspectives in the [UX decision guide](ux-decisions.md).

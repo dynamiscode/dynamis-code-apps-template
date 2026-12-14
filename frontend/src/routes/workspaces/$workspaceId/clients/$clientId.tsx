@@ -1,8 +1,9 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Collapsible } from '../../../../components/ui/collapsible'
 import { useEffect, useRef, useState } from 'react'
-import { useAppForm } from '../../../../lib/app-form'
+import { SelectField, ComboboxField, NumberField, DateField, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -23,6 +24,9 @@ import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { UndoToast } from '../../../../components/UndoToast'
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { Timeline, TimelineConnector, TimelineDescription, TimelineItem, TimelineMarker, TimelineTime, TimelineTitle } from '../../../../components/ui/timeline'
 
 
 // Legacy client-detail strings, kept word for word in both locales.
@@ -31,11 +35,12 @@ const LABELS = withCommonLabels({
   optional: '(optional)', edit: 'Edit', save: 'Save value', cancel: 'Cancel', saving: 'Saving…',
   valueNone: 'Not set', readOnly: 'You can view clients you have access to.',
   customFields: 'Custom fields', valuesNone: 'No custom fields are defined yet.',
-  clear: 'Clear value', chooseValue: 'Choose a value', yes: 'Yes', no: 'No',
+  clear: 'Clear value', increase: 'Increase', decrease: 'Decrease', chooseValue: 'Choose a value', yes: 'Yes', no: 'No',
   possibleDuplicate: 'Possible duplicate client. Review existing clients before proceeding.',
-  archivedStatus: 'This client is archived. It is hidden from the default list.',
+  archivedStatus: 'This client is archived. It is hidden from the default view.',
   archive: 'Archive', unarchive: 'Unarchive', manageFields: 'Manage custom fields',
-  archiveConfirm: 'Archive this client? It will be hidden from the active list and can be restored.',
+  archiveConfirm: 'Archive this client? It will be hidden from the active clients and can be restored.',
+  archivedToast: 'Client archived.', undo: 'Undo', dismissToast: 'Dismiss',
   changed: 'This client changed. Review the current values and try again.',
   nameRequired: 'The display name is required.', emailInvalid: 'The email address is invalid.',
   valueRequired: 'Enter a value. To remove a value, use Clear.', valueInvalid: 'The value is invalid.',
@@ -58,11 +63,12 @@ const LABELS = withCommonLabels({
   optional: '(opcional)', edit: 'Editar', save: 'Guardar valor', cancel: 'Cancelar', saving: 'Guardando…',
   valueNone: 'Sin establecer', readOnly: 'Puedes ver los clientes a los que tienes acceso.',
   customFields: 'Campos personalizados', valuesNone: 'Aún no hay campos personalizados definidos.',
-  clear: 'Borrar valor', chooseValue: 'Elige un valor', yes: 'Sí', no: 'No',
+  clear: 'Borrar valor', increase: 'Aumentar', decrease: 'Reducir', chooseValue: 'Elige un valor', yes: 'Sí', no: 'No',
   possibleDuplicate: 'Posible cliente duplicado. Revisa los clientes existentes antes de continuar.',
-  archivedStatus: 'Este cliente está archivado. No aparece en la lista predeterminada.',
+  archivedStatus: 'Este cliente está archivado. No aparece en la vista predeterminada.',
   archive: 'Archivar', unarchive: 'Desarchivar', manageFields: 'Administrar campos personalizados',
-  archiveConfirm: '¿Archivar este cliente? Se ocultará de la lista activa y podrá restaurarse.',
+  archiveConfirm: '¿Archivar este cliente? Se ocultará de los clientes activos y podrá restaurarse.',
+  archivedToast: 'Cliente archivado.', undo: 'Deshacer', dismissToast: 'Descartar',
   changed: 'Este cliente cambió. Revisa los valores actuales e inténtalo de nuevo.',
   nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.',
   valueRequired: 'Escribe un valor. Para quitar un valor, usa Borrar.', valueInvalid: 'El valor no es válido.',
@@ -185,6 +191,7 @@ function ClientDetailPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmArchive, setConfirmArchive] = useState(false)
+  const [showUndoArchive, setShowUndoArchive] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
 
@@ -225,29 +232,25 @@ function ClientDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <p><a href={`${base}/clients`} className="underline underline-offset-2">{labels.back}</a></p>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="min-w-0 break-words text-2xl font-bold">{context.client.displayName}</h1>
-        <div className="flex flex-wrap gap-2">
+      <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
+        <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]" />
+        <div className="relative flex flex-col gap-2">
+          <p><a href={`${base}/clients`} className="text-sm font-medium text-[oklch(76%_0.17_76)] underline underline-offset-2">{labels.back}</a></p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-2">
+              <h1 className="min-w-0 break-words text-[1.75rem] leading-tight font-semibold tracking-tight">{context.client.displayName}</h1>
+              {context.client.email || context.client.phone ? (
+                <p className="max-w-xl text-base opacity-80">{[context.client.email, context.client.phone].filter(Boolean).join(' · ')}</p>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
           {context.canManageFields ? (
             <a href={`${base}/settings/client-fields`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{labels.manageFields}</a>
           ) : null}
           {!archived && context.canArchive ? (
-            <>
-              <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setConfirmArchive(true)}>
-                {labels.archive}
-              </Button>
-              <noscript>
-                <form method="post" action={native.actionPath}>
-                  <input type="hidden" name="csrf" value={csrf} />
-                  <input type="hidden" name="locale" value={locale} />
-                  <input type="hidden" name="operation" value="archive" />
-                  <p>{labels.archiveConfirm}</p>
-                  <p><label><input type="checkbox" name="confirm" value="yes" required /> {labels.archiveConfirm}</label></p>
-                  <p><button type="submit" className="min-h-11">{labels.archive}</button></p>
-                </form>
-              </noscript>
-            </>
+            <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setConfirmArchive(true)}>
+              {labels.archive}
+            </Button>
           ) : null}
           {archived && context.canRestore ? (
             <form
@@ -268,8 +271,10 @@ function ClientDetailPage() {
               </Button>
             </form>
           ) : null}
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
@@ -281,7 +286,7 @@ function ClientDetailPage() {
       ) : null}
 
       {confirmArchive ? (
-        <section role="alertdialog" aria-labelledby="archive-confirm-title" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
+        <section role="alertdialog" aria-labelledby="archive-confirm-title" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
           <h2 id="archive-confirm-title" className="font-semibold">{labels.archiveConfirm}</h2>
           <p className="mt-1 break-words">{context.client.displayName}</p>
           <form
@@ -290,13 +295,19 @@ function ClientDetailPage() {
             className="mt-3 flex flex-wrap gap-2"
             onSubmit={async (event) => {
               event.preventDefault()
-              if (await run(() => archiveClient({ data: { workspaceId, clientId, csrf } }), 'field')) setConfirmArchive(false)
+              if (await run(() => archiveClient({ data: { workspaceId, clientId, csrf } }), 'field')) {
+                setConfirmArchive(false)
+                setShowUndoArchive(true)
+              }
             }}
           >
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="archive" />
-            <input type="hidden" name="confirm" value="yes" />
+            <label className="flex w-full min-h-11 items-center gap-2">
+              <Checkbox name="confirm" value="yes" required />
+              {labels.archiveConfirm}
+            </label>
             <Button
               ref={confirmRef} type="submit" className="min-h-11" disabled={busy}
             >
@@ -315,9 +326,21 @@ function ClientDetailPage() {
       {archived ? (
         <p role="status" className="status-line">{labels.archivedStatus}</p>
       ) : null}
+      {showUndoArchive ? (
+        <UndoToast
+          message={labels.archivedToast}
+          undoLabel={labels.undo}
+          dismissLabel={labels.dismissToast}
+          onDismiss={() => setShowUndoArchive(false)}
+          onUndo={async () => {
+            setShowUndoArchive(false)
+            await run(() => unarchiveClient({ data: { workspaceId, clientId, csrf } }), 'field')
+          }}
+        />
+      ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
 
-      <section aria-labelledby="client-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
+      <section aria-labelledby="client-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
         <h2 id="client-heading" className="sr-only">{context.client.displayName}</h2>
         <dl className="grid grid-cols-1 gap-y-1">
           <CommonField
@@ -346,7 +369,7 @@ function ClientDetailPage() {
       </section>
 
       {context.customValuesVisible ? (
-        <section aria-labelledby="custom-values-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
+        <section aria-labelledby="custom-values-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
           <h2 id="custom-values-heading" className="text-xl font-bold">{labels.customFields}</h2>
           {context.customValues.length === 0 ? (
             <p className="mt-2">{labels.valuesNone}</p>
@@ -366,7 +389,7 @@ function ClientDetailPage() {
       ) : null}
 
       {context.engagementsEnabled ? (
-        <section aria-labelledby="engagement-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
+        <section aria-labelledby="engagement-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="engagement-heading" className="text-xl font-bold">{labels.engagements}</h2>
             {context.canCreateEngagement && !archived && context.hasOpenStage ? (
@@ -402,32 +425,34 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-2xl bg-background p-6 shadow-xl">
+      <section aria-labelledby="client-timeline-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
         <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
         {context.timeline.length === 0 ? (
           <p className="mt-2">{labels.timelineEmpty}</p>
         ) : (
-          <ol className="mt-3 flex flex-col gap-4">
+          <Timeline aria-label={labels.timeline} className="mt-3">
             {context.timeline.map((entry) => (
-              <li key={entry.id} id={`timeline-${entry.id}`} className="border-t border-border pt-3">
-                <div className="flex flex-wrap items-center gap-2">
+              <TimelineItem key={entry.id} id={`timeline-${entry.id}`}>
+                <TimelineMarker />
+                <TimelineConnector />
+                <TimelineTitle className="flex flex-wrap items-center gap-2">
                   <Badge variant="secondary"><strong>{TYPE_LABELS[locale][entry.type] ?? entry.type}</strong></Badge>
-                  {entry.channel ? <span className="text-sm">{CHANNEL_LABELS[locale][entry.channel] ?? entry.channel}</span> : null}
-                  <time className="text-sm" dateTime={entry.createdAt}>{entry.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</time>
-                </div>
-                <p className="my-2 whitespace-pre-wrap break-words">{entry.text}</p>
+                  {entry.channel ? <span className="text-sm font-normal">{CHANNEL_LABELS[locale][entry.channel] ?? entry.channel}</span> : null}
+                </TimelineTitle>
+                <TimelineTime dateTime={entry.createdAt}>{entry.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</TimelineTime>
+                <TimelineDescription className="whitespace-pre-wrap break-words text-foreground">{entry.text}</TimelineDescription>
                 {entry.correctsId ? (
-                  <p className="text-sm">
+                  <TimelineDescription>
                     {labels.timelineCorrects}:{' '}
                     <a href={`#timeline-${entry.correctsId}`} className="underline underline-offset-2">{entry.correctsId}</a>
-                  </p>
+                  </TimelineDescription>
                 ) : null}
-                <p className="text-sm">
+                <TimelineDescription>
                   {labels.timelineAuthor}: {entry.authorEmail || labels.timelineDeletedAuthor}
-                </p>
-              </li>
+                </TimelineDescription>
+              </TimelineItem>
             ))}
-          </ol>
+          </Timeline>
         )}
         <nav aria-label={labels.timeline} className="mt-4 flex flex-wrap gap-2">
           {search.timeline_page > 1 ? (
@@ -515,20 +540,6 @@ function CommonField(props: {
               <span className="min-w-0 break-words">{props.saved || labels.valueNone}</span>
               <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
             </span>
-            <noscript>
-              <form className="flex flex-wrap items-end gap-2" method="post" action={props.native.actionPath}>
-                <input type="hidden" name="csrf" value={props.native.csrf} />
-                <input type="hidden" name="locale" value={props.native.locale} />
-                <input type="hidden" name="operation" value="field" />
-                <input type="hidden" name="field" value={props.field} />
-                <input type="hidden" name="version" value={props.native.version} />
-                <div className="min-w-0 flex-1">
-                  <label htmlFor={`${inputId}-noscript`} className="sr-only">{props.label}</label>
-                  <input id={`${inputId}-noscript`} name="value" type={props.inputType} required={props.required} maxLength={props.maxLength} autoComplete="off" defaultValue={props.saved} className="min-h-11 w-full" />
-                </div>
-                <button type="submit" className="min-h-11">{labels.save}</button>
-              </form>
-            </noscript>
           </>
         )}
       </dd>
@@ -561,18 +572,6 @@ function NotesField(props: {
       <div>
         <p className="whitespace-pre-wrap break-words">{props.saved || labels.valueNone}</p>
         <Button type="button" variant="ghost" size="sm" className="mt-1 min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
-        <noscript>
-          <form method="post" action={props.native.actionPath}>
-            <input type="hidden" name="csrf" value={props.native.csrf} />
-            <input type="hidden" name="locale" value={props.native.locale} />
-            <input type="hidden" name="operation" value="field" />
-            <input type="hidden" name="field" value="notes" />
-            <input type="hidden" name="version" value={props.native.version} />
-            <label htmlFor="inline-notes-noscript" className="sr-only">{labels.notes}</label>
-            <textarea id="inline-notes-noscript" name="value" maxLength={5000} defaultValue={props.saved} className="min-h-24 w-full" />
-            <button type="submit" className="min-h-11">{labels.save}</button>
-          </form>
-        </noscript>
       </div>
     )
   }
@@ -635,45 +634,6 @@ function CustomValueField(props: {
                 <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
               ) : null}
             </span>
-            {props.canUpdate ? (
-              <noscript>
-                <form className="flex flex-wrap items-end gap-2" method="post" action={props.native.actionPath}>
-                  <input type="hidden" name="csrf" value={props.native.csrf} />
-                  <input type="hidden" name="locale" value={props.native.locale} />
-                  <input type="hidden" name="operation" value="value" />
-                  <input type="hidden" name="fieldId" value={row.fieldId} />
-                  <input type="hidden" name="version" value={props.native.version} />
-                  <label htmlFor={`${inputId}-noscript`} className="sr-only">{row.label}</label>
-                  {row.type === 'yes_no' ? (
-                    <select id={`${inputId}-noscript`} name="value" required defaultValue={row.value ?? ''} className="min-h-11 w-full">
-                      <option value="" disabled>{labels.chooseValue}</option>
-                      <option value="true">{labels.yes}</option>
-                      <option value="false">{labels.no}</option>
-                    </select>
-                  ) : row.type === 'single_choice' ? (
-                    <select id={`${inputId}-noscript`} name="value" required defaultValue={row.value ?? ''} className="min-h-11 w-full">
-                      <option value="" disabled>{labels.chooseValue}</option>
-                      {row.choices.map((choice) => (
-                        <option key={choice.value} value={choice.value}>{choice.label}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input id={`${inputId}-noscript`} name="value" type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'} defaultValue={row.value ?? ''} className="min-h-11 w-full" />
-                  )}
-                  <button type="submit" className="min-h-11">{labels.save}</button>
-                </form>
-                {row.value != null ? (
-                  <form method="post" action={props.native.actionPath}>
-                    <input type="hidden" name="csrf" value={props.native.csrf} />
-                    <input type="hidden" name="locale" value={props.native.locale} />
-                    <input type="hidden" name="operation" value="clear-value" />
-                    <input type="hidden" name="fieldId" value={row.fieldId} />
-                    <input type="hidden" name="version" value={props.native.version} />
-                    <button type="submit" className="min-h-11">{labels.clear}</button>
-                  </form>
-                ) : null}
-              </noscript>
-            ) : null}
           </>
         ) : (
           <form
@@ -690,21 +650,24 @@ function CustomValueField(props: {
             <div className="min-w-0 flex-1">
               <form.AppField name="value">
                 {(field) => row.type === 'yes_no' ? (
-                  <field.NativeSelectField id={inputId} name="value" label={row.label} labelClassName="sr-only" disabled={props.busy} className="min-h-11 w-full">
-                    <option value="" disabled>{labels.chooseValue}</option>
-                    <option value="true">{labels.yes}</option>
-                    <option value="false">{labels.no}</option>
-                  </field.NativeSelectField>
+                  <SelectField id={inputId} name="value" label={row.label} labelClassName="sr-only" disabled={props.busy} className="min-h-11 w-full" items={[{ value: '', label: labels.chooseValue, disabled: true }, { value: 'true', label: labels.yes }, { value: 'false', label: labels.no }]} />
                 ) : row.type === 'single_choice' ? (
-                  <field.NativeSelectField id={inputId} name="value" label={row.label} labelClassName="sr-only" disabled={props.busy} className="min-h-11 w-full">
-                    <option value="" disabled>{labels.chooseValue}</option>
-                    {row.choices.map((choice) => (
-                      <option key={choice.value} value={choice.value}>{choice.label}</option>
-                    ))}
-                  </field.NativeSelectField>
+                  <SelectField id={inputId} name="value" label={row.label} labelClassName="sr-only" disabled={props.busy} className="min-h-11 w-full" items={[{ value: '', label: labels.chooseValue, disabled: true }, ...row.choices.map((choice) => (
+                      ({ value: String(choice.value), label: choice.label })
+                    ))]} />
+                ) : row.type === 'date' ? (
+                  <DateField
+                    id={inputId} name="value" label={row.label} labelClassName="sr-only"
+                    disabled={props.busy} className="min-h-11 w-full"
+                  />
+                ) : row.type === 'number' ? (
+                  <NumberField
+                    id={inputId} name="value" label={row.label} labelClassName="sr-only" incrementLabel={labels.increase} decrementLabel={labels.decrease}
+                    disabled={props.busy} className="min-h-11 w-full"
+                  />
                 ) : (
                   <field.TextField
-                    id={inputId} name="value" label={row.label} labelClassName="sr-only" type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}
+                    id={inputId} name="value" label={row.label} labelClassName="sr-only" type="text"
                     disabled={props.busy} className="min-h-11 w-full"
                   />
                 )}
@@ -771,41 +734,31 @@ function TimelineForm(props: {
         <div>
           <form.AppField name="type">
             {(field) => (
-              <field.NativeSelectField id="timeline-type" name="type" label={labels.timelineType} labelClassName="block font-medium" disabled={props.busy} className="mt-1 min-h-11 w-full">
-                {Object.entries(TYPE_LABELS[locale]).map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
-                ))}
-              </field.NativeSelectField>
+              <SelectField id="timeline-type" name="type" label={labels.timelineType} labelClassName="block font-medium" disabled={props.busy} className="mt-1 min-h-11 w-full" items={[...Object.entries(TYPE_LABELS[locale]).map(([value, label]) => (
+                  ({ value: String(value), label: label })
+                ))]} />
             )}
           </form.AppField>
         </div>
         <div>
           <form.AppField name="channel">
             {(field) => (
-              <field.NativeSelectField id="timeline-channel" name="channel" label={<>{labels.timelineChannel} {labels.optional}</>} labelClassName="block font-medium" disabled={props.busy} className="mt-1 min-h-11 w-full">
-                {Object.entries(CHANNEL_LABELS[locale]).map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
-                ))}
-              </field.NativeSelectField>
+              <SelectField id="timeline-channel" name="channel" label={<>{labels.timelineChannel} {labels.optional}</>} labelClassName="block font-medium" disabled={props.busy} className="mt-1 min-h-11 w-full" items={[...Object.entries(CHANNEL_LABELS[locale]).map(([value, label]) => (
+                  ({ value: String(value), label: label })
+                ))]} />
             )}
           </form.AppField>
         </div>
       </div>
-      <details className="mt-3">
-        <summary className="cursor-pointer font-medium">{labels.timelineCorrects} {labels.optional}</summary>
-        <div className="mt-2">
+      <Collapsible className="mt-3" trigger={<>{labels.timelineCorrects} {labels.optional}</>} triggerClassName="px-0 py-0 hover:bg-transparent" panelClassName="mt-2">
           <form.AppField name="correctsId">
             {(field) => (
-              <field.NativeSelectField id="timeline-corrects" name="correctsId" label={<>{labels.timelineCorrects} {labels.optional}</>} labelClassName="block font-medium" disabled={props.busy} className="mt-1 min-h-11 w-full">
-                <option value="">{labels.timelineNone}</option>
-                {props.correctionOptions.map((entry) => (
-                  <option key={entry.id} value={entry.id}>{entry.id} — {entry.text}</option>
-                ))}
-              </field.NativeSelectField>
+              <ComboboxField id="timeline-corrects" name="correctsId" label={<>{labels.timelineCorrects} {labels.optional}</>} labelClassName="block font-medium" disabled={props.busy} className="mt-1 min-h-11 w-full" items={[{ value: '', label: labels.timelineNone }, ...props.correctionOptions.map((entry) => (
+                  ({ value: String(entry.id), label: `${entry.id} — ${entry.text}` })
+                ))]} />
             )}
           </form.AppField>
-        </div>
-      </details>
+      </Collapsible>
       <Button type="submit" className="mt-3 min-h-11" disabled={props.busy} aria-busy={props.busy || undefined}>
         {labels.timelineAdd}
       </Button>

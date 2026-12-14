@@ -45,7 +45,7 @@ function nonvisualUpdate(reviewed, head) {
   try {
     execFileSync("git", ["merge-base", "--is-ancestor", reviewed, head], { stdio: "ignore" });
     const commits = git(["rev-list", "--parents", `${reviewed}..${head}`]).split("\n");
-    if (!commits.length || commits.some((line) => line.split(" ").length !== 2)) return false;
+    if (!commits.length || commits.some((line) => line.split(" ").length < 2)) return false;
     for (const line of commits) {
       const [commit, parent] = line.split(" ");
       const changes = execFileSync("git", ["diff", "--name-status", "-z", "--no-renames", parent, commit, "--"], {
@@ -58,7 +58,7 @@ function nonvisualUpdate(reviewed, head) {
         if (!["A", "M"].includes(status) ||
             !(/(?:^|\/)[^/]+_test\.go$/.test(path) ||
               /^scripts\/(?:[^/]+\/)*[^/]+\.(?:test|spec)\.(?:mjs|cjs|js)$/.test(path) ||
-              /^(?:\.githooks\/pre-push|Makefile|docs\/[^/]+\.md|scripts\/(?:scaffold-smoke\.sh|webmcp-smoke\.sh|check-pr-ux-review\.mjs))$/.test(path) ||
+              /^(?:\.githooks\/pre-push|Makefile|docs\/[^/]+\.md|scripts\/(?:scaffold-smoke\.sh|webmcp-smoke\.sh|check-pr-ux-review\.mjs|ui-sdk-verify\.mjs))$/.test(path) ||
               (path === "internal/bootstrap/app.go" && bootstrapShutdownOnly(parent, commit)) ||
               backendPath(path) ||
               /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path))) return false;

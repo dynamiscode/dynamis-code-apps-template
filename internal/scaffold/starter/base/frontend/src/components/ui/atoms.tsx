@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ComponentProps, ReactNode, SVGProps } from 'react'
 import { Button as ShadcnButton } from './button'
 import { Input as ShadcnInput } from './input'
-import { NativeSelect } from './native-select'
+import { Progress as SDKProgress, ProgressIndicator, ProgressTrack } from '@ui-sdk/react/progress'
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'quiet'
 
@@ -28,10 +28,6 @@ export function Label({ className = '', ...props }: ComponentProps<'label'>) {
 
 export function Input({ className = '', 'aria-invalid': invalid, ...props }: ComponentProps<'input'>) {
   return <ShadcnInput {...props} aria-invalid={invalid || undefined} className={`atom-control ${invalid ? 'atom-control--invalid' : ''} ${className}`} />
-}
-
-export function Select({ className = '', 'aria-invalid': invalid, ...props }: ComponentProps<'select'>) {
-  return <NativeSelect {...props} aria-invalid={invalid || undefined} className={`atom-control atom-select ${invalid ? 'atom-control--invalid' : ''} ${className}`} />
 }
 
 export function Checkbox({ className = '', ...props }: ComponentProps<'input'>) {
@@ -66,8 +62,14 @@ export function Skeleton({ className = '', ...props }: ComponentProps<'div'>) {
   return <div {...props} aria-hidden="true" className={`atom-skeleton ${className}`} />
 }
 
-export function Progress({ className = '', ...props }: ComponentProps<'progress'>) {
-  return <progress {...props} className={`atom-progress ${className}`} />
+type ProgressProps = Omit<Parameters<typeof SDKProgress>[0], 'className' | 'children' | 'value' | 'max' | 'min' | 'defaultValue' | 'format' | 'locale' | 'getValueLabel' | 'debug'> & { className?: string; value?: number | string | null; max?: number | string }
+
+export function Progress({ className = '', value, max, ...props }: ProgressProps) {
+  const numericValue = value == null ? null : Number(value)
+  const numericMax = max == null ? NaN : Number(max)
+  return <SDKProgress {...props} value={numericValue != null && Number.isFinite(numericValue) ? numericValue : null} max={Number.isFinite(numericMax) && numericMax > 0 ? numericMax : 1} className={`atom-progress ${className}`}>
+    <ProgressTrack className="atom-progress-track"><ProgressIndicator className="atom-progress-indicator" /></ProgressTrack>
+  </SDKProgress>
 }
 
 type IconName = 'check' | 'alert' | 'arrow' | 'loader' | 'calendar' | 'search'

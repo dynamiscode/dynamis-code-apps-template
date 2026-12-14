@@ -2,6 +2,7 @@ import { cardClass } from '../../components/ui/card'
 import { alertVariants } from '../../components/ui/alert'
 import { Checkbox } from '../../components/ui/checkbox'
 import { Input as ShadcnInput } from '../../components/ui/input'
+import { PasswordInput } from '../../components/ui/password-input'
 import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -35,6 +36,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     notEnabled: 'not enabled',
     recoveryRemaining: 'Recovery codes remaining',
     passwordOptional: 'Current password (if needed)',
+    showPassword: 'Show password',
     addPasskey: 'Add passkey',
     setupAuthenticator: 'Set up authenticator app',
     confirmRemoveAuthenticator: 'I confirm removal of this authenticator app.',
@@ -72,6 +74,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     notEnabled: 'no activada',
     recoveryRemaining: 'Códigos de recuperación restantes',
     passwordOptional: 'Contraseña actual (si es necesario)',
+    showPassword: 'Mostrar contraseña',
     addPasskey: 'Añadir llave de acceso',
     setupAuthenticator: 'Configurar aplicación autenticadora',
     confirmRemoveAuthenticator: 'Confirmo que quiero eliminar esta aplicación autenticadora.',
@@ -325,12 +328,12 @@ function SecurityPage() {
   const passwordField = (id: string) => (
     <label className="flex flex-col mt-2 w-full" htmlFor={id}>
       <span className="text-sm pb-1 font-semibold">{labels.passwordOptional}</span>
-      <ShadcnInput
+      <PasswordInput
         id={id}
         name="password"
-        type="password"
         autoComplete="current-password"
         disabled={busy !== null}
+        toggleLabel={labels.showPassword}
         className="min-h-11 w-full"
       />
     </label>

@@ -279,10 +279,6 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           </Menu>
         </div>
       </header>
-      <noscript>
-        <nav aria-label={labels.workspaceNav}><ul>{workspaceLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul></nav>
-        <nav aria-label={labels.accountNav}><ul>{accountLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul>{csrf ? <form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><button type="submit">{labels.signOut}</button></form> : null}</nav>
-      </noscript>
 
       <div className="flex items-start">
         <aside

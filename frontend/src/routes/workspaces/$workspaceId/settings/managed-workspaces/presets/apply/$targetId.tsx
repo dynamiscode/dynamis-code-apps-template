@@ -1,10 +1,11 @@
 import { Alert } from '../../../../../../../components/ui/alert'
+import { Collapsible } from '../../../../../../../components/ui/collapsible'
 import { Checkbox } from '../../../../../../../components/ui/checkbox'
 import { Button } from '../../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
+import { SelectField, busyFormOptions, CsrfHidden, NumberField, useAppForm } from '../../../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
@@ -15,7 +16,7 @@ import type { ManagementPresetControls, PresetPreviewResult } from '../../../../
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { applyPreset, presetApplyOptions, previewPresetApply, type PresetApplyView } from '../../../../../../../server/workspace-preset-apply'
 import { handleNativePresetApply } from '../../../../../../../server/preset-apply-native'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass} from '../../../../../../../lib/table-classes'
 
 type Action = '' | 'set' | 'reset'
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
@@ -119,6 +120,7 @@ const LABELS = withCommonLabels({
     delegateYes: 'delegation allowed', delegateNo: 'delegation not allowed',
     limits: 'Limits', descendants: 'Managed workspaces', memberships: 'Memberships', clients: 'Clients',
     fileBytes: 'Retained file storage (bytes)', limitValue: 'Limit value for {{limit}}',
+    limitValueIncrease: 'Increase limit value', limitValueDecrease: 'Decrease limit value',
     set: 'Set', reset: 'Reset my control', unchanged: 'Leave unchanged',
     featuresTitle: 'Feature restrictions',
     featureClients: 'Clients', featureCatalog: 'Catalog', featureTransactions: 'Transactions', featureFiles: 'Files',
@@ -151,6 +153,7 @@ const LABELS = withCommonLabels({
     delegateYes: 'delegación permitida', delegateNo: 'delegación no permitida',
     limits: 'Límites', descendants: 'Espacios administrados', memberships: 'Membresías', clients: 'Clientes',
     fileBytes: 'Almacenamiento de archivos retenidos (bytes)', limitValue: 'Valor del límite para {{limit}}',
+    limitValueIncrease: 'Aumentar el valor del límite', limitValueDecrease: 'Reducir el valor del límite',
     set: 'Establecer', reset: 'Restablecer mi control', unchanged: 'Dejar sin cambios',
     featuresTitle: 'Restricciones de funciones',
     featureClients: 'Clientes', featureCatalog: 'Catálogo', featureTransactions: 'Transacciones', featureFiles: 'Archivos',
@@ -224,7 +227,7 @@ function PresetApplyStatusView({ data, workspaceId }: { data: PresetApplyView; w
     return (
       <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </DeniedScreen>
     )
@@ -297,7 +300,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
     return (
       <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </DeniedScreen>
     )
@@ -364,18 +367,11 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
           : labels.fileBytes
 
   return (
-    <div className="flex flex-col gap-6">
-      <noscript>
-        <form method="post">
-          <CsrfHidden token={csrf ?? ''} />
-          <input type="hidden" name="locale" value={locale} />
-          <Button type="submit" name="intent" value="edit">{labels.title}</Button>
-        </form>
-      </noscript>
+    <div className={pageStackClass}>
       <header>
-        <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
+        <h1 tabIndex={-1} className={`${headingPageClass} outline-none`}>{labels.title}</h1>
         <p className="mt-2">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
         <p className="mt-2">
           {labels.target.replace('{{workspace}}', context.targetName)}
@@ -504,12 +500,9 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
             <div className="mt-2 flex flex-col gap-3">
               <form.AppField name="selectedKey">
                 {(field) => (
-                  <field.NativeSelectField id="preset-selected" name="selected" label={labels.choose} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
-                    <option value="">{labels.choosePrompt}</option>
-                    {context.presets.map((preset) => (
-                      <option key={preset.key} value={preset.key}>{preset.name}</option>
-                    ))}
-                  </field.NativeSelectField>
+                  <SelectField id="preset-selected" name="selected" label={labels.choose} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy} items={[{ value: '', label: labels.choosePrompt }, ...context.presets.map((preset) => (
+                      ({ value: String(preset.key), label: preset.name })
+                    ))]} />
                 )}
               </form.AppField>
               <form.AppField name="confirmReplace">
@@ -546,16 +539,17 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
             </form.AppField>
             <p className={MUTED_TEXT}>{labels.resetHelp}</p>
 
-            <details>
-              <summary className="min-h-11 cursor-pointer font-semibold">{labels.grants}</summary>
+            {/* SDK-072: migrated to Collapsible (SDK-051/057 pattern). No-JS path is the noscript intent=edit form below the header, which posts to handleNativePresetApply's server-rendered editor (all sections, native inputs) — untouched; not the SDK-043/053/058 case where the enhanced form itself is the only fallback. */}
+            <Collapsible
+              trigger={labels.grants}
+              // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+              triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+            >
               <div className="mt-2 flex flex-col gap-3">
                 <p className={MUTED_TEXT}>{labels.grantsExplanation}</p>
                 <form.AppField name="grantsAction">
                   {(field) => (
-                    <field.NativeSelectField id="preset-grants-action" name="grantsAction" label={labels.grants} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
-                      <option value="">{labels.unchanged}</option>
-                      <option value="set">{labels.set}</option>
-                    </field.NativeSelectField>
+                    <SelectField id="preset-grants-action" name="grantsAction" label={labels.grants} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy} items={[{ value: '', label: labels.unchanged }, { value: 'set', label: labels.set }]} />
                   )}
                 </form.AppField>
                 {GRANT_CATEGORIES.map((category) => (
@@ -576,33 +570,32 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
                   </fieldset>
                 ))}
               </div>
-            </details>
+            </Collapsible>
 
-            <details>
-              <summary className="min-h-11 cursor-pointer font-semibold">{labels.limits}</summary>
+            <Collapsible
+              trigger={labels.limits}
+              // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+              triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+            >
               <div className="mt-2 flex flex-col gap-4">
                 {LIMIT_NAMES.map((name) => (
                   <div key={name} className="flex flex-col gap-2">
                     <div className="flex flex-col gap-1">
                       <form.AppField name={`limits.${name}.action`}>
                         {(field) => (
-                          <field.NativeSelectField id={`preset-limit-${name}-action`} name={`${name}.action`} label={limitLabel(name)} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
-                            <option value="">{labels.unchanged}</option>
-                            <option value="set">{labels.set}</option>
-                            <option value="reset">{labels.reset}</option>
-                          </field.NativeSelectField>
+                          <SelectField id={`preset-limit-${name}-action`} name={`${name}.action`} label={limitLabel(name)} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy} items={[{ value: '', label: labels.unchanged }, { value: 'set', label: labels.set }, { value: 'reset', label: labels.reset }]} />
                         )}
                       </form.AppField>
                     </div>
                     <form.AppField name={`limits.${name}.value`}>
-                      {(field) => (
-                        <field.TextField
+                      {() => (
+                        <NumberField
                           id={`preset-limit-${name}-value`}
                           name={`${name}.value`}
-                          type="number"
-                          min="0"
-                          step="1"
-                          inputMode="numeric"
+                          min={0}
+                          step={1}
+                          incrementLabel={labels.limitValueIncrease}
+                          decrementLabel={labels.limitValueDecrease}
                           className="w-full max-w-xs"
                           label={labels.limitValue.replace('{{limit}}', limitLabel(name))}
                           labelClassName="block"
@@ -613,44 +606,42 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
                   </div>
                 ))}
               </div>
-            </details>
+            </Collapsible>
 
-            <details>
-              <summary className="min-h-11 cursor-pointer font-semibold">{labels.featuresTitle}</summary>
+            <Collapsible
+              trigger={labels.featuresTitle}
+              // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+              triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+            >
               <div className="mt-2 flex flex-col gap-4">
                 {context.features.map((feature) => (
                   <div key={feature} className="flex flex-col gap-1">
                     <form.AppField name={`features.${feature}`}>
                       {(field) => (
-                        <field.NativeSelectField id={`preset-feature-${feature}`} name={`feature.${feature}`} label={featureLabel(feature)} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
-                          <option value="">{labels.unchanged}</option>
-                          <option value="set">{labels.restrict}</option>
-                          <option value="reset">{labels.reset}</option>
-                        </field.NativeSelectField>
+                        <SelectField id={`preset-feature-${feature}`} name={`feature.${feature}`} label={featureLabel(feature)} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy} items={[{ value: '', label: labels.unchanged }, { value: 'set', label: labels.restrict }, { value: 'reset', label: labels.reset }]} />
                       )}
                     </form.AppField>
                   </div>
                 ))}
               </div>
-            </details>
+            </Collapsible>
 
-            <details>
-              <summary className="min-h-11 cursor-pointer font-semibold">{labels.connectionTitle}</summary>
+            <Collapsible
+              trigger={labels.connectionTitle}
+              // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+              triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+            >
               <div className="mt-2 flex flex-col gap-3">
                 <p className={MUTED_TEXT}>{labels.connectionHelp}</p>
                 <div className="flex flex-col gap-1">
                   <form.AppField name="connection">
                     {(field) => (
-                      <field.NativeSelectField id="preset-connection-action" name="connection" label={labels.connectionTitle} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
-                        <option value="">{labels.unchanged}</option>
-                        <option value="set">{labels.set}</option>
-                        <option value="reset">{labels.reset}</option>
-                      </field.NativeSelectField>
+                      <SelectField id="preset-connection-action" name="connection" label={labels.connectionTitle} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy} items={[{ value: '', label: labels.unchanged }, { value: 'set', label: labels.set }, { value: 'reset', label: labels.reset }]} />
                     )}
                   </form.AppField>
                 </div>
               </div>
-            </details>
+            </Collapsible>
 
             <div>
               <form.SubmitButton name="intent" value="review" className="min-h-11" disabled={busy}>

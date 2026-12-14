@@ -15,7 +15,9 @@ import {
   type IntakeSettingsAction,
   type IntakeSettingsView,
 } from '../../../../server/intake-settings'
-import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { goToLogin } from '../../../../lib/auth-redirects'
 import { handleIntakeSettingsForm } from '../../../../server/intake-settings-form'
 import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../server/private-ui-types'
@@ -223,11 +225,8 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={labels.subtitle} />
 
       <p>{labels.description}</p>
 
@@ -235,7 +234,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none"><span>{actionError}</span></Alert>
       ) : null}
 
-      <section aria-labelledby="intake-readiness-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="intake-readiness-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-readiness-title" className={headingSectionClass}>{labels.readiness}</h2>
           {saved ? (
@@ -257,7 +256,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
         </div>
       </section>
 
-      <section aria-labelledby="intake-share-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="intake-share-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-share-title" className={headingSectionClass}>{labels.share}</h2>
           {context.publicLink ? (
@@ -293,7 +292,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
         </div>
       </section>
 
-      <section aria-labelledby="intake-consent-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="intake-consent-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-consent-title" className={headingSectionClass}>{labels.consent}</h2>
           <form id="intake-settings-form" method="post" onSubmit={(event) => { event.preventDefault(); void consentForm.handleSubmit() }} aria-busy={busyAction === 'consent'} className="mt-4">
@@ -396,7 +395,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
         </div>
       </section>
 
-      <section aria-labelledby="intake-delivery-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="intake-delivery-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-delivery-title" className={headingSectionClass}>{labels.delivery}</h2>
           <p className="mt-4">{labels.deliveryHelp}</p>

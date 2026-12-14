@@ -1,13 +1,14 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
-import { NativeSelect } from '../../../../components/ui/native-select'
+import { Select } from '../../../../components/ui/select'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
-import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
-import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
+import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { createLabels, withCommonLabels, useLocale, formatDateMedium, type Locale } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -16,10 +17,13 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass} from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
+import { pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
 import {
   changeWorkspaceMemberRole,
   removeWorkspaceMember,
@@ -29,11 +33,12 @@ import {
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
-import { CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { NativeSelectField, NumberField, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 
 
 const LABELS = withCommonLabels({
     title: 'Members',
+    tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
     subtitle: 'People with access to this workspace.',
     home: 'Go home',
     denied: 'Members are not available.',
@@ -55,9 +60,12 @@ const LABELS = withCommonLabels({
     countOne: '1 member',
     countOther: '{count} members',
     none: 'No members match these filters.',
+    empty: 'No members yet.',
     clearFilters: 'Clear filters',
+    removeFilter: 'Remove filter',
     previous: 'Previous',
     next: 'Next',
+    pageOf: 'Page {page} of {pages}',
     workspaceRoles: 'Workspace roles',
     assignmentNone: 'No roles assigned.',
     adminStatus: 'Admin status',
@@ -70,7 +78,7 @@ const LABELS = withCommonLabels({
     removeConfirm: 'Remove this member?',
     removeConsequence:
       'This removes their workspace access, revokes their workspace tokens, and stops sharing workspace resources with them.',
-    memberId: 'Member ID',
+    memberId: 'Member ID', increase: 'Increase', decrease: 'Decrease',
     blindConsequence:
       'Eligible members may be removed, losing workspace access and tokens. Owners and protected admins cannot be removed.',
     processed: 'The request was processed.',
@@ -84,6 +92,7 @@ const LABELS = withCommonLabels({
       'Ownership changes only when the selected member accepts. You then become an admin.',
 }, {
     title: 'Miembros',
+    tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
     subtitle: 'Personas con acceso a este espacio de trabajo.',
     home: 'Ir al inicio',
     denied: 'Los miembros no están disponibles.',
@@ -105,9 +114,12 @@ const LABELS = withCommonLabels({
     countOne: '1 miembro',
     countOther: '{count} miembros',
     none: 'Ningún miembro coincide con estos filtros.',
+    empty: 'Todavía no hay miembros.',
     clearFilters: 'Borrar filtros',
+    removeFilter: 'Quitar filtro',
     previous: 'Anterior',
     next: 'Siguiente',
+    pageOf: 'Página {page} de {pages}',
     workspaceRoles: 'Roles del espacio de trabajo',
     assignmentNone: 'Sin roles asignados.',
     adminStatus: 'Estado de administrador',
@@ -120,7 +132,7 @@ const LABELS = withCommonLabels({
     removeConfirm: '¿Eliminar este miembro?',
     removeConsequence:
       'Esto quita su acceso al espacio de trabajo, revoca sus tokens y deja de compartir recursos con esa persona.',
-    memberId: 'ID de miembro',
+    memberId: 'ID de miembro', increase: 'Aumentar', decrease: 'Reducir',
     blindConsequence:
       'Los miembros elegibles pueden eliminarse y perder acceso y tokens. Los propietarios y administradores protegidos no pueden eliminarse.',
     processed: 'La solicitud se procesó.',
@@ -134,13 +146,15 @@ const LABELS = withCommonLabels({
       'La propiedad cambia solo cuando el miembro seleccionado acepta. Luego serás administrador.',
   })
 
+const SORTABLE_MEMBER_KEYS = ['email', 'role', 'created_at']
+
 // catch+prefault: missing/invalid -> undefined (key always present, as manual validator)
 const textParam = z.string().min(1).optional().catch(undefined).prefault(undefined)
 const membersSearchSchema = z.object({
   q: textParam,
   email: textParam,
   role: textParam,
-  sort: textParam,
+  sort: z.string().refine((value) => SORTABLE_MEMBER_KEYS.includes(value.startsWith('-') ? value.slice(1) : value)).optional().catch(undefined).prefault(undefined),
   page: z.coerce.number().int().positive().optional().catch(undefined).prefault(undefined),
   limit: z.coerce.number().int().positive().max(100).optional().catch(undefined).prefault(undefined),
   native: z.enum(['processed', 'warning']).optional().catch(undefined).prefault(undefined),
@@ -184,9 +198,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/members'
     const saved = page.status === 'ok' && !page.context.blind ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
     if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/settings/members?${resolved.redirectQuery}` })
+    if (page.status === 'ok' && !page.context.blind) {
+      const href = pageRecoveryHref(`/workspaces/${params.workspaceId}/settings/members`, location.searchStr, deps.page, page.total, page.limit)
+      if (href) throw redirect({ href })
+    }
     return { page, saved: resolved.result }
   },
   pendingComponent: RoutePending,
+  errorComponent: TableRouteError,
   component: WorkspaceMembersPage,
 })
 
@@ -204,8 +223,8 @@ function searchFor(search: MembersSearch, overrides: Partial<MembersSearch>): Me
 }
 
 function sortSearch(search: MembersSearch, key: string): MembersSearch {
-  const current = search.sort ?? 'email'
-  return searchFor(search, { sort: current === key ? `-${key}` : key, page: undefined })
+  const current = sortingFromSearch(search)[0]
+  return searchFor(search, { sort: current?.id === key && !current.desc ? `-${key}` : key, page: undefined })
 }
 
 function pageSearch(search: MembersSearch, page: number): MembersSearch {
@@ -213,8 +232,6 @@ function pageSearch(search: MembersSearch, page: number): MembersSearch {
 }
 
 // Table features/setup shared via lib/server-table (useServerTable).
-
-const SORTABLE_MEMBER_KEYS = ['email', 'role', 'created_at']
 
 function sortingFromSearch(search: MembersSearch): SortingState {
   // Go defaults an absent sort to `email` ascending (internal/uiapi/members.go).
@@ -256,10 +273,10 @@ function MemberRoleForm({ member, labels, csrfToken, pagePath, onRoleChange }: {
       <input type="hidden" name="member_id" value={member.id} />
       <form.AppField name="role">
         {(field) => (
-          <field.NativeSelectField id={`role-${member.id}`} name="role" label={labels.adminStatus} labelClassName="block text-sm font-medium" className="mt-1 min-h-11 w-full">
+          <NativeSelectField id={`role-${member.id}`} name="role" label={labels.adminStatus} labelClassName="block text-sm font-medium" className="mt-1 min-h-11 w-full">
             <option value="admin">{labels.admin}</option>
             <option value="member">{labels.member}</option>
-          </field.NativeSelectField>
+          </NativeSelectField>
         )}
       </form.AppField>
       <fieldset className="mt-3">
@@ -331,11 +348,11 @@ function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
       <input type="hidden" name="action" value="remove" />
       <input type="hidden" name="blind" value="1" />
       <form.AppField name="memberId">
-        {(field) => (
-          <field.TextField id="blind-member-id" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
+        {() => (
+          <NumberField id="blind-member-id" name="member_id" min={1} required incrementLabel={labels.increase} decrementLabel={labels.decrease} label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
         )}
       </form.AppField>
-      <p className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{labels.blindConsequence}</p>
       <form.AppField name="confirmRemove">
         {(field) => (
           <field.CheckboxField name="confirm_remove" value="yes" required label={<span>{labels.removeConfirm}</span>} wrapperClassName="mt-4 flex min-h-11 items-center gap-2" />
@@ -367,6 +384,7 @@ function WorkspaceMembersPage() {
   const { data } = useSuspenseQuery(
     workspaceMembersOptions(membersQueryFor(Number(workspaceIdParam), search)),
   )
+  usePageRecovery(search.page, data.status === 'ok' && !data.context.blind ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
   const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
   const [actionError, setActionError] = useState<string | null>(null)
@@ -421,7 +439,7 @@ function WorkspaceMembersPage() {
       column.key === 'role'
         ? roleLabel(String(getValue()))
         : column.key === 'created_at'
-          ? String(getValue()).slice(0, 10)
+          ? formatDateMedium(locale, String(getValue()), 'UTC')
           : getValue(),
   }))
 
@@ -447,6 +465,7 @@ function WorkspaceMembersPage() {
 
   const table = useServerTable({
     columns: tableColumns,
+    getRowId: (row) => String(row.id),
     data: data.status === 'ok' ? data.members : [],
     rowCount: data.status === 'ok' ? data.total : 0,
     sorting: seededSorting,
@@ -568,11 +587,8 @@ function WorkspaceMembersPage() {
 
   if (members.blind) {
     return (
-      <div className="flex flex-col gap-8">
-        <header>
-          <h1 className={headingPageClass}>{labels.title}</h1>
-          <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-        </header>
+      <div className={pageStackClass}>
+        <PageHeader title={labels.title} description={labels.subtitle} />
         {blindProcessed || search.native ? (
           <Alert variant="success" role="status">
             <span>{labels.processed}</span>
@@ -583,7 +599,7 @@ function WorkspaceMembersPage() {
             <span>{actionError}</span>
           </Alert>
         ) : null}
-        <section aria-labelledby="blind-remove-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <section aria-labelledby="blind-remove-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="blind-remove-title" className={headingSectionClass}>
               {labels.remove}
@@ -596,11 +612,8 @@ function WorkspaceMembersPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={labels.subtitle} />
       <ListViewSwitcher
         workspaceId={workspaceId}
         listKey="members"
@@ -648,6 +661,18 @@ function WorkspaceMembersPage() {
         {members.total === 1 ? labels.countOne : labels.countOther.replace('{count}', String(members.total))}
       </p>
 
+      {search.email ? (
+        <p>
+          {labels.email}: {search.email}{' '}
+          <Link
+            className="underline underline-offset-2"
+            to="/workspaces/$workspaceId/settings/members"
+            params={{ workspaceId: String(workspaceId) }}
+            search={searchFor(search, { email: undefined, page: undefined })}
+            aria-label={`${labels.removeFilter}: ${labels.email} ${search.email}`}
+          >×</Link>
+        </p>
+      ) : null}
       <form method="get" action={pagePath} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
         <div>
           <label htmlFor="member-search" className="block font-medium">
@@ -666,49 +691,47 @@ function WorkspaceMembersPage() {
           <label htmlFor="member-role-filter" className="block font-medium">
             {labels.roleFilter}
           </label>
-          <NativeSelect
-            id="member-role-filter"
-            name="role"
-            defaultValue={search.role ?? ''}
-            className="mt-1 min-h-11 w-full sm:w-auto"
-          >
-            <option value="">{labels.allRoles}</option>
-            <option value="owner">{labels.owner}</option>
-            <option value="admin">{labels.admin}</option>
-            <option value="member">{labels.member}</option>
-          </NativeSelect>
+          <Select id="member-role-filter" name="role" defaultValue={search.role ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.allRoles }, { value: 'owner', label: labels.owner }, { value: 'admin', label: labels.admin }, { value: 'member', label: labels.member }]} />
         </div>
-        <HiddenInputs fields={[['sort', search.sort], ['limit', search.limit]]} />
+        <HiddenInputs fields={[['email', search.email], ['sort', search.sort], ['limit', search.limit]]} />
         <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
           {labels.search}
         </Button>
         {search.q || search.role || search.email ? (
-          <Link className="cursor-pointer underline min-h-11 content-center" to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={{ sort: search.sort }}>
+          <Link className="cursor-pointer underline min-h-11 content-center" to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { q: undefined, role: undefined, email: undefined, page: undefined })}>
             {labels.clearFilters}
           </Link>
         ) : null}
       </form>
 
       {members.members.length === 0 ? (
-        <EmptyState as="p" role="status" className={MUTED_TEXT} description={labels.none} />
+        <EmptyState as="p" role="status" className={MUTED_TEXT} description={search.q || search.role || search.email ? labels.none : labels.empty} />
 
       ) : (
-        <div className="overflow-x-auto rounded-2xl">
-          <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+        <>
+        <p id="members-table-scroll" className="text-sm text-muted-foreground">{labels.tableScroll}</p>
+        <div className="max-w-full overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="members-table-scroll" tabIndex={0}>
+          <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
+            <caption className="sr-only">{labels.title}</caption>
             <thead>
               <tr>
                 {table.getHeaderGroups()[0]?.headers.map((header) => (
-                  <th key={header.id}>
+                  <th key={header.id} scope="col" aria-sort={seededSorting[0]?.id === header.column.id ? (seededSorting[0].desc ? 'descending' : 'ascending') : undefined}>
                     {header.column.id === 'id' ? (
                       <table.FlexRender header={header} />
                     ) : (
-                      <Link to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={sortSearch(search, header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} sort`}>
+                      <Link to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={sortSearch(search, header.column.id)} className="inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                         <table.FlexRender header={header} />
+                        {seededSorting[0]?.id === header.column.id ? (
+                          seededSorting[0].desc ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />
+                        ) : (
+                          <ChevronsUpDown size={12} aria-hidden="true" className="text-muted-foreground" />
+                        )}
                       </Link>
                     )}
                   </th>
                 ))}
-                <th>{labels.actions}</th>
+                <th scope="col">{labels.actions}</th>
               </tr>
             </thead>
             <tbody>
@@ -725,7 +748,7 @@ function WorkspaceMembersPage() {
                 return (
                   <tr key={member.id}>
                     {row.getAllCells().map((cell) => (
-                      <td key={cell.id}>
+                      <td key={cell.id} className="[overflow-wrap:anywhere]">
                         <table.FlexRender cell={cell} />
                       </td>
                     ))}
@@ -773,6 +796,7 @@ function WorkspaceMembersPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {pageCount > 1 ? (
@@ -783,7 +807,7 @@ function WorkspaceMembersPage() {
             </Link>
           ) : null}
           <span className="text-sm">
-            {page} / {pageCount}
+            {labels.pageOf.replace('{page}', String(page)).replace('{pages}', String(pageCount))}
           </span>
           {page < pageCount ? (
             <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={pageSearch(search, page + 1)}>

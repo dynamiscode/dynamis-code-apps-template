@@ -14,6 +14,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
 
 type clientsListFixture struct {
@@ -113,6 +114,54 @@ type clientsCtxJSON struct {
 		Value string `json:"value"`
 	} `json:"filters"`
 	Facets map[string][]facetCountJSON `json:"facets"`
+}
+
+func TestClientsListScopedReader(t *testing.T) {
+	testClientsListScopedReader(t, newClientsListFixture(t), config.SQLite)
+}
+
+func testClientsListScopedReader(t *testing.T, f clientsListFixture, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	actor, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, "clients:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible, err := f.clients.Create(ctx, actor, f.owner.WorkspaceID, clients.Input{DisplayName: "Visible client"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.clients.Create(ctx, actor, f.owner.WorkspaceID, clients.Input{DisplayName: "Hidden client"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	var viewerID, memberID int64
+	if err := f.db.QueryRow(database.Rebind(driver, `SELECT u.id, m.id FROM users u JOIN workspace_members m ON m.user_id = u.id WHERE u.email = ? AND m.workspace_id = ?`), "viewer@example.com", f.owner.WorkspaceID).Scan(&viewerID, &memberID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(database.Rebind(driver, `UPDATE clients SET created_by_user_id = ? WHERE id = ?`), viewerID, visible.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(database.Rebind(driver, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'scoped', 1, 'Scoped', '[]', '[{"Permission":"clients:read","Conditions":["created_by_current_member"]}]')`), f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(database.Rebind(driver, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'scoped')`), f.owner.WorkspaceID, memberID); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := f.request(f.path(""), f.viewer)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("scoped list: %d %s", rec.Code, rec.Body.String())
+	}
+	var got clientsCtxJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Total != 1 || got.TotalAll != 1 || len(got.Clients) != 1 || got.Clients[0].DisplayName != "Visible client" || got.CanCreate {
+		t.Fatalf("scoped list = %+v", got)
+	}
+	if facetCountOf(got.Facets["archived"], clients.ArchivedActive) != 1 || strings.Contains(rec.Body.String(), "Hidden client") {
+		t.Fatalf("scoped facets or hidden record leaked: %s", rec.Body.String())
+	}
 }
 
 func TestClientsListSearchFilterSortPageArchived(t *testing.T) {

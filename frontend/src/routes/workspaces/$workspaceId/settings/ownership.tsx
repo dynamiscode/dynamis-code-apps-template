@@ -1,8 +1,10 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, pageStackClass } from '../../../../lib/table-classes'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { ComboboxField, PasswordField, CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
@@ -42,7 +44,7 @@ const LABELS = withCommonLabels({
     oidcReauth: 'Reauthenticate with your identity provider before continuing.',
     oidcVerified: 'Reauthentication completed. Review and confirm the action below.',
     reauthenticate: 'Reauthenticate',
-    password: 'Current password', member: 'Workspace member',
+    password: 'Current password', showPassword: 'Show password', member: 'Workspace member',
     confirmRequired: 'Confirm that you understand the consequences to continue.',
     reauthFailed: 'Reauthentication failed. Check your credentials and try again.',
     failed: 'This request could not be completed. Check the current owner before trying again.',
@@ -69,7 +71,7 @@ const LABELS = withCommonLabels({
     oidcReauth: 'Vuelve a autenticarte con tu proveedor de identidad antes de continuar.',
     oidcVerified: 'Autenticación completada. Revisa y confirma la acción a continuación.',
     reauthenticate: 'Volver a autenticarme',
-    password: 'Contraseña actual', member: 'Miembro del espacio de trabajo',
+    password: 'Contraseña actual', showPassword: 'Mostrar contraseña', member: 'Miembro del espacio de trabajo',
     confirmRequired: 'Confirma que entiendes las consecuencias para continuar.',
     reauthFailed: 'Falló la autenticación. Comprueba tus credenciales e inténtalo de nuevo.',
     failed: 'No se pudo completar esta solicitud. Comprueba quién es el propietario actual antes de intentarlo de nuevo.',
@@ -177,11 +179,14 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
 
+  const contextForForm = data.status === 'denied' ? null : data.context
   const initialMemberId = (() => {
     const fromSearch = Number(search.memberId ?? '')
-    return Number.isInteger(fromSearch) && fromSearch > 0 ? fromSearch : 0
+    // No search selection: default to the first member, the one selectedMember
+    // presents (and the native select formerly submitted). "0" is not a member
+    // and the propose endpoint rejects it.
+    return Number.isInteger(fromSearch) && fromSearch > 0 ? fromSearch : (contextForForm?.members[0]?.memberId ?? 0)
   })()
-  const contextForForm = data.status === 'denied' ? null : data.context
   const pendingForForm = contextForForm?.pending
   let formMode: 'propose' | 'pending' | 'accept' | 'leave' | 'unavailable'
   if (pendingForForm?.viewerRole === 'target') formMode = 'accept'
@@ -348,12 +353,12 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     }
     return (
       <form.AppField name="password">
-        {(field) => (
+        {() => (
           <div className="flex flex-col gap-1">
-            <field.TextField
+            <PasswordField
               id="ownership-password"
               name="password"
-              type="password"
+              toggleLabel={labels.showPassword}
               autoComplete="current-password"
               required
               label={labels.password}
@@ -387,8 +392,8 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   }
 
   return (
-    <main className="min-w-0">
-      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
+    <main className={`${pageStackClass} min-w-0`}>
+      <h1 ref={headingRef} tabIndex={-1} className={`${headingPageClass} outline-none`}>{labels.title}</h1>
       <p className="mt-1">{context.workspaceName}</p>
       <p className="mt-2">
         <Link to="/" search={{ workspaces: '1' }}>{labels.back}</Link>
@@ -406,7 +411,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {mode === 'propose' && selectedMember ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.propose}>
+        <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.propose}>
           <p>{labels.proposeExplanation.replace('{{.email}}', selectedMember.email)}</p>
           <form
             method="post"
@@ -420,17 +425,9 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             <div className="flex flex-col gap-1">
               <form.AppField name="memberId">
                 {(field) => (
-                  <field.NativeSelectField
-                    id="ownership-member"
-                    name="memberId"
-                    label={labels.member}
-                    labelClassName="font-medium"
-                    className="max-w-full"
-                  >
-                    {context.members.map((member) => (
-                      <option key={member.memberId} value={member.memberId}>{member.email}</option>
-                    ))}
-                  </field.NativeSelectField>
+                  <ComboboxField id="ownership-member" name="memberId" label={labels.member} labelClassName="font-medium" className="max-w-full" items={[...context.members.map((member) => (
+                      ({ value: String(member.memberId), label: member.email })
+                    ))]} />
                 )}
               </form.AppField>
             </div>
@@ -445,7 +442,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {mode === 'pending' && pending ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.cancel}>
+        <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.cancel}>
           {pending.targetEmail === '' ? (
             <p>{labels.unavailable}</p>
           ) : (
@@ -473,7 +470,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {mode === 'accept' && pending ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.accept}>
+        <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.accept}>
           <p>{labels.acceptExplanation}</p>
           <p className="mt-2">
             {labels.expires.replace('{{.time}}', formatTime(locale, pending.expiresAt))}
@@ -498,7 +495,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {mode === 'leave' ? (
-        <section className="flex flex-col rounded-2xl mt-4 min-w-0 bg-background p-5 shadow-sm" aria-label={labels.leave}>
+        <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.leave}>
           <p>{labels.leaveExplanation}</p>
           <form
             method="post"

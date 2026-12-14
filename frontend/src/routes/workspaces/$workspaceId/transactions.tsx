@@ -1,8 +1,8 @@
-import { NativeSelect } from '../../../components/ui/native-select'
+import { Select } from '../../../components/ui/select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
@@ -20,11 +20,16 @@ import type {
   TransactionMethod,
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
+import { FilterPanel } from '../../../components/FilterPanel'
 import { withCommonLabels, useLocale } from '../../../lib/locale'
-import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
-import { sortingFromSearch, pageCount as pageCountFor } from '../../../lib/table-helpers'
+import { formatDate, formatDateTime, formatMoney, formatNumber } from '../../../lib/format'
+import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
+import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../lib/table-helpers'
 import { goToLogin } from '../../../lib/auth-redirects'
-import {headingPageClass, headingSectionClass, MUTED_TEXT} from '../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, useTableDensity} from '../../../lib/table-classes'
+import { PageHeader } from '../../../components/PageHeader'
+import { ArrowDown, ArrowUp, ChevronsUpDown, Plus, Wallet } from 'lucide-react'
+import { StatCard } from '../../../components/charts'
 import { cn } from '../../../lib/utils'
 import { HiddenInputs } from '../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../lib/empty-state'
@@ -45,10 +50,11 @@ import {
 } from '@tanstack/react-table'
 import { useServerTable } from '../../../lib/server-table'
 import { buttonVariants } from '../../../components/ui/button'
-import { Input } from '../../../components/ui/input'
+import { Collapsible } from '../../../components/ui/collapsible'
+import { Input, InputClear, InputGroup } from '../../../components/ui/input'
 import { handleTransactionForm } from '../../../server/transaction-form'
 import { useSelector } from '@tanstack/react-form'
-import { useAppForm, FIELD_CLASS } from '../../../lib/app-form'
+import { SelectField, ComboboxField, DateField, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
 
 
 const LABELS = withCommonLabels({
@@ -57,9 +63,11 @@ const LABELS = withCommonLabels({
   denied: 'Transactions are not available.',
   deniedBody: 'You do not have permission to record or view transactions in this workspace.',
   search: 'Search entries',
+  clearSearch: 'Clear search',
   filters: 'Filters',
   applyFilters: 'Apply filters',
   clearFilters: 'Clear filters',
+  removeFilter: 'Remove',
   direction: 'Transaction type',
   all: 'All',
   moneyIn: 'Money in',
@@ -70,6 +78,7 @@ const LABELS = withCommonLabels({
   noCategory: 'No category',
   client: 'Client',
   noClient: 'No client',
+  unavailable: 'Not available',
   searchClients: 'Search clients (optional)',
   entryId: 'Entry ID',
   date: 'Date',
@@ -84,15 +93,20 @@ const LABELS = withCommonLabels({
     "Enter an amount in the currency's usual units. For unsupported currency codes, choose whole minor units instead.",
   currency: 'Currency',
   note: 'Note',
+  noNote: 'No note',
+  advancedOptions: 'Advanced options',
   create: 'Record entry',
   entries: 'Entries',
+  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   summaryTotals: 'Totals by currency',
   summaryNote: 'Totals exclude voided entries and are shown separately for each currency.',
   statusVoided: 'Voided',
+  statusNotVoided: 'Not voided',
   empty: 'No entries yet. Record an entry to get started.',
   filterEmpty: 'No entries match these filters on this page.',
   previous: 'Previous',
   next: 'Next',
+  pageOf: 'Page {page} of {pages}',
   detailsActions: 'Details and actions',
   resizeColumn: 'Resize column',
   closeDetails: 'Close details',
@@ -132,21 +146,31 @@ const LABELS = withCommonLabels({
   methodCard: 'Card',
   methodCheck: 'Check',
   methodTransfer: 'Transfer',
-  createOnlyNote: 'You can record entries, but you cannot view the entry list.',
+  createOnlyNote: 'You can record entries, but you cannot view existing entries.',
+  readOnly: 'You can view transactions you have access to.',
   correctionRefundOf: 'Refund of',
   correctionReplaces: 'Replaces',
   clearCorrection: 'Clear correction',
   details: 'Details',
   sortBy: 'sort',
+  sort: 'Sort',
+  defaultSort: 'Default',
+  order: 'Direction',
+  orderAsc: 'Ascending',
+  orderDesc: 'Descending',
 }, {
   title: 'Transacciones',
+  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   home: 'Ir al inicio',
   denied: 'Las transacciones no están disponibles.',
   deniedBody: 'No tienes permiso para registrar o ver transacciones en este espacio de trabajo.',
   search: 'Buscar movimientos',
+  clearSearch: 'Borrar búsqueda',
   filters: 'Filtros',
   applyFilters: 'Aplicar filtros',
   clearFilters: 'Borrar filtros',
+  removeFilter: 'Quitar',
+
   direction: 'Tipo de movimiento',
   all: 'Todos',
   moneyIn: 'Entrada de dinero',
@@ -157,6 +181,7 @@ const LABELS = withCommonLabels({
   noCategory: 'Sin categoría',
   client: 'Cliente',
   noClient: 'Sin cliente',
+  unavailable: 'No disponible',
   searchClients: 'Buscar clientes (opcional)',
   entryId: 'ID de movimiento',
   date: 'Fecha',
@@ -171,15 +196,19 @@ const LABELS = withCommonLabels({
     'Introduce el importe en las unidades habituales de la moneda. Para códigos no admitidos, elige unidades menores enteras.',
   currency: 'Moneda',
   note: 'Nota',
+  noNote: 'Sin nota',
+  advancedOptions: 'Opciones avanzadas',
   create: 'Registrar movimiento',
   entries: 'Movimientos',
   summaryTotals: 'Totales por moneda',
   summaryNote: 'Los totales excluyen los movimientos anulados y se muestran por separado para cada moneda.',
   statusVoided: 'Anulado',
+  statusNotVoided: 'No anulado',
   empty: 'Aún no hay movimientos. Registra uno para comenzar.',
   filterEmpty: 'No hay movimientos que coincidan con estos filtros en esta página.',
   previous: 'Anterior',
   next: 'Siguiente',
+  pageOf: 'Página {page} de {pages}',
   detailsActions: 'Detalles y acciones',
   resizeColumn: 'Redimensionar columna',
   closeDetails: 'Cerrar detalles',
@@ -219,12 +248,18 @@ const LABELS = withCommonLabels({
   methodCard: 'Tarjeta',
   methodCheck: 'Cheque',
   methodTransfer: 'Transferencia',
-  createOnlyNote: 'Puedes registrar movimientos, pero no puedes ver la lista de movimientos.',
+  createOnlyNote: 'Puedes registrar movimientos, pero no puedes ver los movimientos existentes.',
+  readOnly: 'Puedes ver las transacciones a las que tienes acceso.',
   correctionRefundOf: 'Reembolso de',
   correctionReplaces: 'Sustituye a',
   clearCorrection: 'Quitar corrección',
   details: 'Detalles',
   sortBy: 'ordenar',
+  sort: 'Ordenar',
+  defaultSort: 'Predeterminado',
+  order: 'Dirección',
+  orderAsc: 'Ascendente',
+  orderDesc: 'Descendente',
 })
 
 // catch+prefault: missing/invalid -> undefined (key always present, as manual validator)
@@ -304,11 +339,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
       const saved = page.status === 'ok' && page.context.mode !== 'create-only' ? await savedPromise : null
       const resolved = resolveDefaultListView(saved, location.searchStr)
       if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/transactions?${resolved.redirectQuery}` })
+      if (page.status === 'ok' && page.context.mode !== 'create-only') {
+        const href = pageRecoveryHref(`/workspaces/${params.workspaceId}/transactions`, location.searchStr, deps.page, page.total, page.limit)
+        if (href) throw redirect({ href })
+      }
       return { page, saved: resolved.result }
     },
   },
   pendingComponent: RoutePending,
-  errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
+  errorComponent: TableRouteError,
   component: WorkspaceTransactionsPage,
 })
 
@@ -321,7 +360,7 @@ function searchFor(search: TransactionsSearch, overrides: Partial<TransactionsSe
   return merged
 }
 
-function methodLabel(labels: Record<string, string>, method: TransactionMethod): string {
+function methodLabel(labels: Record<string, string>, method: Pick<TransactionMethod, 'id' | 'name'>): string {
   if (method.name !== method.id) return method.name
   switch (method.id) {
     case 'cash':
@@ -576,7 +615,12 @@ function columnFiltersFromSearch(search: TransactionsSearch): ColumnFilter[] {
   return filters
 }
 
+// Print header (P8) names the workspace from the root shell loader — same
+// access pattern as settings/invitations; fall back to the page title.
+const rootApi = getRouteApi('__root__')
+
 function WorkspaceTransactionsPage() {
+  const rootData = rootApi.useLoaderData()
   const search: TransactionsSearch = Route.useSearch()
   const { saved } = Route.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
@@ -593,6 +637,7 @@ function WorkspaceTransactionsPage() {
   const { data } = useSuspenseQuery(
     workspaceTransactionsOptions(transactionsQueryFor(Number(routeWorkspaceId), search)),
   )
+  usePageRecovery(search.page, data.status === 'ok' && data.context.mode !== 'create-only' ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
   const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
   const [actionError, setActionError] = useState<string | null>(null)
@@ -601,6 +646,7 @@ function WorkspaceTransactionsPage() {
   const createRef = useRef<HTMLDivElement>(null)
   const locale = useLocale()
   const labels = LABELS[locale]
+  const density = useTableDensity()
 
   // Create-form defaults derive from query txns when available
   // (signed-out/denied renders return below before the form mounts).
@@ -608,6 +654,9 @@ function WorkspaceTransactionsPage() {
   const createWorkspaceId = txnsForForm?.workspaceId ?? Number(routeWorkspaceId)
   const createCsrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const createBasePath = `/workspaces/${createWorkspaceId}/transactions`
+  // Create form disclosure: initial open preserves the create-only render
+  // (no list to dominate).
+  const [createOpen, setCreateOpen] = useState(txnsForForm?.mode === 'create-only')
   const defaultCreateDraft: CreateDraft = {
     description: '',
     direction: 'in',
@@ -700,6 +749,9 @@ function WorkspaceTransactionsPage() {
   // views own them via ListViewSwitcher onColumns), so every column handed
   // to the table is visible — same pre-filter as the hand-built table.
   // Go `q` searches description/note/method/category/client names.
+  const decimalsByCurrency = new Map(
+    (data.status === 'ok' ? data.context.currencies : []).map((c) => [c.code, c.decimals] as const),
+  )
   const tableColumns: ColumnDef<TransactionsTableFeatures, TransactionEntry>[] = columns.map((column) => ({
     id: column.key,
     header: column.label,
@@ -736,16 +788,30 @@ function WorkspaceTransactionsPage() {
       column.key === 'method' ||
       column.key === 'category' ||
       column.key === 'client',
-    cell: ({ getValue }) =>
-      column.key === 'direction'
+    // Accessors stay raw (ISO dates sort/filter correctly); formatting is
+    // display-only in the cell renderer.
+    cell: ({ getValue, row }) =>
+      column.key === 'method'
+        ? methodLabel(labels, { id: row.original.paymentMethod, name: row.original.paymentMethodName || row.original.paymentMethod })
+        : column.key === 'direction'
         ? getValue() === 'in'
           ? labels.moneyIn
           : labels.moneyOut
-        : column.key === 'status'
-          ? getValue()
-            ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span>
-            : null
-          : getValue(),
+        : column.key === 'date'
+          ? formatDate(String(getValue() ?? ''), locale)
+          : column.key === 'amount'
+            ? formatMoney(row.original.amountMinor, row.original.currency, locale, decimalsByCurrency.get(row.original.currency))
+            : column.key === 'status'
+              ? getValue()
+                ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span>
+                : labels.statusNotVoided
+              : column.key === 'category'
+                ? getValue() || labels.unavailable
+                : column.key === 'client'
+                  ? getValue() || labels.unavailable
+                  : column.key === 'note'
+                    ? getValue() || labels.noNote
+                    : getValue(),
   }))
   const seededPagination: PaginationState = {
     pageIndex:
@@ -764,6 +830,7 @@ function WorkspaceTransactionsPage() {
   const table = useServerTable({
     features: transactionsTableFeatures,
     columns: tableColumns,
+    getRowId: (row) => row.id,
     data: data.status === 'ok' ? data.entries : [],
     rowCount: data.status === 'ok' ? data.total : 0,
     sorting: sortingFromSearch(search, SORTABLE_TRANSACTION_KEYS, { descUnlessAsc: true }),
@@ -847,11 +914,10 @@ function WorkspaceTransactionsPage() {
   // facet dropdown — a hidden input preserves any active filter value.
   const hasMethodFacet = filterMethods.length > 0
   const hasCategoryFacet = txns.categories.length > 0
-  // Facet counts arrive per dimension; a dimension Go omits (degraded) or
-  // leaves empty renders plain option labels — never guessed counts.
+  // An omitted dimension has no counts; a present dimension omits zero buckets.
   const facetLabel = (dim: string, value: string, label: string) => {
-    const facet = txns.facets?.[dim]?.find((f) => f.value === value)
-    return facet ? `${label} (${facet.count})` : label
+    const facet = txns.facets?.[dim]
+    return facet ? `${label} (${facet.find((entry) => entry.value === value)?.count ?? 0})` : label
   }
   const methodFacetLabel = (m: TransactionMethod) => {
     const label = methodLabel(labels, m)
@@ -859,7 +925,7 @@ function WorkspaceTransactionsPage() {
     // Facet values are payment_method names (= method ids in Go); the name
     // fallback covers any display-name/id drift.
     const facet = facets?.find((f) => f.value === m.id) ?? facets?.find((f) => f.value === m.name)
-    return facet ? `${label} (${facet.count})` : label
+    return facets ? `${label} (${facet?.count ?? 0})` : label
   }
   // category_id/client_id facet "" = entries with none: no filter value can
   // select that bucket ("" means All), so it renders as a disabled option.
@@ -870,11 +936,7 @@ function WorkspaceTransactionsPage() {
     if (scale === undefined) {
       return `${currency} ${amountMinor} ${locale === 'es' ? 'unidades menores' : 'minor units'}`
     }
-    const formatted = new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-US', {
-      minimumFractionDigits: scale,
-      maximumFractionDigits: scale,
-    }).format(amountMinor / 10 ** scale)
-    return `${currency} ${formatted}`
+    return formatMoney(amountMinor, currency, locale, scale)
   }
   const createOnly = txns.mode === 'create-only'
   const detail = txns.detail ?? null
@@ -885,9 +947,39 @@ function WorkspaceTransactionsPage() {
       search.category_id ||
       search.client_id ||
       search.entry_id ||
+      search.refund_of_entry_id ||
       search.from ||
       search.to,
   )
+
+  const activeFilterChips: { id: string; text: string; search: TransactionsSearch }[] = [
+    ...(search.direction
+      ? [{ id: 'direction', text: `${labels.direction}: ${search.direction === 'in' ? labels.moneyIn : search.direction === 'out' ? labels.moneyOut : search.direction}`, search: searchFor(search, { direction: undefined, page: 1 }) }]
+      : []),
+    ...(search.payment_method
+      ? [{ id: 'payment_method', text: `${labels.method}: ${methodLabel(labels, filterMethods.find((m) => m.id === search.payment_method) ?? { id: search.payment_method, name: search.payment_method })}`, search: searchFor(search, { payment_method: undefined, page: 1 }) }]
+      : []),
+    ...(search.category_id
+      ? [{ id: 'category_id', text: `${labels.category}: ${txns.categories.find((c) => c.id === search.category_id)?.name ?? search.category_id}`, search: searchFor(search, { category_id: undefined, page: 1 }) }]
+      : []),
+    ...(search.client_id
+      ? [{ id: 'client_id', text: `${labels.client}: ${txns.clientOptions.find((c) => c.id === search.client_id)?.name ?? search.client_id}`, search: searchFor(search, { client_id: undefined, page: 1 }) }]
+      : []),
+    ...(search.entry_id
+      ? [{ id: 'entry_id', text: `${labels.entryId}: ${search.entry_id}`, search: searchFor(search, { entry_id: undefined, page: 1 }) }]
+      : []),
+    ...(search.refund_of_entry_id
+      ? [{ id: 'refund_of_entry_id', text: `${labels.originalRefund}: ${search.refund_of_entry_id}`, search: searchFor(search, { refund_of_entry_id: undefined, page: 1 }) }]
+      : []),
+    ...(search.from
+      ? [{ id: 'from', text: `${labels.fromDate}: ${search.from}`, search: searchFor(search, { from: undefined, page: 1 }) }]
+      : []),
+    ...(search.to
+      ? [{ id: 'to', text: `${labels.toDate}: ${search.to}`, search: searchFor(search, { to: undefined, page: 1 }) }]
+      : []),
+  ]
+
+  const filterCount = activeFilterChips.length + (search.sort ? 1 : 0)
 
   const problemText = (problem: { code?: string; detail?: string } | null) => {
     switch (problem?.code) {
@@ -988,6 +1080,7 @@ function WorkspaceTransactionsPage() {
   }
 
   function prefillRefund(entry: TransactionEntry) {
+    setCreateOpen(true)
     createForm.reset({
       description: '',
       direction: 'out',
@@ -1006,6 +1099,7 @@ function WorkspaceTransactionsPage() {
   }
 
   function prefillReplace(entry: TransactionEntry) {
+    setCreateOpen(true)
     createForm.reset({
       description: entry.description,
       direction: entry.direction,
@@ -1025,19 +1119,54 @@ function WorkspaceTransactionsPage() {
 
   const sortLink = (key: string) => {
     const current = search.sort ?? ''
-    const order = current === key && search.order !== 'desc' ? 'desc' : 'asc'
+    const order = current === key && search.order === 'asc' ? 'desc' : 'asc'
     return searchFor(search, { sort: key, order, page: undefined })
   }
 
   const inputCls = 'mt-1 min-h-11 w-full'
   const selectCls = 'mt-1 min-h-11 w-full'
   const flatHeaders = [...table.getStartFlatHeaders(), ...table.getCenterFlatHeaders(), ...table.getEndFlatHeaders()]
+  // Print-only header (P8): workspace name + active date range. A <div>,
+  // not <header> — the print stylesheet drops <header> shell chrome.
+  const printWorkspaceName = rootData?.shell?.currentWorkspace?.name ?? ''
+  const printDateRange = [
+    search.from ? `${labels.fromDate}: ${search.from}` : null,
+    search.to ? `${labels.toDate}: ${search.to}` : null,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ')
+  const printSubtitle = [printWorkspaceName ? labels.title : null, printDateRange || null]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ')
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-      </header>
+    <div className={pageStackClass}>
+      <div className="hidden print:block">
+        <p className="text-lg font-semibold">{printWorkspaceName || labels.title}</p>
+        {printSubtitle ? <p className="text-sm">{printSubtitle}</p> : null}
+      </div>
+      <PageHeader
+        title={labels.title}
+        stats={!createOnly && summaryRows.length > 0 ? (
+          <>
+            <h2 id="txn-summary-title" className="sr-only">{labels.summaryTotals}</h2>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {summaryRows.map((row) => (
+                <StatCard
+                  key={`${row.currency}-${row.direction}`}
+                  className="min-w-0"
+                  label={`${row.currency} · ${row.direction === 'in' ? labels.moneyIn : row.direction === 'out' ? labels.moneyOut : row.direction}`}
+                  value={formatSummaryAmount(row.currency, row.amountMinor)}
+                  detail={`${formatNumber(row.count, locale)} ${labels.entries}`}
+                  icon={Wallet}
+                  tone={row.direction === 'in' ? 'success' : row.direction === 'out' ? 'warning' : 'muted'}
+                />
+              ))}
+            </div>
+            <p className="mt-2 text-sm text-muted-foreground">{labels.summaryNote}</p>
+          </>
+        ) : undefined}
+      />
       {!createOnly ? (
         <ListViewSwitcher
           workspaceId={workspaceId}
@@ -1063,6 +1192,7 @@ function WorkspaceTransactionsPage() {
       ) : null}
 
       {createOnly ? <p className={MUTED_TEXT}>{labels.createOnlyNote}</p> : null}
+      {!createOnly && !txns.canCreate ? <p className={MUTED_TEXT}>{labels.readOnly}</p> : null}
       {search.saved === '1' ? (
         <p role="status" className={alertVariants({ variant: 'success' })}>
           <span>{labels.saved}</span>
@@ -1085,58 +1215,79 @@ function WorkspaceTransactionsPage() {
       ) : null}
 
       {!createOnly ? (
-        <section aria-labelledby="txn-filters-title" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+        <section aria-label={labels.filters} className="rounded-lg border bg-card text-card-foreground shadow-xl">
           <div className="p-6 sm:p-8">
-            <h2 id="txn-filters-title" className={headingSectionClass}>
-              {labels.filters}
-            </h2>
-            <form method="get" action={basePath} className="flex flex-col gap-4">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div>
-                  <label htmlFor="txn-search" className="block font-medium">
-                    {labels.search}
-                  </label>
+            {activeFilterChips.length > 0 ? (
+              <ul className="mb-4 flex flex-wrap gap-2" aria-label={labels.filters}>
+                {activeFilterChips.map((chip) => (
+                  <li key={chip.id} className="flex items-center gap-2">
+                    <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
+                      {chip.text}
+                      <Link
+                        className="text-primary underline underline-offset-4 hover:text-primary/80"
+                        to="/workspaces/$workspaceId/transactions"
+                        params={{ workspaceId: String(workspaceId) }}
+                        search={chip.search}
+                        aria-label={`${labels.removeFilter}: ${chip.text}`}
+                      >
+                        ×
+                      </Link>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div className={toolbarRowClass}>
+            <form method="get" action={basePath} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+              <div>
+                <label htmlFor="txn-search" className="block font-medium">
+                  {labels.search}
+                </label>
+                <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
                   <Input
                     id="txn-search"
                     name="q"
                     type="search"
                     defaultValue={search.q ?? ''}
-                    className="mt-1 min-h-11 w-full"
                   />
+                  <InputClear aria-label={labels.clearSearch} />
+                </InputGroup>
+              </div>
+              <HiddenInputs fields={[['direction', search.direction], ['payment_method', search.payment_method], ['category_id', search.category_id], ['client_id', search.client_id], ['entry_id', search.entry_id], ['refund_of_entry_id', search.refund_of_entry_id], ['from', search.from], ['to', search.to], ['sort', search.sort], ['order', search.order], ['limit', search.limit], ['details', search.details], ['client_q', search.client_q], ['client_page', search.client_page]]} />
+              <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
+                {labels.search}
+              </button>
+            </form>
+            <FilterPanel count={filterCount} labels={{ filters: labels.filters }}>
+            <form method="get" action={basePath} className="flex flex-col gap-4 p-4">
+              <HiddenInputs fields={[['q', search.q], ['limit', search.limit], ['refund_of_entry_id', search.refund_of_entry_id], ['details', search.details], ['client_q', search.client_q], ['client_page', search.client_page]]} />
+              <div className="flex flex-wrap items-end gap-2">
+                <div>
+                  <label htmlFor="txn-sort" className="block font-medium">{labels.sort}</label>
+                  <Select id="txn-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11" items={[{ value: '', label: labels.defaultSort }, ...SORTABLE_TRANSACTION_KEYS.map((key) => (
+                      ({ value: String(key), label: columns.find((column) => column.key === key)?.label ?? key })
+                    ))]} />
                 </div>
+                <div>
+                  <label htmlFor="txn-order" className="block font-medium">{labels.order}</label>
+                  <Select id="txn-order" name="order" defaultValue={search.order ?? 'desc'} className="mt-1 min-h-11" items={[{ value: 'asc', label: labels.orderAsc }, { value: 'desc', label: labels.orderDesc }]} />
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="txn-direction" className="block font-medium">
                     {labels.direction}
                   </label>
-                  <NativeSelect
-                    id="txn-direction"
-                    name="direction"
-                    defaultValue={search.direction ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    <option value="in">{facetLabel('direction', 'in', labels.moneyIn)}</option>
-                    <option value="out">{facetLabel('direction', 'out', labels.moneyOut)}</option>
-                  </NativeSelect>
+                  <Select id="txn-direction" name="direction" defaultValue={search.direction ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, { value: 'in', label: facetLabel('direction', 'in', labels.moneyIn) }, { value: 'out', label: facetLabel('direction', 'out', labels.moneyOut) }]} />
                 </div>
                 {hasMethodFacet ? (
                 <div>
                   <label htmlFor="txn-method" className="block font-medium">
                     {labels.method}
                   </label>
-                  <NativeSelect
-                    id="txn-method"
-                    name="payment_method"
-                    defaultValue={search.payment_method ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    {filterMethods.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {methodFacetLabel(m)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="txn-method" name="payment_method" defaultValue={search.payment_method ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...filterMethods.map((m) => (
+                      ({ value: String(m.id), label: methodFacetLabel(m) })
+                    ))]} />
                 </div>
                 ) : search.payment_method ? (
                   <input type="hidden" name="payment_method" value={search.payment_method} />
@@ -1146,24 +1297,9 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-category" className="block font-medium">
                     {labels.category}
                   </label>
-                  <NativeSelect
-                    id="txn-category"
-                    name="category_id"
-                    defaultValue={search.category_id ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    {emptyFacetCount('category_id') !== undefined ? (
-                      <option value="" disabled>
-                        {labels.noCategory} ({emptyFacetCount('category_id')})
-                      </option>
-                    ) : null}
-                    {txns.categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {facetLabel('category_id', c.id, c.name)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="txn-category" name="category_id" defaultValue={search.category_id ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...(emptyFacetCount('category_id') !== undefined ? [{ value: '', label: `${labels.noCategory} (${emptyFacetCount('category_id')})`, disabled: true }] : []), ...txns.categories.map((c) => (
+                      ({ value: String(c.id), label: facetLabel('category_id', c.id, c.name) })
+                    ))]} />
                 </div>
                 ) : search.category_id ? (
                   <input type="hidden" name="category_id" value={search.category_id} />
@@ -1172,24 +1308,9 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-client-filter" className="block font-medium">
                     {labels.client}
                   </label>
-                  <NativeSelect
-                    id="txn-client-filter"
-                    name="client_id"
-                    defaultValue={search.client_id ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    {emptyFacetCount('client_id') !== undefined ? (
-                      <option value="" disabled>
-                        {labels.noClient} ({emptyFacetCount('client_id')})
-                      </option>
-                    ) : null}
-                    {txns.clientOptions.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {facetLabel('client_id', c.id, c.name)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="txn-client-filter" name="client_id" defaultValue={search.client_id ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...(emptyFacetCount('client_id') !== undefined ? [{ value: '', label: `${labels.noClient} (${emptyFacetCount('client_id')})`, disabled: true }] : []), ...txns.clientOptions.map((c) => (
+                      ({ value: String(c.id), label: facetLabel('client_id', c.id, c.name) })
+                    ))]} />
                 </div>
                 <div>
                   <label htmlFor="txn-entry-id" className="block font-medium">
@@ -1203,6 +1324,9 @@ function WorkspaceTransactionsPage() {
                     className={inputCls}
                   />
                 </div>
+                {/* SDK-056: native date inputs kept — this GET filter form must stay
+                    changeable/submittable without JS; SDK DateInput segments are
+                    inert pre-hydration and submit "" while partly typed. */}
                 <div>
                   <label htmlFor="txn-from" className="block font-medium">
                     {labels.fromDate}
@@ -1228,11 +1352,7 @@ function WorkspaceTransactionsPage() {
                   />
                 </div>
               </div>
-              <HiddenInputs fields={[['sort', search.sort], ['order', search.order], ['limit', search.limit]]} />
-              <div className="flex flex-wrap items-center gap-4">
-                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
-                  {labels.applyFilters}
-                </button>
+              <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
                 {hasFilters ? (
                   <Link
                     className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center"
@@ -1249,48 +1369,39 @@ function WorkspaceTransactionsPage() {
                       from: undefined,
                       to: undefined,
                       page: undefined,
-                      details: undefined,
                     })}
                   >
                     {labels.clearFilters}
                   </Link>
                 ) : null}
+                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>
+                  {labels.applyFilters}
+                </button>
               </div>
             </form>
+            </FilterPanel>
+            </div>
           </div>
         </section>
       ) : null}
 
-      {!createOnly && summaryRows.length > 0 ? (
-        <section aria-labelledby="txn-summary-title">
-          <h2 id="txn-summary-title" className={headingSectionClass}>
-            {labels.summaryTotals}
-          </h2>
-          <ul className="mt-2 flex flex-col gap-1 text-sm">
-            {summaryRows.map((row) => (
-              <li key={`${row.currency}-${row.direction}`}>
-                {row.currency} · {row.direction === 'in' ? labels.moneyIn : row.direction === 'out' ? labels.moneyOut : row.direction}: {row.count} ·{' '}
-                {formatSummaryAmount(row.currency, row.amountMinor)}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-sm opacity-80">{labels.summaryNote}</p>
-        </section>
-      ) : null}
 
       {!createOnly ? (
         <section aria-labelledby="txn-entries-title">
           <h2 id="txn-entries-title" className={headingSectionClass}>
             {labels.entries}
           </h2>
-          <p role="status" className="mt-1 text-sm opacity-80">
-            {txns.total}
+          <p role="status" className="mt-1 text-sm text-muted-foreground">
+            {formatNumber(txns.total, locale)}
           </p>
           {txns.entries.length === 0 ? (
-            <EmptyState as="p" className="mt-3 text-sm opacity-80" description={hasFilters ? labels.filterEmpty : labels.empty} />
+            <EmptyState as="p" role="status" className="mt-3 text-sm text-muted-foreground" description={hasFilters ? labels.filterEmpty : labels.empty} />
           ) : (
-            <div className="mt-3 overflow-x-auto rounded-lg">
-              <table className="table-fixed w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
+            <>
+            <p id="transactions-table-scroll" className="mt-3 text-sm text-muted-foreground">{labels.tableScroll}</p>
+            <div className="mt-3 max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} aria-describedby="transactions-table-scroll" tabIndex={0}>
+              <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm [&_th]:p-[var(--row-pad,0.75rem)] [&_td]:p-[var(--row-pad,0.75rem)] [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)}`}>
+                <caption className="sr-only">{labels.entries}</caption>
                 <colgroup>
                   {flatHeaders.map((header) => (
                     <col key={header.id} style={{ width: header.getSize() }} />
@@ -1302,14 +1413,21 @@ function WorkspaceTransactionsPage() {
                     {flatHeaders.map((header) => (
                       <th
                         key={header.id}
-                        className={header.column.getIsPinned() === 'start' ? 'sticky left-0 z-20 bg-background' : 'relative'}
+                        scope="col"
+                        aria-sort={SORTABLE_TRANSACTION_KEYS.includes(header.column.id) && search.sort === header.column.id ? (search.order === 'asc' ? 'ascending' : 'descending') : undefined}
+                        className={cn(header.column.getIsPinned() === 'start' ? 'md:sticky md:left-0 md:z-20 bg-background' : 'relative', header.column.id === 'amount' && 'text-right tabular-nums')}
                         style={{ width: header.getSize() }}
                       >
                         {header.column.id === 'description' ? (
                           <table.FlexRender header={header} />
                         ) : (
-                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`}>
+                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`} className="inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                             <table.FlexRender header={header} />
+                            {search.sort === header.column.id ? (
+                              search.order === 'asc' ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />
+                            ) : (
+                              <ChevronsUpDown size={12} aria-hidden="true" className="text-muted-foreground" />
+                            )}
                           </Link>
                         )}
                         {/* TABLE-14 handle: sibling of the sort link, so a
@@ -1352,7 +1470,7 @@ function WorkspaceTransactionsPage() {
                         ) : null}
                       </th>
                     ))}
-                    <th>{labels.detailsActions}</th>
+                    <th scope="col">{labels.detailsActions}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1363,7 +1481,7 @@ function WorkspaceTransactionsPage() {
                         {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => (
                           <td
                             key={cell.id}
-                            className={cell.column.getIsPinned() === 'start' ? 'sticky left-0 z-10 bg-background' : undefined}
+                            className={cn(cell.column.getIsPinned() === 'start' && 'md:sticky md:left-0 md:z-10 bg-background', cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
                             style={{ width: cell.column.getSize() }}
                           >
                             <table.FlexRender cell={cell} />
@@ -1385,6 +1503,7 @@ function WorkspaceTransactionsPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
           {pageCount > 1 ? (
             <nav aria-label={labels.title} className="mt-4 flex flex-wrap items-center gap-4">
@@ -1399,7 +1518,7 @@ function WorkspaceTransactionsPage() {
                 </Link>
               ) : null}
               <span className="text-sm">
-                {page} / {pageCount}
+                {labels.pageOf.replace('{page}', formatNumber(page, locale)).replace('{pages}', formatNumber(pageCount, locale))}
               </span>
               {page < pageCount ? (
                 <Link
@@ -1443,7 +1562,7 @@ function WorkspaceTransactionsPage() {
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.date}</dt>
-                <dd>{detail.occurredOn}</dd>
+                <dd>{formatDate(detail.occurredOn, locale)}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.direction}</dt>
@@ -1451,19 +1570,19 @@ function WorkspaceTransactionsPage() {
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.amount}</dt>
-                <dd>{detail.amountFormatted}</dd>
+                <dd>{formatMoney(detail.amountMinor, detail.currency, locale, txns.currencies.find((c) => c.code === detail.currency)?.decimals)}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.method}</dt>
-                <dd>{detail.paymentMethodName || detail.paymentMethod}</dd>
+                <dd>{methodLabel(labels, { id: detail.paymentMethod, name: detail.paymentMethodName || detail.paymentMethod })}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.category}</dt>
-                <dd>{detail.categoryName || labels.noCategory}</dd>
+                <dd>{detail.categoryName || labels.unavailable}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.client}</dt>
-                <dd>{detail.clientName || labels.noClient}</dd>
+                <dd>{detail.clientName || labels.unavailable}</dd>
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.note}</dt>
@@ -1475,14 +1594,14 @@ function WorkspaceTransactionsPage() {
               </div>
               <div>
                 <dt className="text-sm font-medium">{labels.created}</dt>
-                <dd>{detail.createdAt}</dd>
+                <dd>{formatDateTime(detail.createdAt, locale)}</dd>
               </div>
               {detail.voidedAt ? (
                 <>
                   <div>
                     <dt className="text-sm font-medium">{labels.statusVoided}</dt>
                     <dd>
-                      {labels.voidedAt}: {detail.voidedAt}
+                      {labels.voidedAt}: {formatDateTime(detail.voidedAt, locale)}
                     </dd>
                   </div>
                   <div>
@@ -1498,7 +1617,7 @@ function WorkspaceTransactionsPage() {
               {detail.refundCount > 0 ? (
                 <div>
                   <dt className="text-sm font-medium">{labels.linkedRefunds}</dt>
-                  <dd>{detail.refundCount}</dd>
+                  <dd>{formatNumber(detail.refundCount, locale)}</dd>
                 </div>
               ) : null}
             </dl>
@@ -1513,7 +1632,7 @@ function WorkspaceTransactionsPage() {
                 >
                   {txns.detailSource.description || txns.detailSource.id}
                 </Link>{' '}
-                ({txns.detailSource.amountFormatted})
+                ({formatMoney(txns.detailSource.amountMinor, txns.detailSource.currency, locale, txns.currencies.find((c) => c.code === txns.detailSource?.currency)?.decimals)})
               </p>
             ) : null}
 
@@ -1558,9 +1677,9 @@ function WorkspaceTransactionsPage() {
       ) : null}
 
       {txns.canCreate ? (
-        <div ref={createRef} className="rounded-lg border bg-card text-card-foreground shadow-xl">
-          <div className="p-6 sm:p-8">
-            <h2 className={headingSectionClass}>{labels.create}</h2>
+        <div ref={createRef}>
+        <Collapsible open={createOpen} onOpenChange={setCreateOpen} className="rounded-lg border bg-card text-card-foreground shadow-xl" trigger={<><Plus size={16} aria-hidden /> {labels.create}</>} triggerClassName={`${buttonVariants({ className: 'min-h-11 cursor-pointer' })} m-4`}>
+          <div className="p-6 pt-0 sm:p-8 sm:pt-0">
             {formDraft.refundOfEntryId ? (
               <p role="status" className="text-sm">
                 {labels.correctionRefundOf}: {formDraft.refundOfEntryId}{' '}
@@ -1603,7 +1722,7 @@ function WorkspaceTransactionsPage() {
                       name="description"
                       required
                       label={labels.description}
-                      labelClassName="block font-medium"
+                      labelClassName={formLabelClass}
                       className={inputCls}
                     />
                   )}
@@ -1612,17 +1731,7 @@ function WorkspaceTransactionsPage() {
               <div>
                 <createForm.AppField name="direction">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-direction"
-                      name="direction"
-                      required
-                      label={labels.direction}
-                      labelClassName="block font-medium"
-                      className={selectCls}
-                    >
-                      <option value="in">{labels.moneyIn}</option>
-                      <option value="out">{labels.moneyOut}</option>
-                    </field.NativeSelectField>
+                    <SelectField id="create-direction" name="direction" required label={labels.direction} labelClassName={formLabelClass} className={selectCls} items={[{ value: 'in', label: labels.moneyIn }, { value: 'out', label: labels.moneyOut }]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1635,9 +1744,9 @@ function WorkspaceTransactionsPage() {
                       required
                       inputMode="decimal"
                       label={formDraft.amountMode === 'minor' ? labels.amountMinor : labels.amountDecimal}
-                      labelClassName="block font-medium"
+                      labelClassName={formLabelClass}
                       help={labels.amountHelp}
-                      helpClassName="mt-1 text-sm opacity-80"
+                      helpClassName={formHintClass}
                       className={inputCls}
                     />
                   )}
@@ -1646,16 +1755,7 @@ function WorkspaceTransactionsPage() {
               <div>
                 <createForm.AppField name="amountMode">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-amount-mode"
-                      name="amountMode"
-                      label={labels.amountFormat}
-                      labelClassName="block font-medium"
-                      className={selectCls}
-                    >
-                      <option value="decimal">{labels.amountDecimal}</option>
-                      <option value="minor">{labels.amountMinor}</option>
-                    </field.NativeSelectField>
+                    <SelectField id="create-amount-mode" name="amountMode" label={labels.amountFormat} labelClassName={formLabelClass} className={selectCls} items={[{ value: 'decimal', label: labels.amountDecimal }, { value: 'minor', label: labels.amountMinor }]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1663,20 +1763,9 @@ function WorkspaceTransactionsPage() {
               <div>
                 <createForm.AppField name="currency">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-currency"
-                      name="currency"
-                      required
-                      label={labels.currency}
-                      labelClassName="block font-medium"
-                      className={selectCls}
-                    >
-                      {usableCurrencies.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.code}
-                        </option>
-                      ))}
-                    </field.NativeSelectField>
+                    <ComboboxField id="create-currency" name="currency" required label={labels.currency} labelClassName={formLabelClass} className={selectCls} items={[...usableCurrencies.map((c) => (
+                        ({ value: String(c.code), label: c.code })
+                      ))]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1687,23 +1776,11 @@ function WorkspaceTransactionsPage() {
               <div>
                 <createForm.AppField name="paymentMethod">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-method"
-                      name="paymentMethod"
-                      required
-                      label={labels.method}
-                      labelClassName="block font-medium"
-                      className={selectCls}
-                    >
-                      <option value="">{labels.chooseMethod}</option>
-                      {methods
+                    <ComboboxField id="create-method" name="paymentMethod" required label={labels.method} labelClassName={formLabelClass} className={selectCls} items={[{ value: '', label: labels.chooseMethod }, ...methods
                         .filter((m) => m.enabled)
                         .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {methodLabel(labels, m)}
-                          </option>
-                        ))}
-                    </field.NativeSelectField>
+                          ({ value: String(m.id), label: methodLabel(labels, m) })
+                        ))]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1712,39 +1789,32 @@ function WorkspaceTransactionsPage() {
               )}
               <div>
                 <createForm.AppField name="occurredOn">
-                  {(field) => (
-                    <field.TextField
+                  {() => (
+                    <DateField
                       id="create-date"
                       name="occurredOn"
-                      type="date"
                       required
                       label={labels.date}
-                      labelClassName="block font-medium"
+                      labelClassName={formLabelClass}
                       className={inputCls}
                     />
                   )}
                 </createForm.AppField>
               </div>
+              <Collapsible
+                className="sm:col-span-2"
+                trigger={labels.advancedOptions}
+                // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+                triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
+              >
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {activeCategories.length > 0 ? (
               <div>
                 <createForm.AppField name="categoryId">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-category"
-                      name="categoryId"
-                      label={labels.category}
-                      labelClassName="block font-medium"
-                      help={formDraft.direction === 'in' ? labels.categoryDirection : undefined}
-                      helpClassName="mt-1 text-sm opacity-80"
-                      className={selectCls}
-                    >
-                      <option value="">{labels.noCategory}</option>
-                      {activeCategories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </field.NativeSelectField>
+                    <ComboboxField id="create-category" name="categoryId" label={labels.category} labelClassName={formLabelClass} help={formDraft.direction === 'in' ? labels.categoryDirection : undefined} helpClassName={formHintClass} className={selectCls} items={[{ value: '', label: labels.noCategory }, ...activeCategories.map((c) => (
+                        ({ value: String(c.id), label: c.name })
+                      ))]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1754,20 +1824,9 @@ function WorkspaceTransactionsPage() {
               <div>
                 <createForm.AppField name="clientId">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-client"
-                      name="clientId"
-                      label={labels.client}
-                      labelClassName="block font-medium"
-                      className={selectCls}
-                    >
-                      <option value="">{labels.noClient}</option>
-                      {txns.clientOptions.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </field.NativeSelectField>
+                    <ComboboxField id="create-client" name="clientId" label={labels.client} labelClassName={formLabelClass} className={selectCls} items={[{ value: '', label: labels.noClient }, ...txns.clientOptions.map((c) => (
+                        ({ value: String(c.id), label: c.name })
+                      ))]} />
                   )}
                 </createForm.AppField>
                 <div className="mt-2 flex gap-2">
@@ -1808,12 +1867,14 @@ function WorkspaceTransactionsPage() {
                       id="create-note"
                       name="note"
                       label={labels.note}
-                      labelClassName="block font-medium"
+                      labelClassName={formLabelClass}
                       className={inputCls}
                     />
                   )}
                 </createForm.AppField>
               </div>
+                </div>
+              </Collapsible>
               <div className="sm:col-span-2">
                 <createForm.SubmitButton className="min-h-11 w-full sm:w-auto">
                   {labels.create}
@@ -1821,6 +1882,7 @@ function WorkspaceTransactionsPage() {
               </div>
             </createForm.AppForm></form>
           </div>
+        </Collapsible>
         </div>
       ) : null}
     </div>

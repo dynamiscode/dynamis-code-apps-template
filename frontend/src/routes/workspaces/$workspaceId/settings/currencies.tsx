@@ -1,7 +1,7 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { applyProblem, busyFormOptions, CsrfHidden, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { ComboboxField, applyProblem, busyFormOptions, CsrfHidden, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
@@ -13,7 +13,10 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { saveWorkspaceCurrencies, workspaceCurrenciesOptions, type WorkspaceCurrenciesView } from '../../../../server/workspace-currencies'
 import { submitWorkspaceCurrenciesForm } from '../../../../server/workspace-currencies-form'
 import type { CurrencySettingRow } from '../../../../server/private-ui-types'
-import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
+import { Radio, RadioGroup } from '../../../../components/ui/radio'
 
 
 // Legacy currency.settings strings, kept word for word in both locales.
@@ -57,7 +60,6 @@ saved: 'Configuración del espacio de trabajo guardada.',
 
 
 
-const RADIO_CLASS = 'h-6 w-6 accent-primary'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/currencies')({
   server: { handlers: { POST: ({ request, params }) => submitWorkspaceCurrenciesForm(request, params.workspaceId) } },
@@ -154,6 +156,8 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   const rows = useSelector(form.store, (state) => state.values.rows)
   const baselineRevision = useSelector(form.store, (state) => state.values.baselineRevision)
   const newCode = useSelector(form.store, (state) => state.values.newCode)
+  const defaultCode = useSelector(form.store, (state) => state.values.defaultCode)
+  const makeNewDefault = useSelector(form.store, (state) => state.values.makeNewDefault)
 
   if (data.status === 'signed-out') {
     return (
@@ -183,18 +187,15 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
 
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className={pageStackClass}>
       {context.canReadWorkspace ? (
         <p>
           <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/general" params={{ workspaceId: String(workspaceId) }}>{labels.back}</Link>
         </p>
       ) : null}
 
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-        <p className="mt-2">{labels.intro}</p>
-      </header>
+      <PageHeader title={labels.title} description={labels.subtitle} />
+      <p>{labels.intro}</p>
 
       {saved ? (
         <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
@@ -229,7 +230,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       ) : null}
 
       {canWrite ? (
-        <div className="flex flex-col rounded-2xl bg-background shadow-xl">
+        <div className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <label htmlFor="currency-search" className="block font-medium">{labels.search}</label>
             <Input
@@ -247,26 +248,30 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
         <CsrfHidden token={csrfToken} />
         <input type="hidden" name="revision" value={baselineRevision} />
         <input type="hidden" name="current" value={JSON.stringify(context.canRead ? rows.map(({ code, decimals, default: isDefault }) => ({ code, decimals, default: isDefault })) : [])} />
-        <div className="flex flex-col rounded-2xl bg-background shadow-xl">
-          <div className="flex flex-col gap-4 p-6 sm:p-8">
+        <div className={panelVariants({ className: 'p-0' })}>
+          <RadioGroup
+            name="default"
+            value={makeNewDefault ? '__new' : defaultCode || null}
+            onValueChange={(next) => {
+              if (next === '__new') form.setFieldValue('makeNewDefault', true)
+              else if (next) { form.setFieldValue('defaultCode', next); form.setFieldValue('makeNewDefault', false) }
+            }}
+            className="flex flex-col gap-4 p-6 sm:p-8"
+          >
             <p>{labels.defaultHelp}</p>
             {rows.map((row) => (
               <fieldset key={row.code} className="rounded-2xl border border-border p-4">
                 <legend className="font-semibold">{row.code}</legend>
                 <p className="mt-1">{labels.decimals}: {row.decimals}</p>
                 {row.legacy ? <p className="mt-1">{labels.legacy}</p> : null}
-                <form.AppField name="makeNewDefault">
-                  {(makeField) => (
-                    <form.AppField name="defaultCode">
-                      {(field) => (
-                        <label className="mt-3 flex min-h-11 items-center gap-2">
-                          <input className={RADIO_CLASS} type="radio" name="default" value={row.code} checked={!makeField.state.value && field.state.value === row.code} disabled={!canWrite || (row.legacy && !row.legacyDefault)} onChange={() => { field.handleChange(row.code); form.setFieldValue('makeNewDefault', false) }} />
-                          {labels.default}
-                        </label>
-                      )}
-                    </form.AppField>
-                  )}
-                </form.AppField>
+                <label className="mt-3 flex min-h-11 items-center gap-2">
+                  <Radio
+                    value={row.code}
+                    disabled={!canWrite || (row.legacy && !row.legacyDefault)}
+                    className="size-6"
+                  />
+                  {labels.default}
+                </label>
                 {canWrite ? (
                   <form.AppField name="removeCodes">
                     {(field) => <field.CheckboxField id={`remove-${row.code}`} name="remove" value={row.code} label={labels.remove} />}
@@ -280,25 +285,18 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
                   <legend className="font-semibold">{labels.add}</legend>
                   <form.AppField name="newCode">
                     {(field) => (
-                      <field.NativeSelectField id="currency-choice" name="new_code" label={labels.select} labelClassName="mt-2 block font-medium" className={FIELD_CLASS}>
-                        <option value="">{labels.none}</option>
-                        {choices.map((choice) => (<option key={choice.code} value={choice.code}>{choice.code}</option>))}
-                      </field.NativeSelectField>
+                      <ComboboxField id="currency-choice" name="new_code" label={labels.select} labelClassName="mt-2 block font-medium" className={FIELD_CLASS} items={[{ value: '', label: labels.none }, ...choices.map((choice) => ({ value: String(choice.code), label: choice.code }))]} />
                     )}
                   </form.AppField>
-                  <form.AppField name="makeNewDefault">
-                    {(field) => (
-                      <label className="mt-3 flex min-h-11 items-center gap-2">
-                        <input className={RADIO_CLASS} type="radio" name="default" value="__new" checked={field.state.value} onChange={() => field.handleChange(true)} />
-                        {labels.makeNewDefault}
-                      </label>
-                    )}
-                  </form.AppField>
+                  <label className="mt-3 flex min-h-11 items-center gap-2">
+                    <Radio value="__new" className="size-6" />
+                    {labels.makeNewDefault}
+                  </label>
                 </fieldset>
                 <form.SubmitButton className="min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</form.SubmitButton>
               </>
             ) : null}
-          </div>
+          </RadioGroup>
         </div>
       </form.AppForm></form>
     </div>

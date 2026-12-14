@@ -1,7 +1,8 @@
 import { cardClass } from '../../../../components/ui/card'
 import { alertVariants } from '../../../../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Combobox } from '../../../../components/ui/combobox'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { DateInput } from '../../../../components/ui/date-input'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -220,20 +221,9 @@ function DueActionsPage() {
         <input type="hidden" name="filter" value={search.filter} />
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none">
           {labels.owner}
-          <ShadcnNativeSelect
-            name="owner"
-            className="min-h-11 w-full sm:w-56"
-            value={ownerDraft}
-            onChange={(event) => setOwnerDraft(event.target.value)}
-          >
-            <option value="">{labels.all}</option>
-            <option value="unassigned">{labels.unassigned}</option>
-            {(queue?.members ?? []).map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.email}
-              </option>
-            ))}
-          </ShadcnNativeSelect>
+          <Combobox name="owner" className="min-h-11 w-full sm:w-56" value={ownerDraft} onValueChange={(next) => setOwnerDraft((typeof next === 'string' ? next : ''))} items={[{ value: '', label: labels.all }, { value: 'unassigned', label: labels.unassigned }, ...(queue?.members ?? []).map((member) => (
+              ({ value: String(member.id), label: member.email })
+            ))]} />
         </label>
         <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>
           {labels.apply}
@@ -312,14 +302,14 @@ function DueActionsPage() {
                           <input type="hidden" name="page" value={search.page} />
                           <label
                             className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none"
-                            htmlFor={`reschedule-${entry.engagementId}`}
+                            id={`reschedule-${entry.engagementId}-label`}
                           >
                             {labels.rescheduleDate}: {entry.actionText}
-                            <ShadcnInput
+                            <DateInput
                               id={`reschedule-${entry.engagementId}`}
+                              aria-labelledby={`reschedule-${entry.engagementId}-label`}
                               name="dueDate"
-                              type="date"
-                              defaultValue={entry.dueDate}
+                              defaultValue={entry.dueDate || null}
                               className="min-h-11 w-full sm:w-48"
                             />
                           </label>

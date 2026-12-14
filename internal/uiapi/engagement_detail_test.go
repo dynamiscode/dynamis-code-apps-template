@@ -144,7 +144,8 @@ func (f engagementDetailFixture) path() string {
 }
 
 type engagementDetailBody struct {
-	WorkspaceID int64 `json:"workspaceId"`
+	WorkspaceID int64  `json:"workspaceId"`
+	Locale      string `json:"locale"`
 	Engagement  struct {
 		ID            string `json:"id"`
 		Name          string `json:"name"`
@@ -211,6 +212,77 @@ func engagementDetailProblem(t *testing.T, rec *httptest.ResponseRecorder) (stri
 		t.Fatalf("problem decode: %v (%s)", err, rec.Body.String())
 	}
 	return problem.Code, problem.Fields
+}
+
+func TestEngagementDetailUsesUserLocale(t *testing.T) {
+	f := newEngagementDetailFixture(t)
+	var readerID identity.UserID
+	if err := f.db.QueryRow(`SELECT id FROM users WHERE email = ?`, "reader@example.com").Scan(&readerID); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ user, workspace string }{{"es", "en"}, {"en", "es"}} {
+		t.Run(tc.user, func(t *testing.T) {
+			if err := f.auth.SetUserLocale(context.Background(), readerID, tc.user, identity.AuditContext{}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.db.Exec(`UPDATE workspaces SET locale = ? WHERE id = ?`, tc.workspace, f.owner.WorkspaceID); err != nil {
+				t.Fatal(err)
+			}
+			body := f.load(t, f.reader)
+			if body.Locale != tc.user {
+				t.Fatalf("locale = %q, want %q", body.Locale, tc.user)
+			}
+			if body.CanUpdate || !body.CanReadStages {
+				t.Fatalf("restricted reader permissions changed: update=%t read stages=%t", body.CanUpdate, body.CanReadStages)
+			}
+		})
+	}
+}
+
+func TestEngagementDetailScopedReadAndUpdate(t *testing.T) {
+	f := newEngagementDetailFixture(t)
+	ctx := context.Background()
+	var userID identity.UserID
+	if err := f.db.QueryRow(`SELECT id FROM users WHERE email = ?`, "reader@example.com").Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = ?`,
+		`[{"Permission":"clients:read"},{"Permission":"engagements:read","Conditions":["assigned_to_current_member"]},{"Permission":"engagements:update","Conditions":["assigned_to_current_member"]},{"Permission":"engagement_stages:read"}]`,
+		f.owner.WorkspaceID, "detail-reader"); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := f.auth.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.engagements.SetAssignee(ctx, actor, f.owner.WorkspaceID, f.item, userID, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := f.engagements.Create(ctx, actor, f.owner.WorkspaceID, engagement.Input{Name: "Hidden detail", ClientID: f.clientID, StageID: f.openStage}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := f.load(t, f.reader)
+	if body.Engagement.Name != "Detail item" || !body.CanUpdate {
+		t.Fatalf("assigned engagement: %+v", body)
+	}
+	hiddenPath := fmt.Sprintf("/workspaces/%d/engagements/%s/detail", f.owner.WorkspaceID, hidden.ID.String())
+	if rec := f.request(http.MethodGet, hiddenPath, "", f.reader, ""); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Hidden detail") {
+		t.Fatalf("hidden engagement read: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := f.request(http.MethodPost, hiddenPath+"/name", `{"name":"Unauthorized"}`, f.reader, f.readerCSRF); rec.Code != http.StatusNotFound && rec.Code != http.StatusForbidden {
+		t.Fatalf("hidden engagement update: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := f.request(http.MethodPost, f.path()+"/name", `{"name":"Updated detail"}`, f.reader, f.readerCSRF); rec.Code != http.StatusOK {
+		t.Fatalf("assigned engagement update: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := f.load(t, f.secret).Engagement.Name; got != "Updated detail" {
+		t.Fatalf("assigned engagement name = %q", got)
+	}
+	hiddenItem, err := f.engagements.Get(ctx, actor, f.owner.WorkspaceID, hidden.ID)
+	if err != nil || hiddenItem.Name != "Hidden detail" {
+		t.Fatalf("hidden engagement changed: %+v, %v", hiddenItem, err)
+	}
 }
 
 func TestEngagementDetailReadGatesAndConcealment(t *testing.T) {

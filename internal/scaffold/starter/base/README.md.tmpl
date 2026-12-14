@@ -70,7 +70,9 @@ must preserve the public Host header when forwarding requests.
 
 The frontend uses shadcn/ui's local component setup with Tailwind CSS and Vercel UI SDK primitives. The generated `Toggle` is a standalone SSR-safe example: it renders a native button with a stable accessible name and `aria-pressed`. Tab moves focus to it; Enter and Space toggle its pressed state. Its focus ring is visible, and the pressed state is styled without relying on color alone.
 
-`@ui-sdk/core` and `@ui-sdk/react` are both pinned to `0.1.0-beta.24`. Upgrade them together only after reviewing the upstream release notes and peer dependencies, then rerun the frontend install, build, SSR, keyboard, and accessibility checks. Beta versions do not imply compatibility between releases.
+`@ui-sdk/core` and `@ui-sdk/react` are both pinned to `0.1.0-beta.25`. Upgrade them together only after reviewing the upstream release notes and peer dependencies, then rerun the frontend install, build, SSR, keyboard, and accessibility checks. Beta versions do not imply compatibility between releases.
+
+**Breaking change — `Radio` API (intentional):** the generated `ui/radio.tsx` is the Vercel UI SDK transform, not the old native `<input type="radio">` wrapper. Options are now `<Radio value>` inside a `<RadioGroup name value/defaultValue onValueChange>` (group carries `name`/`required`/`disabled`; `onValueChange` receives `value | null`; children are rejected, so keep label copy in a sibling `<label>`). Code written against the native props (`checked`/`defaultChecked`/DOM `onChange` on the option) will not compile — migrate it to the group props above. Native form submission still works: the SDK renders a real radio carrier per option, so `name=value` posts/gets as before.
 
 ## Update from the template
 

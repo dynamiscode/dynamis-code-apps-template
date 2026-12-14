@@ -298,7 +298,8 @@ func (h *Handler) clientsListContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	principal, err := h.identity.Authorize(ctx, session.UserID, workspaceID, identity.Permission("clients:read"))
+	secret, _ := sessionSecret(r)
+	principal, err := h.identity.AuthenticateSessionForWorkspace(ctx, secret, workspaceID, identity.Permission("clients:read"))
 	if err != nil {
 		status, code := http.StatusNotFound, "clients-not-found"
 		if h.workspaceExportIsMember(r, session.UserID, workspaceID) {

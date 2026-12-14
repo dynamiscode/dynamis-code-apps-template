@@ -1,5 +1,5 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
+import { ComboboxField, busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
@@ -9,7 +9,10 @@ import { createLabels, withCommonLabels, useLabels } from '../../../../../lib/lo
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
 import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions, type WorkspaceReminderAuthorityView } from '../../../../../server/reminder-authority'
-import { headingPageClass, textLinkClass } from '../../../../../lib/table-classes'
+import { PageHeader } from '../../../../../components/PageHeader'
+import { panelVariants } from '../../../../../components/ui/panel'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../../lib/table-classes'
+import { HubTabs, communicationsTabs } from '../../../../../components/HubTabs'
 
 
 const LABELS = withCommonLabels({
@@ -26,7 +29,9 @@ const LABELS = withCommonLabels({
     invalid: 'The token cannot be used for reminder delivery.',
     unable: 'Unable to save reminder delivery settings.',
     unavailable: 'Reminder delivery is not available in this workspace.',
-    signedOut: 'Sign in to view reminder delivery settings.',}, {
+    signedOut: 'Sign in to view reminder delivery settings.',
+    communicationsNav: 'Communications', tabEmail: 'Email', tabIntakeEmail: 'Intake email', tabReminders: 'Reminders',
+}, {
     title: 'Entrega de recordatorios', settings: 'Configuración',
     intro: 'Elige un token de API para los recordatorios de reservas.',
     statusDisabled: 'Desactivado. Elige un token para activar los recordatorios.',
@@ -40,7 +45,9 @@ const LABELS = withCommonLabels({
     invalid: 'El token no se puede usar para enviar recordatorios.',
     unable: 'No se pudo guardar la configuración de recordatorios.',
     unavailable: 'La entrega de recordatorios no está disponible en este espacio de trabajo.',
-    signedOut: 'Inicia sesión para ver la configuración de recordatorios.',  })
+    signedOut: 'Inicia sesión para ver la configuración de recordatorios.',
+    communicationsNav: 'Comunicaciones', tabEmail: 'Correo electrónico', tabIntakeEmail: 'Correo de admisión', tabReminders: 'Recordatorios',
+  })
 
 
 
@@ -171,11 +178,10 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
     : authority.status === 'invalid' ? labels.statusInvalid : labels.statusDisabled
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.settings}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={labels.settings} />
+
+      <HubTabs workspaceId={String(routeWorkspaceId)} navLabel={labels.communicationsNav} tabs={communicationsTabs(labels, '/workspaces/$workspaceId/settings/authorities/reminders')} />
 
       <p>{labels.intro}</p>
       <p>{statusText}</p>
@@ -192,28 +198,15 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
 
       <p>{labels.scopes}</p>
 
-      <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-label={labels.title} className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}><saveForm.AppForm>
             <CsrfHidden token={csrfToken} />
             <saveForm.AppField name="tokenId">
               {(field) => (
-                <field.NativeSelectField
-                  id="authority-token"
-                  name="token_id"
-                  required
-                  label={labels.token}
-                  labelClassName="block font-medium"
-                  error={error}
-                  errorClassName="mt-1 text-sm"
-                  disabled={busy}
-                  className={FIELD_CLASS}
-                >
-                  <option value="">{labels.choose}</option>
-                  {authority.tokens.map((token) => (
-                    <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
-                  ))}
-                </field.NativeSelectField>
+                <ComboboxField id="authority-token" name="token_id" required label={labels.token} labelClassName="block font-medium" error={error} errorClassName="mt-1 text-sm" disabled={busy} className={FIELD_CLASS} items={[{ value: '', label: labels.choose }, ...authority.tokens.map((token) => (
+                    ({ value: String(token.id), label: `${token.name} (${token.id})` })
+                  ))]} />
               )}
             </saveForm.AppField>
             <div>

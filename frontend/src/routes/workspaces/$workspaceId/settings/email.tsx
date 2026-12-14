@@ -1,6 +1,5 @@
 import { Alert } from '../../../../components/ui/alert'
-import { buttonVariants } from '../../../../components/ui/button'
-import { busyFormOptions, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { SelectField, NativeSelectField, busyFormOptions, PasswordField, NumberField, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
@@ -10,7 +9,10 @@ import { createLabels, withCommonLabels, useLabels } from '../../../../lib/local
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions, type WorkspaceEmailSettingsView } from '../../../../server/workspace-email'
-import { headingPageClass, textLinkClass } from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
+import { HubTabs, communicationsTabs } from '../../../../components/HubTabs'
 
 type Provider = 'smtp' | 'resend' | 'postmark'
 
@@ -22,8 +24,8 @@ const LABELS = withCommonLabels({
     unable: 'Unable to load workspace email settings.', unableSave: 'The email settings could not be saved.',
     intro: 'Invitations for this workspace are sent through the provider you choose here. Settings are checked before they are saved, and nothing is saved if the check fails. Account email, such as verification and password reset, always uses the instance settings.',
     effectiveTitle: 'Effective connection', provider: 'Provider', providerSmtp: 'SMTP', providerResend: 'Resend', providerPostmark: 'Postmark',
-    senderName: 'Sender name', optional: 'Optional', senderAddress: 'Sender address', host: 'SMTP host', port: 'Port', username: 'Username',
-    password: 'Password', passwordHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored password for the same SMTP server and username. To use SMTP without authentication, clear both the username and password.',
+    senderName: 'Sender name', optional: 'Optional', senderAddress: 'Sender address', host: 'SMTP host', port: 'Port', increase: 'Increase', decrease: 'Decrease', username: 'Username',
+    password: 'Password', showPassword: 'Show password', passwordHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored password for the same SMTP server and username. To use SMTP without authentication, clear both the username and password.',
     smtpSection: 'SMTP settings', smtpRequired: 'Required for SMTP.',
     resendSection: 'Resend settings', apiKey: 'API key', apiKeyHelp: 'Stored encrypted and never shown again. Leave blank to keep the stored Resend key.',
     resendStep1: 'Sign in to resend.com, open Domains, and add your sender domain. Add the DNS records Resend shows.',
@@ -53,14 +55,16 @@ const LABELS = withCommonLabels({
     stale: 'Email settings changed while you were saving. Review the current settings and try again.',
     secretKey: 'Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
+    communicationsNav: 'Communications', tabEmail: 'Email', tabIntakeEmail: 'Intake email', tabReminders: 'Reminders',
 }, {
+    communicationsNav: 'Comunicaciones', tabEmail: 'Correo electrónico', tabIntakeEmail: 'Correo de admisión', tabReminders: 'Recordatorios',
     title: 'Entrega de correo', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de correo.',saved: 'Configuración de correo guardada.', save: 'Comprobar y guardar', saving: 'Guardando…',
     unable: 'No se pudo cargar la configuración de correo del espacio de trabajo.', unableSave: 'No se pudo guardar la configuración de correo.',
     intro: 'Las invitaciones de este espacio se envían con el proveedor que elijas aquí. La configuración se comprueba antes de guardarla y no se guarda nada si la comprobación falla. El correo de la cuenta, como la verificación y el restablecimiento de contraseña, siempre usa la configuración de la instancia.',
     effectiveTitle: 'Conexión activa', provider: 'Proveedor', providerSmtp: 'SMTP', providerResend: 'Resend', providerPostmark: 'Postmark',
-    senderName: 'Nombre del remitente', optional: 'Opcional', senderAddress: 'Dirección del remitente', host: 'Servidor SMTP', port: 'Puerto', username: 'Usuario',
-    password: 'Contraseña', passwordHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la contraseña del mismo servidor SMTP y usuario. Para usar SMTP sin autenticación, borra el usuario y la contraseña.',
+    senderName: 'Nombre del remitente', optional: 'Opcional', senderAddress: 'Dirección del remitente', host: 'Servidor SMTP', port: 'Puerto', increase: 'Aumentar', decrease: 'Reducir', username: 'Usuario',
+    password: 'Contraseña', showPassword: 'Mostrar contraseña', passwordHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la contraseña del mismo servidor SMTP y usuario. Para usar SMTP sin autenticación, borra el usuario y la contraseña.',
     smtpSection: 'Configuración SMTP', smtpRequired: 'Obligatorio para SMTP.',
     resendSection: 'Configuración de Resend', apiKey: 'Clave de API', apiKeyHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la clave de Resend guardada.',
     resendStep1: 'Inicia sesión en resend.com, abre Domains y añade tu dominio remitente. Agrega los registros DNS que muestra Resend.',
@@ -232,19 +236,12 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
     
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}{email.workspaceName ? ` · ${email.workspaceName}` : null}{roleLabel ? ` · ${roleLabel}` : null}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={<>{labels.subtitle}{email.workspaceName ? ` · ${email.workspaceName}` : null}{roleLabel ? ` · ${roleLabel}` : null}</>} />
+
+      <HubTabs workspaceId={String(workspaceId)} navLabel={labels.communicationsNav} tabs={communicationsTabs(labels, '/workspaces/$workspaceId/settings/email')} />
 
       <p className="max-w-3xl">{labels.intro}</p>
-
-      {email.canUpdate ? (
-        <div>
-          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/authorities/intake-email" params={{ workspaceId: String(workspaceId) }}>{labels.intakeAuthority}</Link>
-        </div>
-      ) : null}
 
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
@@ -293,18 +290,32 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
         <p>{labels.domainStatus}: <code>{email.senderDomainStatus || labels.domainStatusNone}</code></p>
       ) : null}
 
-      <section className="flex flex-col rounded-2xl bg-background shadow-xl" aria-label={labels.title}>
+      <section className={panelVariants({ className: 'p-0' })} aria-label={labels.title}>
         <div className="flex flex-col gap-2 p-5">
-          <form method="post" action={`${base}/settings/email`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}><form.AppForm>
+          {/* noValidate: pre-hydration all provider sections render, so an
+              unselected section's native constraints (e.g. SMTP port max)
+              would block a Resend submission before it reaches the server;
+              the server validates provider-specific fields in both modes. */}
+          <form method="post" action={`${base}/settings/email`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate><form.AppForm>
             <input type="hidden" name="csrf" value={csrfToken} />
             <fieldset disabled={formDisabled}>
               <form.AppField name="provider">
                 {(field) => (
-                  <field.NativeSelectField id="email-provider" name="provider" label={labels.provider} error={fieldError('provider')} className={FIELD_CLASS}>
-                    {PROVIDERS.map((value) => (
-                      <option key={value} value={value}>{value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark}</option>
-                    ))}
-                  </field.NativeSelectField>
+                  // Pre-hydration (incl. no-JS) the SDK select's named carrier
+                  // is hidden, so provider cannot be changed without JS;
+                  // render a real named <select> until mount, then swap to
+                  // the SDK control (number-input/checkbox precedent).
+                  !hydrated ? (
+                    <NativeSelectField id="email-provider" name="provider" label={labels.provider} error={fieldError('provider')} className={FIELD_CLASS}>
+                      {PROVIDERS.map((value) => (
+                        <option key={value} value={value}>{value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark}</option>
+                      ))}
+                    </NativeSelectField>
+                  ) : (
+                    <SelectField id="email-provider" name="provider" label={labels.provider} error={fieldError('provider')} className={FIELD_CLASS} items={[...PROVIDERS.map((value) => (
+                        ({ value: String(value), label: value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark })
+                      ))]} />
+                  )
                 )}
               </form.AppField>
               <form.AppField name="senderName">
@@ -320,13 +331,13 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                     {(field) => <field.TextField id="email-host" name="host" label={labels.host} type="text" maxLength={253} help={labels.smtpRequired} helpId="email-smtp-required" helpBeforeLabel helpClassName="mt-1 text-sm opacity-80" error={fieldError('host')} className={FIELD_CLASS} />}
                   </form.AppField>
                   <form.AppField name="port">
-                    {(field) => <field.TextField id="email-port" name="port" label={labels.port} type={hydrated ? 'number' : 'text'} inputMode="numeric" min={hydrated ? 1 : undefined} max={hydrated ? 65535 : undefined} error={fieldError('port')} className={FIELD_CLASS} />}
+                    {() => <NumberField id="email-port" name="port" label={labels.port} incrementLabel={labels.increase} decrementLabel={labels.decrease} min={1} max={65535} error={fieldError('port')} className={FIELD_CLASS} />}
                   </form.AppField>
                   <form.AppField name="username">
                     {(field) => <field.TextField id="email-username" name="username" label={`${labels.username} (${labels.optional})`} type="text" autoComplete="off" maxLength={254} error={fieldError('username')} className={FIELD_CLASS} />}
                   </form.AppField>
                   <form.AppField name="smtpPassword">
-                    {(field) => <field.TextField id="email-password" name="password" label={labels.password} type="password" autoComplete="new-password" maxLength={1024} help={labels.passwordHelp} helpId="email-password-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
+                    {(field) => <PasswordField id="email-password" name="password" label={labels.password} required={false} toggleLabel={labels.showPassword} maxLength={1024} help={labels.passwordHelp} helpId="email-password-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
                   </form.AppField>
                 </fieldset>
               ) : null}
@@ -337,7 +348,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                     <li>{labels.resendStep1}</li><li>{labels.resendStep2}</li><li>{labels.resendStep3}</li><li>{labels.resendStep4}</li>
                   </ol>
                   <form.AppField name="apiKey">
-                    {(field) => <field.TextField id="email-api-key" name="api_key" label={labels.apiKey} type="password" autoComplete="new-password" maxLength={1024} help={labels.apiKeyHelp} helpId="email-api-key-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
+                    {(field) => <PasswordField id="email-api-key" name="api_key" label={labels.apiKey} required={false} toggleLabel={labels.showPassword} maxLength={1024} help={labels.apiKeyHelp} helpId="email-api-key-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
                   </form.AppField>
                 </fieldset>
               ) : null}
@@ -348,11 +359,11 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
                     <li>{labels.postmarkStep1}</li><li>{labels.postmarkStep2}</li><li>{labels.postmarkStep3}</li><li>{labels.postmarkStep4}</li>
                   </ol>
                   <form.AppField name="serverToken">
-                    {(field) => <field.TextField id="email-server-token" name="server_token" label={labels.serverToken} type="password" autoComplete="new-password" maxLength={1024} help={labels.serverTokenHelp} helpId="email-server-token-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
+                    {(field) => <PasswordField id="email-server-token" name="server_token" label={labels.serverToken} required={false} toggleLabel={labels.showPassword} maxLength={1024} help={labels.serverTokenHelp} helpId="email-server-token-help" helpBeforeLabel error={fieldError('password')} className={FIELD_CLASS} />}
                   </form.AppField>
                   {email.accountTokenSet ? <p className="mt-1 max-w-xl text-sm">{labels.accountTokenSet}</p> : null}
                   <form.AppField name="accountToken">
-                    {(field) => <field.TextField id="email-account-token" name="account_token" label={labels.accountToken} type="password" autoComplete="new-password" maxLength={1024} help={labels.accountTokenHelp} helpId="email-account-token-help" helpBeforeLabel error={fieldError('accountToken')} className={FIELD_CLASS} />}
+                    {(field) => <PasswordField id="email-account-token" name="account_token" label={labels.accountToken} required={false} toggleLabel={labels.showPassword} maxLength={1024} help={labels.accountTokenHelp} helpId="email-account-token-help" helpBeforeLabel error={fieldError('accountToken')} className={FIELD_CLASS} />}
                   </form.AppField>
                 </fieldset>
               ) : null}

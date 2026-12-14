@@ -12,7 +12,7 @@ import type { ManagementGrants, ManagementRight } from '../../../../../../server
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { applyManagedGrants, managedGrantsOptions, previewManagedGrants } from '../../../../../../server/managed-grants'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
-import { headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass, MUTED_TEXT} from '../../../../../../lib/table-classes'
 import { ReviewApplyShell } from '../../../../../../components/review-apply-shell'
 
 type GrantCategory = 'limits' | 'features' | 'connections'
@@ -169,7 +169,7 @@ function ManagedGrantsPage() {
     return (
       <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </DeniedScreen>
     )
@@ -278,7 +278,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
     return (
       <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </DeniedScreen>
     )
@@ -302,11 +302,11 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={pageStackClass}>
       <header>
-        <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
+        <h1 tabIndex={-1} className={`${headingPageClass} outline-none`}>{labels.title}</h1>
         <p className="mt-2">
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
         <p className="mt-2">{labels.workspace.replace('{{workspace}}', context.targetName)}</p>
         <p className="mt-1">{labels.manager.replace('{{workspace}}', context.managingWorkspaceName)}</p>

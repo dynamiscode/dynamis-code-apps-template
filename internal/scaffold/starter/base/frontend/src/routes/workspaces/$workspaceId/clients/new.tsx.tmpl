@@ -2,6 +2,7 @@ import { alertVariants } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
+import { Collapsible } from '../../../../components/ui/collapsible'
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { getCookies } from '@tanstack/react-start/server'
@@ -124,7 +125,7 @@ function NewClientPage() {
   const dirty = displayName !== '' || email !== '' || phone !== '' || notes !== ''
   const showDirtyWarning = dirty && !busy && !submitted
 
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => { if (error) { errorRef.current?.focus() } }, [error])
   useEffect(() => { if (confirmDiscard) keepRef.current?.focus() }, [confirmDiscard])
 
   useEffect(() => {
@@ -207,7 +208,8 @@ function NewClientPage() {
     }
   }
 
-  const advancedOpen = Boolean(error || email || phone || notes)
+  const [advancedOverride, setAdvancedOverride] = useState<boolean | null>(null)
+  const advancedOpen = advancedOverride ?? Boolean(error || email || phone || notes)
 
   return (
     <div className="flex flex-col gap-6">
@@ -271,8 +273,13 @@ function NewClientPage() {
                 <p id="client-display-name-error" className="mt-1 text-sm text-destructive">{fieldErrors.displayName}</p>
               ) : null}
             </div>
-            <details open={advancedOpen || undefined}>
-              <summary className="cursor-pointer font-medium">{labels.advanced}</summary>
+            <Collapsible
+              open={advancedOpen}
+              onOpenChange={setAdvancedOverride}
+              trigger={labels.advanced}
+              // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+              triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
+            >
               <div className="mt-3 flex flex-col gap-4">
                 <div>
                   <label htmlFor="client-email" className="mt-1 block font-medium">
@@ -313,7 +320,7 @@ function NewClientPage() {
                   />
                 </div>
               </div>
-            </details>
+            </Collapsible>
             <div className="flex flex-wrap items-center gap-2">
               <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy} aria-busy={busy || undefined}>
                 {labels.create}

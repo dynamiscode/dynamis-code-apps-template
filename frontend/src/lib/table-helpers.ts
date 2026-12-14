@@ -1,4 +1,5 @@
 import type { SortingState } from '@tanstack/react-table'
+import { useEffect } from 'react'
 
 export type SortingSearch = {
   sort?: string | undefined
@@ -43,4 +44,22 @@ export function sortingFromSearch(
 
 export function pageCount(total: number, limit: number): number {
   return limit > 0 ? Math.max(1, Math.ceil(total / limit)) : 1
+}
+
+export function pageRecoveryHref(path: string, search: string, page: number | undefined, total: number, limit: number): string | undefined {
+  const lastPage = pageCount(total, limit)
+  if ((page ?? 1) <= lastPage) return undefined
+  const params = new URLSearchParams(search)
+  if (lastPage === 1) params.delete('page')
+  else params.set('page', String(lastPage))
+  const query = params.toString()
+  return query ? `${path}?${query}` : path
+}
+
+export function usePageRecovery(page: number | undefined, total: number | undefined, limit: number | undefined): void {
+  useEffect(() => {
+    if (total === undefined || limit === undefined) return
+    const href = pageRecoveryHref(window.location.pathname, window.location.search, page, total, limit)
+    if (href) window.location.replace(`${href}${window.location.hash}`)
+  }, [page, total, limit])
 }

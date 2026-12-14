@@ -1,4 +1,5 @@
 import { Alert } from '../../../../../../../components/ui/alert'
+import { Collapsible } from '../../../../../../../components/ui/collapsible'
 import { Button } from '../../../../../../../components/ui/button'
 import { Input } from '../../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
@@ -8,12 +9,12 @@ import { parseRouteId } from '../../../../../../../lib/route-id'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
 import { createLabels, withCommonLabels, useLabels } from '../../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
-import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
+import { SelectField, applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView } from '../../../../../../../server/preset-invitations'
 import { z } from 'zod'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass} from '../../../../../../../lib/table-classes'
 
 type ActionChoice = '' | PresetAction
 type LimitKey = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
@@ -298,12 +299,13 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
     ['connectionsExercise', labels.connectionsExercise], ['connectionsDelegate', labels.connectionsDelegate],
   ] as const
 
-  const actionOptions = (options: ActionChoice[] = ['', 'set', 'reset'], setLabel?: string) => options.map((option) => (
-    <option key={option || 'empty'} value={option}>{option === '' ? labels.unchanged : option === 'set' ? (setLabel ?? labels.set) : labels.reset}</option>
-  ))
+  const actionOptions = (options: ActionChoice[] = ['', 'set', 'reset'], setLabel?: string) => options.map((option) => ({
+    value: option,
+    label: option === '' ? labels.unchanged : option === 'set' ? (setLabel ?? labels.set) : labels.reset,
+  }))
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className={pageStackClass}>
       <header>
         <h1 ref={headingRef} tabIndex={-1} className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{context.workspaceName} · {labels.subtitle}</p>
@@ -382,10 +384,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
           <div className="flex flex-col gap-2">
             <form.AppField name="selectedPresetId">
               {(field) => (
-                <field.NativeSelectField id="preset-choose" label={labels.choosePreset} labelClassName="block">
-                  <option value="">{labels.choosePrompt}</option>
-                  {context.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-                </field.NativeSelectField>
+                <SelectField id="preset-choose" label={labels.choosePreset} labelClassName="block" items={[{ value: '', label: labels.choosePrompt }, ...context.presets.map((preset) => ({ value: String(preset.id), label: preset.name }))]} />
               )}
             </form.AppField>
             <div className="flex flex-wrap items-end gap-3">
@@ -408,14 +407,17 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
             ) : null}
           </div>
 
-          <details>
-            <summary className="cursor-pointer font-semibold">{labels.grants}</summary>
+          {/* SDK-105: was a native disclosure (SDK-081 keep); JS submit reads form-store values, panel unmount-safe. */}
+
+          <Collapsible
+            trigger={labels.grants}
+            // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+            triggerClassName="cursor-pointer font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+          >
             <div className="mt-3 flex flex-col gap-3">
               <form.AppField name="grantsAction">
                 {(field) => (
-                  <field.NativeSelectField id="preset-grants-action" name="preset-grants-action" label={labels.grants} labelClassName="block" className="w-full max-w-xl">
-                    {actionOptions(['', 'set'])}
-                  </field.NativeSelectField>
+                  <SelectField id="preset-grants-action" name="preset-grants-action" label={labels.grants} labelClassName="block" className="w-full max-w-xl" items={actionOptions(['', 'set'])} />
                 )}
               </form.AppField>
               {GRANT_CATEGORIES.map((category) => (
@@ -432,18 +434,18 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
                 </fieldset>
               ))}
             </div>
-          </details>
+          </Collapsible>
 
-          <details>
-            <summary className="cursor-pointer font-semibold">{labels.limits}</summary>
+          <Collapsible
+            trigger={labels.limits}
+            triggerClassName="cursor-pointer font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+          >
             <div className="mt-3 flex flex-col gap-4">
               {LIMIT_KEYS.map((key) => (
                 <div key={key} className="flex flex-col gap-2">
                   <form.AppField name={`limits.${key}.action`}>
                     {(field) => (
-                      <field.NativeSelectField id={`preset-${key}`} name={`preset-${key}`} label={labels[key]} labelClassName="block" className="w-full max-w-xl">
-                        {actionOptions()}
-                      </field.NativeSelectField>
+                      <SelectField id={`preset-${key}`} name={`preset-${key}`} label={labels[key]} labelClassName="block" className="w-full max-w-xl" items={actionOptions()} />
                     )}
                   </form.AppField>
                   <form.AppField name={`limits.${key}.value`}>
@@ -455,36 +457,36 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
                 </div>
               ))}
             </div>
-          </details>
+          </Collapsible>
 
-          <details>
-            <summary className="cursor-pointer font-semibold">{labels.features}</summary>
+          <Collapsible
+            trigger={labels.features}
+            triggerClassName="cursor-pointer font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+          >
             <div className="mt-3 flex flex-col gap-3">
               {context.features.map((name) => (
                 <form.AppField key={name} name={`features.${name}`}>
                   {(field) => (
-                    <field.NativeSelectField id={`preset-feature-${name}`} name={`preset-feature-${name}`} label={name} labelClassName="block" className="w-full max-w-xl" error={fields.features ?? null}>
-                      {actionOptions(undefined, labels.restrict)}
-                    </field.NativeSelectField>
+                    <SelectField id={`preset-feature-${name}`} name={`preset-feature-${name}`} label={name} labelClassName="block" className="w-full max-w-xl" error={fields.features ?? null} items={actionOptions(undefined, labels.restrict)} />
                   )}
                 </form.AppField>
               ))}
             </div>
-          </details>
+          </Collapsible>
 
-          <details>
-            <summary className="cursor-pointer font-semibold">{labels.connection}</summary>
+          <Collapsible
+            trigger={labels.connection}
+            triggerClassName="cursor-pointer font-semibold hover:bg-transparent [&>svg:last-child]:hidden"
+          >
             <div className="mt-3 flex flex-col gap-3">
               <p className={MUTED_TEXT}>{labels.connectionHelp}</p>
               <form.AppField name="connection">
                 {(field) => (
-                  <field.NativeSelectField id="preset-connection-action" name="preset-connection-action" label={labels.connection} labelClassName="block" className="w-full max-w-xl" error={fields.connection ?? null}>
-                    {actionOptions()}
-                  </field.NativeSelectField>
+                  <SelectField id="preset-connection-action" name="preset-connection-action" label={labels.connection} labelClassName="block" className="w-full max-w-xl" error={fields.connection ?? null} items={actionOptions()} />
                 )}
               </form.AppField>
             </div>
-          </details>
+          </Collapsible>
 
           <form.SubmitButton className="w-fit" disabled={!context.modeEnabled} pendingChildren={labels.sending}>{labels.review}</form.SubmitButton>
         </form.AppForm></form>

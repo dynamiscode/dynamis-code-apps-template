@@ -4,18 +4,23 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
+{{if .Transactions}}	"errors"
+{{end}}	"fmt"
 {{if .Files}}	"mime/multipart"
 {{end}}
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"testing"
+{{if .Clients}}	"strings"
+{{end}}	"testing"
+{{if .Clients}}	"time"
+{{end}}
 
 	"{{.Module}}/internal/bootstrap"
 	"{{.Module}}/internal/identity"
 	"{{.Module}}/internal/platform/config"
-)
+{{if .Transactions}}	"{{.Module}}/internal/transactions"
+{{end}})
 
 func TestPrivateUIComposition(t *testing.T) {
 	const origin = "http://localhost:8080"
@@ -26,7 +31,10 @@ func TestPrivateUIComposition(t *testing.T) {
 		"STORAGE_LOCAL_PATH": filepath.Join(dir, "files"),
 		"APP_PUBLIC_URL": origin,
 		"HTTP_SECURE": "false",
-	}
+{{if .Transactions}}		"MFA_ENABLED": "true",
+		"MFA_ENCRYPTION_KEY": "3031323334353637383930313233343536373839303132333435363738393031",
+		"MFA_REQUIRE_FOR_ADMINS": "true",
+{{end}}	}
 	lookup := func(key string) (string, bool) { value, ok := environment[key]; return value, ok }
 	cfg, err := config.LoadSharedFrom(lookup)
 	if err != nil { t.Fatal(err) }
@@ -140,6 +148,54 @@ func TestPrivateUIComposition(t *testing.T) {
 	if clientResponse.Code != http.StatusCreated { t.Fatalf("create client: %d %s", clientResponse.Code, clientResponse.Body.String()) }
 	var client struct { Client struct { ID string `json:"id"` } `json:"client"` }
 	if err := json.Unmarshal(clientResponse.Body.Bytes(), &client); err != nil || client.Client.ID == "" { t.Fatalf("client: %v", err) }
+	hiddenResponse := request("POST", clientPath, `{"displayName":"Hidden client"}`, credential, cookie, session.CSRFSecret)
+	if hiddenResponse.Code != http.StatusCreated { t.Fatalf("create hidden client: %d %s", hiddenResponse.Code, hiddenResponse.Body.String()) }
+	var hidden struct { Client struct { ID string `json:"id"` } `json:"client"` }
+	if err := json.Unmarshal(hiddenResponse.Body.Bytes(), &hidden); err != nil { t.Fatal(err) }
+	var scopedUser, memberID int64
+	if err := app.DB.QueryRow(`INSERT INTO users (email, created_at) VALUES ('scoped@example.com', '2026-01-01T00:00:00Z') RETURNING id`).Scan(&scopedUser); err != nil { t.Fatal(err) }
+	if err := app.DB.QueryRow(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'member', '2026-01-01T00:00:00Z') RETURNING id`, workspaceID, scopedUser).Scan(&memberID); err != nil { t.Fatal(err) }
+	grants := `[{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"clients:update","Conditions":["created_by_current_member"]}]`
+	if _, err := app.DB.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'scoped', 1, 'Scoped', '[]', ?)`, workspaceID, grants); err != nil { t.Fatal(err) }
+	if _, err := app.DB.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'scoped')`, workspaceID, memberID); err != nil { t.Fatal(err) }
+	if _, err := app.DB.Exec(`UPDATE clients SET created_by_user_id = ? WHERE workspace_id = ? AND display_name = 'Detail client'`, scopedUser, workspaceID); err != nil { t.Fatal(err) }
+	auth, err := identity.NewService(app.DB, config.SQLite)
+	if err != nil { t.Fatal(err) }
+	scopedSession, err := auth.CreateSession(context.Background(), identity.UserID(scopedUser), "local", "", time.Hour, identity.AuditContext{})
+	if err != nil { t.Fatal(err) }
+	scopedCookie := "session="+scopedSession.Secret
+	listPath := fmt.Sprintf("%s/workspaces/%d/clients", prefix, workspaceID)
+	scopedList := request("GET", listPath, "", credential, scopedCookie, "")
+	if scopedList.Code != http.StatusOK || !strings.Contains(scopedList.Body.String(), "Detail client") || strings.Contains(scopedList.Body.String(), "Hidden client") { t.Fatalf("scoped list: %d %s", scopedList.Code, scopedList.Body.String()) }
+	clientDetailPath := listPath+"/"+client.Client.ID+"/detail"
+	scopedDetail := request("GET", clientDetailPath, "", credential, scopedCookie, "")
+	if scopedDetail.Code != http.StatusOK || !strings.Contains(scopedDetail.Body.String(), "Detail client") { t.Fatalf("scoped detail: %d %s", scopedDetail.Code, scopedDetail.Body.String()) }
+	var scopedBody struct { Client struct { Version int64 `json:"version"` } `json:"client"` }
+	if err := json.Unmarshal(scopedDetail.Body.Bytes(), &scopedBody); err != nil { t.Fatal(err) }
+	hiddenPath := listPath+"/"+hidden.Client.ID+"/detail"
+	hiddenDetail := request("GET", hiddenPath, "", credential, scopedCookie, "")
+	if hiddenDetail.Code != http.StatusNotFound || strings.Contains(hiddenDetail.Body.String(), "Hidden client") { t.Fatalf("hidden detail: %d %s", hiddenDetail.Code, hiddenDetail.Body.String()) }
+	updateBody := fmt.Sprintf(`{"version":%d,"displayName":"Updated client","email":"","phone":"","notes":""}`, scopedBody.Client.Version)
+	deniedUpdate := request("POST", hiddenPath, updateBody, credential, scopedCookie, scopedSession.CSRFSecret)
+	if deniedUpdate.Code != http.StatusForbidden && deniedUpdate.Code != http.StatusNotFound { t.Fatalf("hidden update: %d %s", deniedUpdate.Code, deniedUpdate.Body.String()) }
+	updated := request("POST", clientDetailPath, updateBody, credential, scopedCookie, scopedSession.CSRFSecret)
+	if updated.Code != http.StatusOK || !strings.Contains(updated.Body.String(), "Updated client") { t.Fatalf("scoped update: %d %s", updated.Code, updated.Body.String()) }
+	for _, action := range []struct { permission string; update, archive, restore bool }{
+		{"clients:update", true, false, false},
+		{"clients:archive", false, true, false},
+		{"clients:restore", false, false, true},
+	} {
+		grants := fmt.Sprintf(`[{"Permission":"clients:read"},{"Permission":%q,"Conditions":["created_by_current_member"]}]`, action.permission)
+		if _, err := app.DB.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'scoped'`, grants, workspaceID); err != nil { t.Fatal(err) }
+		for _, target := range []struct { path string; owned bool }{ {clientDetailPath, true}, {hiddenPath, false} } {
+			response := request("GET", target.path, "", credential, scopedCookie, "")
+			var detail struct { CanUpdate bool `json:"canUpdate"`; CanArchive bool `json:"canArchive"`; CanRestore bool `json:"canRestore"` }
+			if err := json.Unmarshal(response.Body.Bytes(), &detail); response.Code != http.StatusOK || err != nil { t.Fatalf("%s detail: %d %s (%v)", action.permission, response.Code, response.Body.String(), err) }
+			if detail.CanUpdate != (target.owned && action.update) || detail.CanArchive != (target.owned && action.archive) || detail.CanRestore != (target.owned && action.restore) { t.Fatalf("%s detail %s: %+v", action.permission, target.path, detail) }
+		}
+	}
+	var hiddenName string
+	if err := app.DB.QueryRow(`SELECT display_name FROM clients WHERE workspace_id = ? AND display_name = 'Hidden client'`, workspaceID).Scan(&hiddenName); err != nil || hiddenName != "Hidden client" { t.Fatalf("hidden client changed: %q %v", hiddenName, err) }
 	engagementPath := fmt.Sprintf("%s/workspaces/%d/engagements/new", prefix, workspaceID)
 	engagementResponse := request("POST", engagementPath, fmt.Sprintf(`{"name":"Original","clientId":%q,"stageId":%q,"notes":"Notes"}`, client.Client.ID, stage.Stage.ID), credential, cookie, session.CSRFSecret)
 	if engagementResponse.Code != http.StatusCreated { t.Fatalf("create engagement: %d %s", engagementResponse.Code, engagementResponse.Body.String()) }
@@ -152,7 +208,127 @@ func TestPrivateUIComposition(t *testing.T) {
 	var detailBody struct { Engagement struct { Name string `json:"name"` } `json:"engagement"` }
 	if detail.Code != http.StatusOK { t.Fatalf("read detail: %d %s", detail.Code, detail.Body.String()) }
 	if err := json.Unmarshal(detail.Body.Bytes(), &detailBody); err != nil || detailBody.Engagement.Name != "Changed" { t.Fatalf("detail name: %q (%v)", detailBody.Engagement.Name, err) }
-{{end}}{{if .Files}}
+	engGrants := `[{"Permission":"clients:read"},{"Permission":"engagement_stages:read"},{"Permission":"engagements:read"},{"Permission":"engagements:create","Conditions":["assigned_to_current_member"]}]`
+	if _, err := app.DB.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'scoped'`, engGrants, workspaceID); err != nil { t.Fatal(err) }
+	engListPath := fmt.Sprintf("%s/workspaces/%d/engagements", prefix, workspaceID)
+	engList := request("GET", engListPath, "", credential, scopedCookie, "")
+	var engResult struct { CanCreate bool `json:"canCreate"` }
+	if err := json.Unmarshal(engList.Body.Bytes(), &engResult); engList.Code != http.StatusOK || err != nil || engResult.CanCreate { t.Fatalf("conditional create control: %d %s (%v)", engList.Code, engList.Body.String(), err) }
+	deniedCreate := request("POST", engagementPath, fmt.Sprintf(`{"name":"Denied","clientId":%q,"stageId":%q}`, client.Client.ID, stage.Stage.ID), credential, scopedCookie, scopedSession.CSRFSecret)
+	if deniedCreate.Code != http.StatusForbidden { t.Fatalf("conditional create: %d %s", deniedCreate.Code, deniedCreate.Body.String()) }
+	var deniedCount int
+	if err := app.DB.QueryRow(`SELECT COUNT(*) FROM engagements WHERE workspace_id = ? AND name = 'Denied'`, workspaceID).Scan(&deniedCount); err != nil || deniedCount != 0 { t.Fatalf("conditional create persisted: %d %v", deniedCount, err) }
+	secondStageResponse := request("POST", stagesPath, `{"name":"Review","kind":"open"}`, credential, cookie, session.CSRFSecret)
+	var secondStage struct { Stage struct { ID string `json:"id"` } `json:"stage"` }
+	if err := json.Unmarshal(secondStageResponse.Body.Bytes(), &secondStage); secondStageResponse.Code != http.StatusCreated || err != nil || secondStage.Stage.ID == "" { t.Fatalf("second stage: %d %s (%v)", secondStageResponse.Code, secondStageResponse.Body.String(), err) }
+	hiddenEngResponse := request("POST", engagementPath, fmt.Sprintf(`{"name":"Hidden engagement","clientId":%q,"stageId":%q}`, client.Client.ID, secondStage.Stage.ID), credential, cookie, session.CSRFSecret)
+	var hiddenEng struct { Engagement struct { ID string `json:"id"` } `json:"engagement"` }
+	if err := json.Unmarshal(hiddenEngResponse.Body.Bytes(), &hiddenEng); hiddenEngResponse.Code != http.StatusCreated || err != nil || hiddenEng.Engagement.ID == "" { t.Fatalf("hidden engagement: %d %s (%v)", hiddenEngResponse.Code, hiddenEngResponse.Body.String(), err) }
+	if _, err := app.DB.Exec(`UPDATE engagements SET assignee_id = ? WHERE workspace_id = ? AND name = 'Changed'`, scopedUser, workspaceID); err != nil { t.Fatal(err) }
+	engScopeGrants := `[{"Permission":"clients:read"},{"Permission":"engagement_stages:read"},{"Permission":"engagements:read","Conditions":["assigned_to_current_member"]},{"Permission":"engagements:update","Conditions":["assigned_to_current_member"]}]`
+	if _, err := app.DB.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'scoped'`, engScopeGrants, workspaceID); err != nil { t.Fatal(err) }
+	filteredEng := request("GET", engListPath+"?stage="+secondStage.Stage.ID, "", credential, scopedCookie, "")
+	var filteredEngResult struct { Total int `json:"total"`; TotalAll int `json:"totalAll"`; Engagements []json.RawMessage `json:"engagements"`; Facets map[string][]struct { Value string `json:"value"`; Count int `json:"count"` } `json:"facets"` }
+	if err := json.Unmarshal(filteredEng.Body.Bytes(), &filteredEngResult); filteredEng.Code != http.StatusOK || err != nil || filteredEngResult.Total != 0 || filteredEngResult.TotalAll != 1 || len(filteredEngResult.Engagements) != 0 || strings.Contains(filteredEng.Body.String(), "Hidden engagement") { t.Fatalf("scoped engagement filter: %d %s (%v)", filteredEng.Code, filteredEng.Body.String(), err) }
+	stageCounts := map[string]int{}
+	for _, facet := range filteredEngResult.Facets["stage"] { stageCounts[facet.Value] = facet.Count }
+	if stageCounts[stage.Stage.ID] != 1 || stageCounts[secondStage.Stage.ID] != 0 { t.Fatalf("scoped engagement facets: %s", filteredEng.Body.String()) }
+	if _, ok := filteredEngResult.Facets["assignee"]; ok { t.Fatalf("assignee facets exposed without members:read: %s", filteredEng.Body.String()) }
+	move := func(ids ...string) *httptest.ResponseRecorder {
+		payload, err := json.Marshal(map[string]any{"engagementIds": ids, "stageId": secondStage.Stage.ID, "confirm": true})
+		if err != nil { t.Fatal(err) }
+		return request("POST", engListPath+"/bulk-move", string(payload), credential, scopedCookie, scopedSession.CSRFSecret)
+	}
+	if response := move(engagement.Engagement.ID, hiddenEng.Engagement.ID); response.Code != http.StatusForbidden && response.Code != http.StatusNotFound { t.Fatalf("mixed scoped move: %d %s", response.Code, response.Body.String()) }
+	ownerEngList := func() map[string]string {
+		response := request("GET", engListPath, "", credential, cookie, "")
+		var result struct { Engagements []struct { Name string `json:"name"`; StageID string `json:"stageId"` } `json:"engagements"` }
+		if err := json.Unmarshal(response.Body.Bytes(), &result); response.Code != http.StatusOK || err != nil { t.Fatalf("owner engagement list: %d %s (%v)", response.Code, response.Body.String(), err) }
+		stages := map[string]string{}
+		for _, entry := range result.Engagements { stages[entry.Name] = entry.StageID }
+		return stages
+	}
+	if stages := ownerEngList(); stages["Changed"] != stage.Stage.ID || stages["Hidden engagement"] != secondStage.Stage.ID { t.Fatalf("denied move changed stages: %v", stages) }
+	if response := move(engagement.Engagement.ID); response.Code != http.StatusOK { t.Fatalf("authorized scoped move: %d %s", response.Code, response.Body.String()) }
+	if stages := ownerEngList(); stages["Changed"] != secondStage.Stage.ID || stages["Hidden engagement"] != secondStage.Stage.ID { t.Fatalf("authorized move did not persist: %v", stages) }
+{{if .Transactions}}
+	ownerSession, err := auth.AuthenticateSession(context.Background(), session.SessionSecret)
+	if err != nil { t.Fatal(err) }
+	owner, err := auth.Authorize(context.Background(), ownerSession.UserID, workspaceID, "transactions:create")
+	if err != nil { t.Fatal(err) }
+	txnService := transactions.NewService(app.DB, auth)
+	var other transactions.Entry
+	for _, name := range []string{"Own", "Other"} {
+		direction := "out"
+		if name == "Own" { direction = "in" }
+		entry, err := txnService.Create(context.Background(), owner, workspaceID, transactions.Input{Description: name, Direction: direction, AmountMinor: 100, Currency: "USD", PaymentMethod: "cash"})
+		if err != nil { t.Fatal(err) }
+		if name == "Other" { other = entry }
+	}
+	if _, err := app.DB.Exec(`UPDATE transactions_entries SET created_by = ? WHERE workspace_id = ? AND description = 'Own'`, scopedUser, workspaceID); err != nil { t.Fatal(err) }
+	txnPath := fmt.Sprintf("%s/workspaces/%d/transactions", prefix, workspaceID)
+	scopedTxnGrants := `[{"Permission":"currencies:read"},{"Permission":"transactions:read","Conditions":["created_by_current_member"]}]`
+	if _, err := app.DB.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'scoped'`, scopedTxnGrants, workspaceID); err != nil { t.Fatal(err) }
+	filteredTxn := request("GET", txnPath+"?direction=out", "", credential, scopedCookie, "")
+	var filteredResult struct { Total int `json:"total"`; Entries []json.RawMessage `json:"entries"`; Summary []json.RawMessage `json:"summary"`; Facets map[string][]struct { Value string `json:"value"`; Count int `json:"count"` } `json:"facets"` }
+	if err := json.Unmarshal(filteredTxn.Body.Bytes(), &filteredResult); filteredTxn.Code != http.StatusOK || err != nil || filteredResult.Total != 0 || len(filteredResult.Entries) != 0 || len(filteredResult.Summary) != 0 || strings.Contains(filteredTxn.Body.String(), "Other") { t.Fatalf("scoped transaction filter: %d %s (%v)", filteredTxn.Code, filteredTxn.Body.String(), err) }
+	counts := map[string]int{}
+	for _, facet := range filteredResult.Facets["direction"] { counts[facet.Value] = facet.Count }
+	if counts["in"] != 1 || counts["out"] != 0 { t.Fatalf("scoped transaction facets: %s", filteredTxn.Body.String()) }
+	txnGrants := `[{"Permission":"transactions:read"},{"Permission":"transactions:update","Conditions":["created_by_current_member"]},{"Permission":"transactions:void","Conditions":["created_by_current_member"]}]`
+	if _, err := app.DB.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'scoped'`, txnGrants, workspaceID); err != nil { t.Fatal(err) }
+	txnList := request("GET", txnPath, "", credential, scopedCookie, "")
+	var txnResult struct { Entries []struct { Description string `json:"description"`; CanUpdate bool `json:"canUpdate"`; CanVoid bool `json:"canVoid"`; CreatedBy int64 `json:"createdBy"` } `json:"entries"` }
+	if err := json.Unmarshal(txnList.Body.Bytes(), &txnResult); txnList.Code != http.StatusOK || err != nil || len(txnResult.Entries) != 2 { t.Fatalf("transaction list: %d %s (%v)", txnList.Code, txnList.Body.String(), err) }
+	for _, entry := range txnResult.Entries {
+		want := entry.Description == "Own"
+		if entry.CanUpdate != want || entry.CanVoid != want || entry.CreatedBy != 0 { t.Fatalf("transaction controls: %+v", entry) }
+	}
+	viewer, err := auth.AuthenticateSessionForWorkspace(context.Background(), scopedSession.Secret, workspaceID, "transactions:read")
+	if err != nil { t.Fatal(err) }
+	if _, err := txnService.Update(context.Background(), viewer, workspaceID, other.ID, transactions.UpdateInput{ExpectedRevision: other.Revision, Field: "description", Value: "Denied", Kind: "non_refund"}); !errors.Is(err, identity.ErrForbidden) { t.Fatalf("other update: %v", err) }
+	if _, err := txnService.Void(context.Background(), viewer, workspaceID, other.ID, "Denied", "non_refund"); !errors.Is(err, identity.ErrForbidden) { t.Fatalf("other void: %v", err) }
+	for _, mutation := range []struct { suffix, body string }{
+		{"/update-field", `{"version":1,"field":"description","value":"Denied","kind":"non_refund"}`},
+		{"/void", `{"reason":"Denied","kind":"non_refund","confirm":true}`},
+	} {
+		response := request("POST", txnPath+"/"+other.ID.String()+mutation.suffix, mutation.body, credential, scopedCookie, scopedSession.CSRFSecret)
+		if response.Code != http.StatusForbidden && response.Code != http.StatusNotFound { t.Fatalf("other transaction mutation: %d %s", response.Code, response.Body.String()) }
+	}
+	var description string
+	var voided bool
+	if err := app.DB.QueryRow(`SELECT description, voided_at IS NOT NULL FROM transactions_entries WHERE id = ?`, other.ID).Scan(&description, &voided); err != nil || description != "Other" || voided { t.Fatalf("other entry changed: %q %v %v", description, voided, err) }
+	var createWorkspace, createMember int64
+	if err := app.DB.QueryRow(`INSERT INTO workspaces (name, locale, created_at) VALUES ('Create only', 'en', '2026-01-01') RETURNING id`).Scan(&createWorkspace); err != nil { t.Fatal(err) }
+	if err := app.DB.QueryRow(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'member', '2026-01-01') RETURNING id`, createWorkspace, ownerSession.UserID).Scan(&createMember); err != nil { t.Fatal(err) }
+	if _, err := app.DB.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'create-only', 1, 'Create only', '[]', '[{"Permission":"transactions:create"}]')`, createWorkspace); err != nil { t.Fatal(err) }
+	if _, err := app.DB.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'create-only')`, createWorkspace, createMember); err != nil { t.Fatal(err) }
+	createPath := fmt.Sprintf("%s/workspaces/%d/transactions", prefix, createWorkspace)
+	if response := request("GET", createPath, "", credential, cookie, ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"mode":"create-only"`) { t.Fatalf("create-only before MFA: %d %s", response.Code, response.Body.String()) }
+	if _, err := app.DB.Exec(`INSERT INTO mfa_totp (user_id, encrypted_secret, created_at, updated_at) VALUES (?, 'test', '2026-01-01', '2026-01-01')`, ownerSession.UserID); err != nil { t.Fatal(err) }
+	if response := request("GET", createPath, "", credential, cookie, ""); response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), `"code":"mfa-required"`) { t.Fatalf("create-only without MFA: %d %s", response.Code, response.Body.String()) }
+	mutations := []struct { path, body string; success int }{
+		{txnPath, `{"description":"MFA created","direction":"out","amount":"1","currency":"USD","paymentMethod":"cash"}`, http.StatusCreated},
+		{txnPath+"/"+other.ID.String()+"/update-field", `{"version":1,"field":"note","value":"updated","kind":"non_refund"}`, http.StatusOK},
+		{txnPath+"/"+other.ID.String()+"/void", `{"reason":"mistake","kind":"non_refund","confirm":true}`, http.StatusOK},
+	}
+	for _, mutation := range mutations {
+		response := request("POST", mutation.path, mutation.body, credential, cookie, session.CSRFSecret)
+		if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), `"code":"mfa-required"`) { t.Fatalf("mutation without MFA: %d %s", response.Code, response.Body.String()) }
+	}
+	var count int
+	var note string
+	if err := app.DB.QueryRow(`SELECT COUNT(*) FROM transactions_entries WHERE workspace_id = ?`, workspaceID).Scan(&count); err != nil || count != 2 { t.Fatalf("pre-MFA count: %d %v", count, err) }
+	if err := app.DB.QueryRow(`SELECT note, voided_at IS NOT NULL FROM transactions_entries WHERE id = ?`, other.ID).Scan(&note, &voided); err != nil || note != "" || voided { t.Fatalf("pre-MFA entry: %q %v %v", note, voided, err) }
+	mfaSession, err := auth.CreateMFASession(context.Background(), ownerSession.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil { t.Fatal(err) }
+	if response := request("GET", createPath, "", credential, "session="+mfaSession.Secret, ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"mode":"create-only"`) { t.Fatalf("create-only with MFA: %d %s", response.Code, response.Body.String()) }
+	for _, mutation := range mutations {
+		response := request("POST", mutation.path, mutation.body, credential, "session="+mfaSession.Secret, mfaSession.CSRFSecret)
+		if response.Code != mutation.success { t.Fatalf("mutation with MFA: %d %s", response.Code, response.Body.String()) }
+	}
+	if _, err := app.DB.Exec(`DELETE FROM mfa_totp WHERE user_id = ?`, ownerSession.UserID); err != nil { t.Fatal(err) }
+{{end}}{{end}}{{if .Files}}
 	path := fmt.Sprintf("%s/workspaces/%d/files", prefix, workspaceID)
 	if response := request("GET", path, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("files: %d %s", response.Code, response.Body.String()) }
 	var upload bytes.Buffer

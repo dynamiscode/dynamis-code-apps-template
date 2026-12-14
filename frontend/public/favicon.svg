@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Dynamis Code">
+  <!--
+    Brand logomark (see src/components/BrandMark.tsx): three ledger lines feeding
+    a flow arc that forms the bowl of a "D", 24px grid, stroke 2, round caps/joins.
+    currentColor -> fixed brand amber: dark-variant shadcn-primary
+    oklch(76% 0.17 76) = #ED9F00 (light variant oklch(49% 0.16 78), darkened for text contrast).
+    Background: dark-variant shadcn-background oklch(16% 0.006 70) = #0F0D0B.
+    Mark placed at 2x in a 64 grid: translate(8 8) scale(2) — paths verbatim.
+  -->
+  <rect width="64" height="64" rx="14" fill="#0F0D0B"/>
+  <g transform="translate(8 8) scale(2)" fill="none" stroke="#ED9F00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 7h7"/>
+    <path d="M3 12h4.5"/>
+    <path d="M3 17h7"/>
+    <path d="M12 4h1.5a8 8 0 0 1 0 16H12"/>
+  </g>
+</svg>

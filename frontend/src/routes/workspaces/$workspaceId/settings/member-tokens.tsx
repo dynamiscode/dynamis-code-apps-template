@@ -1,9 +1,10 @@
-import { NativeSelect } from '../../../../components/ui/native-select'
+import { Combobox } from '../../../../components/ui/combobox'
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { NumberInput } from '../../../../components/ui/number-input'
+import { ComboboxField, NumberField, DateField, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
@@ -16,7 +17,9 @@ import {
   updateWorkspaceMemberToken,
   type WorkspaceMemberTokenActionOutcome,
 } from '../../../../server/workspace-member-tokens'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT} from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass} from '../../../../lib/table-classes'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
 import { EmptyState } from '../../../../lib/empty-state'
 import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
 import { z } from 'zod'
@@ -55,7 +58,7 @@ const LABELS = withCommonLabels({
     revoke: 'Revoke token',
     member: 'Member',
     selectMember: 'Select a member',
-    memberId: 'Member ID',
+    memberId: 'Member ID', increase: 'Increase', decrease: 'Decrease',
     notFound: 'The requested member was not found.',
 }, {
     title: 'Tokens API de miembros',
@@ -92,7 +95,7 @@ const LABELS = withCommonLabels({
     revoke: 'Revocar token',
     member: 'Miembro',
     selectMember: 'Selecciona un miembro',
-    memberId: 'ID del miembro',
+    memberId: 'ID del miembro', increase: 'Aumentar', decrease: 'Reducir',
     notFound: 'No se encontró al miembro solicitado.',
   })
 
@@ -259,12 +262,13 @@ function MemberTokensContent() {
         <label htmlFor={id} className="block font-medium">
           {labels.memberId}
         </label>
-        <Input
+        <NumberInput
           id={id}
           name="member_id"
-          type="number"
           min={1}
           required
+          incrementLabel={labels.increase}
+          decrementLabel={labels.decrease}
           className={FIELD_CLASS}
         />
       </div>
@@ -273,20 +277,9 @@ function MemberTokensContent() {
         <label htmlFor={id} className="block font-medium">
           {labels.member}
         </label>
-        <NativeSelect
-          id={id}
-          name="member_id"
-          required
-          defaultValue={String(ctx.selectedMemberId || '')}
-          className={FIELD_CLASS}
-        >
-          <option value="">{labels.selectMember}</option>
-          {ctx.members.map((member) => (
-            <option key={member.id} value={member.id}>
-              {member.email}
-            </option>
-          ))}
-        </NativeSelect>
+        <Combobox id={id} name="member_id" required defaultValue={String(ctx.selectedMemberId || '')} className={FIELD_CLASS} items={[{ value: '', label: labels.selectMember }, ...ctx.members.map((member) => (
+            ({ value: String(member.id), label: member.email })
+          ))]} />
       </div>
     )
 
@@ -298,11 +291,8 @@ function MemberTokensContent() {
     ) : null
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} description={labels.subtitle} />
 
       <p>
         <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/tokens" params={{ workspaceId: String(workspaceId) }}>
@@ -360,7 +350,7 @@ function MemberTokensContent() {
         </>
       ) : null}
 
-      <section aria-labelledby="member-token-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="member-token-create-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-create-title" className={headingSectionClass}>
             {labels.createTitle}
@@ -371,15 +361,12 @@ function MemberTokensContent() {
             <input type="hidden" name="action" value="create" />
             <div className="mt-4">
               <createForm.AppField name="memberId">
-                {(field) => ctx.blind ? (
-                  <field.TextField id="create-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
+                {() => ctx.blind ? (
+                  <NumberField id="create-member" name="member_id" min={1} required incrementLabel={labels.increase} decrementLabel={labels.decrease} label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
                 ) : (
-                  <field.NativeSelectField id="create-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className={FIELD_CLASS}>
-                    <option value="">{labels.selectMember}</option>
-                    {ctx.members.map((member) => (
-                      <option key={member.id} value={member.id}>{member.email}</option>
-                    ))}
-                  </field.NativeSelectField>
+                  <ComboboxField id="create-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className={FIELD_CLASS} items={[{ value: '', label: labels.selectMember }, ...ctx.members.map((member) => (
+                      ({ value: String(member.id), label: member.email })
+                    ))]} />
                 )}
               </createForm.AppField>
             </div>
@@ -395,7 +382,7 @@ function MemberTokensContent() {
             </div>
             <div className="mt-4">
               <createForm.AppField name="expiresAt">
-                {(field) => <field.TextField id="member-token-expiry" name="expires_at" type="date" label={labels.expiry} labelClassName="block font-medium" className={FIELD_CLASS} />}
+                {() => <DateField id="member-token-expiry" name="expires_at" label={labels.expiry} labelClassName="block font-medium" className={FIELD_CLASS} />}
               </createForm.AppField>
             </div>
             <createForm.SubmitButton className="mt-4 min-h-11 w-full sm:w-auto">
@@ -405,7 +392,7 @@ function MemberTokensContent() {
         </div>
       </section>
 
-      <section aria-labelledby="member-token-update-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="member-token-update-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-update-title" className={headingSectionClass}>
             {labels.updateTitle}
@@ -416,21 +403,18 @@ function MemberTokensContent() {
             <input type="hidden" name="action" value="update" />
             <div className="mt-4">
               <updateForm.AppField name="memberId">
-                {(field) => ctx.blind ? (
-                  <field.TextField id="update-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
+                {() => ctx.blind ? (
+                  <NumberField id="update-member" name="member_id" min={1} required incrementLabel={labels.increase} decrementLabel={labels.decrease} label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
                 ) : (
-                  <field.NativeSelectField id="update-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className={FIELD_CLASS}>
-                    <option value="">{labels.selectMember}</option>
-                    {ctx.members.map((member) => (
-                      <option key={member.id} value={member.id}>{member.email}</option>
-                    ))}
-                  </field.NativeSelectField>
+                  <ComboboxField id="update-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className={FIELD_CLASS} items={[{ value: '', label: labels.selectMember }, ...ctx.members.map((member) => (
+                      ({ value: String(member.id), label: member.email })
+                    ))]} />
                 )}
               </updateForm.AppField>
             </div>
             <div className="mt-4">
               <updateForm.AppField name="tokenId">
-                {(field) => <field.TextField id="member-token-update-id" name="token_id" type="number" required label={labels.tokenId} labelClassName="block font-medium" className={FIELD_CLASS} />}
+                {(field) => <NumberField id="member-token-update-id" name="token_id" required incrementLabel={labels.increase} decrementLabel={labels.decrease} label={labels.tokenId} labelClassName="block font-medium" className={FIELD_CLASS} />}
               </updateForm.AppField>
             </div>
             <div className="mt-4">
@@ -445,7 +429,7 @@ function MemberTokensContent() {
         </div>
       </section>
 
-      <section aria-labelledby="member-token-revoke-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
+      <section aria-labelledby="member-token-revoke-title" className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="member-token-revoke-title" className={headingSectionClass}>
             {labels.revokeTitle}
@@ -456,21 +440,18 @@ function MemberTokensContent() {
             <input type="hidden" name="action" value="revoke" />
             <div className="mt-4">
               <revokeForm.AppField name="memberId">
-                {(field) => ctx.blind ? (
-                  <field.TextField id="revoke-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
+                {() => ctx.blind ? (
+                  <NumberField id="revoke-member" name="member_id" min={1} required incrementLabel={labels.increase} decrementLabel={labels.decrease} label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
                 ) : (
-                  <field.NativeSelectField id="revoke-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className={FIELD_CLASS}>
-                    <option value="">{labels.selectMember}</option>
-                    {ctx.members.map((member) => (
-                      <option key={member.id} value={member.id}>{member.email}</option>
-                    ))}
-                  </field.NativeSelectField>
+                  <ComboboxField id="revoke-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className={FIELD_CLASS} items={[{ value: '', label: labels.selectMember }, ...ctx.members.map((member) => (
+                      ({ value: String(member.id), label: member.email })
+                    ))]} />
                 )}
               </revokeForm.AppField>
             </div>
             <div className="mt-4">
               <revokeForm.AppField name="tokenId">
-                {(field) => <field.TextField id="member-token-revoke-id" name="token_id" type="number" required label={labels.tokenId} labelClassName="block font-medium" className={FIELD_CLASS} />}
+                {(field) => <NumberField id="member-token-revoke-id" name="token_id" required incrementLabel={labels.increase} decrementLabel={labels.decrease} label={labels.tokenId} labelClassName="block font-medium" className={FIELD_CLASS} />}
               </revokeForm.AppField>
             </div>
             <revokeForm.SubmitButton variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">

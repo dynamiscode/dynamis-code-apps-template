@@ -125,7 +125,7 @@ function WorkspaceDeletionPage() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
-  const confirmRef = useRef<HTMLInputElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
 
   const [confirmChecked, setConfirmChecked] = useState(false)
   const [date, setDate] = useState('')
@@ -274,7 +274,7 @@ interface DeletionPreviewProps {
   labels: Record<string, string>
   confirmChecked: boolean
   onConfirmChange: (checked: boolean) => void
-  confirmRef: React.RefObject<HTMLInputElement | null>
+  confirmRef: React.RefObject<HTMLButtonElement | null>
   date: string
   onDateChange: (value: string) => void
   busy: 'delete' | 'schedule' | 'cancel' | null

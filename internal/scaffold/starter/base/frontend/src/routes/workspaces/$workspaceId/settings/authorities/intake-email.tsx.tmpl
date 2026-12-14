@@ -1,6 +1,6 @@
 import { cardClass } from '../../../../../components/ui/card'
 import { alertVariants } from '../../../../../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../../components/ui/native-select'
+import { Combobox } from '../../../../../components/ui/combobox'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -258,22 +258,9 @@ function IntakeEmailAuthorityPage() {
           ) : (
             <form method="post" onSubmit={onSave} aria-busy={saving}>
               <label htmlFor="authority-token" className="mt-4 block font-medium">{labels.token}</label>
-              <ShadcnNativeSelect
-                id="authority-token"
-                name="token_id"
-                required
-                value={choice}
-                disabled={busy}
-                onChange={(event) => setChoice(event.target.value)}
-                aria-describedby={saveError ? 'intake-email-scopes-help intake-email-token-error' : 'intake-email-scopes-help'}
-                aria-invalid={saveError ? true : undefined}
-                className="mt-1 min-h-11 w-full max-w-md"
-              >
-                <option value="">{labels.choose}</option>
-                {context.tokens.map((token) => (
-                  <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
-                ))}
-              </ShadcnNativeSelect>
+              <Combobox id="authority-token" name="token_id" required value={choice} disabled={busy} onValueChange={(next) => setChoice((typeof next === 'string' ? next : ''))} aria-describedby={saveError ? 'intake-email-scopes-help intake-email-token-error' : 'intake-email-scopes-help'} aria-invalid={saveError ? true : undefined} className="mt-1 min-h-11 w-full max-w-md" items={[{ value: '', label: labels.choose }, ...context.tokens.map((token) => (
+                  ({ value: String(token.id), label: `${token.name} (${token.id})` })
+                ))]} />
               {saveError ? <p id="intake-email-token-error" className="mt-1 text-sm">{saveError}</p> : null}
               <div className="mt-6">
                 <button type="submit" disabled={busy || !choice} className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>

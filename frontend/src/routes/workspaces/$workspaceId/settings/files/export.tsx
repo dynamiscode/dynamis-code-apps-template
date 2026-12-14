@@ -6,12 +6,15 @@ import { createLabels, withCommonLabels, useLocale } from '../../../../../lib/lo
 import { z } from 'zod'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { filesExportOptions, type FilesExportView } from '../../../../../server/files-export'
-import { headingPageClass, textLinkClass } from '../../../../../lib/table-classes'
+import { PageHeader } from '../../../../../components/PageHeader'
+import { headingPageClass, pageStackClass, textLinkClass } from '../../../../../lib/table-classes'
+import { HubTabs } from '../../../../../components/HubTabs'
 
 const labels = withCommonLabels(
-  { title: 'Export files', help: 'Download each retained file version separately.', empty: 'No files to export.', version: 'Version', previous: 'Previous', next: 'Next', paging: 'File export pages', denied: 'File export is not available with your current permissions.', signedOut: 'Sign in to export files.', invalid: 'This page number is invalid.', unavailable: 'File export is unavailable. Try again later.',first: 'First page' },
-  { title: 'Exportar archivos', help: 'Descarga cada versión conservada por separado.', empty: 'No hay archivos para exportar.', version: 'Versión', previous: 'Anterior', next: 'Siguiente', paging: 'Páginas de exportación de archivos', denied: 'La exportación de archivos no está disponible con tus permisos actuales.', signedOut: 'Inicia sesión para exportar archivos.', invalid: 'El número de página no es válido.', unavailable: 'La exportación de archivos no está disponible. Inténtalo más tarde.',first: 'Primera página' },
+  { title: 'Export files', help: 'Download each retained file version separately.', empty: 'No files to export.', version: 'Version', previous: 'Previous', next: 'Next', paging: 'File export pages', denied: 'File export is not available with your current permissions.', signedOut: 'Sign in to export files.', invalid: 'This page number is invalid.', unavailable: 'File export is unavailable. Try again later.',first: 'First page', exportNav: 'Export', tabWorkspaceExport: 'Workspace export', tabFilesExport: 'Files export' },
+  { title: 'Exportar archivos', help: 'Descarga cada versión conservada por separado.', empty: 'No hay archivos para exportar.', version: 'Versión', previous: 'Anterior', next: 'Siguiente', paging: 'Páginas de exportación de archivos', denied: 'La exportación de archivos no está disponible con tus permisos actuales.', signedOut: 'Inicia sesión para exportar archivos.', invalid: 'El número de página no es válido.', unavailable: 'La exportación de archivos no está disponible. Inténtalo más tarde.',first: 'Primera página', exportNav: 'Exportación', tabWorkspaceExport: 'Exportación del espacio de trabajo', tabFilesExport: 'Exportación de archivos' },
 )
+
 
 // catch+prefault: missing -> '1' (key always present, as manual validator).
 // unknown+String() mirrors manual String(search.page) for null/bool/array/object.
@@ -64,11 +67,12 @@ function FilesExportResultView({ data, workspaceId }: { data: FilesExportView; w
   const t = labels[locale]
   const path = `/workspaces/${encodeURIComponent(workspaceId)}/settings/files/export`
   if (data.status !== 'ok') {
-    return <div><h1 className={headingPageClass}>{t.title}</h1><p role="alert" className="mt-4">{data.status === 'signed-out' ? t.signedOut : t[data.status]}</p>{data.status === 'signed-out' ? <Link className={textLinkClass} to="/">{t.home}</Link> : <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/files/export" params={{ workspaceId }}>{t.first}</Link>}</div>
+    return <div><h1 className={headingPageClass}>{t.title}</h1><HubTabs workspaceId={workspaceId} navLabel={t.exportNav} tabs={[{ to: '/workspaces/$workspaceId/settings/export', label: t.tabWorkspaceExport }, { to: '/workspaces/$workspaceId/settings/files/export', label: t.tabFilesExport, active: true }]} /><p role="alert" className="mt-4">{data.status === 'signed-out' ? t.signedOut : t[data.status]}</p>{data.status === 'signed-out' ? <Link className={textLinkClass} to="/">{t.home}</Link> : <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/files/export" params={{ workspaceId }}>{t.first}</Link>}</div>
   }
   const { files, page, total } = data.page
-  return <div className="flex flex-col gap-6">
-    <header><h1 className={headingPageClass}>{t.title}</h1><p className="mt-2">{t.help}</p></header>
+  return <div className={pageStackClass}>
+    <PageHeader title={t.title} description={t.help} />
+    <HubTabs workspaceId={workspaceId} navLabel={t.exportNav} tabs={[{ to: '/workspaces/$workspaceId/settings/export', label: t.tabWorkspaceExport }, { to: '/workspaces/$workspaceId/settings/files/export', label: t.tabFilesExport, active: true }]} />
     {files.length === 0 ? <p>{t.empty}</p> : <ul className="flex flex-col gap-3">{files.map(file => <li key={file.id}><a className="cursor-pointer underline break-all" href={`${path}/${encodeURIComponent(file.id)}/download`}>{file.originalName} — {t.version} {file.versionNumber}</a></li>)}</ul>}
     {(page > 1 || page * 50 < total) && <nav aria-label={t.paging} className="flex flex-wrap gap-3">
       {page > 1 && <Link className={buttonVariants({ variant: 'outline',  })} to="/workspaces/$workspaceId/settings/files/export" params={{ workspaceId }} search={{ page: String(page - 1) }}>{t.previous}</Link>}

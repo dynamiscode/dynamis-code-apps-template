@@ -1,6 +1,7 @@
 import { alertVariants } from '../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../components/ui/native-select'
+import { Select as ShadcnSelect } from '../components/ui/select'
 import { Input as ShadcnInput } from '../components/ui/input'
+import { PasswordInput } from '../components/ui/password-input'
 import { buttonVariants } from '../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -105,7 +106,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
     }
     return true
   }
-  const fieldRefs = useRef<Record<string, HTMLInputElement | HTMLSelectElement | null>>({})
+  const fieldRefs = useRef<Record<string, HTMLInputElement | HTMLButtonElement | null>>({})
 
   const focusField = (name: keyof FieldErrors) => {
     fieldRefs.current[name]?.focus()
@@ -215,23 +216,20 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
             <>
               <div className="mt-4">
                 <label htmlFor="setup-token-format" className="mb-1 block font-medium">Setup token format</label>
-                <ShadcnNativeSelect
+                <ShadcnSelect
                   id="setup-token-format"
                   name="setupTokenFormat"
                   className="w-full"
                   ref={(el) => { fieldRefs.current.setupTokenFormat = el }}
                   defaultValue="plain"
-                >
-                  <option value="plain">Plain text</option>
-                  <option value="base64">Base64 (for exact bytes, including line breaks)</option>
-                </ShadcnNativeSelect>
+                  items={[{ value: 'plain', label: 'Plain text' }, { value: 'base64', label: 'Base64 (for exact bytes, including line breaks)' }]}
+                />
               </div>
               <div className="mt-4">
                 <label htmlFor="setup-token" className="mb-1 block font-medium">Setup token</label>
-                <ShadcnInput
+                <PasswordInput
                   id="setup-token"
                   name="setupToken"
-                  type="password"
                   required
                   maxLength={4096}
                   autoComplete="off"
@@ -262,10 +260,9 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           </div>
           <div className="mt-4">
             <label htmlFor="password" className="mb-1 block font-medium">Password</label>
-            <ShadcnInput
+            <PasswordInput
               id="password"
               name="password"
-              type="password"
               required
               maxLength={1024}
               autoComplete="new-password"
@@ -279,10 +276,9 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           </div>
           <div className="mt-4">
             <label htmlFor="password-confirmation" className="mb-1 block font-medium">Confirm password</label>
-            <ShadcnInput
+            <PasswordInput
               id="password-confirmation"
               name="passwordConfirmation"
-              type="password"
               required
               maxLength={1024}
               autoComplete="new-password"
@@ -314,10 +310,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           </div>
           <div className="mt-4">
             <label htmlFor="workspace-locale" className="mb-1 block font-medium">Workspace language</label>
-            <ShadcnNativeSelect id="workspace-locale" name="workspaceLocale" className="w-full" defaultValue="en">
-              <option value="en">English</option>
-              <option value="es">Spanish</option>
-            </ShadcnNativeSelect>
+            <ShadcnSelect id="workspace-locale" name="workspaceLocale" className="w-full" defaultValue="en" items={[{ value: 'en', label: 'English' }, { value: 'es', label: 'Spanish' }]} />
             <p className="mt-1 text-sm">The workspace language preference is optional and can be changed later.</p>
           </div>
         </fieldset>

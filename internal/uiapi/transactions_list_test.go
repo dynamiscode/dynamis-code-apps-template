@@ -3,6 +3,7 @@ package uiapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
 
@@ -134,6 +136,7 @@ type txnCtxJSON struct {
 		RefundCount int    `json:"refundCount"`
 		CanVoid     bool   `json:"canVoid"`
 		CanUpdate   bool   `json:"canUpdate"`
+		CreatedBy   int64  `json:"createdBy"`
 	} `json:"entries"`
 	Detail *struct {
 		ID   string `json:"id"`
@@ -148,6 +151,346 @@ type txnCtxJSON struct {
 		Code    string `json:"code"`
 		Default bool   `json:"default"`
 	} `json:"currencies"`
+}
+
+func TestTransactionsListScopedControls(t *testing.T) {
+	f := newClientsListFixture(t)
+	ctx := context.Background()
+	svc := transactions.NewService(f.db, f.service)
+	owner, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := svc.Create(ctx, owner, f.owner.WorkspaceID, transactions.Input{Description: "Own", Direction: "in", AmountMinor: 100, Currency: "USD", PaymentMethod: "cash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := svc.Create(ctx, owner, f.owner.WorkspaceID, transactions.Input{Description: "Other", Direction: "out", AmountMinor: 200, Currency: "USD", PaymentMethod: "cash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var userID, memberID int64
+	if err := f.db.QueryRow(`SELECT u.id, m.id FROM users u JOIN workspace_members m ON m.user_id = u.id WHERE u.email = ? AND m.workspace_id = ?`, "viewer@example.com", f.owner.WorkspaceID).Scan(&userID, &memberID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE transactions_entries SET created_by = ? WHERE id = ?`, userID, own.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'txn-controls', 1, 'Transaction controls', '[]', '[{"Permission":"transactions:read"},{"Permission":"transactions:update","Conditions":["created_by_current_member"]},{"Permission":"transactions:void","Conditions":["created_by_current_member"]}]')`, f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'txn-controls')`, f.owner.WorkspaceID, memberID); err != nil {
+		t.Fatal(err)
+	}
+	f.handler = New(f.service, "service-secret", "https://app.example", WithTransactions(svc, nil))
+	rec := f.request(fmt.Sprintf("/workspaces/%d/transactions", f.owner.WorkspaceID), f.viewer)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
+	}
+	var got txnCtxJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Entries) != 2 {
+		t.Fatalf("entries: %s", rec.Body.String())
+	}
+	for _, entry := range got.Entries {
+		want := entry.Description == "Own"
+		if entry.CanUpdate != want || entry.CanVoid != want || entry.CreatedBy != 0 {
+			t.Fatalf("controls for %s: update=%v void=%v createdBy=%d, want %v and redacted creator", entry.Description, entry.CanUpdate, entry.CanVoid, entry.CreatedBy, want)
+		}
+	}
+	viewer, err := f.service.AuthenticateSessionForWorkspace(ctx, f.viewer, f.owner.WorkspaceID, "transactions:read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, viewer, f.owner.WorkspaceID, other.ID, transactions.UpdateInput{ExpectedRevision: other.Revision, Field: "description", Value: "Denied", Kind: "non_refund"}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("other update: %v", err)
+	}
+	if _, err := svc.Void(ctx, viewer, f.owner.WorkspaceID, other.ID, "Denied", "non_refund"); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("other void: %v", err)
+	}
+	var description string
+	var voided bool
+	if err := f.db.QueryRow(`SELECT description, voided_at IS NOT NULL FROM transactions_entries WHERE id = ?`, other.ID).Scan(&description, &voided); err != nil || description != "Other" || voided {
+		t.Fatalf("other entry changed: description=%q voided=%v error=%v", description, voided, err)
+	}
+}
+
+func TestTransactionsCreateOnlyRequiresMFA(t *testing.T) {
+	f := newClientsListFixture(t)
+	ctx := context.Background()
+	service, err := identity.NewServiceWithMFA(f.db, config.SQLite, identity.MFAConfig{
+		Enabled: true, EncryptionKey: []byte("01234567890123456789012345678901"),
+		RelyingPartyID: "localhost", Origins: []string{"http://localhost:8080"},
+		DisplayName: "Dynamis Code", RequireForAdmins: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workspaceID, memberID int64
+	if err := f.db.QueryRow(`INSERT INTO workspaces (name, locale, created_at) VALUES ('Create only', 'en', '2026-01-01') RETURNING id`).Scan(&workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.QueryRow(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, '2026-01-01') RETURNING id`, workspaceID, f.owner.UserID, identity.Member).Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'create-only', 1, 'Create only', '[]', '[{"Permission":"transactions:create"}]')`, workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'create-only')`, workspaceID, memberID); err != nil {
+		t.Fatal(err)
+	}
+	f.handler = New(service, "service-secret", "https://app.example", WithTransactions(transactions.NewService(f.db, service), nil))
+	path := fmt.Sprintf("/workspaces/%d/transactions", workspaceID)
+	assertMode := func(secret string) {
+		t.Helper()
+		rec := f.request(path, secret)
+		var got txnCtxJSON
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Mode != "create-only" || !got.CanCreate {
+			t.Fatalf("create-only response: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	assertMode(f.secret)
+	session, err := service.AuthenticateSession(ctx, f.secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollment, err := service.BeginTOTPEnrollment(ctx, f.owner.UserID, session.ID, "owner-long-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CompleteTOTPEnrollment(ctx, session.ID, enrollment.Challenge, totpCode(enrollment.Secret, time.Now()), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.request(path, f.secret)
+	if rec.Code != http.StatusForbidden || decodeJSON(t, rec)["code"] != "mfa-required" {
+		t.Fatalf("password-only response: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = f.request(path, f.outsider)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("outsider response: %d %s", rec.Code, rec.Body.String())
+	}
+	mfaSession, err := service.CreateMFASession(ctx, f.owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertMode(mfaSession.Secret)
+}
+
+func TestTransactionMutationsRequireMFA(t *testing.T) {
+	f := newClientsListFixture(t)
+	ctx := context.Background()
+	service, err := identity.NewServiceWithMFA(f.db, config.SQLite, identity.MFAConfig{
+		Enabled: true, EncryptionKey: []byte("01234567890123456789012345678901"),
+		RelyingPartyID: "localhost", Origins: []string{"http://localhost:8080"},
+		DisplayName: "Dynamis Code", RequireForAdmins: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := service.CreateSession(ctx, f.owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, "transactions:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := transactions.NewService(f.db, service)
+	entry, err := svc.Create(ctx, actor, f.owner.WorkspaceID, transactions.Input{Description: "Original", Direction: "out", AmountMinor: 100, Currency: "USD", PaymentMethod: "cash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO mfa_totp (user_id, encrypted_secret, created_at, updated_at) VALUES (?, 'test', '2026-01-01', '2026-01-01')`, f.owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	handler := New(service, "service-secret", "https://app.example", WithTransactions(svc, nil))
+	requests := txnListFixture{handler: handler, owner: f.owner}
+	entryPath := requests.path("/" + entry.ID.String())
+	actions := []struct {
+		path, body string
+		success    int
+	}{
+		{requests.path(""), `{"description":"Created","direction":"out","amount":"1","currency":"USD","paymentMethod":"cash"}`, http.StatusCreated},
+		{entryPath + "/update-field", `{"version":1,"field":"note","value":"updated","kind":"non_refund"}`, http.StatusOK},
+		{entryPath + "/void", `{"reason":"mistake","kind":"non_refund","confirm":true}`, http.StatusOK},
+	}
+	for _, action := range actions {
+		rec := requests.request(http.MethodPost, action.path, action.body, session.Secret, session.CSRFSecret)
+		if rec.Code != http.StatusForbidden || decodeJSON(t, rec)["code"] != "mfa-required" {
+			t.Fatalf("pre-MFA %s: %d %s", action.path, rec.Code, rec.Body.String())
+		}
+	}
+	var count int
+	var note string
+	var voided bool
+	if err := f.db.QueryRow(`SELECT COUNT(*) FROM transactions_entries WHERE workspace_id = ?`, f.owner.WorkspaceID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("pre-MFA count: %d %v", count, err)
+	}
+	if err := f.db.QueryRow(`SELECT note, voided_at IS NOT NULL FROM transactions_entries WHERE id = ?`, entry.ID).Scan(&note, &voided); err != nil || note != "" || voided {
+		t.Fatalf("pre-MFA entry: note=%q voided=%v error=%v", note, voided, err)
+	}
+	mfaSession, err := service.CreateMFASession(ctx, f.owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range actions {
+		rec := requests.request(http.MethodPost, action.path, action.body, mfaSession.Secret, mfaSession.CSRFSecret)
+		if rec.Code != action.success {
+			t.Fatalf("MFA %s: %d %s", action.path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestTransactionsListScopedFacets(t *testing.T) {
+	testTransactionsListScopedFacets(t, newClientsListFixture(t), config.SQLite)
+}
+
+func testTransactionsListScopedFacets(t *testing.T, f clientsListFixture, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	svc := transactions.NewService(f.db, f.service)
+	actor, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible, err := svc.Create(ctx, actor, f.owner.WorkspaceID, transactions.Input{Description: "Visible transaction", Direction: "in", AmountMinor: 100, Currency: "USD", PaymentMethod: "cash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, actor, f.owner.WorkspaceID, transactions.Input{Description: "Hidden transaction", Direction: "out", AmountMinor: 900, Currency: "USD", PaymentMethod: "transfer"}); err != nil {
+		t.Fatal(err)
+	}
+	var userID, memberID int64
+	if err := f.db.QueryRow(database.Rebind(driver, `SELECT u.id, m.id FROM users u JOIN workspace_members m ON m.user_id = u.id WHERE u.email = ? AND m.workspace_id = ?`), "viewer@example.com", f.owner.WorkspaceID).Scan(&userID, &memberID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(database.Rebind(driver, `UPDATE transactions_entries SET created_by = ? WHERE id = ?`), userID, visible.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(database.Rebind(driver, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'txn-scope', 1, 'Transaction scope', '[]', '[{"Permission":"currencies:read"},{"Permission":"transactions:read","Conditions":["created_by_current_member"]}]')`), f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(database.Rebind(driver, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'txn-scope')`), f.owner.WorkspaceID, memberID); err != nil {
+		t.Fatal(err)
+	}
+	f.handler = New(f.service, "service-secret", "https://app.example", WithTransactions(svc, nil))
+	rec := f.request(fmt.Sprintf("/workspaces/%d/transactions?direction=out", f.owner.WorkspaceID), f.viewer)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("scoped list: %d %s", rec.Code, rec.Body.String())
+	}
+	var got txnCtxJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Total != 0 || len(got.Entries) != 0 || len(got.Summary) != 0 || facetCountOf(got.Facets["direction"], "in") != 1 || facetCountOf(got.Facets["direction"], "out") != 0 || strings.Contains(rec.Body.String(), "Hidden transaction") {
+		t.Fatalf("scoped filtered list = %s", rec.Body.String())
+	}
+	rec = f.request(fmt.Sprintf("/workspaces/%d/transactions", f.owner.WorkspaceID), f.viewer)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("scoped list: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Total != 1 || len(got.Entries) != 1 || got.Entries[0].Description != "Visible transaction" || len(got.Summary) != 1 || got.Summary[0].AmountMinor != 100 || got.CanCreate {
+		t.Fatalf("scoped list = %s", rec.Body.String())
+	}
+}
+
+func TestTransactionsRelatedFieldsMaskedOrMissing(t *testing.T) {
+	f := newClientsListFixture(t)
+	ctx := context.Background()
+	svc := transactions.NewService(f.db, f.service)
+	actor, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := f.clients.Create(ctx, actor, f.owner.WorkspaceID, clients.Input{DisplayName: "Private client"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	category, err := svc.ChangeCategory(ctx, actor, f.owner.WorkspaceID, 0, "Private category", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := transactions.Input{Description: "Linked", Direction: "out", AmountMinor: 100, Currency: "USD", PaymentMethod: "cash", ClientID: &client.ID, CategoryID: &category.ID}
+	linked, err := svc.Create(ctx, actor, f.owner.WorkspaceID, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.Description, input.ClientID, input.CategoryID = "Missing", nil, nil
+	missing, err := svc.Create(ctx, actor, f.owner.WorkspaceID, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var memberID int64
+	if err := f.db.QueryRow(`SELECT m.id FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE u.email = ? AND m.workspace_id = ?`, "viewer@example.com", f.owner.WorkspaceID).Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'transaction-reader', 1, 'Transaction reader', '[]', '[{"Permission":"transactions:read"}]')`, f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, 'transaction-reader')`, f.owner.WorkspaceID, memberID); err != nil {
+		t.Fatal(err)
+	}
+	f.handler = New(f.service, "service-secret", "https://app.example", WithTransactions(svc, f.clients))
+	type relatedFields struct {
+		ClientID     string `json:"clientId"`
+		ClientName   string `json:"clientName"`
+		CategoryID   string `json:"categoryId"`
+		CategoryName string `json:"categoryName"`
+	}
+	type entry struct {
+		Description string `json:"description"`
+		relatedFields
+	}
+	for _, tc := range []struct {
+		name   string
+		secret string
+		linked relatedFields
+	}{
+		{"owner", f.secret, relatedFields{client.ID.String(), "Private client", category.ID.String(), "Private category"}},
+		{"reader without related permissions", f.viewer, relatedFields{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, selected := range []struct {
+				id   transactions.EntryID
+				want relatedFields
+			}{{linked.ID, tc.linked}, {missing.ID, relatedFields{}}} {
+				path := fmt.Sprintf("/workspaces/%d/transactions?details=%s", f.owner.WorkspaceID, selected.id.String())
+				rec := f.request(path, tc.secret)
+				if rec.Code != http.StatusOK {
+					t.Fatalf("transactions: %d %s", rec.Code, rec.Body.String())
+				}
+				var result struct {
+					Entries []entry `json:"entries"`
+					Detail  *entry  `json:"detail"`
+				}
+				if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+					t.Fatal(err)
+				}
+				if result.Detail == nil || result.Detail.relatedFields != selected.want {
+					t.Fatalf("detail = %+v, want related fields %+v", result.Detail, selected.want)
+				}
+				if len(result.Entries) != 2 {
+					t.Fatalf("entries = %+v", result.Entries)
+				}
+				for _, row := range result.Entries {
+					want := relatedFields{}
+					if row.Description == "Linked" {
+						want = tc.linked
+					} else if row.Description != "Missing" {
+						t.Fatalf("unexpected transaction: %+v", row)
+					}
+					if row.relatedFields != want {
+						t.Fatalf("%s related fields = %+v, want %+v", row.Description, row.relatedFields, want)
+					}
+				}
+			}
+		})
+	}
 }
 
 func TestTransactionsListSearchFilterPageAndDetail(t *testing.T) {

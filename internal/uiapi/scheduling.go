@@ -56,6 +56,57 @@ type schedulingClientsService interface {
 	SetEngagement(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, booking catalogscheduling.BookingID, link *engagement.ID) error
 }
 
+type nextBookingService interface {
+	NextBooking(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, now time.Time) (*catalogscheduling.NextBooking, error)
+}
+
+type nextBookingJSON struct {
+	Title           string `json:"title"`
+	StartInput      string `json:"startInput"`
+	EndLabel        string `json:"endLabel"`
+	ResourceName    string `json:"resourceName"`
+	EngagementLabel string `json:"engagementLabel,omitempty"`
+}
+
+func (h *Handler) schedulingNextBooking(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseCatalogWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.schedulingActor(w, r, session, workspaceID, permissionBookingsRead)
+	if !ok {
+		return
+	}
+	service, ok := h.schedulingBookings.(nextBookingService)
+	if h.schedulingClients != nil {
+		service, ok = h.schedulingClients.(nextBookingService)
+	}
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	booking, err := service.NextBooking(r.Context(), principal, workspaceID, time.Now())
+	if err != nil {
+		h.schedulingProblem(w, r, err)
+		return
+	}
+	var result *nextBookingJSON
+	if booking != nil {
+		result = &nextBookingJSON{
+			Title: booking.EntryName, StartInput: booking.Start.Format("2006-01-02T15:04"),
+			EndLabel: booking.End.Format("15:04"), ResourceName: booking.ResourceName,
+			EngagementLabel: booking.EngagementLabel,
+		}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Booking *nextBookingJSON `json:"booking"`
+	}{Booking: result})
+}
+
 type schedulingCatalogService interface {
 	List(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, includeArchived bool) ([]catalog.Entry, error)
 }

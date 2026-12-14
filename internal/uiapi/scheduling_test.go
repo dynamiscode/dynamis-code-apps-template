@@ -152,6 +152,86 @@ func (f schedulingFixture) context(t *testing.T, secret string, workspaceID ...i
 	return body
 }
 
+func TestSchedulingNextBooking(t *testing.T) {
+	f := newSchedulingFixture(t)
+	ctx := context.Background()
+	path := f.path("/next-booking")
+
+	if rec := f.request(http.MethodGet, path, "", "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("next booking without session = %d, want 401", rec.Code)
+	}
+
+	actor, err := f.auth.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := f.auth.CreateWorkspace(ctx, actor, identity.WorkspaceCreateInput{Name: "Child"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resources := scheduling.NewService(f.db, f.auth)
+	resource, err := resources.Create(ctx, actor, f.owner.WorkspaceID, "Chair", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resources.SetTimeZone(ctx, actor, f.owner.WorkspaceID, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	var entryID int64
+	if err := f.db.QueryRowContext(ctx, `SELECT id FROM catalog_entries WHERE workspace_id = ? AND name = ?`, f.owner.WorkspaceID, "Consult").Scan(&entryID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'booked')`,
+		f.owner.WorkspaceID, resource.ID, entryID, "2099-01-01T10:00:00.000000000Z", "2099-01-01T11:00:00.000000000Z"); err != nil {
+		t.Fatal(err)
+	}
+
+	type bookingResult struct {
+		Title        string `json:"title"`
+		StartInput   string `json:"startInput"`
+		EndLabel     string `json:"endLabel"`
+		ResourceName string `json:"resourceName"`
+	}
+	checkBooking := func(workspace identity.WorkspaceID, secret string, want *bookingResult) {
+		t.Helper()
+		rec := f.request(http.MethodGet, f.path("/next-booking", workspace), "", secret, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("next booking = %d (%s), want 200", rec.Code, rec.Body.String())
+		}
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		raw, ok := body["booking"]
+		if !ok {
+			t.Fatalf("missing booking field: %s", rec.Body.String())
+		}
+		var booking *bookingResult
+		if err := json.Unmarshal(raw, &booking); err != nil {
+			t.Fatal(err)
+		}
+		if (booking == nil) != (want == nil) || (want != nil && *booking != *want) {
+			t.Fatalf("next booking = %+v, want %+v", booking, want)
+		}
+	}
+	checkBooking(f.owner.WorkspaceID, f.secret, &bookingResult{
+		Title: "Consult", StartInput: "2099-01-01T10:00", EndLabel: "11:00", ResourceName: "Chair",
+	})
+	checkBooking(f.owner.WorkspaceID, f.viewerSecret, &bookingResult{
+		StartInput: "2099-01-01T10:00", EndLabel: "11:00", ResourceName: "Chair",
+	})
+	checkBooking(child, f.secret, nil)
+	if rec := f.request(http.MethodGet, f.path("/next-booking", child), "", f.viewerSecret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("next booking in another workspace = %d, want 403", rec.Code)
+	}
+	if _, err := f.db.ExecContext(ctx, `UPDATE workspace_roles SET grants = '[]' WHERE workspace_id = ? AND id = 'schedule-reader'`, f.owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := f.request(http.MethodGet, path, "", f.viewerSecret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("next booking without permission = %d, want 403", rec.Code)
+	}
+}
+
 func TestSchedulingContextBookingRulesAndReadOnly(t *testing.T) {
 	f := newSchedulingFixture(t)
 
