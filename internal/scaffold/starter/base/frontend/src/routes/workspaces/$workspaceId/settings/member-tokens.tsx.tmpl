@@ -1,8 +1,10 @@
 import { cardClass } from '../../../../components/ui/card'
 import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Combobox } from '../../../../components/ui/combobox'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { DateInput } from '../../../../components/ui/date-input'
+import { NumberInput } from '../../../../components/ui/number-input'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
@@ -52,7 +54,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     revoke: 'Revoke token',
     member: 'Member',
     selectMember: 'Select a member',
-    memberId: 'Member ID',
+    memberId: 'Member ID', increase: 'Increase', decrease: 'Decrease',
     notFound: 'The requested member was not found.',
   },
   es: {
@@ -91,7 +93,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     revoke: 'Revocar token',
     member: 'Miembro',
     selectMember: 'Selecciona un miembro',
-    memberId: 'ID del miembro',
+    memberId: 'ID del miembro', increase: 'Aumentar', decrease: 'Reducir',
     notFound: 'No se encontró al miembro solicitado.',
   },
 }
@@ -266,12 +268,13 @@ function MemberTokensPage() {
         <label htmlFor={id} className="block font-medium">
           {labels.memberId}
         </label>
-        <ShadcnInput
+        <NumberInput
           id={id}
           name="member_id"
-          type="number"
           min={1}
           required
+          incrementLabel={labels.increase}
+          decrementLabel={labels.decrease}
           className="mt-1 min-h-11 w-full max-w-md"
         />
       </div>
@@ -280,20 +283,9 @@ function MemberTokensPage() {
         <label htmlFor={id} className="block font-medium">
           {labels.member}
         </label>
-        <ShadcnNativeSelect
-          id={id}
-          name="member_id"
-          required
-          defaultValue={String(ctx.selectedMemberId || '')}
-          className="mt-1 min-h-11 w-full max-w-md"
-        >
-          <option value="">{labels.selectMember}</option>
-          {ctx.members.map((member) => (
-            <option key={member.id} value={member.id}>
-              {member.email}
-            </option>
-          ))}
-        </ShadcnNativeSelect>
+        <Combobox id={id} name="member_id" required defaultValue={String(ctx.selectedMemberId || '')} className="mt-1 min-h-11 w-full max-w-md" items={[{ value: '', label: labels.selectMember }, ...ctx.members.map((member) => (
+            ({ value: String(member.id), label: member.email })
+          ))]} />
       </div>
     )
 
@@ -304,17 +296,35 @@ function MemberTokensPage() {
     attrs: { type?: string; required?: boolean; maxLength?: number },
   ) => (
     <div className="mt-4">
-      <label htmlFor={id} className="block font-medium">
+      <label htmlFor={id} id={`${id}-label`} className="block font-medium">
         {label}
       </label>
-      <ShadcnInput
-        id={id}
-        name={name}
-        type={attrs.type ?? 'text'}
-        required={attrs.required}
-        maxLength={attrs.maxLength}
-        className="mt-1 min-h-11 w-full max-w-md"
-      />
+      {attrs.type === 'number' ? (
+        <NumberInput
+          id={id}
+          name={name}
+          required={attrs.required}
+          incrementLabel={labels.increase}
+          decrementLabel={labels.decrease}
+          className="mt-1 min-h-11 w-full max-w-md"
+        />
+      ) : attrs.type === 'date' ? (
+        <DateInput
+          id={id}
+          name={name}
+          aria-labelledby={`${id}-label`}
+          className="mt-1 min-h-11 w-full max-w-md"
+        />
+      ) : (
+        <ShadcnInput
+          id={id}
+          name={name}
+          type="text"
+          required={attrs.required}
+          maxLength={attrs.maxLength}
+          className="mt-1 min-h-11 w-full max-w-md"
+        />
+      )}
     </div>
   )
 

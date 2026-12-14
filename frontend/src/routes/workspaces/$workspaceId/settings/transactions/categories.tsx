@@ -1,5 +1,6 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { Button } from '../../../../../components/ui/button'
+import { Collapsible } from '../../../../../components/ui/collapsible'
 import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
@@ -120,6 +121,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   const [errorTarget, setErrorTarget] = useState('')
   const [saved, setSaved] = useState(false)
   const [confirmArchiveId, setConfirmArchiveId] = useState('')
+  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
   const context = data.status === 'ok' ? data : null
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
@@ -339,8 +341,13 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
                     {item.archived ? (
                       <span>{item.name} ({labels.archived})</span>
                     ) : editable ? (
-                      <details open={failed || undefined}>
-                        <summary className="min-h-11 cursor-pointer">{item.name}</summary>
+                      <Collapsible
+                        open={openOverrides[item.id] ?? failed}
+                        onOpenChange={(next) => setOpenOverrides((current) => ({ ...current, [item.id]: next }))}
+                        trigger={item.name}
+                        // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+                        triggerClassName="min-h-11 cursor-pointer font-normal hover:bg-transparent [&>svg:last-child]:hidden"
+                      >
                         <CategoryEditForm
                           item={item}
                           labels={labels}
@@ -356,8 +363,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
                           onToggleConfirm={() => setConfirmArchiveId(confirmArchiveId === item.id ? '' : item.id)}
                           onCancelConfirm={() => setConfirmArchiveId('')}
                         />
-                        {context.canArchive ? <noscript><details><summary>{labels.archive}</summary><p>{labels.archiveConfirm}</p><form method="post"><CsrfHidden token={csrf} /><input type="hidden" name="id" value={item.id} /><button name="action" value="archive">{labels.confirm}</button></form></details></noscript> : null}
-                      </details>
+                      </Collapsible>
                     ) : (
                       <span>{item.name}</span>
                     )}

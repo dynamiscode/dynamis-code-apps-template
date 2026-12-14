@@ -1,6 +1,7 @@
 import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Collapsible } from '../../../../components/ui/collapsible'
 import { Input } from '../../../../components/ui/input'
-import { NativeSelect } from '../../../../components/ui/native-select'
+import { Select } from '../../../../components/ui/select'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
@@ -169,6 +170,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   const [quickClientOpen, setQuickClientOpen] = useState(false)
   const [quickClientName, setQuickClientName] = useState('')
   const [quickClientError, setQuickClientError] = useState<string | null>(null)
+  const [advancedOverride, setAdvancedOverride] = useState<boolean | null>(null)
   const [quickBusy, setQuickBusy] = useState(false)
   const quickClientNameRef = useRef<HTMLInputElement>(null)
 
@@ -250,7 +252,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   }, [blocker.status])
 
   useEffect(() => { setEnhanced(true) }, [])
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => { if (error) { setAdvancedOverride(null); errorRef.current?.focus() } }, [error])
   useEffect(() => { if (confirmDiscard) keepRef.current?.focus() }, [confirmDiscard])
   useEffect(() => { if (quickClientOpen) quickClientNameRef.current?.focus() }, [quickClientOpen])
 
@@ -411,7 +413,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
     selectedClient && selectedClient.id === clientId && !picker.clients.some((c) => c.id === clientId)
       ? selectedClient
       : null
-  const advancedOpen = Boolean(error || notesValue || fieldErrors.notes)
+  const advancedOpen = advancedOverride ?? Boolean(error || notesValue || fieldErrors.notes)
 
   return (
     <div className={pageStackClass}>
@@ -505,23 +507,9 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
               <label htmlFor="engagement-client" className={formLabelClass}>{labels.client}</label>
               <form.AppField name="clientId">
                 {(field) => (
-                  <NativeSelect
-                    id="engagement-client" name="client" required
-                    value={field.state.value} disabled={busy || pickerBusy}
-                    aria-invalid={fieldErrors.client ? true : undefined}
-                    aria-describedby="engagement-create-requirements engagement-client-error"
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    onBlur={field.handleBlur}
-                    className={FIELD_CLASS}
-                  >
-                    <option value="">{labels.chooseClient}</option>
-                    {selectedOption ? (
-                      <option value={selectedOption.id}>{selectedOption.displayName}</option>
-                    ) : null}
-                    {picker.clients.map((client) => (
-                      <option key={client.id} value={client.id}>{client.displayName}</option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="engagement-client" name="client" required value={field.state.value} disabled={busy || pickerBusy} aria-invalid={fieldErrors.client ? true : undefined} aria-describedby="engagement-create-requirements engagement-client-error" onValueChange={(next) => field.handleChange((typeof next === 'string' ? next : ''))} onBlur={field.handleBlur} className={FIELD_CLASS} items={[{ value: '', label: labels.chooseClient }, ...(selectedOption ? [{ value: String(selectedOption.id), label: selectedOption.displayName }] : []), ...picker.clients.map((client) => (
+                      ({ value: String(client.id), label: client.displayName })
+                    ))]} />
                 )}
               </form.AppField>
               <p id="engagement-client-error" className={formErrorClass}>
@@ -565,7 +553,6 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
                 >
                   {labels.search}
                 </Button>
-                <noscript><Button type="submit" name="intent" value="search" variant="outline" className="min-h-11">{labels.search}</Button></noscript>
                 {pickerBusy ? (
                   <span id="engagement-client-search-loading" role="status" className="text-sm">{labels.loading}</span>
                 ) : null}
@@ -588,10 +575,6 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
                       {labels.nextPage}
                     </Button>
                   ) : null}
-                  <noscript>
-                    {hasPrev ? <Button type="submit" name="intent" value="previous" variant="outline" size="sm" className="min-h-11">{labels.previousPage}</Button> : null}
-                    {hasNext ? <Button type="submit" name="intent" value="next" variant="outline" size="sm" className="min-h-11">{labels.nextPage}</Button> : null}
-                  </noscript>
                 </nav>
               ) : null}
               <div className="mt-3">
@@ -601,11 +584,6 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
                 >
                   {labels.newClient}
                 </Button>
-                {picker.clients.length > 0 || selectedOption ? (
-                  <noscript>
-                    <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${workspacePath}/clients/new`}>{labels.newClient}</a>
-                  </noscript>
-                ) : null}
               </div>
               {quickClientOpen ? (
                 <div className="mt-3">
@@ -618,6 +596,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
                       aria-invalid={quickClientError ? true : undefined}
                       aria-describedby={quickClientError ? 'engagement-quick-client-error' : undefined}
                       onChange={(event) => setQuickClientName(event.target.value)}
+                      // shortcut: Enter handler kept (SDK-117) — a nested <form> is invalid inside the engagement form this inline panel must sit in; drop when quick-create moves out (Dialog/Combobox adoption).
                       onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void onQuickCreateClient() } }}
                       className={FIELD_CLASS}
                     />
@@ -642,20 +621,9 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
               <label htmlFor="engagement-stage" className={formLabelClass}>{labels.stage}</label>
               <form.AppField name="stageId">
                 {(field) => (
-                  <NativeSelect
-                    id="engagement-stage" name="stage" required
-                    value={field.state.value} disabled={busy}
-                    aria-invalid={fieldErrors.stage ? true : undefined}
-                    aria-describedby={fieldErrors.stage ? 'engagement-stage-error' : undefined}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    onBlur={field.handleBlur}
-                    className={FIELD_CLASS}
-                  >
-                    <option value="">{labels.selectStage}</option>
-                    {stages.map((stage) => (
-                      <option key={stage.id} value={stage.id}>{stage.name}</option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="engagement-stage" name="stage" required value={field.state.value} disabled={busy} aria-invalid={fieldErrors.stage ? true : undefined} aria-describedby={fieldErrors.stage ? 'engagement-stage-error' : undefined} onValueChange={(next) => field.handleChange((typeof next === 'string' ? next : ''))} onBlur={field.handleBlur} className={FIELD_CLASS} items={[{ value: '', label: labels.selectStage }, ...stages.map((stage) => (
+                      ({ value: String(stage.id), label: stage.name })
+                    ))]} />
                 )}
               </form.AppField>
               {fieldErrors.stage ? (
@@ -663,9 +631,15 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
               ) : null}
             </div>
 
-            <details open={advancedOpen || undefined}>
-              <summary className="cursor-pointer font-medium">{labels.advanced}</summary>
-              <div className={`mt-3 ${formFieldClass}`}>
+            <Collapsible
+              open={advancedOpen}
+              onOpenChange={setAdvancedOverride}
+              trigger={labels.advanced}
+              // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+              triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
+              panelClassName="mt-3"
+            >
+              <div className={formFieldClass}>
                 <label htmlFor="engagement-notes" className={formLabelClass}>
                   {labels.notes} {labels.optional}
                 </label>
@@ -686,7 +660,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
                   <p id="engagement-notes-error" className={formErrorClass}>{fieldErrors.notes}</p>
                 ) : null}
               </div>
-            </details>
+            </Collapsible>
 
             <p id="engagement-create-requirements">{labels.requirements}</p>
             <div className="flex flex-wrap items-center gap-2">
@@ -696,7 +670,6 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
               <Button type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" className="min-h-11" disabled={busy} onClick={onCancel}>
                 {labels.cancel}
               </Button>
-              <noscript><a href={backHref} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.cancel}</a></noscript>
               {busy ? <span role="status" aria-live="polite" className="text-sm">{labels.saving}</span> : null}
             </div>
           </form>

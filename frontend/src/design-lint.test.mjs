@@ -39,8 +39,6 @@ const ARBITRARY_ALLOWLIST = [
 const SVG_ALLOWLIST = [
   // BrandMark is the logo itself; it is the icon component by design.
   { file: 'components/BrandMark.tsx' },
-  // FilterPanel funnel glyph; replace with a lucide icon when FilterPanel is swept.
-  { file: 'components/FilterPanel.tsx' },
   // ui/dialog renders the lucide X icon, no inline <svg> — no entry needed.
 ]
 

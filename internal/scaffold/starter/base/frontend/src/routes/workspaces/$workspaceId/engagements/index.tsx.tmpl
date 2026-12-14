@@ -1,8 +1,9 @@
 import { Table } from '../../../../components/ui/table'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { badgeVariants } from '../../../../components/ui/badge'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
-import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { Select as ShadcnSelect } from '../../../../components/ui/select'
+import { Select } from '../../../../components/ui/select'
+import { Input as ShadcnInput, InputClear, InputGroup } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -25,6 +26,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     search: 'Search engagements',
     optional: '(optional)',
     searchButton: 'Search',
+    clearSearch: 'Clear search',
     clearFilters: 'Clear filters',
     filter: 'Filter',
     apply: 'Apply',
@@ -52,6 +54,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     bulkConfirm: 'I confirm this stage move.',
     bulkMoveSelected: 'Move selected',
     bulkSelected: '{count} selected',
+    bulkRequiresJs: 'JavaScript is required to select and move engagements.',
     bulkSelectRow: 'Select {name}',
     invalidMove: 'This stage move is not valid. Review the selection and try again.',
     moveFailed: 'Unable to move the engagements.',
@@ -69,6 +72,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     search: 'Buscar gestiones',
     optional: '(opcional)',
     searchButton: 'Buscar',
+    clearSearch: 'Borrar búsqueda',
     clearFilters: 'Borrar filtros',
     filter: 'Filtrar',
     apply: 'Aplicar',
@@ -96,6 +100,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     bulkConfirm: 'Confirmo este cambio de etapa.',
     bulkMoveSelected: 'Mover seleccionadas',
     bulkSelected: '{count} seleccionados',
+    bulkRequiresJs: 'Se necesita JavaScript para seleccionar y mover gestiones.',
     bulkSelectRow: 'Seleccionar {name}',
     invalidMove: 'Este movimiento de etapa no es válido. Revisa las etapas y vuelve a intentarlo.',
     moveFailed: 'No se pudieron mover las gestiones.',
@@ -283,15 +288,17 @@ function WorkspaceEngagementsPage() {
               <label htmlFor="engagement-search" className="block font-medium">
                 {labels.search} {labels.optional}
               </label>
-              <ShadcnInput
-                id="engagement-search"
-                name="q"
-                type="search"
-                maxLength={200}
-                defaultValue={search.q ?? ''}
-                placeholder={labels.search}
-                className="mt-1 min-h-11 w-full sm:w-auto"
-              />
+              <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
+                <ShadcnInput
+                  id="engagement-search"
+                  name="q"
+                  type="search"
+                  maxLength={200}
+                  defaultValue={search.q ?? ''}
+                  placeholder={labels.search}
+                />
+                <InputClear aria-label={labels.clearSearch} />
+              </InputGroup>
             </div>
             {search.stage ? <input type="hidden" name="stage" value={search.stage} /> : null}
             {search.assignee ? <input type="hidden" name="assignee" value={search.assignee} /> : null}
@@ -312,38 +319,17 @@ function WorkspaceEngagementsPage() {
               <label htmlFor="engagement-stage-filter" className="block font-medium">
                 {labels.stage}
               </label>
-              <ShadcnNativeSelect
-                id="engagement-stage-filter"
-                name="stage"
-                defaultValue={search.stage ?? ''}
-                className="mt-1 min-h-11 w-full sm:w-auto"
-              >
-                <option value="">{labels.all}</option>
-                {context.stages.map((stage) => (
-                  <option key={stage.id} value={stage.id}>
-                    {stage.name}
-                  </option>
-                ))}
-              </ShadcnNativeSelect>
+              <ShadcnSelect id="engagement-stage-filter" name="stage" defaultValue={search.stage ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.all }, ...context.stages.map((stage) => (
+                  ({ value: String(stage.id), label: stage.name })
+                ))]} />
             </div>
             <div>
               <label htmlFor="engagement-assignee-filter" className="block font-medium">
                 {labels.assignee}
               </label>
-              <ShadcnNativeSelect
-                id="engagement-assignee-filter"
-                name="assignee"
-                defaultValue={search.assignee ?? ''}
-                className="mt-1 min-h-11 w-full sm:w-auto"
-              >
-                <option value="">{labels.all}</option>
-                <option value="unassigned">{labels.unassigned}</option>
-                {context.members.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.email}
-                  </option>
-                ))}
-              </ShadcnNativeSelect>
+              <ShadcnSelect id="engagement-assignee-filter" name="assignee" defaultValue={search.assignee ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.all }, { value: 'unassigned', label: labels.unassigned }, ...context.members.map((member) => (
+                  ({ value: String(member.id), label: member.email })
+                ))]} />
             </div>
             {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
             {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
@@ -413,23 +399,21 @@ function WorkspaceEngagementsPage() {
                     {labels.bulkSelected.replace('{count}', String(selected.length))}
                   </span>
                   <div>
+                    {/* SDK-074 class A/SDK-083 MAY-REPLACE re-checked: form has no method/action and no route POST handler; onBulkMove preventDefaults and calls the bulk-move server fn with JS-selected ids (Go endpoint is _internal JSON, not a form post) — JS-only proven. Uncontrolled Select: its named carrier is what FormData(event.currentTarget).get('stage') reads. */}
                     <label htmlFor="bulk-engagement-stage" className="block font-medium">
                       {labels.moveStage}
                     </label>
-                    <ShadcnNativeSelect
+                    <Select
                       id="bulk-engagement-stage"
                       name="stage"
                       required
                       defaultValue=""
                       className="mt-1 min-h-11 w-full sm:w-auto"
-                    >
-                      <option value="">{labels.selectStage}</option>
-                      {openStages.map((stage) => (
-                        <option key={stage.id} value={stage.id}>
-                          {stage.name}
-                        </option>
-                      ))}
-                    </ShadcnNativeSelect>
+                      items={[
+                        { value: '', label: labels.selectStage },
+                        ...openStages.map((stage) => ({ value: stage.id, label: stage.name })),
+                      ]}
+                    />
                   </div>
                   <label className="flex min-h-11 items-center gap-2">
                     <Checkbox name="confirm" value="yes" required />
@@ -449,6 +433,7 @@ function WorkspaceEngagementsPage() {
                   ) : null}
                 </form>
               ) : null}
+              {context.selectable ? <noscript><p>{labels.bulkRequiresJs}</p></noscript> : null}
 
               <div className="overflow-x-auto rounded-sm">
                 <Table aria-label={labels.title}>

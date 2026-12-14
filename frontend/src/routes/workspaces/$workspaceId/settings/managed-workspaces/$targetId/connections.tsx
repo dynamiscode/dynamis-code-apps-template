@@ -290,24 +290,6 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
       </section>
 
       <p>{labels.rotationWarning}</p>
-      <noscript>
-        {view.source.configured ? <details><summary>{labels.reviewApply}</summary>{summary(view.afterApply)}
-          <form method="post">
-            <CsrfHidden token={data.csrf ?? ''} />
-            <input type="hidden" name="action" value="apply" />
-            <input type="hidden" name="reviewToken" value={view.reviewToken} />
-            <Button type="submit" disabled={!data.csrf}>{labels.apply}</Button>
-          </form>
-        </details> : null}
-        {view.applied ? <details><summary>{labels.reviewRemove}</summary><p>{labels.fallback}</p>{summary(view.afterRemoval)}
-          <form method="post">
-            <CsrfHidden token={data.csrf ?? ''} />
-            <input type="hidden" name="action" value="remove" />
-            <input type="hidden" name="reviewToken" value={view.reviewToken} />
-            <Button type="submit" disabled={!data.csrf || !view.afterRemoval.configured}>{labels.remove}</Button>
-          </form>
-        </details> : null}
-      </noscript>
 
       {review === 'apply' ? (
         <ReviewApplyShell

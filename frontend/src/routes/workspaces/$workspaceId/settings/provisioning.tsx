@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
+import { SelectField, busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
@@ -298,12 +298,9 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
                 >
                   <roleForm.AppField name="roleId">
                     {(field) => (
-                      <field.NativeSelectField className="w-auto" id="scim-default-role" name="role_id" required>
-                        <option value="">{labels.defaultRoleChoose}</option>
-                        {context.roles.map((role) => (
-                          <option key={role.id} value={role.id}>{role.name}</option>
-                        ))}
-                      </field.NativeSelectField>
+                      <SelectField className="w-auto" id="scim-default-role" name="role_id" required items={[{ value: '', label: labels.defaultRoleChoose }, ...context.roles.map((role) => (
+                          ({ value: String(role.id), label: role.name })
+                        ))]} />
                     )}
                   </roleForm.AppField>
                 </div>

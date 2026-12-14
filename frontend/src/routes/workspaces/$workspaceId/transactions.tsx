@@ -1,4 +1,4 @@
-import { NativeSelect } from '../../../components/ui/native-select'
+import { Select } from '../../../components/ui/select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
@@ -50,10 +50,11 @@ import {
 } from '@tanstack/react-table'
 import { useServerTable } from '../../../lib/server-table'
 import { buttonVariants } from '../../../components/ui/button'
-import { Input } from '../../../components/ui/input'
+import { Collapsible } from '../../../components/ui/collapsible'
+import { Input, InputClear, InputGroup } from '../../../components/ui/input'
 import { handleTransactionForm } from '../../../server/transaction-form'
 import { useSelector } from '@tanstack/react-form'
-import { useAppForm, FIELD_CLASS } from '../../../lib/app-form'
+import { SelectField, ComboboxField, DateField, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
 
 
 const LABELS = withCommonLabels({
@@ -62,6 +63,7 @@ const LABELS = withCommonLabels({
   denied: 'Transactions are not available.',
   deniedBody: 'You do not have permission to record or view transactions in this workspace.',
   search: 'Search entries',
+  clearSearch: 'Clear search',
   filters: 'Filters',
   applyFilters: 'Apply filters',
   clearFilters: 'Clear filters',
@@ -163,6 +165,7 @@ const LABELS = withCommonLabels({
   denied: 'Las transacciones no están disponibles.',
   deniedBody: 'No tienes permiso para registrar o ver transacciones en este espacio de trabajo.',
   search: 'Buscar movimientos',
+  clearSearch: 'Borrar búsqueda',
   filters: 'Filtros',
   applyFilters: 'Aplicar filtros',
   clearFilters: 'Borrar filtros',
@@ -651,9 +654,8 @@ function WorkspaceTransactionsPage() {
   const createWorkspaceId = txnsForForm?.workspaceId ?? Number(routeWorkspaceId)
   const createCsrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const createBasePath = `/workspaces/${createWorkspaceId}/transactions`
-  // Create form disclosure: native <details> so the no-JS toggle + ordinary
-  // form post work without JS (a <dialog> cannot open without JS). Initial
-  // open preserves the create-only render (no list to dominate).
+  // Create form disclosure: initial open preserves the create-only render
+  // (no list to dominate).
   const [createOpen, setCreateOpen] = useState(txnsForForm?.mode === 'create-only')
   const defaultCreateDraft: CreateDraft = {
     description: '',
@@ -1241,13 +1243,15 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="txn-search" className="block font-medium">
                   {labels.search}
                 </label>
-                <Input
-                  id="txn-search"
-                  name="q"
-                  type="search"
-                  defaultValue={search.q ?? ''}
-                  className="mt-1 min-h-11 w-full sm:w-auto"
-                />
+                <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
+                  <Input
+                    id="txn-search"
+                    name="q"
+                    type="search"
+                    defaultValue={search.q ?? ''}
+                  />
+                  <InputClear aria-label={labels.clearSearch} />
+                </InputGroup>
               </div>
               <HiddenInputs fields={[['direction', search.direction], ['payment_method', search.payment_method], ['category_id', search.category_id], ['client_id', search.client_id], ['entry_id', search.entry_id], ['refund_of_entry_id', search.refund_of_entry_id], ['from', search.from], ['to', search.to], ['sort', search.sort], ['order', search.order], ['limit', search.limit], ['details', search.details], ['client_q', search.client_q], ['client_page', search.client_page]]} />
               <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
@@ -1260,19 +1264,13 @@ function WorkspaceTransactionsPage() {
               <div className="flex flex-wrap items-end gap-2">
                 <div>
                   <label htmlFor="txn-sort" className="block font-medium">{labels.sort}</label>
-                  <NativeSelect id="txn-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11">
-                    <option value="">{labels.defaultSort}</option>
-                    {SORTABLE_TRANSACTION_KEYS.map((key) => (
-                      <option key={key} value={key}>{columns.find((column) => column.key === key)?.label ?? key}</option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="txn-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11" items={[{ value: '', label: labels.defaultSort }, ...SORTABLE_TRANSACTION_KEYS.map((key) => (
+                      ({ value: String(key), label: columns.find((column) => column.key === key)?.label ?? key })
+                    ))]} />
                 </div>
                 <div>
                   <label htmlFor="txn-order" className="block font-medium">{labels.order}</label>
-                  <NativeSelect id="txn-order" name="order" defaultValue={search.order ?? 'desc'} className="mt-1 min-h-11">
-                    <option value="asc">{labels.orderAsc}</option>
-                    <option value="desc">{labels.orderDesc}</option>
-                  </NativeSelect>
+                  <Select id="txn-order" name="order" defaultValue={search.order ?? 'desc'} className="mt-1 min-h-11" items={[{ value: 'asc', label: labels.orderAsc }, { value: 'desc', label: labels.orderDesc }]} />
                 </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1280,35 +1278,16 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-direction" className="block font-medium">
                     {labels.direction}
                   </label>
-                  <NativeSelect
-                    id="txn-direction"
-                    name="direction"
-                    defaultValue={search.direction ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    <option value="in">{facetLabel('direction', 'in', labels.moneyIn)}</option>
-                    <option value="out">{facetLabel('direction', 'out', labels.moneyOut)}</option>
-                  </NativeSelect>
+                  <Select id="txn-direction" name="direction" defaultValue={search.direction ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, { value: 'in', label: facetLabel('direction', 'in', labels.moneyIn) }, { value: 'out', label: facetLabel('direction', 'out', labels.moneyOut) }]} />
                 </div>
                 {hasMethodFacet ? (
                 <div>
                   <label htmlFor="txn-method" className="block font-medium">
                     {labels.method}
                   </label>
-                  <NativeSelect
-                    id="txn-method"
-                    name="payment_method"
-                    defaultValue={search.payment_method ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    {filterMethods.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {methodFacetLabel(m)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="txn-method" name="payment_method" defaultValue={search.payment_method ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...filterMethods.map((m) => (
+                      ({ value: String(m.id), label: methodFacetLabel(m) })
+                    ))]} />
                 </div>
                 ) : search.payment_method ? (
                   <input type="hidden" name="payment_method" value={search.payment_method} />
@@ -1318,24 +1297,9 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-category" className="block font-medium">
                     {labels.category}
                   </label>
-                  <NativeSelect
-                    id="txn-category"
-                    name="category_id"
-                    defaultValue={search.category_id ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    {emptyFacetCount('category_id') !== undefined ? (
-                      <option value="" disabled>
-                        {labels.noCategory} ({emptyFacetCount('category_id')})
-                      </option>
-                    ) : null}
-                    {txns.categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {facetLabel('category_id', c.id, c.name)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="txn-category" name="category_id" defaultValue={search.category_id ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...(emptyFacetCount('category_id') !== undefined ? [{ value: '', label: `${labels.noCategory} (${emptyFacetCount('category_id')})`, disabled: true }] : []), ...txns.categories.map((c) => (
+                      ({ value: String(c.id), label: facetLabel('category_id', c.id, c.name) })
+                    ))]} />
                 </div>
                 ) : search.category_id ? (
                   <input type="hidden" name="category_id" value={search.category_id} />
@@ -1344,24 +1308,9 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-client-filter" className="block font-medium">
                     {labels.client}
                   </label>
-                  <NativeSelect
-                    id="txn-client-filter"
-                    name="client_id"
-                    defaultValue={search.client_id ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    {emptyFacetCount('client_id') !== undefined ? (
-                      <option value="" disabled>
-                        {labels.noClient} ({emptyFacetCount('client_id')})
-                      </option>
-                    ) : null}
-                    {txns.clientOptions.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {facetLabel('client_id', c.id, c.name)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="txn-client-filter" name="client_id" defaultValue={search.client_id ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...(emptyFacetCount('client_id') !== undefined ? [{ value: '', label: `${labels.noClient} (${emptyFacetCount('client_id')})`, disabled: true }] : []), ...txns.clientOptions.map((c) => (
+                      ({ value: String(c.id), label: facetLabel('client_id', c.id, c.name) })
+                    ))]} />
                 </div>
                 <div>
                   <label htmlFor="txn-entry-id" className="block font-medium">
@@ -1375,6 +1324,9 @@ function WorkspaceTransactionsPage() {
                     className={inputCls}
                   />
                 </div>
+                {/* SDK-056: native date inputs kept — this GET filter form must stay
+                    changeable/submittable without JS; SDK DateInput segments are
+                    inert pre-hydration and submit "" while partly typed. */}
                 <div>
                   <label htmlFor="txn-from" className="block font-medium">
                     {labels.fromDate}
@@ -1726,8 +1678,7 @@ function WorkspaceTransactionsPage() {
 
       {txns.canCreate ? (
         <div ref={createRef}>
-        <details open={createOpen} onToggle={(event) => setCreateOpen(event.currentTarget.open)} className="rounded-lg border bg-card text-card-foreground shadow-xl">
-          <summary className={`${buttonVariants({ className: 'min-h-11 cursor-pointer' })} m-4`}><Plus size={16} aria-hidden /> {labels.create}</summary>
+        <Collapsible open={createOpen} onOpenChange={setCreateOpen} className="rounded-lg border bg-card text-card-foreground shadow-xl" trigger={<><Plus size={16} aria-hidden /> {labels.create}</>} triggerClassName={`${buttonVariants({ className: 'min-h-11 cursor-pointer' })} m-4`}>
           <div className="p-6 pt-0 sm:p-8 sm:pt-0">
             {formDraft.refundOfEntryId ? (
               <p role="status" className="text-sm">
@@ -1780,17 +1731,7 @@ function WorkspaceTransactionsPage() {
               <div>
                 <createForm.AppField name="direction">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-direction"
-                      name="direction"
-                      required
-                      label={labels.direction}
-                      labelClassName={formLabelClass}
-                      className={selectCls}
-                    >
-                      <option value="in">{labels.moneyIn}</option>
-                      <option value="out">{labels.moneyOut}</option>
-                    </field.NativeSelectField>
+                    <SelectField id="create-direction" name="direction" required label={labels.direction} labelClassName={formLabelClass} className={selectCls} items={[{ value: 'in', label: labels.moneyIn }, { value: 'out', label: labels.moneyOut }]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1814,16 +1755,7 @@ function WorkspaceTransactionsPage() {
               <div>
                 <createForm.AppField name="amountMode">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-amount-mode"
-                      name="amountMode"
-                      label={labels.amountFormat}
-                      labelClassName={formLabelClass}
-                      className={selectCls}
-                    >
-                      <option value="decimal">{labels.amountDecimal}</option>
-                      <option value="minor">{labels.amountMinor}</option>
-                    </field.NativeSelectField>
+                    <SelectField id="create-amount-mode" name="amountMode" label={labels.amountFormat} labelClassName={formLabelClass} className={selectCls} items={[{ value: 'decimal', label: labels.amountDecimal }, { value: 'minor', label: labels.amountMinor }]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1831,20 +1763,9 @@ function WorkspaceTransactionsPage() {
               <div>
                 <createForm.AppField name="currency">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-currency"
-                      name="currency"
-                      required
-                      label={labels.currency}
-                      labelClassName={formLabelClass}
-                      className={selectCls}
-                    >
-                      {usableCurrencies.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.code}
-                        </option>
-                      ))}
-                    </field.NativeSelectField>
+                    <ComboboxField id="create-currency" name="currency" required label={labels.currency} labelClassName={formLabelClass} className={selectCls} items={[...usableCurrencies.map((c) => (
+                        ({ value: String(c.code), label: c.code })
+                      ))]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1855,23 +1776,11 @@ function WorkspaceTransactionsPage() {
               <div>
                 <createForm.AppField name="paymentMethod">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-method"
-                      name="paymentMethod"
-                      required
-                      label={labels.method}
-                      labelClassName={formLabelClass}
-                      className={selectCls}
-                    >
-                      <option value="">{labels.chooseMethod}</option>
-                      {methods
+                    <ComboboxField id="create-method" name="paymentMethod" required label={labels.method} labelClassName={formLabelClass} className={selectCls} items={[{ value: '', label: labels.chooseMethod }, ...methods
                         .filter((m) => m.enabled)
                         .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {methodLabel(labels, m)}
-                          </option>
-                        ))}
-                    </field.NativeSelectField>
+                          ({ value: String(m.id), label: methodLabel(labels, m) })
+                        ))]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1880,11 +1789,10 @@ function WorkspaceTransactionsPage() {
               )}
               <div>
                 <createForm.AppField name="occurredOn">
-                  {(field) => (
-                    <field.TextField
+                  {() => (
+                    <DateField
                       id="create-date"
                       name="occurredOn"
-                      type="date"
                       required
                       label={labels.date}
                       labelClassName={formLabelClass}
@@ -1893,29 +1801,20 @@ function WorkspaceTransactionsPage() {
                   )}
                 </createForm.AppField>
               </div>
-              <details className="sm:col-span-2">
-                <summary className="cursor-pointer font-medium">{labels.advancedOptions}</summary>
+              <Collapsible
+                className="sm:col-span-2"
+                trigger={labels.advancedOptions}
+                // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+                triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
+              >
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {activeCategories.length > 0 ? (
               <div>
                 <createForm.AppField name="categoryId">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-category"
-                      name="categoryId"
-                      label={labels.category}
-                      labelClassName={formLabelClass}
-                      help={formDraft.direction === 'in' ? labels.categoryDirection : undefined}
-                      helpClassName={formHintClass}
-                      className={selectCls}
-                    >
-                      <option value="">{labels.noCategory}</option>
-                      {activeCategories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </field.NativeSelectField>
+                    <ComboboxField id="create-category" name="categoryId" label={labels.category} labelClassName={formLabelClass} help={formDraft.direction === 'in' ? labels.categoryDirection : undefined} helpClassName={formHintClass} className={selectCls} items={[{ value: '', label: labels.noCategory }, ...activeCategories.map((c) => (
+                        ({ value: String(c.id), label: c.name })
+                      ))]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -1925,20 +1824,9 @@ function WorkspaceTransactionsPage() {
               <div>
                 <createForm.AppField name="clientId">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="create-client"
-                      name="clientId"
-                      label={labels.client}
-                      labelClassName={formLabelClass}
-                      className={selectCls}
-                    >
-                      <option value="">{labels.noClient}</option>
-                      {txns.clientOptions.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </field.NativeSelectField>
+                    <ComboboxField id="create-client" name="clientId" label={labels.client} labelClassName={formLabelClass} className={selectCls} items={[{ value: '', label: labels.noClient }, ...txns.clientOptions.map((c) => (
+                        ({ value: String(c.id), label: c.name })
+                      ))]} />
                   )}
                 </createForm.AppField>
                 <div className="mt-2 flex gap-2">
@@ -1986,7 +1874,7 @@ function WorkspaceTransactionsPage() {
                 </createForm.AppField>
               </div>
                 </div>
-              </details>
+              </Collapsible>
               <div className="sm:col-span-2">
                 <createForm.SubmitButton className="min-h-11 w-full sm:w-auto">
                   {labels.create}
@@ -1994,7 +1882,7 @@ function WorkspaceTransactionsPage() {
               </div>
             </createForm.AppForm></form>
           </div>
-        </details>
+        </Collapsible>
         </div>
       ) : null}
     </div>

@@ -1,5 +1,6 @@
 import { alertVariants } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
+import { Collapsible } from '../../../../components/ui/collapsible'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -73,10 +74,13 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated }:
 
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+  // User toggle wins over the derived default (error/filled => open);
+  // cleared when a new error arrives so the error surfaces expanded.
+  const [advancedOverride, setAdvancedOverride] = useState<boolean | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const busy = busyKey !== null
 
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => { if (!error) return; errorRef.current?.focus(); setAdvancedOverride(null) }, [error])
 
   // Dialog open/close, focus restore and Esc/backdrop handling live in
   // the shared Dialog wrapper; this sets the controlled `open` state.
@@ -138,8 +142,8 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated }:
   })
   // Cancel abandons the entry (draft dropped, fields reset); Esc/backdrop
   // close keeps it stored so it can be resumed, including after re-login.
-  const cancelDialog = () => { if (draftKey) clearStringDraft(draftKey); form.reset(); onClose() }
-  const advancedOpen = Boolean(error || advancedFilled)
+  const cancelDialog = () => { if (draftKey) clearStringDraft(draftKey); form.reset(); setAdvancedOverride(null); onClose() }
+  const advancedOpen = advancedOverride ?? Boolean(error || advancedFilled)
 
   return (
     <Dialog
@@ -187,9 +191,15 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated }:
               <p id={`${ids.name}-error`} className={formErrorClass}>{fieldErrors.displayName}</p>
             ) : null}
           </div>
-          <details open={advancedOpen || undefined}>
-            <summary className="cursor-pointer font-medium">{labels.advanced}</summary>
-            <div className="mt-3 flex flex-col gap-4">
+          <Collapsible
+            open={advancedOpen}
+            onOpenChange={setAdvancedOverride}
+            trigger={labels.advanced}
+            // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+            triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
+            panelClassName="mt-3"
+          >
+            <div className="flex flex-col gap-4">
               <div className={formFieldClass}>
                 <label htmlFor={ids.email} className={formLabelClass}>
                   {labels.email} {labels.optional}
@@ -244,7 +254,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated }:
                 </form.AppField>
               </div>
             </div>
-          </details>
+          </Collapsible>
           <div className="flex flex-wrap items-center gap-2">
             <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy} aria-busy={busy || undefined}>
               {labels.create}

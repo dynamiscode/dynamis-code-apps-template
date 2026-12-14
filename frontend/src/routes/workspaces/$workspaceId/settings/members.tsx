@@ -1,6 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
-import { NativeSelect } from '../../../../components/ui/native-select'
+import { Select } from '../../../../components/ui/select'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
@@ -33,7 +33,7 @@ import {
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
-import { CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { SelectField, NumberField, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 
 
 const LABELS = withCommonLabels({
@@ -78,7 +78,7 @@ const LABELS = withCommonLabels({
     removeConfirm: 'Remove this member?',
     removeConsequence:
       'This removes their workspace access, revokes their workspace tokens, and stops sharing workspace resources with them.',
-    memberId: 'Member ID',
+    memberId: 'Member ID', increase: 'Increase', decrease: 'Decrease',
     blindConsequence:
       'Eligible members may be removed, losing workspace access and tokens. Owners and protected admins cannot be removed.',
     processed: 'The request was processed.',
@@ -132,7 +132,7 @@ const LABELS = withCommonLabels({
     removeConfirm: '¿Eliminar este miembro?',
     removeConsequence:
       'Esto quita su acceso al espacio de trabajo, revoca sus tokens y deja de compartir recursos con esa persona.',
-    memberId: 'ID de miembro',
+    memberId: 'ID de miembro', increase: 'Aumentar', decrease: 'Reducir',
     blindConsequence:
       'Los miembros elegibles pueden eliminarse y perder acceso y tokens. Los propietarios y administradores protegidos no pueden eliminarse.',
     processed: 'La solicitud se procesó.',
@@ -273,10 +273,7 @@ function MemberRoleForm({ member, labels, csrfToken, pagePath, onRoleChange }: {
       <input type="hidden" name="member_id" value={member.id} />
       <form.AppField name="role">
         {(field) => (
-          <field.NativeSelectField id={`role-${member.id}`} name="role" label={labels.adminStatus} labelClassName="block text-sm font-medium" className="mt-1 min-h-11 w-full">
-            <option value="admin">{labels.admin}</option>
-            <option value="member">{labels.member}</option>
-          </field.NativeSelectField>
+          <SelectField id={`role-${member.id}`} name="role" label={labels.adminStatus} labelClassName="block text-sm font-medium" className="mt-1 min-h-11 w-full" items={[{ value: 'admin', label: labels.admin }, { value: 'member', label: labels.member }]} />
         )}
       </form.AppField>
       <fieldset className="mt-3">
@@ -348,8 +345,8 @@ function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
       <input type="hidden" name="action" value="remove" />
       <input type="hidden" name="blind" value="1" />
       <form.AppField name="memberId">
-        {(field) => (
-          <field.TextField id="blind-member-id" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
+        {() => (
+          <NumberField id="blind-member-id" name="member_id" min={1} required incrementLabel={labels.increase} decrementLabel={labels.decrease} label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
         )}
       </form.AppField>
       <p className="mt-2 text-sm text-muted-foreground">{labels.blindConsequence}</p>
@@ -691,17 +688,7 @@ function WorkspaceMembersPage() {
           <label htmlFor="member-role-filter" className="block font-medium">
             {labels.roleFilter}
           </label>
-          <NativeSelect
-            id="member-role-filter"
-            name="role"
-            defaultValue={search.role ?? ''}
-            className="mt-1 min-h-11 w-full sm:w-auto"
-          >
-            <option value="">{labels.allRoles}</option>
-            <option value="owner">{labels.owner}</option>
-            <option value="admin">{labels.admin}</option>
-            <option value="member">{labels.member}</option>
-          </NativeSelect>
+          <Select id="member-role-filter" name="role" defaultValue={search.role ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.allRoles }, { value: 'owner', label: labels.owner }, { value: 'admin', label: labels.admin }, { value: 'member', label: labels.member }]} />
         </div>
         <HiddenInputs fields={[['email', search.email], ['sort', search.sort], ['limit', search.limit]]} />
         <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">

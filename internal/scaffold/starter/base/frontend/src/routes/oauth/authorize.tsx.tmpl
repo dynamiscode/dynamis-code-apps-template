@@ -1,5 +1,6 @@
 import { alertVariants } from '../../components/ui/alert'
 import { buttonVariants } from '../../components/ui/button'
+import { Radio, RadioGroup } from '../../components/ui/radio'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { decideOAuthAuthorize, loadOAuthAuthorize, type OAuthAuthorizeSearch } from '../../server/oauth-authorize'
@@ -232,23 +233,14 @@ function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuth
       <form method="post" action="/oauth/authorize" onSubmit={onSubmit} aria-busy={submitting} className="mt-6">
         <fieldset>
           <legend className="font-medium">{labels.workspace}</legend>
-          <div className="mt-2 space-y-2">
+          <RadioGroup name="workspace_id" required value={workspaceId} onValueChange={(next) => setWorkspaceId(next ?? '')} disabled={submitting} className="mt-2 space-y-2">
             {context.workspaces.map((workspace) => (
-              <label key={workspace.id} htmlFor={`workspace-${workspace.id}`} className="flex min-h-11 items-center gap-3">
-                <input
-                  id={`workspace-${workspace.id}`}
-                  type="radio"
-                  name="workspace_id"
-                  value={workspace.id}
-                  required
-                  checked={workspaceId === workspace.id}
-                  onChange={() => setWorkspaceId(workspace.id)}
-                  disabled={submitting}
-                />
+              <label key={workspace.id} htmlFor={`workspace-${workspace.id}`} className="flex min-h-11 cursor-pointer items-center gap-3">
+                <Radio id={`workspace-${workspace.id}`} value={workspace.id} />
                 <span className="break-words">{workspace.name}</span>
               </label>
             ))}
-          </div>
+          </RadioGroup>
         </fieldset>
         <p className="mt-4 text-sm">{labels.help}</p>
         <div className="mt-6 flex flex-wrap gap-3">

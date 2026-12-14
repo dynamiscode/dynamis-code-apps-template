@@ -1,4 +1,5 @@
-import { NativeSelect } from '../../../components/ui/native-select'
+import { Collapsible } from '../../../components/ui/collapsible'
+import { Select } from '../../../components/ui/select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../components/ui/button'
@@ -7,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type AppFieldExtendedReactFormApi, type FormValidateOrFn, type FormAsyncValidateOrFn } from '@tanstack/react-form'
-import { useAppForm, TextField, NativeSelectField, TextareaField, CheckboxField, SubmitButton, FIELD_CLASS } from '../../../lib/app-form'
+import { useAppForm, TextField, SelectField, ComboboxField, TextareaField, CheckboxField, SubmitButton, NumberField, TimeField, FIELD_CLASS } from '../../../lib/app-form'
 import { parseRouteId } from '../../../lib/route-id'
 import { useServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
@@ -111,6 +112,7 @@ const LABELS = withCommonLabels({
   confirm: 'Confirm', delete: 'Delete', archive: 'Archive', restore: 'Restore',
   back: 'Back to catalog', status: 'Status', active: 'Active', archived: 'Archived',
   name: 'Name', duration: 'Duration in minutes (optional)', durationLabel: 'Duration',
+  durationDecrease: 'Decrease duration', durationIncrease: 'Increase duration',
   notSet: 'Not set', firstPrice: 'First price', advancedPricing: 'Advanced pricing options',
   createAmount: 'Price (optional)', amount: 'Amount (fixed prices only)',
   priceHelp: 'For a fixed price, enter an amount. For a manual price, leave the amount empty.',
@@ -148,6 +150,7 @@ const LABELS = withCommonLabels({
   confirm: 'Confirmar', delete: 'Eliminar', archive: 'Archivar', restore: 'Restaurar',
   back: 'Volver al catálogo', status: 'Estado', active: 'Activas', archived: 'Archivada',
   name: 'Nombre', duration: 'Duración en minutos (opcional)', durationLabel: 'Duración',
+  durationDecrease: 'Reducir duración', durationIncrease: 'Aumentar duración',
   notSet: 'Sin definir', firstPrice: 'Primer precio', advancedPricing: 'Opciones avanzadas de precio',
   createAmount: 'Precio (opcional)', amount: 'Importe (solo precios fijos)',
   priceHelp: 'Para un precio fijo, introduce un importe. Para un precio manual, deja el importe vacío.',
@@ -337,14 +340,13 @@ type PriceForm = AppFieldExtendedReactFormApi<
   FormAsyncValidateOrFn<PriceDraft> | undefined,
   FormAsyncValidateOrFn<PriceDraft> | undefined,
   unknown,
-  { TextField: typeof TextField; NativeSelectField: typeof NativeSelectField; TextareaField: typeof TextareaField; CheckboxField: typeof CheckboxField },
+  { TextField: typeof TextField; TextareaField: typeof TextareaField; CheckboxField: typeof CheckboxField; TimeField: typeof TimeField },
   { SubmitButton: typeof SubmitButton }
 >
 
 // priceFields semantics preserved: mode fixed-then-manual, amount disabled
 // in manual mode, currency fallback option for a code no longer listed,
-// variant required, eligibility optional. Native names match the <noscript>
-// twins (nativePriceFields) so a no-JS post carries the same fields.
+// variant required, eligibility optional.
 function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
   form: PriceForm
   idPrefix: string
@@ -358,13 +360,7 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
     <>
       <form.AppField name="mode">
         {(field) => (
-          <field.NativeSelectField
-            id={`${idPrefix}-mode`} label={labels.mode} labelClassName={formLabelClass}
-            className={FIELD_CLASS}
-          >
-            <option value="fixed">{labels.fixed}</option>
-            <option value="manual">{labels.manual}</option>
-          </field.NativeSelectField>
+          <SelectField id={`${idPrefix}-mode`} label={labels.mode} labelClassName={formLabelClass} className={FIELD_CLASS} items={[{ value: 'fixed', label: labels.fixed }, { value: 'manual', label: labels.manual }]} />
         )}
       </form.AppField>
       <form.AppField name="amount">
@@ -379,17 +375,9 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
       <p className={MUTED_TEXT}>{labels.priceHelp}</p>
       <form.AppField name="currency">
         {(field) => (
-          <field.NativeSelectField
-            id={`${idPrefix}-currency`} label={labels.currency} labelClassName={formLabelClass} required
-            className={FIELD_CLASS}
-          >
-            {currencies.map((c) => (
-              <option key={c.code} value={c.code}>{c.code} — {c.decimals} {labels.decimals}</option>
-            ))}
-            {currency && !currencies.some((c) => c.code === currency) ? (
-              <option value={currency}>{currency} — {labels.currencyUnavailable}</option>
-            ) : null}
-          </field.NativeSelectField>
+          <ComboboxField id={`${idPrefix}-currency`} label={labels.currency} labelClassName={formLabelClass} required className={FIELD_CLASS} items={[...currencies.map((c) => (
+              ({ value: String(c.code), label: `${c.code} — ${c.decimals} ${labels.decimals}` })
+            )), ...(currency && !currencies.some((c) => c.code === currency) ? [{ value: String(currency), label: `${currency} — ${labels.currencyUnavailable}` }] : [])]} />
         )}
       </form.AppField>
       <form.AppField name="variant">
@@ -447,10 +435,11 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
       </div>
       <div>
         <form.AppField name="duration_minutes">
-          {(field) => (
-            <field.TextField
+          {() => (
+            <NumberField
               id="catalog-create-duration" label={labels.duration} labelClassName={formLabelClass}
-              type="number" min="1" step="1"
+              min={1} step={1}
+              decrementLabel={labels.durationDecrease} incrementLabel={labels.durationIncrease}
               className={FIELD_CLASS}
             />
           )}
@@ -470,29 +459,25 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
           )}
         </form.AppField>
       </div>
-      <details>
-        <summary className="cursor-pointer font-medium">{labels.advancedPricing}</summary>
-        <div className="mt-3 flex flex-col gap-4">
+      <Collapsible
+        trigger={labels.advancedPricing}
+        // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+        triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
+        panelClassName="mt-3"
+      >
+        <div className="flex flex-col gap-4">
           <div>
             <form.AppField name="currency">
               {(field) => (
-                <field.NativeSelectField
-                  id="catalog-create-currency" label={labels.currency} labelClassName={formLabelClass} required
-                  className={FIELD_CLASS}
-                >
-                  {currencies.map((c) => (
-                    <option key={c.code} value={c.code}>{c.code} — {c.decimals} {labels.decimals}</option>
-                  ))}
-                  {currency && !currencies.some((c) => c.code === currency) ? (
-                    <option value={currency}>{currency} — {labels.currencyUnavailable}</option>
-                  ) : null}
-                </field.NativeSelectField>
+                <ComboboxField id="catalog-create-currency" label={labels.currency} labelClassName={formLabelClass} required className={FIELD_CLASS} items={[...currencies.map((c) => (
+                    ({ value: String(c.code), label: `${c.code} — ${c.decimals} ${labels.decimals}` })
+                  )), ...(currency && !currencies.some((c) => c.code === currency) ? [{ value: String(currency), label: `${currency} — ${labels.currencyUnavailable}` }] : [])]} />
               )}
             </form.AppField>
           </div>
           <p className={MUTED_TEXT}>{labels.variant}: Standard</p>
         </div>
-      </details>
+      </Collapsible>
       <div className="flex flex-wrap gap-2">
         <form.SubmitButton className="min-h-11" disabled={busy}>{labels.createAction}</form.SubmitButton>
         {canRead ? (
@@ -540,10 +525,11 @@ function EditEntryForm({ labels, entry, csrf, locale, basePath, busy, onCancel, 
       </div>
       <div>
         <form.AppField name="duration_minutes">
-          {(field) => (
-            <field.TextField
+          {() => (
+            <NumberField
               id="catalog-entry-duration" label={labels.duration} labelClassName={formLabelClass}
-              type="number" min="1" step="1"
+              min={1} step={1}
+              decrementLabel={labels.durationDecrease} incrementLabel={labels.durationIncrease}
               className={FIELD_CLASS}
             />
           )}
@@ -698,9 +684,8 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   }
 
   const context: WorkspaceCatalogContext | null = data.context
-  // Create form disclosure: native <details> so the no-JS toggle + ordinary
-  // form post work without JS (a <dialog> cannot open without JS). Initial
-  // open preserves ?create=true deep links and the legacy !canRead render.
+  // Create form disclosure: initial open preserves ?create=true deep links
+  // and the legacy !canRead render.
   const [createOpen, setCreateOpen] = useState(search.create === 'true' || !context?.canRead)
   useEffect(() => { if (search.create === 'true') setCreateOpen(true) }, [search.create])
   const basePath = `/workspaces/${encodeURIComponent(params.workspaceId)}/catalog`
@@ -814,8 +799,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
   // QUERY-21/23 + START-06: JS mutations over the catalog server fns via
   // useServerFn (same {data} call shape as the direct calls they replace);
-  // native POST forms / <noscript> fallbacks below are untouched. onError
-  // covers thrown failures only; onSettled returns the catalog query
+  // onError covers thrown failures only; onSettled returns the catalog query
   // invalidation (success, 409 conflict) so the refresh is part of the
   // pending span. 401 hard-navigates to /login via goToLogin (R14 policy).
   const createEntryFn = useServerFn(createWorkspaceCatalogEntry)
@@ -1043,25 +1027,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     </span>
   )
 
-  const nativeFields = (action: string, entry: CatalogEntry, price?: CatalogPrice) => (
-    <>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="action" value={action} />
-      <input type="hidden" name="entry" value={entry.id} />
-      {price ? <input type="hidden" name="price" value={price.id} /> : null}
-    </>
-  )
-
-  const nativeArchive = (entry: CatalogEntry) => (
-    (entry.archived ? canRestore : canArchive) ? (
-      <noscript><form method="post" action={basePath}>
-        {nativeFields(entry.archived ? 'restore' : 'archive', entry)}
-        <Button type="submit" variant="outline">{entry.archived ? labels.restore : labels.archive}</Button>
-      </form></noscript>
-    ) : null
-  )
-
   const desktopRows = table.getRowModel().rows
   const renderDesktopRow = (row: (typeof desktopRows)[number]) => {
     const entry = row.original
@@ -1077,7 +1042,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
         <td>
           <span className="flex flex-wrap gap-2">
             <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
-            {nativeArchive(entry)}
             {hydrated && !entry.archived && canArchive ? (
               <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
                 {labels.archive}
@@ -1093,22 +1057,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       </tr>
     )
   }
-
-  const nativePriceFields = (price?: CatalogPrice) => (
-    <>
-      <label>{labels.mode} <NativeSelect name="mode" defaultValue={price?.mode ?? 'manual'}>
-        <option value="manual">{labels.manual}</option><option value="fixed">{labels.fixed}</option>
-      </NativeSelect></label>
-      <label>{labels.amount} <Input name="amount" defaultValue={price?.amount ?? ''} inputMode="decimal" /></label>
-      <p>{labels.priceHelp}</p>
-      <label>{labels.currency} <NativeSelect name="currency" required defaultValue={price?.currency || defaultCurrency(currencies)}>
-        {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
-        {price?.currency && !currencies.some((currency) => currency.code === price.currency) ? <option value={price.currency}>{price.currency} — {labels.currencyUnavailable}</option> : null}
-      </NativeSelect></label>
-      <label>{labels.variant} <Input name="variant" required defaultValue={price?.variant ?? ''} /></label>
-      <label>{labels.eligibility} <Input name="eligibility" defaultValue={price?.eligibility ?? ''} /></label>
-    </>
-  )
 
   return (
     <div className={`catalog-page ${pageStackClass}`}>
@@ -1181,15 +1129,14 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {canCreate && !search.entry ? (
-        <details open={createOpen} onToggle={(event) => setCreateOpen(event.currentTarget.open)} className="rounded-lg border bg-card text-card-foreground shadow-xl">
-          <summary className={`${buttonVariants({ className: "min-h-11 cursor-pointer" })} m-4`}><Plus size={16} aria-hidden /> {labels.create}</summary>
+        <Collapsible open={createOpen} onOpenChange={setCreateOpen} className="rounded-lg border bg-card text-card-foreground shadow-xl" trigger={<><Plus size={16} aria-hidden /> {labels.create}</>} triggerClassName={`${buttonVariants({ className: "min-h-11 cursor-pointer" })} m-4`}>
           <div className="p-6 pt-0 sm:p-8 sm:pt-0">
             <CreateEntryForm
               labels={labels} currencies={currencies} csrf={csrf} locale={locale} basePath={basePath}
               busy={busy !== null} canRead={Boolean(context?.canRead)} onSubmit={onCreate}
             />
           </div>
-        </details>
+        </Collapsible>
       ) : null}
 
       {context?.canRead && !search.entry && hasArchived ? (
@@ -1210,13 +1157,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
           {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
           <div>
             <label htmlFor="catalog-status" className={formLabelClass}>{labels.status}</label>
-            <NativeSelect
-              id="catalog-status" name="includeArchived" defaultValue={includeArchived ? 'true' : 'false'}
-              className="mt-1 min-h-11"
-            >
-              <option value="false">{labels.active}</option>
-              <option value="true">{labels.archived}</option>
-            </NativeSelect>
+            <Select id="catalog-status" name="includeArchived" defaultValue={includeArchived ? 'true' : 'false'} className="mt-1 min-h-11" items={[{ value: 'false', label: labels.active }, { value: 'true', label: labels.archived }]} />
           </div>
           <Button type="submit" className="min-h-11">{labels.open}</Button>
         </form>
@@ -1282,7 +1223,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                 </dl>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
-                  {nativeArchive(entry)}
                   {hydrated && !entry.archived && canArchive ? (
                     <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
                       {labels.archive}
@@ -1311,33 +1251,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             {detailEntry.archived ? <span className={badgeVariants({  })}>{labels.archived}</span> : null}
             <p className="text-sm">{labels.durationLabel}: {durationText(detailEntry)}</p>
           </div>
-          {nativeArchive(detailEntry)}
-          <noscript>
-            {canUpdate ? <details className="mt-3"><summary>{labels.editEntry}</summary>
-              <form method="post" action={basePath}>
-                {nativeFields('edit-entry', detailEntry)}
-                <input type="hidden" name="revision" value={detailEntry.revision} />
-                <label>{labels.name} <Input name="name" required defaultValue={detailEntry.name} /></label>
-                <label>{labels.duration} <Input name="duration_minutes" type="number" min="1" step="1" defaultValue={detailEntry.durationMinutes ?? ''} /></label>
-                <Button type="submit">{labels.save}</Button>
-              </form>
-            </details> : null}
-            {canPriceCreate && !detailEntry.archived ? <details className="mt-3"><summary>{labels.addPrice}</summary>
-              <form method="post" action={basePath}>
-                {nativeFields('add-price', detailEntry)}
-                {nativePriceFields()}
-                <Button type="submit">{labels.addPrice}</Button>
-              </form>
-            </details> : null}
-            {context?.canDelete ? <details className="mt-3"><summary>{labels.delete}</summary>
-              <form method="post" action={basePath}>
-                {nativeFields('delete-entry', detailEntry)}
-                <p>{labels.deleteConfirm}</p>
-                <Button type="submit" name="confirm" value="true" variant="destructive">{labels.confirm}</Button>
-              </form>
-            </details> : null}
-          </noscript>
-
           {canUpdate && !editingEntry ? (
             <div className="mt-3">
               <p><span className="font-medium">{labels.name}:</span> {detailEntry.name}</p>
@@ -1380,23 +1293,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               const editingPrice = Boolean(editingPrices[price.id])
               return (
                 <li key={price.id} className="rounded-lg border border-border p-3">
-                  <noscript>
-                    {canPriceUpdate ? <details><summary>{labels.editPrice}</summary>
-                      <form method="post" action={basePath}>
-                        {nativeFields('edit-price', detailEntry, price)}
-                        <input type="hidden" name="revision" value={price.revision} />
-                        {nativePriceFields(price)}
-                        <Button type="submit">{labels.save}</Button>
-                      </form>
-                    </details> : null}
-                    {canPriceDelete ? <details><summary>{labels.deletePrice}</summary>
-                      <form method="post" action={basePath}>
-                        {nativeFields('delete-price', detailEntry, price)}
-                        <p>{labels.deletePriceConfirm}</p>
-                        <Button type="submit" name="confirm" value="true" variant="destructive">{labels.confirm}</Button>
-                      </form>
-                    </details> : null}
-                  </noscript>
                   {!editingPrice ? <p>{priceSummary(price)}</p> : null}
                   {!editingPrice && canPriceUpdate ? (
                     <Button

@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { Alert } from '../components/ui/alert'
 import { mismatchError, PasswordConfirmField, PasswordField, passwordMismatchMessage } from '../components/password-fields'
 import { Button } from '../components/ui/button'
-import { busyFormOptions, useAppForm } from '../lib/app-form'
+import { SelectField, busyFormOptions, useAppForm } from '../lib/app-form'
 import { createFirstOwner, handleSetupForm, loadSetupStatus } from '../server/setup'
 import { CardShell } from '../lib/state-page'
 import { headingSectionClass } from '../lib/table-classes'
@@ -274,15 +274,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
                 <div className="mt-4">
                   <form.AppField name="setupTokenFormat">
                     {(field) => (
-                      <field.NativeSelectField
-                        id="setup-token-format"
-                        label="Setup token format"
-                        labelClassName="mb-1 block font-medium"
-                        className="w-full"
-                      >
-                        <option value="plain">Plain text</option>
-                        <option value="base64">Base64 (for exact bytes, including line breaks)</option>
-                      </field.NativeSelectField>
+                      <SelectField id="setup-token-format" label="Setup token format" labelClassName="mb-1 block font-medium" className="w-full" items={[{ value: 'plain', label: 'Plain text' }, { value: 'base64', label: 'Base64 (for exact bytes, including line breaks)' }]} />
                     )}
                   </form.AppField>
                 </div>
@@ -295,10 +287,9 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
                     }}
                     listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, setupToken: undefined })) }}
                   >
-                    {(field) => (
-                      <field.TextField
+                    {() => (
+                      <PasswordField
                         id="setup-token"
-                        type="password"
                         required
                         maxLength={4096}
                         autoComplete="off"
@@ -421,17 +412,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
             <div className="mt-4">
               <form.AppField name="workspaceLocale">
                 {(field) => (
-                  <field.NativeSelectField
-                    id="workspace-locale"
-                    label="Workspace language"
-                    labelClassName="mb-1 block font-medium"
-                    help="The workspace language preference is optional and can be changed later."
-                    helpClassName="mt-1 text-sm"
-                    className="w-full"
-                  >
-                    <option value="en">English</option>
-                    <option value="es">Spanish</option>
-                  </field.NativeSelectField>
+                  <SelectField id="workspace-locale" label="Workspace language" labelClassName="mb-1 block font-medium" help="The workspace language preference is optional and can be changed later." helpClassName="mt-1 text-sm" className="w-full" items={[{ value: 'en', label: 'English' }, { value: 'es', label: 'Spanish' }]} />
                 )}
               </form.AppField>
             </div>

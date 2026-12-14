@@ -1,10 +1,17 @@
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, ReactNode, Ref } from 'react'
 import { createFormHook, createFormHookContexts, formOptions, useSelector } from '@tanstack/react-form'
+import { FieldDescription, FieldError } from '@ui-sdk/react/field'
 import { Button } from '../components/ui/button'
 import { Checkbox } from '../components/ui/checkbox'
 import { Input } from '../components/ui/input'
-import { NativeSelect } from '../components/ui/native-select'
+import { Label as SdkLabel } from '../components/ui/label'
+import { NumberInput, type NumberInputProps } from '../components/ui/number-input'
+import { PasswordInput } from '../components/ui/password-input'
+import { Combobox, type ComboboxProps } from '../components/ui/combobox'
+import { Select, type SelectProps } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
+import { TimeInput, type TimeInputProps } from '../components/ui/time-input'
+import { DateInput, type DateInputProps } from '../components/ui/date-input'
 
 const { fieldContext, useFieldContext, formContext, useFormContext } = createFormHookContexts()
 
@@ -15,7 +22,7 @@ export const HELP_CLASS = 'text-sm opacity-80'
 export const ERROR_CLASS = 'mt-1 text-sm text-destructive'
 
 export function Label({ className, ...props }: React.ComponentProps<'label'>) {
-  return <label className={className ?? LABEL_CLASS} {...props} />
+  return <SdkLabel className={className ?? LABEL_CLASS} {...props} />
 }
 
 function firstError(field: { state: { meta: { errors: readonly unknown[] } } }, external?: string | null): string | null {
@@ -55,6 +62,8 @@ interface FieldChromeWiring {
   name: string
   'aria-invalid': boolean | 'true' | 'false' | 'grammar' | 'spelling' | undefined
   'aria-describedby': string | undefined
+  /** Set only for group-root controls (SDK Date/Time inputs render role="group", not labelable): the label element's id, for aria-labelledby. */
+  'aria-labelledby': string | undefined
 }
 
 interface FieldChromeComponentProps extends FieldChromeProps {
@@ -65,32 +74,36 @@ interface FieldChromeComponentProps extends FieldChromeProps {
   ariaDescribedBy?: string
   /** Checkbox mode: label wraps control + label text; help/error follow. */
   wrapLabel?: boolean
+  /** Group-root control: label takes an id and no htmlFor; wiring carries aria-labelledby for the control root. */
+  groupLabel?: boolean
   wrapperClassName?: string
   children: (wiring: FieldChromeWiring) => ReactNode
 }
 
 /**
- * Internal shared chrome for TextField/NativeSelectField/TextareaField/CheckboxField:
+ * Internal shared chrome for TextField/SelectField/TextareaField/CheckboxField:
  * resolves id/name, help/error ids, aria-invalid and aria-describedby, and renders
  * label/help/error nodes around (or, for checkboxes, wrapping) the control.
  */
-function FieldChrome({ field, label, labelClassName, help, helpId, helpBeforeLabel, helpClassName, error, errorClassName, id: idProp, name: nameProp, ariaInvalid, ariaDescribedBy, wrapLabel, wrapperClassName, children }: FieldChromeComponentProps) {
+function FieldChrome({ field, label, labelClassName, help, helpId, helpBeforeLabel, helpClassName, error, errorClassName, id: idProp, name: nameProp, ariaInvalid, ariaDescribedBy, wrapLabel, groupLabel, wrapperClassName, children }: FieldChromeComponentProps) {
   const id = idProp ?? field.name
+  const labelId = groupLabel && label ? `${id}-label` : undefined
   const message = firstError(field, error)
   const errorId = message ? `${id}-error` : null
   const resolvedHelpId = help ? (helpId ?? `${id}-help`) : undefined
-  const helpNode = help ? <p id={resolvedHelpId} className={helpClassName}>{help}</p> : null
-  const errorNode = message ? <p id={errorId!} className={errorClassName}>{message}</p> : null
+  const helpNode = help ? <FieldDescription id={resolvedHelpId} className={helpClassName}>{help}</FieldDescription> : null
+  const errorNode = message ? <FieldError match id={errorId!} className={errorClassName} render={<p />}>{message}</FieldError> : null
   const wiring: FieldChromeWiring = {
     id,
     name: nameProp ?? field.name,
     'aria-invalid': message ? true : ariaInvalid,
     'aria-describedby': describedBy(resolvedHelpId, errorId, ariaDescribedBy),
+    'aria-labelledby': labelId,
   }
   if (wrapLabel) {
     return (
       <>
-        <label htmlFor={id} className={wrapperClassName}>{children(wiring)}{label}</label>
+        <Label htmlFor={id} className={wrapperClassName}>{children(wiring)}{label}</Label>
         {helpNode}
         {errorNode}
       </>
@@ -99,7 +112,7 @@ function FieldChrome({ field, label, labelClassName, help, helpId, helpBeforeLab
   return (
     <>
       {helpBeforeLabel ? helpNode : null}
-      {label ? <label htmlFor={id} className={labelClassName}>{label}</label> : null}
+      {label ? <Label htmlFor={labelId ? undefined : id} id={labelId} className={labelClassName}>{label}</Label> : null}
       {children(wiring)}
       {!helpBeforeLabel ? helpNode : null}
       {errorNode}
@@ -131,34 +144,196 @@ function TextField({ label, labelClassName = 'mt-4 block font-medium', help, hel
   )
 }
 
-type NativeSelectFieldProps = FieldChromeProps &
-  Omit<ComponentProps<'select'>, 'id' | 'name' | 'value' | 'onChange' | 'onBlur' | 'defaultValue'> & { children: ReactNode }
+type SelectFieldProps = FieldChromeProps &
+  Omit<SelectProps, 'id' | 'name' | 'value' | 'defaultValue' | 'onValueChange' | 'onChange' | 'error' | 'ref'> & {
+    /** Forwarded to the SDK trigger button (ui/select ref), e.g. focus-on-error. */
+    ref?: Ref<HTMLButtonElement>
+  }
 
-function NativeSelectField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, children, ...props }: NativeSelectFieldProps) {
+/**
+ * Shared SDK-select field: FieldChrome wiring (label/help/error, id/name,
+ * aria-invalid/describedby) onto ui Select. Null clear maps to '' so the
+ * TanStack field stays string-typed (SDK-034). Primitive `error` is replaced
+ * by the field-level string `error` from FieldChromeProps.
+ */
+function SelectField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, items, ref, ...props }: SelectFieldProps) {
   const field = useFieldContext<string>()
   return (
     <FieldChrome field={field} label={label} labelClassName={labelClassName} help={help} helpId={helpId} helpBeforeLabel={helpBeforeLabel} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']}>
       {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) => (
-        <NativeSelect
+        <Select
           {...props}
+          items={items}
+          ref={ref}
           id={id}
           name={name}
           value={field.state.value ?? ''}
-          onChange={(event) => field.handleChange(event.target.value)}
+          onValueChange={(next: string | string[] | null) => field.handleChange(typeof next === 'string' ? next : '')}
           onBlur={field.handleBlur}
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
           className={className}
-        >
-          {children}
-        </NativeSelect>
+        />
+      )}
+    </FieldChrome>
+  )
+}
+
+type ComboboxFieldProps = FieldChromeProps &
+  Omit<ComboboxProps, 'id' | 'name' | 'value' | 'defaultValue' | 'onValueChange' | 'onChange' | 'error' | 'ref'> & {
+    /** Forwarded to the SDK combobox input (ui Combobox ref). */
+    ref?: Ref<HTMLInputElement>
+  }
+
+/**
+ * Shared SDK-combobox field (SDK-110): FieldChrome wiring onto ui Combobox
+ * for long/searchable option lists (members, tokens, clients, currencies).
+ * Null clear maps to '' so the TanStack field stays string-typed
+ * (SelectField precedent). Unregistered like SelectField.
+ */
+function ComboboxField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, items, loader, loaderOptions, ref, ...props }: ComboboxFieldProps) {
+  const field = useFieldContext<string>()
+  return (
+    <FieldChrome field={field} label={label} labelClassName={labelClassName} help={help} helpId={helpId} helpBeforeLabel={helpBeforeLabel} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']}>
+      {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) => (
+        <Combobox
+          {...props}
+          items={items}
+          loader={loader}
+          loaderOptions={loaderOptions}
+          ref={ref}
+          id={id}
+          name={name}
+          value={field.state.value ?? ''}
+          onValueChange={(next: string | string[] | null) => field.handleChange(typeof next === 'string' ? next : '')}
+          onBlur={field.handleBlur}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          className={className}
+        />
+      )}
+    </FieldChrome>
+  )
+}
+
+type NumberFieldProps = FieldChromeProps &
+  Omit<NumberInputProps, 'id' | 'name' | 'value' | 'defaultValue' | 'onValueChange' | 'error' | 'ref'> & {
+    /** Forwarded to the SDK text control (ui NumberInput ref). */
+    ref?: NumberInputProps['ref']
+  }
+
+/**
+ * Shared SDK number-input field: FieldChrome wiring onto ui NumberInput.
+ * The TanStack field stays string-typed (duration_minutes etc. parse as
+ * strings at submit): '' maps to null, onValueChange maps back with
+ * String(next) (SDK-034 null mapping, SelectField precedent). Primitive
+ * `error` is replaced by the field-level string `error`. Unregistered
+ * like PasswordField (registering would break hand-written field types);
+ * callers render it inside AppField instead of form.NumberField.
+ */
+function NumberField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, ref, ...props }: NumberFieldProps) {
+  const field = useFieldContext<string>()
+  const raw = field.state.value ?? ''
+  const numeric = raw === '' ? null : Number(raw)
+  return (
+    <FieldChrome field={field} label={label} labelClassName={labelClassName} help={help} helpId={helpId} helpBeforeLabel={helpBeforeLabel} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']}>
+      {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) => (
+        <NumberInput
+          {...props}
+          ref={ref}
+          id={id}
+          name={name}
+          value={numeric !== null && Number.isFinite(numeric) ? numeric : null}
+          onValueChange={(next: number | null) => field.handleChange(next === null ? '' : String(next))}
+          onBlur={field.handleBlur}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          className={className}
+        />
+      )}
+    </FieldChrome>
+  )
+}
+
+type TimeFieldProps = FieldChromeProps &
+  Omit<TimeInputProps, 'id' | 'name' | 'value' | 'defaultValue' | 'onValueChange' | 'error' | 'ref'> & {
+    /** Forwarded to the SDK time control (ui TimeInput ref). */
+    ref?: TimeInputProps['ref']
+  }
+
+/**
+ * Shared SDK time-input field: FieldChrome wiring onto ui TimeInput.
+ * The TanStack field stays string-typed ("HH:MM"): '' maps to null,
+ * onValueChange null (emptied) maps back to '' (SDK-034, NumberField
+ * precedent) — a type mapping, not a carrier bridge. Registered in
+ * useAppForm (SDK-109): callers may use field.TimeField or render the
+ * exported component inside AppField.
+ */
+function TimeField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, ref, ...props }: TimeFieldProps) {
+  const field = useFieldContext<string>()
+  const raw = field.state.value ?? ''
+  return (
+    <FieldChrome field={field} groupLabel label={label} labelClassName={labelClassName} help={help} helpId={helpId} helpBeforeLabel={helpBeforeLabel} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']}>
+      {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy, 'aria-labelledby': ariaLabelledBy }) => (
+        <TimeInput
+          {...props}
+          ref={ref}
+          id={id}
+          name={name}
+          value={raw === '' ? null : raw}
+          onValueChange={(next: string | null) => field.handleChange(next ?? '')}
+          onBlur={field.handleBlur}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          aria-labelledby={props['aria-labelledby'] ?? ariaLabelledBy}
+          className={className}
+        />
+      )}
+    </FieldChrome>
+  )
+}
+
+type DateFieldProps = FieldChromeProps &
+  Omit<DateInputProps, 'id' | 'name' | 'value' | 'defaultValue' | 'onValueChange' | 'error' | 'ref'> & {
+    /** Forwarded to the SDK date control (ui DateInput ref). */
+    ref?: DateInputProps['ref']
+  }
+
+/**
+ * Shared SDK date-input field: FieldChrome wiring onto ui DateInput.
+ * The TanStack field stays string-typed (ISO date): '' maps to null,
+ * onValueChange null (emptied) maps back to '' (SDK-034, TimeField
+ * precedent) — a type mapping, not a carrier bridge. Unregistered
+ * like NumberField (registering would break hand-written field types);
+ * callers render it inside AppField instead of form.DateField.
+ */
+function DateField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, ref, ...props }: DateFieldProps) {
+  const field = useFieldContext<string>()
+  const raw = field.state.value ?? ''
+  return (
+    <FieldChrome field={field} groupLabel label={label} labelClassName={labelClassName} help={help} helpId={helpId} helpBeforeLabel={helpBeforeLabel} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']}>
+      {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy, 'aria-labelledby': ariaLabelledBy }) => (
+        <DateInput
+          {...props}
+          ref={ref}
+          id={id}
+          name={name}
+          value={raw === '' ? null : raw}
+          onValueChange={(next: string | null) => field.handleChange(next ?? '')}
+          onBlur={field.handleBlur}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          aria-labelledby={props['aria-labelledby'] ?? ariaLabelledBy}
+          className={className}
+        />
       )}
     </FieldChrome>
   )
 }
 
 type TextareaFieldProps = FieldChromeProps &
-  Omit<ComponentProps<'textarea'>, 'id' | 'name' | 'value' | 'onChange' | 'onBlur' | 'defaultValue'>
+  // Native onSubmit omitted: SDK Textarea's onSubmit is an incompatible value-change hook (see ui/textarea.tsx).
+  Omit<ComponentProps<'textarea'>, 'id' | 'name' | 'value' | 'onChange' | 'onBlur' | 'defaultValue' | 'onSubmit'>
 
 function TextareaField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, ...props }: TextareaFieldProps) {
   const field = useFieldContext<string>()
@@ -181,14 +356,57 @@ function TextareaField({ label, labelClassName = 'mt-4 block font-medium', help,
   )
 }
 
+type PasswordFieldProps = FieldChromeProps &
+  Omit<ComponentProps<'input'>, 'id' | 'name' | 'value' | 'onChange' | 'onBlur' | 'defaultValue' | 'type' | 'ref'> & {
+    /** Accessible name for the show/hide toggle; supply locale copy (wrapper defaults to English). */
+    toggleLabel?: string
+    /** Defaults to true (new-password sites); pass false for optional current-password or blank-keeps-existing secrets. */
+    required?: boolean
+    /** Defaults to 'new-password'; pass 'current-password' for sign-in/reauthentication sites. */
+    autoComplete?: string
+  }
+
+/**
+ * Shared password/secret field: SDK PasswordInput (show/hide toggle) via FieldChrome,
+ * defaulting to `required` + `autoComplete="new-password"` like the former
+ * TextField-based PasswordField in components/password-fields.tsx. Current-password
+ * and optional-secret sites (SDK-061) override `required`/`autoComplete`. Length
+ * validation stays per-site (TanStack validators), as before.
+ */
+function PasswordField({ label, labelClassName = 'mt-4 block font-medium', help, helpId, helpBeforeLabel, helpClassName = 'mt-3 max-w-xl text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, toggleLabel, required = true, autoComplete = 'new-password', ...props }: PasswordFieldProps) {
+  const field = useFieldContext<string>()
+  return (
+    <FieldChrome field={field} label={label} labelClassName={labelClassName} help={help} helpId={helpId} helpBeforeLabel={helpBeforeLabel} helpClassName={helpClassName} error={error} errorClassName={errorClassName} id={idProp} name={nameProp} ariaInvalid={props['aria-invalid']} ariaDescribedBy={props['aria-describedby']}>
+      {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) => (
+        <PasswordInput
+          {...props}
+          toggleLabel={toggleLabel}
+          required={required}
+          autoComplete={autoComplete}
+          id={id}
+          name={name}
+          value={field.state.value ?? ''}
+          onChange={(event) => field.handleChange(event.target.value)}
+          onBlur={field.handleBlur}
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          className={className}
+        />
+      )}
+    </FieldChrome>
+  )
+}
+
 type CheckboxFieldProps = Omit<FieldChromeProps, 'labelClassName' | 'helpBeforeLabel'> &
-  Omit<ComponentProps<'input'>, 'id' | 'name' | 'value' | 'checked' | 'onChange' | 'onBlur' | 'type'> & {
+  Omit<ComponentProps<'input'>, 'id' | 'name' | 'value' | 'checked' | 'onChange' | 'onBlur' | 'type' | 'ref'> & {
     wrapperClassName?: string
     /** HTML value. With an array field value this toggles membership of `value`. */
     value?: string
+    /** Forwarded to the SDK checkbox button (ui/checkbox ref), e.g. deletion-confirm focus. */
+    ref?: Ref<HTMLButtonElement>
   }
 
-function CheckboxField({ label, help, helpId, helpClassName = 'mt-1 text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, wrapperClassName = 'flex min-h-11 items-center gap-2', value, ...props }: CheckboxFieldProps) {
+function CheckboxField({ label, help, helpId, helpClassName = 'mt-1 text-sm opacity-80', error, errorClassName = 'mt-1 text-sm text-destructive', id: idProp, name: nameProp, className, wrapperClassName = 'flex min-h-11 items-center gap-2', value, ref, ...props }: CheckboxFieldProps) {
   const field = useFieldContext<unknown>()
   const current = field.state.value
   const checked = Array.isArray(current) ? (value != null && current.includes(value)) : Boolean(current)
@@ -197,15 +415,16 @@ function CheckboxField({ label, help, helpId, helpClassName = 'mt-1 text-sm opac
       {({ id, name, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) => (
         <Checkbox
           {...props}
+          ref={ref}
           id={id}
           name={name}
           value={value}
           checked={checked}
-          onChange={(event) => {
+          onCheckedChange={(next) => {
             if (Array.isArray(current) && value != null) {
-              field.handleChange(event.target.checked ? [...current, value] : current.filter((item) => item !== value))
+              field.handleChange(next === true ? [...current, value] : current.filter((item) => item !== value))
             } else {
-              field.handleChange(event.target.checked)
+              field.handleChange(next === true)
             }
           }}
           onBlur={field.handleBlur}
@@ -414,8 +633,9 @@ export async function submitMutation<T, P extends { code?: string; detail?: stri
 export const { useAppForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, NativeSelectField, TextareaField, CheckboxField },
+  // SelectField/ComboboxField/NumberField/PasswordField/DateField intentionally unregistered: registering them would break hand-written field-component types (catalog PriceForm). Callers render the exported components inside AppField instead. TimeField is registered (SDK-109; scheduling hours form is its caller) — PriceForm's hand-written map carries it for type parity.
+  fieldComponents: { TextField, TextareaField, CheckboxField, TimeField },
   formComponents: { SubmitButton },
 })
 
-export { SubmitButton, TextField, NativeSelectField, TextareaField, CheckboxField }
+export { SubmitButton, TextField, TextareaField, CheckboxField, PasswordField, SelectField, ComboboxField, NumberField, TimeField, DateField }

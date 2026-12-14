@@ -9,7 +9,7 @@ const frontend = fileURLToPath(new URL('../../', import.meta.url))
 const component = fileURLToPath(new URL('../../../internal/scaffold/starter/base/frontend/src/components/ListViewSwitcher.tsx', import.meta.url))
 
 // Mount the actual starter component, replacing only its server transport.
-test('starter applies saved columns and Escape restores focus to each disclosure', async () => {
+test('starter applies saved columns and Escape restores focus to each panel trigger', async () => {
   const server = await createServer({
     configFile: false,
     root: frontend,
@@ -61,23 +61,24 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     await browser.client.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.fixtureErrors = []; window.addEventListener('error', event => window.fixtureErrors.push(event.message)); window.addEventListener('unhandledrejection', event => window.fixtureErrors.push(String(event.reason)))` })
     await browser.navigate(`http://127.0.0.1:${server.httpServer.address().port}/starter-test`)
     try {
-      await browser.waitForExpr(`document.querySelector('.saved-views-enhanced summary')`, 'saved views', 4000)
+      await browser.waitForExpr(`document.querySelector('.saved-views-enhanced > button')`, 'saved views', 4000)
     } catch (error) {
       throw new Error(`${error.message}: ${JSON.stringify(await browser.evaluate('window.fixtureErrors'))}`)
     }
-    await browser.evaluate(`document.querySelector('.saved-views-enhanced > summary').click()`)
+    await browser.evaluate(`document.querySelector('.saved-views-enhanced > button').click()`)
     await browser.evaluate(`Array.from(document.querySelectorAll('.saved-views-enhanced button')).find(button => button.textContent.trim() === 'Saved').click()`)
     await browser.waitForExpr(`document.querySelector('#query').textContent === 'sort=name'`, 'applied query')
     await browser.waitForExpr(`document.querySelector('#columns').textContent.includes('"name":false')`, 'applied columns')
     assert.deepEqual(JSON.parse(await browser.evaluate(`document.querySelector('#columns').textContent`)), {
       visible: { name: false, id: true }, order: ['id', 'name'],
     })
-    await browser.evaluate(`document.querySelector('.saved-views-enhanced details > summary').click()`)
-    await browser.evaluate(`document.querySelector('.saved-views-enhanced details input').focus()`)
+    await browser.evaluate(`document.querySelector('.saved-views-enhanced button[aria-controls="list-view-columns"]').click()`)
+    await browser.evaluate(`document.querySelector('#list-view-columns input').focus()`)
     await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-    assert.equal(await browser.evaluate(`(() => { const inner = document.querySelector('.saved-views-enhanced details'); return !inner.open && document.activeElement === inner.querySelector('summary') && inner.closest('.saved-views-enhanced').open })()`), true)
+    assert.equal(await browser.evaluate(`(() => { const trigger = document.querySelector('.saved-views-enhanced button[aria-controls="list-view-columns"]'); return trigger.getAttribute('aria-expanded') === 'false' && document.activeElement === trigger && document.querySelector('#list-view-panel') !== null })()`), true)
     await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-    assert.equal(await browser.evaluate(`(() => { const outer = document.querySelector('.saved-views-enhanced'); return !outer.open && document.activeElement === outer.querySelector('summary') })()`), true)
+    assert.equal(await browser.evaluate(`(() => { const trigger = document.querySelector('.saved-views-enhanced > button'); return document.querySelector('#list-view-panel') === null && trigger.getAttribute('aria-expanded') === 'false' && document.activeElement === trigger })()`), true)
+
   } finally {
     browser?.close()
     await server.close()

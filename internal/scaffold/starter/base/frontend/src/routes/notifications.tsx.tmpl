@@ -2,6 +2,7 @@ import { cardClass } from '../components/ui/card'
 import { alertVariants } from '../components/ui/alert'
 import { badgeVariants } from '../components/ui/badge'
 import { buttonVariants } from '../components/ui/button'
+import { Tooltip } from '../components/ui/tooltip'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
 import { loadNotifications, markNotificationRead } from '../server/notifications'
@@ -204,7 +205,9 @@ function NotificationsPage() {
                     <p className="mt-2 break-words">{notification.body}</p>
                   ) : null}
                   <p className="mt-2 text-sm opacity-70">
-                    <time dateTime={notification.createdAt}>{formatDate(locale, notification.createdAt)}</time>
+                    <Tooltip label={formatDate(locale, notification.createdAt)}>
+                      <time dateTime={notification.createdAt}>{formatDate(locale, notification.createdAt)}</time>
+                    </Tooltip>
                   </p>
                 </div>
                 {!notification.read ? (

@@ -249,24 +249,6 @@ function ManagedConnectionsPage() {
       </section>
 
       <p>{labels.rotationWarning}</p>
-      <noscript>
-        {view.source.configured ? <details><summary>{labels.reviewApply}</summary>{summary(view.afterApply)}
-          <form method="post">
-            <input type="hidden" name="csrf" value={data.csrf ?? ''} />
-            <input type="hidden" name="action" value="apply" />
-            <input type="hidden" name="reviewToken" value={view.reviewToken} />
-            <button type="submit" className={buttonVariants()} disabled={!data.csrf}>{labels.apply}</button>
-          </form>
-        </details> : null}
-        {view.applied ? <details><summary>{labels.reviewRemove}</summary><p>{labels.fallback}</p>{summary(view.afterRemoval)}
-          <form method="post">
-            <input type="hidden" name="csrf" value={data.csrf ?? ''} />
-            <input type="hidden" name="action" value="remove" />
-            <input type="hidden" name="reviewToken" value={view.reviewToken} />
-            <button type="submit" className={buttonVariants()} disabled={!data.csrf || !view.afterRemoval.configured}>{labels.remove}</button>
-          </form>
-        </details> : null}
-      </noscript>
 
       {review === 'apply' ? (
         <section ref={reviewRef} tabIndex={-1} aria-labelledby="connection-review-apply-title" className="outline-none">

@@ -16,7 +16,7 @@ import { handleSecurityForm } from '../../server/security-form'
 import { Button } from '../../components/ui/button'
 import { PageHeader } from '../../components/PageHeader'
 import { FocusAlert } from '../../lib/focus-alert'
-import { busyFormOptions, useAppForm } from '../../lib/app-form'
+import { busyFormOptions, PasswordField, useAppForm } from '../../lib/app-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouteQuery } from '../../lib/use-route-query'
 import { RoutePending } from '../../lib/route-boundaries'
@@ -37,6 +37,7 @@ const LABELS = createLabels({
     notEnabled: 'not enabled',
     recoveryRemaining: 'Recovery codes remaining',
     passwordOptional: 'Current password (if needed)',
+    showPassword: 'Show password',
     addPasskey: 'Add passkey',
     setupAuthenticator: 'Set up authenticator app',
     confirmRemoveAuthenticator: 'I confirm removal of this authenticator app.',
@@ -73,6 +74,7 @@ const LABELS = createLabels({
     notEnabled: 'no activada',
     recoveryRemaining: 'Códigos de recuperación restantes',
     passwordOptional: 'Contraseña actual (si es necesario)',
+    showPassword: 'Mostrar contraseña',
     addPasskey: 'Añadir llave de acceso',
     setupAuthenticator: 'Configurar aplicación autenticadora',
     confirmRemoveAuthenticator: 'Confirmo que quiero eliminar esta aplicación autenticadora.',
@@ -415,10 +417,11 @@ function SecurityPage() {
                 <passkeyForm.AppForm>
                   <passkeyForm.AppField name="password">
                     {(field) => (
-                      <field.TextField
+                      <PasswordField
                         id="passkey-password"
-                        type="password"
                         autoComplete="current-password"
+                        required={false}
+                        toggleLabel={labels.showPassword}
                         disabled={busy !== null}
                         label={labels.passwordOptional}
                         labelClassName="mt-2 block pb-1 font-semibold"
@@ -459,10 +462,11 @@ function SecurityPage() {
                   <totpStartForm.AppForm>
                     <totpStartForm.AppField name="password">
                       {(field) => (
-                        <field.TextField
+                        <PasswordField
                           id="totp-password"
-                          type="password"
                           autoComplete="current-password"
+                          required={false}
+                          toggleLabel={labels.showPassword}
                           disabled={busy !== null}
                           label={labels.passwordOptional}
                           labelClassName="mt-2 block pb-1 font-semibold"
@@ -533,10 +537,11 @@ function SecurityPage() {
                   <totpRemoveForm.AppForm>
                     <totpRemoveForm.AppField name="password">
                       {(field) => (
-                        <field.TextField
+                        <PasswordField
                           id="remove-totp-password"
-                          type="password"
                           autoComplete="current-password"
+                          required={false}
+                          toggleLabel={labels.showPassword}
                           disabled={busy !== null}
                           label={labels.passwordOptional}
                           labelClassName="mt-2 block pb-1 font-semibold"
@@ -622,10 +627,11 @@ function PasskeyRemoveForm({ passkey, csrf, labels, busy, locale, onRemove }: {
       <form.AppForm>
         <form.AppField name="password">
           {(field) => (
-            <field.TextField
+            <PasswordField
               id={`remove-${passkey.id}`}
-              type="password"
               autoComplete="current-password"
+              required={false}
+              toggleLabel={labels.showPassword}
               disabled={busy !== null}
               label={labels.passwordOptional}
               labelClassName="mt-2 block pb-1 font-semibold"

@@ -1,7 +1,7 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, DateField, showProblem, submitMutation, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
@@ -342,8 +342,8 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
               <div>
                 <createForm.AppField name="expiresAt">
                   {(field) => (
-                    <field.TextField
-                      id="token-expiry" name="expires_at" type="date"
+                    <DateField
+                      id="token-expiry" name="expires_at"
                       label={`${labels.expiration} ${labels.optional}`} labelClassName="mt-1 block font-medium"
                       error={fields.expiresAt ?? null} className="min-h-11 w-full max-w-md"
                     />

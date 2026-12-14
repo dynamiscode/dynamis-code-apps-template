@@ -1,11 +1,11 @@
 import { Badge } from '../../../../components/ui/badge'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { Checkbox } from '../../../../components/ui/checkbox'
-import { NativeSelect } from '../../../../components/ui/native-select'
+import { Select } from '../../../../components/ui/select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
+import { Input, InputClear, InputGroup } from '../../../../components/ui/input'
 import { useEffect, useState } from 'react'
-import { useAppForm } from '../../../../lib/app-form'
+import { SelectField, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
@@ -52,6 +52,7 @@ const LABELS = withCommonLabels({
   search: 'Search engagements',
   optional: '(optional)',
   searchButton: 'Search',
+  clearSearch: 'Clear search',
   clearFilters: 'Clear filters',
   filters: 'Filters',
   filter: 'Filter',
@@ -110,6 +111,7 @@ const LABELS = withCommonLabels({
   search: 'Buscar gestiones',
   optional: '(opcional)',
   searchButton: 'Buscar',
+  clearSearch: 'Borrar búsqueda',
   clearFilters: 'Borrar filtros',
   filters: 'Filtros',
   filter: 'Filtrar',
@@ -542,15 +544,17 @@ function WorkspaceEngagementsContent() {
               <label htmlFor="engagement-search" className="block font-medium">
                 {labels.search} {labels.optional}
               </label>
-              <Input
-                id="engagement-search"
-                name="q"
-                type="search"
-                maxLength={200}
-                defaultValue={search.q ?? ''}
-                placeholder={labels.search}
-                className="mt-1 min-h-11 w-full sm:w-auto"
-              />
+              <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
+                <Input
+                  id="engagement-search"
+                  name="q"
+                  type="search"
+                  maxLength={200}
+                  defaultValue={search.q ?? ''}
+                  placeholder={labels.search}
+                />
+                <InputClear aria-label={labels.clearSearch} />
+              </InputGroup>
             </div>
             <HiddenInputs fields={[['stage', search.stage], ['assignee', search.assignee], ['sort', search.sort], ['direction', search.direction]]} />
             <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
@@ -571,19 +575,9 @@ function WorkspaceEngagementsContent() {
               <label htmlFor="engagement-stage-filter" className="block font-medium">
                 {labels.stage}
               </label>
-              <NativeSelect
-                id="engagement-stage-filter"
-                name="stage"
-                defaultValue={search.stage ?? ''}
-                className="mt-1 min-h-11 w-full sm:w-auto"
-              >
-                <option value="">{labels.all}</option>
-                {context.stages.map((stage) => (
-                  <option key={stage.id} value={stage.id}>
-                    {facetLabel(stage.name, 'stage', stage.id)}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select id="engagement-stage-filter" name="stage" defaultValue={search.stage ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.all }, ...context.stages.map((stage) => (
+                  ({ value: String(stage.id), label: facetLabel(stage.name, 'stage', stage.id) })
+                ))]} />
             </div>
             ) : search.stage ? (
               <HiddenInputs fields={[['stage', search.stage]]} />
@@ -593,20 +587,9 @@ function WorkspaceEngagementsContent() {
               <label htmlFor="engagement-assignee-filter" className="block font-medium">
                 {labels.assignee}
               </label>
-              <NativeSelect
-                id="engagement-assignee-filter"
-                name="assignee"
-                defaultValue={search.assignee ?? ''}
-                className="mt-1 min-h-11 w-full sm:w-auto"
-              >
-                <option value="">{labels.all}</option>
-                <option value="unassigned">{facetLabel(labels.unassigned, 'assignee', 'unassigned')}</option>
-                {context.members.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {facetLabel(member.email, 'assignee', member.id)}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select id="engagement-assignee-filter" name="assignee" defaultValue={search.assignee ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.all }, { value: 'unassigned', label: facetLabel(labels.unassigned, 'assignee', 'unassigned') }, ...context.members.map((member) => (
+                  ({ value: String(member.id), label: facetLabel(member.email, 'assignee', member.id) })
+                ))]} />
             </div>
             ) : search.assignee ? (
               <HiddenInputs fields={[['assignee', search.assignee]]} />
@@ -614,19 +597,13 @@ function WorkspaceEngagementsContent() {
             <div className="flex flex-wrap items-end gap-2">
               <div>
                 <label htmlFor="engagement-sort" className="block font-medium">{labels.sort}</label>
-                <NativeSelect id="engagement-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11">
-                  <option value="">{labels.defaultSort}</option>
-                  {([['name', labels.name], ['client', labels.client], ['stage', labels.stage], ['assignee', labels.assignee]] as const).map(([key, label]) => (
-                    <option key={key} value={key}>{label}</option>
-                  ))}
-                </NativeSelect>
+                <Select id="engagement-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11" items={[{ value: '', label: labels.defaultSort }, ...([['name', labels.name], ['client', labels.client], ['stage', labels.stage], ['assignee', labels.assignee]] as const).map(([key, label]) => (
+                    ({ value: String(key), label: label })
+                  ))]} />
               </div>
               <div>
                 <label htmlFor="engagement-direction" className="block font-medium">{labels.direction}</label>
-                <NativeSelect id="engagement-direction" name="direction" defaultValue={search.direction ?? 'asc'} className="mt-1 min-h-11">
-                  <option value="asc">{labels.orderAsc}</option>
-                  <option value="desc">{labels.orderDesc}</option>
-                </NativeSelect>
+                <Select id="engagement-direction" name="direction" defaultValue={search.direction ?? 'asc'} className="mt-1 min-h-11" items={[{ value: 'asc', label: labels.orderAsc }, { value: 'desc', label: labels.orderDesc }]} />
               </div>
             </div>
             <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
@@ -732,21 +709,9 @@ function WorkspaceEngagementsContent() {
                       <div>
                         <bulkForm.AppField name="stage">
                           {(field) => (
-                            <field.NativeSelectField
-                              id="bulk-engagement-stage"
-                              name="stage"
-                              required
-                              label={labels.moveStage}
-                              labelClassName="block font-medium"
-                              className="mt-1 min-h-11 w-full sm:w-auto"
-                            >
-                              <option value="">{labels.selectStage}</option>
-                              {openStages.map((stage) => (
-                                <option key={stage.id} value={stage.id}>
-                                  {stage.name}
-                                </option>
-                              ))}
-                            </field.NativeSelectField>
+                            <SelectField id="bulk-engagement-stage" name="stage" required label={labels.moveStage} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.selectStage }, ...openStages.map((stage) => (
+                                ({ value: String(stage.id), label: stage.name })
+                              ))]} />
                           )}
                         </bulkForm.AppField>
                       </div>
@@ -775,8 +740,7 @@ function WorkspaceEngagementsContent() {
                         <th scope="col">
                           <Checkbox
                             aria-label={labels.bulkSelectPage}
-                            checked={movable.length > 0 && selectedIds.length === movable.length}
-                            ref={(input) => { if (input) input.indeterminate = selectedIds.length > 0 && selectedIds.length < movable.length }}
+                            checked={selectedIds.length > 0 && selectedIds.length < movable.length ? 'indeterminate' : movable.length > 0 && selectedIds.length === movable.length}
                             disabled={moving || movable.length === 0}
                             onChange={(event) => { bulkForm.setFieldValue('confirm', false); table.toggleAllPageRowsSelected(event.target.checked) }}
                           />

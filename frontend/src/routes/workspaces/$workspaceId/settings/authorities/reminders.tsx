@@ -1,5 +1,5 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
+import { ComboboxField, busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
@@ -204,22 +204,9 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
             <CsrfHidden token={csrfToken} />
             <saveForm.AppField name="tokenId">
               {(field) => (
-                <field.NativeSelectField
-                  id="authority-token"
-                  name="token_id"
-                  required
-                  label={labels.token}
-                  labelClassName="block font-medium"
-                  error={error}
-                  errorClassName="mt-1 text-sm"
-                  disabled={busy}
-                  className={FIELD_CLASS}
-                >
-                  <option value="">{labels.choose}</option>
-                  {authority.tokens.map((token) => (
-                    <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
-                  ))}
-                </field.NativeSelectField>
+                <ComboboxField id="authority-token" name="token_id" required label={labels.token} labelClassName="block font-medium" error={error} errorClassName="mt-1 text-sm" disabled={busy} className={FIELD_CLASS} items={[{ value: '', label: labels.choose }, ...authority.tokens.map((token) => (
+                    ({ value: String(token.id), label: `${token.name} (${token.id})` })
+                  ))]} />
               )}
             </saveForm.AppField>
             <div>

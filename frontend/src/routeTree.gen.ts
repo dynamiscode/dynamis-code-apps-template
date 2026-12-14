@@ -80,7 +80,6 @@ import { Route as WorkspacesWorkspaceIdFilesFileIdIndexRouteImport } from './rou
 import { Route as WorkspacesWorkspaceIdFilesFileIdCopyRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/copy'
 import { Route as WorkspacesWorkspaceIdFilesFileIdDownloadRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/download'
 import { Route as WorkspacesWorkspaceIdFilesFileIdVersionsRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/versions'
-import { Route as WorkspacesWorkspaceIdListsListViewsRouteImport } from './routes/workspaces/$workspaceId/lists/$list/views'
 import { Route as WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRouteImport } from './routes/workspaces/$workspaceId/settings/authorities/intake-email'
 import { Route as WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRouteImport } from './routes/workspaces/$workspaceId/settings/authorities/reminders'
 import { Route as WorkspacesWorkspaceIdSettingsExportDownloadRouteImport } from './routes/workspaces/$workspaceId/settings/export_.download'
@@ -507,12 +506,6 @@ const WorkspacesWorkspaceIdFilesFileIdVersionsRoute =
     path: '/files/$fileId/versions',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
-const WorkspacesWorkspaceIdListsListViewsRoute =
-  WorkspacesWorkspaceIdListsListViewsRouteImport.update({
-    id: '/lists/$list/views',
-    path: '/lists/$list/views',
-    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
-  } as any)
 const WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute =
   WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRouteImport.update({
     id: '/authorities/intake-email',
@@ -741,7 +734,6 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
-  '/workspaces/$workspaceId/lists/$list/views': typeof WorkspacesWorkspaceIdListsListViewsRoute
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
@@ -829,7 +821,6 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
-  '/workspaces/$workspaceId/lists/$list/views': typeof WorkspacesWorkspaceIdListsListViewsRoute
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
@@ -926,7 +917,6 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
-  '/workspaces/$workspaceId/lists/$list/views': typeof WorkspacesWorkspaceIdListsListViewsRoute
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export_/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
@@ -1024,7 +1014,6 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/download'
     | '/workspaces/$workspaceId/files/$fileId/versions'
-    | '/workspaces/$workspaceId/lists/$list/views'
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
     | '/workspaces/$workspaceId/settings/authorities/reminders'
     | '/workspaces/$workspaceId/settings/export/download'
@@ -1112,7 +1101,6 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/download'
     | '/workspaces/$workspaceId/files/$fileId/versions'
-    | '/workspaces/$workspaceId/lists/$list/views'
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
     | '/workspaces/$workspaceId/settings/authorities/reminders'
     | '/workspaces/$workspaceId/settings/export/download'
@@ -1208,7 +1196,6 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/download'
     | '/workspaces/$workspaceId/files/$fileId/versions'
-    | '/workspaces/$workspaceId/lists/$list/views'
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
     | '/workspaces/$workspaceId/settings/authorities/reminders'
     | '/workspaces/$workspaceId/settings/export_/download'
@@ -1756,13 +1743,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
-    '/workspaces/$workspaceId/lists/$list/views': {
-      id: '/workspaces/$workspaceId/lists/$list/views'
-      path: '/lists/$list/views'
-      fullPath: '/workspaces/$workspaceId/lists/$list/views'
-      preLoaderRoute: typeof WorkspacesWorkspaceIdListsListViewsRouteImport
-      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
-    }
     '/workspaces/$workspaceId/settings/authorities/intake-email': {
       id: '/workspaces/$workspaceId/settings/authorities/intake-email'
       path: '/authorities/intake-email'
@@ -2211,7 +2191,6 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdFilesFileIdCopyRoute: typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   WorkspacesWorkspaceIdFilesFileIdDownloadRoute: typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
   WorkspacesWorkspaceIdFilesFileIdVersionsRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
-  WorkspacesWorkspaceIdListsListViewsRoute: typeof WorkspacesWorkspaceIdListsListViewsRoute
   WorkspacesWorkspaceIdFilesFileIdIndexRoute: typeof WorkspacesWorkspaceIdFilesFileIdIndexRoute
   WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute
 }
@@ -2240,8 +2219,6 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
       WorkspacesWorkspaceIdFilesFileIdDownloadRoute,
     WorkspacesWorkspaceIdFilesFileIdVersionsRoute:
       WorkspacesWorkspaceIdFilesFileIdVersionsRoute,
-    WorkspacesWorkspaceIdListsListViewsRoute:
-      WorkspacesWorkspaceIdListsListViewsRoute,
     WorkspacesWorkspaceIdFilesFileIdIndexRoute:
       WorkspacesWorkspaceIdFilesFileIdIndexRoute,
     WorkspacesWorkspaceIdFilesFileIdVersionsVersionFileIdDownloadRoute:

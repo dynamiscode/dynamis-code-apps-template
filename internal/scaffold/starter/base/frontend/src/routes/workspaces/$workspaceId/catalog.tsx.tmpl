@@ -1,4 +1,7 @@
-import { NativeSelect } from '../../../components/ui/native-select'
+import { Combobox } from '../../../components/ui/combobox'
+import { Select } from '../../../components/ui/select'
+import { NumberInput } from '../../../components/ui/number-input'
+import { Collapsible } from '../../../components/ui/collapsible'
 import { Table } from '../../../components/ui/table'
 import { Button, buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
@@ -49,6 +52,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     confirm: 'Confirm', delete: 'Delete', archive: 'Archive', restore: 'Restore',
     back: 'Back to catalog', status: 'Status', active: 'Active', archived: 'Archived',
     name: 'Name', duration: 'Duration in minutes (optional)', durationLabel: 'Duration',
+    durationIncrease: 'Increase duration', durationDecrease: 'Decrease duration',
     notSet: 'Not set', firstPrice: 'First price', advancedPricing: 'Advanced pricing options',
     createAmount: 'Price (optional)', amount: 'Amount (fixed prices only)',
     priceHelp: 'For a fixed price, enter an amount. For a manual price, leave the amount empty.',
@@ -83,6 +87,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     confirm: 'Confirmar', delete: 'Eliminar', archive: 'Archivar', restore: 'Restaurar',
     back: 'Volver al catálogo', status: 'Estado', active: 'Activas', archived: 'Archivada',
     name: 'Nombre', duration: 'Duración en minutos (opcional)', durationLabel: 'Duración',
+    durationIncrease: 'Aumentar duración', durationDecrease: 'Reducir duración',
     notSet: 'Sin definir', firstPrice: 'Primer precio', advancedPricing: 'Opciones avanzadas de precio',
     createAmount: 'Precio (opcional)', amount: 'Importe (solo precios fijos)',
     priceHelp: 'Para un precio fijo, introduce un importe. Para un precio manual, deja el importe vacío.',
@@ -444,41 +449,6 @@ function CatalogPage() {
       ? labels.notSet
       : `${entry.durationMinutes} min`
 
-  const nativeFields = (action: string, entry: CatalogEntry, price?: CatalogPrice) => (
-    <>
-      <input type="hidden" name="csrf" value={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="action" value={action} />
-      <input type="hidden" name="entry" value={entry.id} />
-      {price ? <input type="hidden" name="price" value={price.id} /> : null}
-    </>
-  )
-
-  const nativeArchive = (entry: CatalogEntry) => (
-    (entry.archived ? canRestore : canArchive) ? (
-      <noscript><form method="post" action={basePath}>
-        {nativeFields(entry.archived ? 'restore' : 'archive', entry)}
-        <Button type="submit" variant="outline">{entry.archived ? labels.restore : labels.archive}</Button>
-      </form></noscript>
-    ) : null
-  )
-
-  const nativePriceFields = (price?: CatalogPrice) => (
-    <>
-      <label>{labels.mode} <NativeSelect name="mode" defaultValue={price?.mode ?? 'manual'}>
-        <option value="manual">{labels.manual}</option><option value="fixed">{labels.fixed}</option>
-      </NativeSelect></label>
-      <label>{labels.amount} <Input name="amount" defaultValue={price?.amount ?? ''} inputMode="decimal" /></label>
-      <p>{labels.priceHelp}</p>
-      <label>{labels.currency} <NativeSelect name="currency" required defaultValue={price?.currency || defaultCurrency(currencies)}>
-        {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
-        {price?.currency && !currencies.some((currency) => currency.code === price.currency) ? <option value={price.currency}>{price.currency} — {labels.currencyUnavailable}</option> : null}
-      </NativeSelect></label>
-      <label>{labels.variant} <Input name="variant" required defaultValue={price?.variant ?? ''} /></label>
-      <label>{labels.eligibility} <Input name="eligibility" defaultValue={price?.eligibility ?? ''} /></label>
-    </>
-  )
-
   const currencySelect = (props: {
     id: string
     label: string
@@ -488,18 +458,9 @@ function CatalogPage() {
   }) => (
     <div>
       <label htmlFor={props.id} className="mt-1 block font-medium">{props.label}</label>
-      <NativeSelect
-        id={props.id} name="currency" required value={props.value}
-        onChange={(event) => props.onChange(event.target.value)}
-        className="mt-1 min-h-11 w-full max-w-md"
-      >
-        {currencies.map((c) => (
-          <option key={c.code} value={c.code}>{c.code} — {c.decimals} {labels.decimals}</option>
-        ))}
-        {props.value && !currencies.some((c) => c.code === props.value) ? (
-          <option value={props.value}>{props.value} — {labels.currencyUnavailable}</option>
-        ) : null}
-      </NativeSelect>
+      <Combobox id={props.id} name="currency" required value={props.value} onValueChange={(next) => props.onChange((typeof next === 'string' ? next : ''))} className="mt-1 min-h-11 w-full max-w-md" items={[...currencies.map((c) => (
+          ({ value: String(c.code), label: `${c.code} — ${c.decimals} ${labels.decimals}` })
+        )), ...(props.value && !currencies.some((c) => c.code === props.value) ? [{ value: String(props.value), label: `${props.value} — ${labels.currencyUnavailable}` }] : [])]} />
     </div>
   )
 
@@ -512,14 +473,7 @@ function CatalogPage() {
     <>
       <div>
         <label htmlFor={`${props.idPrefix}-mode`} className="mt-1 block font-medium">{labels.mode}</label>
-        <NativeSelect
-          id={`${props.idPrefix}-mode`} name="mode" value={props.draft.mode}
-          onChange={(event) => props.onChange({ ...props.draft, mode: event.target.value })}
-          className="mt-1 min-h-11 w-full max-w-md"
-        >
-          <option value="fixed">{labels.fixed}</option>
-          <option value="manual">{labels.manual}</option>
-        </NativeSelect>
+        <Select id={`${props.idPrefix}-mode`} name="mode" value={props.draft.mode} onValueChange={(next) => props.onChange({ ...props.draft, mode: (typeof next === 'string' ? next : '') })} className="mt-1 min-h-11 w-full max-w-md" items={[{ value: 'fixed', label: labels.fixed }, { value: 'manual', label: labels.manual }]} />
       </div>
       <div>
         <label htmlFor={`${props.idPrefix}-amount`} className="mt-1 block font-medium">{props.amountLabel}</label>
@@ -607,9 +561,12 @@ function CatalogPage() {
               </div>
               <div>
                 <label htmlFor="catalog-create-duration" className="mt-1 block font-medium">{labels.duration}</label>
-                <Input
-                  id="catalog-create-duration" name="duration_minutes" type="number" min="1" step="1"
-                  value={createDuration} onChange={(event) => setCreateDuration(event.target.value)}
+                {/* SDK-057/SDK-083: NumberInput, FE NumberField mapping ('' <-> null, String back). Unenhanced submit sends the SSR default (SDK-021 caveat), as in frontend. */}
+                <NumberInput
+                  id="catalog-create-duration" name="duration_minutes" min={1} step={1}
+                  incrementLabel={labels.durationIncrease} decrementLabel={labels.durationDecrease}
+                  value={createDuration === '' || !Number.isFinite(Number(createDuration)) ? null : Number(createDuration)}
+                  onValueChange={(next: number | null) => setCreateDuration(next === null ? '' : String(next))}
                   className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
@@ -625,8 +582,11 @@ function CatalogPage() {
                 />
                 <p id="catalog-create-amount-help" className="mt-1 text-sm opacity-80">{labels.priceHelp}</p>
               </div>
-              <details>
-                <summary className="cursor-pointer font-medium">{labels.advancedPricing}</summary>
+              <Collapsible
+                trigger={labels.advancedPricing}
+                // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+                triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
+              >
                 <div className="mt-3 flex flex-col gap-4">
                   {currencySelect({
                     id: 'catalog-create-currency',
@@ -636,7 +596,7 @@ function CatalogPage() {
                   })}
                   <p className="text-sm opacity-80">{labels.variant}: Standard</p>
                 </div>
-              </details>
+              </Collapsible>
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" className="min-h-11" disabled={busy !== null}>
                   {labels.createAction}
@@ -665,13 +625,8 @@ function CatalogPage() {
         >
           <div>
             <label htmlFor="catalog-status" className="mt-1 block font-medium">{labels.status}</label>
-            <NativeSelect
-              id="catalog-status" name="includeArchived" defaultValue={includeArchived ? 'true' : 'false'}
-              className="mt-1 min-h-11"
-            >
-              <option value="false">{labels.active}</option>
-              <option value="true">{labels.archived}</option>
-            </NativeSelect>
+            {/* Keep native (SDK-057): changeable control of a filter form; must work without JS. */}
+            <Select id="catalog-status" name="includeArchived" defaultValue={includeArchived ? 'true' : 'false'} className="mt-1 min-h-11" items={[{ value: 'false', label: labels.active }, { value: 'true', label: labels.archived }]} />
           </div>
           <Button type="submit" className="min-h-11">{labels.open}</Button>
         </form>
@@ -727,7 +682,6 @@ function CatalogPage() {
                     <td>
                       <span className="flex flex-wrap gap-2">
                         <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
-                        {nativeArchive(entry)}
                         {!entry.archived && canArchive ? (
                           <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
                             {labels.archive}
@@ -764,7 +718,6 @@ function CatalogPage() {
                 </dl>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
-                  {nativeArchive(entry)}
                   {!entry.archived && canArchive ? (
                     <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
                       {labels.archive}
@@ -793,33 +746,6 @@ function CatalogPage() {
             {detailEntry.archived ? <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium">{labels.archived}</span> : null}
             <p className="text-sm">{labels.durationLabel}: {durationText(detailEntry)}</p>
           </div>
-          {nativeArchive(detailEntry)}
-          <noscript>
-            {canUpdate ? <details className="mt-3"><summary>{labels.editEntry}</summary>
-              <form method="post" action={basePath}>
-                {nativeFields('edit-entry', detailEntry)}
-                <input type="hidden" name="revision" value={detailEntry.revision} />
-                <label>{labels.name} <Input name="name" required defaultValue={detailEntry.name} /></label>
-                <label>{labels.duration} <Input name="duration_minutes" type="number" min="1" step="1" defaultValue={detailEntry.durationMinutes ?? ''} /></label>
-                <Button type="submit">{labels.save}</Button>
-              </form>
-            </details> : null}
-            {canPriceCreate && !detailEntry.archived ? <details className="mt-3"><summary>{labels.addPrice}</summary>
-              <form method="post" action={basePath}>
-                {nativeFields('add-price', detailEntry)}
-                {nativePriceFields()}
-                <Button type="submit">{labels.addPrice}</Button>
-              </form>
-            </details> : null}
-            {context?.canDelete ? <details className="mt-3"><summary>{labels.delete}</summary>
-              <form method="post" action={basePath}>
-                {nativeFields('delete-entry', detailEntry)}
-                <p>{labels.deleteConfirm}</p>
-                <Button type="submit" name="confirm" value="true" variant="destructive">{labels.confirm}</Button>
-              </form>
-            </details> : null}
-          </noscript>
-
           {canUpdate && !editingEntry ? (
             <div className="mt-3">
               <p><span className="font-medium">{labels.name}:</span> {detailEntry.name}</p>
@@ -844,9 +770,12 @@ function CatalogPage() {
               </div>
               <div>
                 <label htmlFor="catalog-entry-duration" className="mt-1 block font-medium">{labels.duration}</label>
-                <Input
-                  id="catalog-entry-duration" name="duration_minutes" type="number" min="1" step="1"
-                  value={editDuration} onChange={(event) => setEditDuration(event.target.value)}
+                {/* SDK-057/SDK-083: NumberInput, same mapping as create duration above. */}
+                <NumberInput
+                  id="catalog-entry-duration" name="duration_minutes" min={1} step={1}
+                  incrementLabel={labels.durationIncrease} decrementLabel={labels.durationDecrease}
+                  value={editDuration === '' || !Number.isFinite(Number(editDuration)) ? null : Number(editDuration)}
+                  onValueChange={(next: number | null) => setEditDuration(next === null ? '' : String(next))}
                   className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
@@ -893,23 +822,6 @@ function CatalogPage() {
               const draft = priceDrafts[price.id]
               return (
                 <li key={price.id} className="rounded-lg border border-border p-3">
-                  <noscript>
-                    {canPriceUpdate ? <details><summary>{labels.editPrice}</summary>
-                      <form method="post" action={basePath}>
-                        {nativeFields('edit-price', detailEntry, price)}
-                        <input type="hidden" name="revision" value={price.revision} />
-                        {nativePriceFields(price)}
-                        <Button type="submit">{labels.save}</Button>
-                      </form>
-                    </details> : null}
-                    {canPriceDelete ? <details><summary>{labels.deletePrice}</summary>
-                      <form method="post" action={basePath}>
-                        {nativeFields('delete-price', detailEntry, price)}
-                        <p>{labels.deletePriceConfirm}</p>
-                        <Button type="submit" name="confirm" value="true" variant="destructive">{labels.confirm}</Button>
-                      </form>
-                    </details> : null}
-                  </noscript>
                   {!draft ? <p>{priceSummary(price)}</p> : null}
                   {!draft && canPriceUpdate ? (
                     <Button

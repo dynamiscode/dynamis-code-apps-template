@@ -1,4 +1,5 @@
-import { NativeSelect } from '../../../components/ui/native-select'
+import { Combobox } from '../../../components/ui/combobox'
+import { Select } from '../../../components/ui/select'
 import { Table } from '../../../components/ui/table'
 import { useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -17,7 +18,9 @@ import type {
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 import { buttonVariants } from '../../../components/ui/button'
-import { Input } from '../../../components/ui/input'
+import { Input, InputClear, InputGroup } from '../../../components/ui/input'
+import { DateInput } from '../../../components/ui/date-input'
+import { Checkbox } from '../../../components/ui/checkbox'
 import { handleTransactionForm } from '../../../server/transaction-form'
 
 type Locale = 'en' | 'es'
@@ -30,6 +33,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     denied: 'Transactions are not available.',
     deniedBody: 'You do not have permission to record or view transactions in this workspace.',
     search: 'Search entries',
+    clearSearch: 'Clear search',
     filters: 'Filters',
     applyFilters: 'Apply filters',
     clearFilters: 'Clear filters',
@@ -117,6 +121,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     denied: 'Las transacciones no están disponibles.',
     deniedBody: 'No tienes permiso para registrar o ver transacciones en este espacio de trabajo.',
     search: 'Buscar movimientos',
+    clearSearch: 'Borrar búsqueda',
     filters: 'Filtros',
     applyFilters: 'Aplicar filtros',
     clearFilters: 'Borrar filtros',
@@ -727,82 +732,45 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-search" className="block font-medium">
                     {labels.search}
                   </label>
-                  <Input
-                    id="txn-search"
-                    name="q"
-                    type="search"
-                    defaultValue={search.q ?? ''}
-                    className="mt-1 min-h-11 w-full"
-                  />
+                  <InputGroup className="mt-1 min-h-11 w-full">
+                    <Input
+                      id="txn-search"
+                      name="q"
+                      type="search"
+                      defaultValue={search.q ?? ''}
+                    />
+                    <InputClear aria-label={labels.clearSearch} />
+                  </InputGroup>
                 </div>
                 <div>
                   <label htmlFor="txn-direction" className="block font-medium">
                     {labels.direction}
                   </label>
-                  <NativeSelect
-                    id="txn-direction"
-                    name="direction"
-                    defaultValue={search.direction ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    <option value="in">{labels.moneyIn}</option>
-                    <option value="out">{labels.moneyOut}</option>
-                  </NativeSelect>
+                  <Select id="txn-direction" name="direction" defaultValue={search.direction ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, { value: 'in', label: labels.moneyIn }, { value: 'out', label: labels.moneyOut }]} />
                 </div>
                 <div>
                   <label htmlFor="txn-method" className="block font-medium">
                     {labels.method}
                   </label>
-                  <NativeSelect
-                    id="txn-method"
-                    name="payment_method"
-                    defaultValue={search.payment_method ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    {filterMethods.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {methodLabel(labels, m)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="txn-method" name="payment_method" defaultValue={search.payment_method ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...filterMethods.map((m) => (
+                      ({ value: String(m.id), label: methodLabel(labels, m) })
+                    ))]} />
                 </div>
                 <div>
                   <label htmlFor="txn-category" className="block font-medium">
                     {labels.category}
                   </label>
-                  <NativeSelect
-                    id="txn-category"
-                    name="category_id"
-                    defaultValue={search.category_id ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    {txns.categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="txn-category" name="category_id" defaultValue={search.category_id ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...txns.categories.map((c) => (
+                      ({ value: String(c.id), label: c.name })
+                    ))]} />
                 </div>
                 <div>
                   <label htmlFor="txn-client-filter" className="block font-medium">
                     {labels.client}
                   </label>
-                  <NativeSelect
-                    id="txn-client-filter"
-                    name="client_id"
-                    defaultValue={search.client_id ?? ''}
-                    className={selectCls}
-                  >
-                    <option value="">{labels.all}</option>
-                    {txns.clientOptions.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="txn-client-filter" name="client_id" defaultValue={search.client_id ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...txns.clientOptions.map((c) => (
+                      ({ value: String(c.id), label: c.name })
+                    ))]} />
                 </div>
                 <div>
                   <label htmlFor="txn-entry-id" className="block font-medium">
@@ -820,6 +788,7 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-from" className="block font-medium">
                     {labels.fromDate}
                   </label>
+                  {/* Date filters stay native (SDK-056): SDK DateInput is inert without hydration and submits "" while partly typed. */}
                   <Input
                     id="txn-from"
                     name="from"
@@ -1101,7 +1070,7 @@ function WorkspaceTransactionsPage() {
                     className="mt-1 min-h-11 w-full max-w-md"
                   />
                   <label className="mt-3 flex min-h-11 items-center gap-2">
-                    <input type="checkbox" name="confirm_void" value="yes" required className="size-4 shrink-0 rounded-sm border border-input accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
+                    <Checkbox name="confirm_void" value="yes" required />
                     <span>{labels.voidConfirm}</span>
                   </label>
                   <button type="submit" className={buttonVariants({ variant: 'destructive', className: 'mt-2 min-h-11 w-full sm:w-auto' })}>
@@ -1167,17 +1136,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-direction" className="block font-medium">
                   {labels.direction}
                 </label>
-                <NativeSelect
-                  id="create-direction"
-                  name="direction"
-                  required
-                  value={formDraft.direction}
-                  onChange={(e) => setDraft({ ...formDraft, direction: e.target.value })}
-                  className={selectCls}
-                >
-                  <option value="in">{labels.moneyIn}</option>
-                  <option value="out">{labels.moneyOut}</option>
-                </NativeSelect>
+                <Select id="create-direction" name="direction" required value={formDraft.direction} onValueChange={(next) => setDraft({ ...formDraft, direction: (typeof next === 'string' ? next : '') })} className={selectCls} items={[{ value: 'in', label: labels.moneyIn }, { value: 'out', label: labels.moneyOut }]} />
               </div>
               <div>
                 <label htmlFor="create-amount" className="block font-medium">
@@ -1198,69 +1157,36 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-amount-mode" className="block font-medium">
                   {labels.amountFormat}
                 </label>
-                <NativeSelect
-                  id="create-amount-mode"
-                  name="amountMode"
-                  value={formDraft.amountMode}
-                  onChange={(e) => setDraft({ ...formDraft, amountMode: e.target.value })}
-                  className={selectCls}
-                >
-                  <option value="decimal">{labels.amountDecimal}</option>
-                  <option value="minor">{labels.amountMinor}</option>
-                </NativeSelect>
+                <Select id="create-amount-mode" name="amountMode" value={formDraft.amountMode} onValueChange={(next) => setDraft({ ...formDraft, amountMode: (typeof next === 'string' ? next : '') })} className={selectCls} items={[{ value: 'decimal', label: labels.amountDecimal }, { value: 'minor', label: labels.amountMinor }]} />
               </div>
               <div>
                 <label htmlFor="create-currency" className="block font-medium">
                   {labels.currency}
                 </label>
-                <NativeSelect
-                  id="create-currency"
-                  name="currency"
-                  required
-                  value={formDraft.currency}
-                  onChange={(e) => setDraft({ ...formDraft, currency: e.target.value })}
-                  className={selectCls}
-                >
-                  {usableCurrencies.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.code}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Combobox id="create-currency" name="currency" required value={formDraft.currency} onValueChange={(next) => setDraft({ ...formDraft, currency: (typeof next === 'string' ? next : '') })} className={selectCls} items={[...usableCurrencies.map((c) => (
+                    ({ value: String(c.code), label: c.code })
+                  ))]} />
               </div>
               <div>
                 <label htmlFor="create-method" className="block font-medium">
                   {labels.method}
                 </label>
-                <NativeSelect
-                  id="create-method"
-                  name="paymentMethod"
-                  required
-                  value={formDraft.paymentMethod}
-                  onChange={(e) => setDraft({ ...formDraft, paymentMethod: e.target.value })}
-                  className={selectCls}
-                >
-                  <option value="">{labels.chooseMethod}</option>
-                  {methods
+                <Combobox id="create-method" name="paymentMethod" required value={formDraft.paymentMethod} onValueChange={(next) => setDraft({ ...formDraft, paymentMethod: (typeof next === 'string' ? next : '') })} className={selectCls} items={[{ value: '', label: labels.chooseMethod }, ...methods
                     .filter((m) => m.enabled)
                     .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {methodLabel(labels, m)}
-                      </option>
-                    ))}
-                </NativeSelect>
+                      ({ value: String(m.id), label: methodLabel(labels, m) })
+                    ))]} />
               </div>
               <div>
-                <label htmlFor="create-date" className="block font-medium">
+                <label id="create-date-label" className="block font-medium">
                   {labels.date}
                 </label>
-                <Input
-                  id="create-date"
+                <DateInput
+                  id="create-date" aria-labelledby="create-date-label"
                   name="occurredOn"
-                  type="date"
                   required
-                  value={formDraft.occurredOn}
-                  onChange={(e) => setDraft({ ...formDraft, occurredOn: e.target.value })}
+                  value={formDraft.occurredOn || null}
+                  onValueChange={(next) => setDraft({ ...formDraft, occurredOn: next ?? '' })}
                   className={inputCls}
                 />
               </div>
@@ -1268,20 +1194,9 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-category" className="block font-medium">
                   {labels.category}
                 </label>
-                <NativeSelect
-                  id="create-category"
-                  name="categoryId"
-                  value={formDraft.categoryId}
-                  onChange={(e) => setDraft({ ...formDraft, categoryId: e.target.value })}
-                  className={selectCls}
-                >
-                  <option value="">{labels.noCategory}</option>
-                  {activeCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Combobox id="create-category" name="categoryId" value={formDraft.categoryId} onValueChange={(next) => setDraft({ ...formDraft, categoryId: (typeof next === 'string' ? next : '') })} className={selectCls} items={[{ value: '', label: labels.noCategory }, ...activeCategories.map((c) => (
+                    ({ value: String(c.id), label: c.name })
+                  ))]} />
                 {formDraft.direction === 'in' ? (
                   <p className="mt-1 text-sm opacity-80">{labels.categoryDirection}</p>
                 ) : null}
@@ -1290,20 +1205,9 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-client" className="block font-medium">
                   {labels.client}
                 </label>
-                <NativeSelect
-                  id="create-client"
-                  name="clientId"
-                  value={formDraft.clientId}
-                  onChange={(e) => setDraft({ ...formDraft, clientId: e.target.value })}
-                  className={selectCls}
-                >
-                  <option value="">{labels.noClient}</option>
-                  {txns.clientOptions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <Combobox id="create-client" name="clientId" value={formDraft.clientId} onValueChange={(next) => setDraft({ ...formDraft, clientId: (typeof next === 'string' ? next : '') })} className={selectCls} items={[{ value: '', label: labels.noClient }, ...txns.clientOptions.map((c) => (
+                    ({ value: String(c.id), label: c.name })
+                  ))]} />
                 <div className="mt-2 flex gap-2">
                   <Input
                     aria-label={labels.searchClients}

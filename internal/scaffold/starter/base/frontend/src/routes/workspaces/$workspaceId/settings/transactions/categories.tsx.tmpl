@@ -2,6 +2,7 @@ import { cardClass } from '../../../../../components/ui/card'
 import { alertVariants } from '../../../../../components/ui/alert'
 import { Input as ShadcnInput } from '../../../../../components/ui/input'
 import { buttonVariants } from '../../../../../components/ui/button'
+import { Collapsible } from '../../../../../components/ui/collapsible'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -86,6 +87,7 @@ function ExpenseCategoriesPage() {
   const [errorTarget, setErrorTarget] = useState('')
   const [saved, setSaved] = useState(false)
   const [confirmArchiveId, setConfirmArchiveId] = useState('')
+  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -257,8 +259,13 @@ function ExpenseCategoriesPage() {
                     {item.archived ? (
                       <span>{item.name} ({labels.archived})</span>
                     ) : editable ? (
-                      <details open={failed || undefined}>
-                        <summary className="min-h-11 cursor-pointer">{item.name}</summary>
+                      <Collapsible
+                        open={openOverrides[item.id] ?? failed}
+                        onOpenChange={(next) => setOpenOverrides((current) => ({ ...current, [item.id]: next }))}
+                        trigger={item.name}
+                        // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
+                        triggerClassName="min-h-11 cursor-pointer font-normal hover:bg-transparent [&>svg:last-child]:hidden"
+                      >
                         <form
                           method="post" className="mt-3 flex max-w-xl flex-col gap-3"
                           noValidate
@@ -312,8 +319,8 @@ function ExpenseCategoriesPage() {
                             </div>
                           ) : null}
                         </form>
-                        {context.canArchive ? <noscript><details><summary>{labels.archive}</summary><p>{labels.archiveConfirm}</p><form method="post"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={item.id} /><button name="action" value="archive">{labels.confirm}</button></form></details></noscript> : null}
-                      </details>
+                      </Collapsible>
+
                     ) : (
                       <span>{item.name}</span>
                     )}

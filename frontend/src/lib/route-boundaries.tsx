@@ -1,6 +1,6 @@
 import { useQueryErrorResetBoundary } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
-import { buttonVariants } from '../components/ui/button'
+import { Button } from '../components/ui/button'
 import { useLocale } from './locale'
 import { DeniedScreen } from './status-screen'
 import { cn } from './utils'
@@ -44,12 +44,12 @@ export function TableRouteError({ reset }: { reset: () => void }) {
     <div role="alert" className="mx-auto max-w-xl p-6">
       <h1 className="text-2xl font-bold">{labels.title}</h1>
       <p className="mt-2">{labels.message}</p>
-      <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={() => {
+      <Button type="button" className="mt-4" onClick={() => {
         queryError.reset()
         void router.invalidate().then(reset)
       }}>
         {labels.retry}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -60,9 +60,9 @@ export function RouteError({ title, message, onReset }: { title: string; message
       <h1 className="text-2xl font-bold">{title}</h1>
       <p className="mt-2">{message}</p>
       {onReset ? (
-        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={onReset}>
+        <Button type="button" className="mt-4" onClick={onReset}>
           Try again
-        </button>
+        </Button>
       ) : null}
     </div>
   )

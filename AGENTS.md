@@ -64,6 +64,10 @@ has genuinely different rules.
 
 ## Agent skills
 
+### Vercel UI SDK
+
+Before using ui-sdk (`@ui-sdk/react`/`@ui-sdk/core`, pinned in `frontend/package.json`), follow the `ui-sdk` skill if it is installed, and read `frontend/node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search `frontend/node_modules/@ui-sdk/react/docs/core.md` by heading, and read `rendering.md` next to it.
+
 ### Domain docs
 
 Single-context: `GLOSSARY.md` at root (created lazily) and ADRs in `docs/decisions/`. See `docs/agents/domain.md`.

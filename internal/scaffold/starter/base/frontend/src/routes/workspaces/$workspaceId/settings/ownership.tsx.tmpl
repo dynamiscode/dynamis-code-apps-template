@@ -1,8 +1,9 @@
 import { cardClass } from '../../../../components/ui/card'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Combobox } from '../../../../components/ui/combobox'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { PasswordInput } from '../../../../components/ui/password-input'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -41,7 +42,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     oidcReauth: 'Reauthenticate with your identity provider before continuing.',
     oidcVerified: 'Reauthentication completed. Review and confirm the action below.',
     reauthenticate: 'Reauthenticate',
-    password: 'Current password', member: 'Workspace member',
+    password: 'Current password', showPassword: 'Show password', member: 'Workspace member',
     confirmRequired: 'Confirm that you understand the consequences to continue.',
     reauthFailed: 'Reauthentication failed. Check your credentials and try again.',
     failed: 'This request could not be completed. Check the current owner before trying again.',
@@ -70,7 +71,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     oidcReauth: 'Vuelve a autenticarte con tu proveedor de identidad antes de continuar.',
     oidcVerified: 'Autenticación completada. Revisa y confirma la acción a continuación.',
     reauthenticate: 'Volver a autenticarme',
-    password: 'Contraseña actual', member: 'Miembro del espacio de trabajo',
+    password: 'Contraseña actual', showPassword: 'Mostrar contraseña', member: 'Miembro del espacio de trabajo',
     confirmRequired: 'Confirma que entiendes las consecuencias para continuar.',
     reauthFailed: 'Falló la autenticación. Comprueba tus credenciales e inténtalo de nuevo.',
     failed: 'No se pudo completar esta solicitud. Comprueba quién es el propietario actual antes de intentarlo de nuevo.',
@@ -287,10 +288,10 @@ function OwnershipPage() {
     return (
       <div className="flex flex-col gap-1">
         <label htmlFor="ownership-password" className="font-medium">{labels.password}</label>
-        <ShadcnInput
+        <PasswordInput
           id="ownership-password"
           name="password"
-          type="password"
+          toggleLabel={labels.showPassword}
           autoComplete="current-password"
           required
           className="max-w-full"
@@ -352,17 +353,9 @@ function OwnershipPage() {
             <input type="hidden" name="action" value="propose" />
             <div className="flex flex-col gap-1">
               <label htmlFor="ownership-member" className="font-medium">{labels.member}</label>
-              <ShadcnNativeSelect
-                id="ownership-member"
-                name="memberId"
-                className="max-w-full"
-                value={selectedMember.memberId}
-                onChange={(event) => setMemberId(Number(event.target.value))}
-              >
-                {context.members.map((member) => (
-                  <option key={member.memberId} value={member.memberId}>{member.email}</option>
-                ))}
-              </ShadcnNativeSelect>
+              <Combobox id="ownership-member" name="memberId" className="max-w-full" value={String(selectedMember.memberId)} onValueChange={(next) => setMemberId(Number((typeof next === 'string' ? next : '')))} items={[...context.members.map((member) => (
+                  ({ value: String(member.memberId), label: member.email })
+                ))]} />
             </div>
             {freshAuth('propose')}
             {confirmField('confirm-ownership-propose', labels.proposeConfirm)}

@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react'
-import { Undo2, X } from 'lucide-react'
-import { Button } from './ui/button'
+import { useEffect, useId, useRef } from 'react'
+import { toaster } from './ui/toast'
 
 const UNDO_TIMEOUT_MS = 5_000
 
-// Client-only 5s undo pill (bottom-left). Mounting starts the timer;
-// unmount (parent state) unmounts it, so no-JS render never shows it.
+// Client-only 5s undo toast (bottom-left, rendered by ToastHost in the root).
+// Mounting fires the toast; unmount dismisses it, so no-JS render never
+// shows it. Callback refs keep the latest handlers without re-firing.
 export function UndoToast(props: {
   message: string
   undoLabel: string
@@ -13,35 +13,37 @@ export function UndoToast(props: {
   onUndo: () => void | Promise<void>
   onDismiss: () => void
 }) {
+  const undoRef = useRef(props.onUndo)
   const dismissRef = useRef(props.onDismiss)
   useEffect(() => {
+    undoRef.current = props.onUndo
     dismissRef.current = props.onDismiss
   })
-  useEffect(() => {
-    const id = setTimeout(() => dismissRef.current(), UNDO_TIMEOUT_MS)
-    return () => clearTimeout(id)
-  }, [])
+  const toastId = useId().replaceAll(':', '')
 
-  return (
-    <div
-      role="status"
-      className="fixed bottom-4 left-4 z-40 flex max-w-[calc(100%-2rem)] items-center gap-3 rounded-full border border-border bg-surface-raised py-2 pl-4 pr-2 text-sm shadow-pop"
-    >
-      <span className="min-w-0">{props.message}</span>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        onClick={() => {
-          void props.onUndo()
-        }}
-      >
-        <Undo2 size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-        {props.undoLabel}
-      </Button>
-      <Button type="button" variant="ghost" size="icon" aria-label={props.dismissLabel} onClick={props.onDismiss}>
-        <X size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-      </Button>
-    </div>
-  )
+  useEffect(() => {
+    let unmounted = false
+    const id = toaster({
+      id: toastId,
+      title: props.message,
+      duration: UNDO_TIMEOUT_MS,
+      action: { label: props.undoLabel, onAction: () => undoRef.current() },
+      cancel: { label: props.dismissLabel },
+      data: { undo: true },
+      onDismiss: ({ reason }) => {
+        // 'action' already ran onUndo (which hides us); cleanup dismiss is
+        // parent-initiated. Everything else (timeout/close/swipe/escape)
+        // forwards to the parent exactly like the old hand-rolled timer did.
+        if (!unmounted && reason !== 'action') dismissRef.current()
+      },
+    })
+    return () => {
+      unmounted = true
+      toaster.dismiss(id)
+    }
+    // Mount-only: identity of inline callbacks must not restart the 5s timer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toastId])
+
+  return null
 }

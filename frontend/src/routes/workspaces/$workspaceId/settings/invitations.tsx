@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { InviteSharePanel } from '../../../../components/InviteSharePanel'
-import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { SelectField, busyFormOptions, CsrfHidden, NumberField, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { invitationFieldErrors } from '../../../../lib/invitation-errors'
 import { useSelector } from '@tanstack/react-form'
@@ -45,6 +45,7 @@ const LABELS = withCommonLabels({
     replace: 'Replace a pending invitation', noReplacement: 'Do not replace an invitation',
     replaceHelp: 'To replace an invitation, select it and enter the same email. Its old link will stop working.',
     lifetime: 'Lifetime (minutes)', optional: '(optional)',
+    lifetimeDecrease: 'Decrease lifetime', lifetimeIncrease: 'Increase lifetime',
     empty: 'No invitations yet.', status: 'Status', expires: 'expires', actions: 'Actions',
     pending: 'pending', accepted: 'accepted', revoked: 'revoked', expired: 'expired',
     resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'Revoke this invitation?',
@@ -66,6 +67,7 @@ const LABELS = withCommonLabels({
     replace: 'Reemplazar una invitación pendiente', noReplacement: 'No reemplazar una invitación',
     replaceHelp: 'Para reemplazar una invitación, selecciónala e introduce el mismo correo. Su enlace anterior dejará de funcionar.',
     lifetime: 'Duración (minutos)', optional: '(opcional)',
+    lifetimeDecrease: 'Reducir duración', lifetimeIncrease: 'Aumentar duración',
     empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'vence', actions: 'Acciones',
     pending: 'pendiente', accepted: 'aceptada', revoked: 'revocada', expired: 'vencida',
     resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: '¿Revocar esta invitación?',
@@ -471,19 +473,19 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="invitation-create-title" className={panelVariants({ className: 'p-0' })}>
+        <section aria-labelledby="invitation-create-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="invitation-create-title" className={headingSectionClass}>{labels.create}</h2>
             {restored ? <p role="status">{labels.restored}</p> : null}
             <form
-              className="mt-4 flex flex-col gap-4"
+              className="mt-4 flex min-w-0 flex-col gap-4"
               method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`}
               onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
             >
             <createForm.AppForm>
               <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
-              <fieldset disabled={busy === 'create'} className="flex flex-col gap-4">
+              <fieldset disabled={busy === 'create'} className="flex min-w-0 flex-col gap-4">
               <div>
                 <createForm.AppField
                   name="email"
@@ -510,18 +512,11 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
               <div>
                 <createForm.AppField name="role">
                   {(field) => (
-                    <field.NativeSelectField
-                      id="invite-role" name="role"
-                      label={labels.membershipStatus} labelClassName="mt-1 block font-medium"
-                      error={fields.role ?? null} className={FIELD_CLASS}
-                    >
-                      <option value="member">{labels.member}</option>
-                      {context.canAdmin ? <option value="admin">{labels.admin}</option> : null}
-                    </field.NativeSelectField>
+                    <SelectField id="invite-role" name="role" label={labels.membershipStatus} labelClassName="mt-1 block font-medium" error={fields.role ?? null} className={FIELD_CLASS} items={[{ value: 'member', label: labels.member }, ...(context.canAdmin ? [{ value: 'admin', label: labels.admin }] : [])]} />
                   )}
                 </createForm.AppField>
               </div>
-              <fieldset aria-describedby="invitation-roles-help">
+              <fieldset aria-describedby="invitation-roles-help" className="min-w-0">
                 <legend className="font-medium">{labels.roles}</legend>
                 <p id="invitation-roles-help" className="mt-1 text-sm opacity-80">{labels.rolesHelp}</p>
                 <div className="mt-2 flex flex-col gap-2">
@@ -542,26 +537,19 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
                 <div>
                   <createForm.AppField name="replaceId">
                     {(field) => (
-                      <field.NativeSelectField
-                        id="replace-invitation" name="replace_invitation_id"
-                        label={labels.replace} labelClassName="mt-1 block font-medium"
-                        help={labels.replaceHelp} helpId="replace-invitation-help" helpClassName="mt-1 text-sm opacity-80"
-                        className={FIELD_CLASS}
-                      >
-                        <option value="">{labels.noReplacement}</option>
-                        {pendingInvitations.map((item) => (
-                          <option key={item.id} value={item.id}>{item.email}</option>
-                        ))}
-                      </field.NativeSelectField>
+                      <SelectField id="replace-invitation" name="replace_invitation_id" label={labels.replace} labelClassName="mt-1 block font-medium" help={labels.replaceHelp} helpId="replace-invitation-help" helpClassName="mt-1 text-sm opacity-80" className={FIELD_CLASS} items={[{ value: '', label: labels.noReplacement }, ...pendingInvitations.map((item) => (
+                          ({ value: String(item.id), label: item.email })
+                        ))]} />
                     )}
                   </createForm.AppField>
                 </div>
               ) : null}
               <div>
                 <createForm.AppField name="lifetime">
-                  {(field) => (
-                    <field.TextField
-                      id="invite-life" name="lifetime" type="number" min={1} max={43200}
+                  {() => (
+                    <NumberField
+                      id="invite-life" name="lifetime" min={1} max={43200} step={1}
+                      decrementLabel={labels.lifetimeDecrease} incrementLabel={labels.lifetimeIncrease}
                       label={`${labels.lifetime} ${labels.optional}`} labelClassName="mt-1 block font-medium"
                       error={fields.lifetime ?? null} className={FIELD_CLASS}
                     />

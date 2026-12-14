@@ -2,7 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
-import { applyProblem, useAppForm } from '../../../../lib/app-form'
+import { SelectField, applyProblem, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -114,12 +114,9 @@ function BoardMoveForm({ item, options, moveTo, move, busy, onPick }: {
     <form method="post" className="mt-2 flex flex-col gap-2" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <form.AppField name="stageId">
         {(field) => (
-          <field.NativeSelectField id={`move-target-${item.id}`} name="stageId" required label={moveTo} labelClassName="text-sm font-medium" className="min-h-11 w-full" disabled={busy}>
-            <option value="" disabled>{moveTo}</option>
-            {options.map((stage) => (
-              <option key={stage.id} value={stage.id}>{stage.name}</option>
-            ))}
-          </field.NativeSelectField>
+          <SelectField id={`move-target-${item.id}`} name="stageId" required label={moveTo} labelClassName="text-sm font-medium" className="min-h-11 w-full" disabled={busy} items={[{ value: '', label: moveTo, disabled: true }, ...options.map((stage) => (
+              ({ value: String(stage.id), label: stage.name })
+            ))]} />
         )}
       </form.AppField>
       <form.SubmitButton variant="outline" className="min-h-11" disabled={busy}>

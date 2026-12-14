@@ -1,11 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Search, type LucideIcon } from 'lucide-react'
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandItemIcon,
+  CommandList,
+} from '@ui-sdk/react/command'
 import { createLabels, type Locale } from '../lib/locale'
-import { cn } from '../lib/utils'
 import { Button } from './ui/button'
+import { controlClass, disabledClass, focusRingClass } from './ui/class-names'
 import { Dialog } from './ui/dialog'
-import { Input } from './ui/input'
 import { Kbd } from './ShortcutsHelp'
 
 export type CommandDestination = { label: string; href: string; icon?: LucideIcon }
@@ -27,15 +34,24 @@ const LABELS = createLabels({
 /**
  * ⌘K palette over a static destination list (AppShell's already
  * permission-filtered workspace + account links; no server search).
- * Owns its open state + global ⌘K/Ctrl+K toggle; input autofocuses via
- * Dialog's initialFocusRef. No-JS: sidebar links remain the fallback.
+ * Owns its open state + global ⌘K/Ctrl+K toggle; the SDK Command inside
+ * the transformed Dialog owns filtering, highlight and arrow keys, and
+ * Dialog's initialFocusRef focuses its input. No-JS: sidebar links
+ * remain the fallback.
+ *
+ * SDK-029 evaluation: the ⌘K listener below is kept hand-rolled. A
+ * page-level useShortcut('mod+k') pauses while this Dialog (a blocking
+ * SDK layer) is open, so it could open but never toggle-close; the
+ * layered alternative (layer: inputRef inside the wrapper Dialog) rests
+ * on unverified layer resolution with no mounted harness route. The
+ * listener already matches SDK guard semantics: repeat and composing
+ * ignored, Meta/Ctrl only, Alt/Shift rejected, runs from text fields.
  */
 export function CommandPalette({ destinations, locale }: { destinations: readonly CommandDestination[]; locale: Locale }) {
   const labels = LABELS[locale]
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -51,33 +67,10 @@ export function CommandPalette({ destinations, locale }: { destinations: readonl
   }, [])
 
   useEffect(() => {
-    if (open) { setQuery(''); setActive(0) }
+    if (open) setQuery('')
   }, [open])
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return q ? destinations.filter((d) => d.label.toLowerCase().includes(q)) : [...destinations]
-  }, [destinations, query])
-
   const close = () => setOpen(false)
-  const go = (href: string) => {
-    close()
-    void navigate({ to: href })
-  }
-
-  const onInputKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      if (filtered.length === 0) return
-      setActive((i) => event.key === 'ArrowDown'
-        ? (i + 1) % filtered.length
-        : (i - 1 + filtered.length) % filtered.length)
-    } else if (event.key === 'Enter') {
-      event.preventDefault()
-      const dest = filtered[Math.min(active, filtered.length - 1)]
-      if (dest) go(dest.href)
-    }
-  }
 
   return (
     <>
@@ -101,41 +94,41 @@ export function CommandPalette({ destinations, locale }: { destinations: readonl
         size="sm"
         initialFocusRef={inputRef}
       >
-        <Input
-          ref={inputRef}
-          type="search"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls="command-palette-list"
-          aria-activedescendant={filtered.length ? `command-palette-item-${Math.min(active, filtered.length - 1)}` : undefined}
-          aria-label={labels.title}
-          placeholder={labels.placeholder}
-          value={query}
-          onChange={(event) => { setQuery(event.target.value); setActive(0) }}
-          onKeyDown={onInputKeyDown}
-        />
-        {filtered.length ? (
-          <ul id="command-palette-list" role="listbox" aria-label={labels.title} className="mt-2 max-h-80 list-none overflow-y-auto p-0">
-            {filtered.map((dest, i) => (
-              <li key={dest.href}>
-                <button
-                  type="button"
-                  id={`command-palette-item-${i}`}
-                  role="option"
-                  aria-selected={i === active}
-                  className={cn('flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left hover:bg-accent hover:text-accent-foreground', i === active && 'bg-accent font-semibold text-accent-foreground')}
-                  onMouseEnter={() => setActive(i)}
-                  onClick={() => go(dest.href)}
-                >
-                  {dest.icon ? <dest.icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" /> : null}
-                  {dest.label}
-                </button>
-              </li>
+        <Command
+          query={query}
+          onQueryChange={(next) => setQuery(next)}
+          onAction={(value) => {
+            const dest = destinations.find((d) => d.href === value)
+            if (!dest) return
+            close()
+            void navigate({ to: dest.href })
+          }}
+        >
+          <CommandInput
+            ref={(el) => { inputRef.current = el }}
+            aria-label={labels.title}
+            placeholder={labels.placeholder}
+            className={`min-h-10 w-full min-w-0 pointer-coarse:min-h-11 ${controlClass} placeholder:text-muted-foreground ${focusRingClass} ${disabledClass} md:text-sm`}
+          />
+          <CommandEmpty className="mt-4 text-sm text-muted-foreground">{labels.empty}</CommandEmpty>
+          <CommandList className="mt-2 max-h-80 overflow-y-auto">
+            {destinations.map((dest) => (
+              <CommandItem
+                key={dest.href}
+                value={dest.href}
+                label={dest.label}
+                className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left hover:bg-accent hover:text-accent-foreground data-[highlighted]:bg-accent data-[highlighted]:font-semibold data-[highlighted]:text-accent-foreground"
+              >
+                {dest.icon ? (
+                  <CommandItemIcon>
+                    <dest.icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+                  </CommandItemIcon>
+                ) : null}
+                {dest.label}
+              </CommandItem>
             ))}
-          </ul>
-        ) : (
-          <p className="mt-4 text-sm text-muted-foreground">{labels.empty}</p>
-        )}
+          </CommandList>
+        </Command>
       </Dialog>
     </>
   )

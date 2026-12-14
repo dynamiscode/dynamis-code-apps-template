@@ -4,7 +4,7 @@ import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, pageStackClass } from '../../../../lib/table-classes'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { ComboboxField, PasswordField, CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
@@ -44,7 +44,7 @@ const LABELS = withCommonLabels({
     oidcReauth: 'Reauthenticate with your identity provider before continuing.',
     oidcVerified: 'Reauthentication completed. Review and confirm the action below.',
     reauthenticate: 'Reauthenticate',
-    password: 'Current password', member: 'Workspace member',
+    password: 'Current password', showPassword: 'Show password', member: 'Workspace member',
     confirmRequired: 'Confirm that you understand the consequences to continue.',
     reauthFailed: 'Reauthentication failed. Check your credentials and try again.',
     failed: 'This request could not be completed. Check the current owner before trying again.',
@@ -71,7 +71,7 @@ const LABELS = withCommonLabels({
     oidcReauth: 'Vuelve a autenticarte con tu proveedor de identidad antes de continuar.',
     oidcVerified: 'Autenticación completada. Revisa y confirma la acción a continuación.',
     reauthenticate: 'Volver a autenticarme',
-    password: 'Contraseña actual', member: 'Miembro del espacio de trabajo',
+    password: 'Contraseña actual', showPassword: 'Mostrar contraseña', member: 'Miembro del espacio de trabajo',
     confirmRequired: 'Confirma que entiendes las consecuencias para continuar.',
     reauthFailed: 'Falló la autenticación. Comprueba tus credenciales e inténtalo de nuevo.',
     failed: 'No se pudo completar esta solicitud. Comprueba quién es el propietario actual antes de intentarlo de nuevo.',
@@ -350,12 +350,12 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     }
     return (
       <form.AppField name="password">
-        {(field) => (
+        {() => (
           <div className="flex flex-col gap-1">
-            <field.TextField
+            <PasswordField
               id="ownership-password"
               name="password"
-              type="password"
+              toggleLabel={labels.showPassword}
               autoComplete="current-password"
               required
               label={labels.password}
@@ -422,17 +422,9 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             <div className="flex flex-col gap-1">
               <form.AppField name="memberId">
                 {(field) => (
-                  <field.NativeSelectField
-                    id="ownership-member"
-                    name="memberId"
-                    label={labels.member}
-                    labelClassName="font-medium"
-                    className="max-w-full"
-                  >
-                    {context.members.map((member) => (
-                      <option key={member.memberId} value={member.memberId}>{member.email}</option>
-                    ))}
-                  </field.NativeSelectField>
+                  <ComboboxField id="ownership-member" name="memberId" label={labels.member} labelClassName="font-medium" className="max-w-full" items={[...context.members.map((member) => (
+                      ({ value: String(member.memberId), label: member.email })
+                    ))]} />
                 )}
               </form.AppField>
             </div>

@@ -16,6 +16,7 @@ import { loginReturnTo, throwSignedOut } from '../lib/auth-redirects'
 import { pageStackClass } from '../lib/table-classes'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../lib/empty-state'
+import { Tooltip } from '../components/ui/tooltip'
 import { Bell } from 'lucide-react'
 
 
@@ -338,9 +339,11 @@ function NotificationsPage() {
                     <p className="mt-2 break-words">{notification.body}</p>
                   ) : null}
                   <p className="mt-2 text-sm text-text-muted">
-                    <time dateTime={notification.createdAt} title={formatDate(locale, notification.createdAt)}>
-                      {hydrated ? formatRelative(locale, notification.createdAt) : formatDate(locale, notification.createdAt)}
-                    </time>
+                    <Tooltip label={formatDate(locale, notification.createdAt)}>
+                      <time dateTime={notification.createdAt}>
+                        {hydrated ? formatRelative(locale, notification.createdAt) : formatDate(locale, notification.createdAt)}
+                      </time>
+                    </Tooltip>
                   </p>
                 </div>
                 {!notification.read ? (

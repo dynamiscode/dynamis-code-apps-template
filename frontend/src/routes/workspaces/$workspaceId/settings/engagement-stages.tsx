@@ -1,10 +1,11 @@
 import { Alert } from '../../../../components/ui/alert'
+import { AlertDialog } from '../../../../components/ui/alert-dialog'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { Toggle } from '../../../../components/ui/toggle'
+import { SelectField, applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
-import { Toggle } from '@ui-sdk/react/toggle'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
@@ -346,7 +347,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
   })
   const savingLabel = useSelector(labelForm.store, (state) => state.isSubmitting)
   const savingCreate = useSelector(createForm.store, (state) => state.isSubmitting)
-  const savingArchive = useSelector(archiveForm.store, (state) => state.isSubmitting)
+  const archiveConfirmed = useSelector(archiveForm.store, (state) => state.values.confirm)
   const savingReorder = useSelector(reorderForm.store, (state) => state.isSubmitting)
 
   function submitReorder(stageId: string, kind: StageKind, beforeId: string) {
@@ -369,54 +370,6 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
 
   const failedNew = error !== null && errorTarget === 'new'
   const kindLabel = (kind: string) => labels[kind] ?? kind
-  const nativeHidden = (operation: string, extra: Record<string, string>) => (
-    <>
-      <CsrfHidden token={csrf} />
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="operation" value={operation} />
-      {Object.entries(extra).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
-    </>
-  )
-  const nativeStageForms = (stage: EngagementStageItem, kind: StageKind, index: number, group: EngagementStageItem[]) => (
-    <noscript>
-      {context?.canUpdate ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {index > 0 ? (
-            <form method="post" action={stagesAction}>
-              {nativeHidden('reorder', { stageId: stage.id, kind, beforeId: group[index - 1]?.id ?? '', snapshot: context.snapshot, confirmMove: 'false', count: '0' })}
-              <button type="submit" className="min-h-11" aria-label={`${labels.up}: ${stage.name}`}>{labels.up}</button>
-            </form>
-          ) : null}
-          {index < group.length - 1 ? (
-            <form method="post" action={stagesAction}>
-              {nativeHidden('reorder', { stageId: stage.id, kind, beforeId: group[index + 2]?.id ?? '', snapshot: context.snapshot, confirmMove: 'false', count: '0' })}
-              <button type="submit" className="min-h-11" aria-label={`${labels.down}: ${stage.name}`}>{labels.down}</button>
-            </form>
-          ) : null}
-          {KINDS.filter((target) => target !== kind).map((target) => (
-            <form key={target} method="post" action={stagesAction}>
-              {nativeHidden('reorder', { stageId: stage.id, kind: target, beforeId: '', snapshot: context.snapshot, confirmMove: 'false', count: '0' })}
-              <button type="submit" className="min-h-11" aria-label={`${labels.moveTo} ${kindLabel(target)}: ${stage.name}`}>{labels.moveTo} {kindLabel(target)}</button>
-            </form>
-          ))}
-        </div>
-      ) : null}
-      {context?.canArchive ? (
-        <details className="mt-3">
-          <summary>{labels.archive} {stage.name}</summary>
-          <form method="post" action={stagesAction}>
-            {nativeHidden('archive', { stageId: stage.id })}
-            <p>{labels.archiveNoRestore}</p>
-            <p><label><input type="checkbox" name="confirm" value="yes" required /> {labels.archiveConsequence} {stage.name}</label></p>
-            <p><button type="submit" className="min-h-11">{labels.archiveConfirm}</button></p>
-          </form>
-        </details>
-      ) : null}
-    </noscript>
-  )
-
   return (
     <div className={pageStackClass}>
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
@@ -494,15 +447,9 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
             <div>
               <createForm.AppField name="kind">
                 {(field) => (
-                  <field.NativeSelectField
-                    id="engagement-stage-kind" name="kind" required
-                    label={labels.kind} labelClassName="block font-medium"
-                    className="mt-1 min-h-11 w-full"
-                  >
-                    {KINDS.map((kind) => (
-                      <option key={kind} value={kind}>{kindLabel(kind)}</option>
-                    ))}
-                  </field.NativeSelectField>
+                  <SelectField id="engagement-stage-kind" name="kind" required label={labels.kind} labelClassName="block font-medium" className="mt-1 min-h-11 w-full" items={[...KINDS.map((kind) => (
+                      ({ value: String(kind), label: kindLabel(kind) })
+                    ))]} />
                 )}
               </createForm.AppField>
             </div>
@@ -648,43 +595,29 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
                           ) : null}
                         </div>
                       ) : null}
-                      {!stage.archived ? nativeStageForms(stage, kind, index, group) : null}
                       {confirmArchiveId === stage.id && context?.canArchive && !stage.archived ? (
-                        <Alert variant="warning" role="alert" className="mt-3 outline-none">
-                          <form
-                            method="post"
-                            action={stagesAction}
-                            className="flex w-full flex-col items-start gap-2"
-                            aria-busy={savingArchive}
-                            onSubmit={(event) => { event.preventDefault(); void archiveForm.handleSubmit() }}
-                          >
-                            <CsrfHidden token={csrf} />
-                            <input type="hidden" name="locale" value={locale} />
-                            <input type="hidden" name="operation" value="archive" />
-                            <input type="hidden" name="stageId" value={stage.id} />
-                          <p>{labels.archiveNoRestore}</p>
+                        <AlertDialog
+                          open
+                          title={`${labels.archive} ${stage.name}`}
+                          description={labels.archiveNoRestore}
+                          confirmLabel={labels.archiveConfirm}
+                          cancelLabel={labels.cancel}
+                          confirmVariant="destructive"
+                          confirmDisabled={!archiveConfirmed || busy !== null}
+                          onConfirm={() => archiveForm.handleSubmit()}
+                          onOpenChange={(nextOpen) => { if (!nextOpen) setConfirmArchiveId('') }}
+                        >
                           <archiveForm.AppField name="confirm">
                             {(field) => (
                               <field.CheckboxField required
                                 name="confirm"
                                 value="yes"
                                 label={`${labels.archiveConsequence} ${stage.name}`}
-                                wrapperClassName="mt-2 flex items-center gap-2"
+                                wrapperClassName="mt-3 flex items-center gap-2"
                               />
                             )}
                           </archiveForm.AppField>
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            <Button
-                              type="submit" variant="destructive" className="min-h-11" disabled={busy !== null}
-                            >
-                              {labels.archiveConfirm}
-                            </Button>
-                            <Button type="button" variant="outline" className="min-h-11" disabled={busy !== null} onClick={() => setConfirmArchiveId('')}>
-                              {labels.cancel}
-                            </Button>
-                          </div>
-                          </form>
-                        </Alert>
+                        </AlertDialog>
                       ) : null}
                     </li>
                   ))}

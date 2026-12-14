@@ -8,6 +8,9 @@ import { Button, buttonVariants } from './ui/button'
 import { Input } from './ui/input'
 import { Badge } from './ui/badge'
 import { Checkbox } from './ui/checkbox'
+import { SegmentedControl, SegmentedControlItem } from './ui/segmented-control'
+import { Menu } from './ui/menu'
+import { AlertDialog } from './ui/alert-dialog'
 import { cn } from '../lib/utils'
 import { createLabels, type Locale } from '../lib/locale'
 
@@ -33,6 +36,7 @@ const LABELS = createLabels({
     loading: 'Loading saved views…',
     unavailable: 'Saved views are not available here.',
     deleteConfirm: 'Delete this saved view?',
+    cancel: 'Cancel',
     columns: 'Columns',
     moveUp: 'Move up',
     moveDown: 'Move down',
@@ -58,6 +62,7 @@ const LABELS = createLabels({
     loading: 'Cargando vistas guardadas…',
     unavailable: 'Las vistas guardadas no están disponibles aquí.',
     deleteConfirm: '¿Eliminar esta vista guardada?',
+    cancel: 'Cancelar',
     columns: 'Columnas',
     moveUp: 'Subir',
     moveDown: 'Bajar',
@@ -102,21 +107,9 @@ function columnLabel(key: string, labels: Record<string, string>): string {
 
 type Labels = (typeof LABELS)[Locale]
 
-/**
- * Action strings shared by the noscript forms and the enhanced mutate UI.
- * `delete` is the one deliberate divergence: noscript posts `confirm-delete`
- * (server confirm roundtrip carrying viewName), while the enhanced UI posts
- * `delete` after window.confirm. Labels stay single-sourced in LABELS above;
- * the enhanced apply button shows the view name, not labels.apply.
- */
-const VIEW_ACTION_PAIRS = {
-  apply: { native: 'apply', enhanced: 'apply' },
-  rename: { native: 'rename', enhanced: 'rename' },
-  update: { native: 'update', enhanced: 'update' },
-  delete: { native: 'confirm-delete', enhanced: 'delete' },
-  columns: { native: 'columns', enhanced: 'columns' },
-  create: { native: 'create', enhanced: 'create' },
-} as const satisfies Record<string, { native: string; enhanced: ListViewAction }>
+
+/** SegmentedControl value for the "All" (no saved view) option; view ids are numbers as strings. */
+const ALL_VIEWS_VALUE = '__all__'
 
 function defaultToggle(isDefault: boolean, labels: Labels): { action: ListViewAction; label: string } {
   return isDefault
@@ -129,31 +122,20 @@ const COLUMN_MOVES = [
   { step: 1, direction: 'down', glyph: '↓', labelKey: 'moveDown' },
 ] as const
 
-// One move-button rendering for both modes: noscript submits name=move/value=
-// direction:key (the server applies the move), enhanced swaps order locally
-// and mutates. Variant/class/aria composition is shared; only the transport
-// props differ, matching each mode's original Button props verbatim.
 function ColumnMoveButton({
   move,
   labels,
   columnLabelText,
   disabled,
-  columnKey,
   onClick,
 }: {
   move: (typeof COLUMN_MOVES)[number]
   labels: Labels
   columnLabelText: string
   disabled: boolean
-  columnKey?: string
   onClick?: () => void
 }) {
   const ariaLabel = `${labels[move.labelKey]}: ${columnLabelText}`
-  if (columnKey !== undefined) {
-    return (
-      <Button variant="outline" className="min-h-11" type="submit" name="move" value={`${move.direction}:${columnKey}`} disabled={disabled} aria-label={ariaLabel}>{move.glyph}</Button>
-    )
-  }
   return (
     <Button
       type="button"
@@ -177,31 +159,24 @@ function NameField({
 }: {
   label: string
   name: string
-  id?: string
+  id: string
   defaultValue?: string
 }) {
-  const input = (
-    <Input
-      id={id}
-      name={name}
-      required
-      maxLength={60}
-      defaultValue={defaultValue}
-      {...(id ? { type: 'text', className: 'min-h-11 w-full' } : {})}
-    />
-  )
-  return id ? (
+  return (
     <>
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      {input}
+      <Input
+        id={id}
+        name={name}
+        type="text"
+        className="min-h-11 w-full"
+        required
+        maxLength={60}
+        defaultValue={defaultValue}
+      />
     </>
-  ) : (
-    <label>
-      {label}
-      {input}
-    </label>
   )
 }
 
@@ -222,8 +197,7 @@ export function ListViewSwitcher({
   const hydrated = useHydrated()
   const [context, setContext] = useState<ListViewsContext | null>(initialViews)
   const state = context ? 'ok' : 'unavailable'
-  // QUERY-21/START-06: mutation status layer over the server fn (JS enhancement
-  // only; the <noscript> native forms below keep the no-JS path unchanged).
+  // QUERY-21/START-06: mutation status layer over the server fn.
   const mutateListView = useServerFn(mutateWorkspaceListView)
   const mutation = useMutation({
     mutationFn: (input: MutateListViewInput) => mutateListView({ data: input }),
@@ -236,9 +210,10 @@ export function ListViewSwitcher({
   const openedDefault = useRef(false)
   // Panels are closed by default and render only when opened (Tier 3):
   // closed controls stay out of the DOM, so they are neither visible nor
-  // focusable. The noscript <details> below keeps the no-JS path.
+  // focusable.
   const [viewsOpen, setViewsOpen] = useState(false)
   const [columnsOpen, setColumnsOpen] = useState(false)
+  const [deleteViewId, setDeleteViewId] = useState<number | null>(null)
   const viewsTriggerRef = useRef<HTMLButtonElement>(null)
   const columnsTriggerRef = useRef<HTMLButtonElement>(null)
 
@@ -256,7 +231,7 @@ export function ListViewSwitcher({
     const marker = new URLSearchParams(window.location.search).get('_defaultView')
     if (fallback && csrf && marker === String(fallback.id) && sameQuery(currentQuery, fallback.query)) {
       openedDefault.current = true
-      void mutate(VIEW_ACTION_PAIRS.apply.enhanced, fallback.id)
+      void mutate('apply', fallback.id)
     }
   }, [state, context, currentQuery, currentQ, onApplied])
 
@@ -295,6 +270,9 @@ export function ListViewSwitcher({
 
   function onSwitcherKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'Escape') return
+    // Layered dismissal: Escape inside the manage menu or delete dialog
+    // closes only that layer (their own handlers); the panel stays open.
+    if (deleteViewId != null || (event.target instanceof HTMLElement && event.target.closest('[data-slot="menu-content"], [role="alertdialog"]'))) return
     if (columnsOpen) {
       setColumnsOpen(false)
       columnsTriggerRef.current?.focus()
@@ -311,110 +289,12 @@ export function ListViewSwitcher({
     const form = new FormData(event.currentTarget)
     const name = String(form.get('view_name') ?? '').trim()
     if (!name) return
-    void mutate(VIEW_ACTION_PAIRS.create.enhanced, undefined, { name, shared: form.get('view_shared') === '1' })
+    void mutate('create', undefined, { name, shared: form.get('view_shared') === '1' })
   }
 
   const noneApplied = currentQuery === '' && !(context?.views.some((view) => sameQuery(view.query, currentQuery)) ?? false)
-  const pageSegments: Record<string, string> = {
-    clients: 'clients', files: 'files', members: 'settings/members', transactions: 'transactions',
-  }
-  const pagePath = `/workspaces/${workspaceId}/${pageSegments[listKey]}`
-  const actionPath = `/workspaces/${workspaceId}/lists/${listKey}/views`
-  const returnParams = new URLSearchParams(currentQuery)
-  if (currentQ) returnParams.set('q', currentQ)
-  // Hidden common fields are noscript-only: the enhanced UI sends
-  // csrf/query/q in the mutate payload, so it renders no hidden inputs.
-  const commonFields: readonly (readonly [string, string])[] = [
-    ['csrf', csrf],
-    ['locale', locale],
-    ['query', currentQuery],
-    ['q', currentQ ?? ''],
-    ['returnQuery', returnParams.toString()],
-  ]
-  const common = (
-    <>
-      {commonFields.map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
-    </>
-  )
-  const nativeVisible = context?.visible ?? {}
-  const nativeOrder = normalizeOrder(nativeVisible, context?.order)
-
+  const appliedViewId = context?.views.find((view) => sameQuery(view.query, currentQuery))?.id
   return (
-    <>
-    <noscript>
-      <style>{'.saved-views-enhanced{display:none}'}</style>
-      <details className="rounded-lg border p-3">
-        <summary className={buttonVariants({ variant: 'outline', size: 'touch' })}>{labels.title}</summary>
-        <p>{labels.intro}</p>
-        <p><a className="underline underline-offset-4" href={`${pagePath}?all=1`}>{labels.all}</a></p>
-        {context?.views.map((view) => {
-          const toggle = defaultToggle(view.default, labels)
-          return (
-          <section key={view.id} className="my-3 border-t pt-3">
-            <h3 className="font-semibold">{view.name}{view.default ? ` · ${labels.default}` : ''}</h3>
-            <form method="post" action={actionPath}>
-              {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.apply.native} /><input type="hidden" name="viewId" value={view.id} />
-              <Button variant="outline" className="min-h-11" type="submit">{labels.apply}</Button>
-            </form>
-            <form method="post" action={actionPath}>
-              {common}<input type="hidden" name="action" value={toggle.action} /><input type="hidden" name="viewId" value={view.id} />
-              <Button variant="outline" className="min-h-11" type="submit">{toggle.label}</Button>
-            </form>
-            {view.editable ? (
-              <>
-                <form method="post" action={actionPath}>
-                  {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.rename.native} /><input type="hidden" name="viewId" value={view.id} />
-                  <NameField label={labels.name} name="name" defaultValue={view.name} />
-                  <Button variant="outline" className="min-h-11" type="submit">{labels.rename}</Button>
-                </form>
-                {canSave ? <form method="post" action={actionPath}>
-                  {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.update.native} /><input type="hidden" name="viewId" value={view.id} />
-                  <Button variant="outline" className="min-h-11" type="submit">{labels.updateView}</Button>
-                </form> : null}
-              </>
-            ) : null}
-            {view.deletable ? <form method="post" action={actionPath}>
-              {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.delete.native} /><input type="hidden" name="viewId" value={view.id} />
-              <input type="hidden" name="viewName" value={view.name} />
-              <Button variant="destructive" className="min-h-11" type="submit">{labels.deleteView}</Button>
-            </form> : null}
-          </section>
-          )
-        })}
-        <form method="post" action={actionPath} className="my-3 border-t pt-3">
-          {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.columns.native} />
-          <fieldset><legend>{labels.columns}</legend>
-            {nativeOrder.map((key, index) => (
-              <div key={key} className="flex flex-wrap items-center gap-2">
-                <input type="hidden" name="column" value={key} />
-                <label className="flex min-h-11 items-center gap-2">
-                  <Checkbox name="visible" value={key} defaultChecked={nativeVisible[key]} />{columnLabel(key, columnLabels)}
-                </label>
-                {COLUMN_MOVES.map((move) => (
-                  <ColumnMoveButton
-                    key={move.direction}
-                    move={move}
-                    labels={labels}
-                    columnLabelText={columnLabel(key, columnLabels)}
-                    columnKey={key}
-                    disabled={move.step < 0 ? index === 0 : index === nativeOrder.length - 1}
-                  />
-                ))}
-              </div>
-            ))}
-          </fieldset>
-          <Button variant="outline" className="min-h-11" type="submit">{labels.columns}</Button>
-        </form>
-        {canSave ? <form method="post" action={actionPath} className="my-3 border-t pt-3">
-          {common}<input type="hidden" name="action" value={VIEW_ACTION_PAIRS.create.native} />
-          <NameField label={labels.name} name="name" />
-          {context?.canShare ? <label><Checkbox name="shared" value="1" />{labels.sharedLabel}</label> : null}
-          <Button className="min-h-11" type="submit">{labels.saveView}</Button>
-        </form> : null}
-      </details>
-    </noscript>
     <div className="relative inline-block saved-views-enhanced" onKeyDown={onSwitcherKeyDown}>
       <button ref={viewsTriggerRef} type="button" disabled={!hydrated} className={buttonVariants({ variant: 'outline', size: 'touch', className: 'h-auto max-w-full text-left' })} aria-label={labels.title} aria-expanded={viewsOpen} aria-controls="list-view-panel" onClick={() => setViewsOpen((open) => !open)}>
         {labels.title}
@@ -448,7 +328,7 @@ export function ListViewSwitcher({
                             <Checkbox
                               checked={visible[key]}
                               disabled={busy}
-                              onChange={(event) => void mutate(VIEW_ACTION_PAIRS.columns.enhanced, undefined, {
+                              onChange={(event) => void mutate('columns', undefined, {
                                 visible: { [key]: event.target.checked },
                                 order: context.order ?? [],
                               })}
@@ -465,7 +345,7 @@ export function ListViewSwitcher({
                               onClick={() => {
                                 const next = [...order]
                                 ;[next[index], next[index + move.step]] = [next[index + move.step], next[index]]
-                                void mutate(VIEW_ACTION_PAIRS.columns.enhanced, undefined, { visible: {}, order: next })
+                                void mutate('columns', undefined, { visible: {}, order: next })
                               }}
                             />
                           ))}
@@ -476,57 +356,92 @@ export function ListViewSwitcher({
                 })() : null}
               </div>
             ) : null}
-            <ul className="mt-3 flex flex-col gap-2">
-              <li>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className={cn('min-h-11 w-full justify-start', noneApplied && 'bg-muted font-bold')}
-                  onClick={() => onApplied('')}
-                >
-                  {labels.all}
-                  {noneApplied ? <Badge variant="secondary">{labels.applied}</Badge> : null}
-                </Button>
-              </li>
+            <SegmentedControl
+              aria-label={labels.title}
+              orientation="vertical"
+              className="mt-3 w-full"
+              disabled={busy}
+              value={appliedViewId != null ? String(appliedViewId) : noneApplied ? ALL_VIEWS_VALUE : null}
+              onValueChange={(next) => {
+                if (!next) return
+                if (next === ALL_VIEWS_VALUE) {
+                  onApplied('')
+                  return
+                }
+                const view = context.views.find((candidate) => String(candidate.id) === next)
+                if (view) void mutate('apply', view.id)
+              }}
+            >
+              <SegmentedControlItem value={ALL_VIEWS_VALUE} className="min-h-11 w-full justify-start" onClick={() => { if (noneApplied) onApplied('') }}>
+                {labels.all}
+                {noneApplied ? <Badge variant="secondary">{labels.applied}</Badge> : null}
+              </SegmentedControlItem>
               {context.views.map((view) => {
                 const applied = sameQuery(view.query, currentQuery)
                 const toggle = defaultToggle(view.default, labels)
                 return (
-                  <li key={view.id} className="flex flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className={cn('h-auto min-h-11 min-w-0 flex-1 flex-wrap justify-start text-left pointer-coarse:h-auto', applied && 'bg-muted font-bold')}
-                        disabled={busy}
-                        onClick={() => void mutate(VIEW_ACTION_PAIRS.apply.enhanced, view.id)}
+                  <div key={view.id} className="flex flex-wrap items-center gap-1">
+                      <SegmentedControlItem
+                        value={String(view.id)}
+                        className="h-auto min-h-11 min-w-0 flex-1 flex-wrap justify-start text-left pointer-coarse:h-auto"
+                        onClick={() => { if (view.id === appliedViewId) void mutate('apply', view.id) }}
                       >
                         <span className="min-w-0 [overflow-wrap:anywhere]">{view.name}</span>
                         {applied ? <Badge>{labels.applied}</Badge> : null}
                         {view.default ? <Badge variant="outline">{labels.default}</Badge> : null}
                         {view.shared ? <Badge variant="outline">{labels.shared}</Badge> : null}
-                      </Button>
-                        <details className="w-full">
-                          <summary className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} aria-label={`${labels.manage}: ${view.name}`}>
-                            {labels.manage}
-                          </summary>
-                          <div className="mt-2 flex w-full flex-col gap-3 rounded-lg border bg-background p-3">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              className="min-h-11"
-                              disabled={busy}
-                              onClick={() => void mutate(toggle.action, view.id)}
-                            >
-                              {toggle.label}
-                            </Button>
+                      </SegmentedControlItem>
+                        <div className="w-full" data-verify="view-manage-menu">
+                          <Menu
+                            trigger={labels.manage}
+                            triggerLabel={`${labels.manage}: ${view.name}`}
+                            triggerClassName={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })}
+                            align="end"
+                            contentClassName="w-72 max-w-[calc(100vw-1.5rem)] p-2"
+                            items={[
+                              {
+                                value: `default-${view.id}`,
+                                label: toggle.label,
+                                disabled: busy,
+                                onSelect: () => void mutate(toggle.action, view.id),
+                              },
+                              ...(view.editable
+                                ? [{
+                                    value: `rename-${view.id}`,
+                                    label: labels.rename,
+                                    disabled: busy,
+                                    closeOnSelect: false,
+                                    // Menu items own keyboard focus; move it into the
+                                    // rename form (children below) which is not an item.
+                                    onSelect: () => document.getElementById(`list-view-rename-${view.id}`)?.focus(),
+                                  }]
+                                : []),
+                              ...(view.editable && canSave
+                                ? [{
+                                    value: `update-${view.id}`,
+                                    label: labels.updateView,
+                                    disabled: busy,
+                                    onSelect: () => void mutate('update', view.id),
+                                  }]
+                                : []),
+                              ...(view.deletable
+                                ? [{
+                                    value: `delete-${view.id}`,
+                                    label: labels.deleteView,
+                                    disabled: busy,
+                                    destructive: true,
+                                    onSelect: () => setDeleteViewId(view.id),
+                                  }]
+                                : []),
+                            ]}
+                          >
                             {view.editable ? (
                               <form
-                                className="flex flex-col gap-2"
+                                className="mt-2 flex flex-col gap-2 border-t px-1 pt-3"
                                 onSubmit={(event) => {
                                   event.preventDefault()
                                   const name = String(new FormData(event.currentTarget).get('view_rename') ?? '').trim()
-                                  if (name) void mutate(VIEW_ACTION_PAIRS.rename.enhanced, view.id, { name })
+                                  if (name) void mutate('rename', view.id, { name })
                                 }}
                               >
                                 <NameField
@@ -540,37 +455,12 @@ export function ListViewSwitcher({
                                 </Button>
                               </form>
                             ) : null}
-                            {view.editable && canSave ? (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                className="min-h-11"
-                                disabled={busy}
-                                onClick={() => void mutate(VIEW_ACTION_PAIRS.update.enhanced, view.id)}
-                              >
-                                {labels.updateView}
-                              </Button>
-                            ) : null}
-                            {view.deletable ? (
-                              <Button
-                                type="button"
-                                variant="destructive"
-                                className="min-h-11"
-                                disabled={busy}
-                                onClick={() => {
-                                  if (window.confirm(labels.deleteConfirm)) void mutate(VIEW_ACTION_PAIRS.delete.enhanced, view.id)
-                                }}
-                              >
-                                {labels.deleteView}
-                              </Button>
-                            ) : null}
-                          </div>
-                        </details>
-                    </div>
-                  </li>
+                          </Menu>
+                        </div>
+                  </div>
                 )
               })}
-            </ul>
+            </SegmentedControl>
             {canSave ? (
               <form onSubmit={onCreate} className="mt-4 flex flex-col gap-2 border-t pt-3">
                 <NameField label={labels.name} id="list-view-new-name" name="view_name" />
@@ -587,7 +477,18 @@ export function ListViewSwitcher({
         ) : null}
       </div>
       ) : null}
+      <AlertDialog
+        open={deleteViewId != null}
+        title={labels.deleteView}
+        description={labels.deleteConfirm}
+        confirmLabel={labels.deleteView}
+        cancelLabel={labels.cancel}
+        confirmVariant="destructive"
+        onConfirm={() => (deleteViewId != null ? mutate('delete', deleteViewId) : undefined)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteViewId(null)
+        }}
+      />
     </div>
-    </>
   )
 }

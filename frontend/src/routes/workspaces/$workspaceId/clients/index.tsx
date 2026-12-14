@@ -1,8 +1,8 @@
-import { NativeSelect } from '../../../../components/ui/native-select'
+import { Select } from '../../../../components/ui/select'
 import { badgeVariants } from '../../../../components/ui/badge'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -38,6 +38,7 @@ import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { NewClientDialog } from './-new-client-dialog'
 import { z } from 'zod'
+import { Radio, RadioGroup } from '../../../../components/ui/radio'
 
 
 const LABELS = withCommonLabels({
@@ -447,12 +448,12 @@ function WorkspaceClientsPage() {
   const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
   const [builderOp, setBuilderOp] = useState(search.filter_op ?? 'equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
-  const fieldRef = useRef<HTMLSelectElement>(null)
-  const opRef = useRef<HTMLSelectElement>(null)
+  const limitFormRef = useRef<HTMLFormElement>(null)
+  // SDK Selects are controlled from builder state; re-sync from search on navigation (the former DOM-ref sync).
   useEffect(() => {
-    if (fieldRef.current) setBuilderField(fieldRef.current.value)
-    if (opRef.current) setBuilderOp(opRef.current.value)
-  }, [data.status])
+    setBuilderField(search.filter_field ?? 'displayName')
+    setBuilderOp(search.filter_op ?? 'equals')
+  }, [search.filter_field, search.filter_op])
   const [columns, setColumns] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
@@ -753,8 +754,12 @@ function WorkspaceClientsPage() {
   }
 
   // JS enhancement only: the New client anchors keep href={.../new}, so the
-  // page route stays the no-JS path; with JS the same create opens in a dialog.
-  const openNewClientDialog = (event: { preventDefault: () => void }) => {
+  // page route stays the no-JS path; with JS the same create opens in the SDK
+  // Dialog (NewClientDialog owns trap/Esc/focus-restore via ui/dialog).
+  // No key handling here: Enter on an anchor fires click natively.
+  // shortcut: modified/non-primary clicks keep native new-tab behavior; drop guard if anchors become buttons.
+  const openNewClientDialog = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     setCreateOpen(true)
   }
@@ -835,6 +840,7 @@ function WorkspaceClientsPage() {
           >
             <searchForm.AppForm>
             <div>
+              {/* SDK-050 eval: no InputClear — landed ui/input exports no InputGroup/InputClear, and TanStack TextField owns the value; native type="search" clear suffices. */}
               <searchForm.AppField name="q">
                 {(field) => (
                   <field.TextField
@@ -860,7 +866,7 @@ function WorkspaceClientsPage() {
             <HiddenInputs fields={[['q', search.q], ['filter', (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:'))], ['limit', search.limit], ['match', filters.length > 1 ? undefined : search.match]]} />
             <fieldset>
               <legend className="block font-medium">{labels.archivedLegend}</legend>
-              <div className="mt-1 inline-flex flex-wrap gap-1">
+              <RadioGroup name="archived" defaultValue={archived} className="mt-1 inline-flex flex-wrap gap-1">
                 {(
                   [
                     ['active', labels.statusActive],
@@ -869,34 +875,23 @@ function WorkspaceClientsPage() {
                   ] as const
                 ).map(([value, label]) => (
                   <label key={value} className={buttonVariants({ variant: archived === value ? 'default' : 'outline', className: 'min-h-11 cursor-pointer focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2' })}>
-                    <input type="radio" name="archived" value={value} defaultChecked={archived === value} className="sr-only" />
+                    <Radio value={value} />
                     {label}
                     {facetEntries('archived')
                       ? ` (${value === 'all' ? (facetEntries('archived')?.reduce((sum, entry) => sum + entry.count, 0) ?? 0) : (facetCount('archived', value) ?? 0)})`
                       : ''}
                   </label>
                 ))}
-              </div>
+              </RadioGroup>
             </fieldset>
             <div className="flex flex-wrap items-end gap-2">
               <div>
                 <label htmlFor="client-sort" className="block font-medium">{labels.sort}</label>
-                <NativeSelect key={search.sort ?? ''} id="client-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11">
-                  <option value="">{labels.defaultSort}</option>
-                  {SORTABLE_CLIENT_KEYS.map((key) => (
-                    <option key={key} value={key}>{builtinFields.find((field) => field.key === key)?.label ?? key}</option>
-                  ))}
-                  {customFields.map((field) => (
-                    <option key={field.key} value={field.key}>{field.label}</option>
-                  ))}
-                </NativeSelect>
+                <Select key={search.sort ?? ''} id="client-sort" name="sort" defaultValue={search.sort ?? ''} items={[{ value: '', label: labels.defaultSort }, ...SORTABLE_CLIENT_KEYS.map((key) => ({ value: key, label: builtinFields.find((field) => field.key === key)?.label ?? key })), ...customFields.map((field) => ({ value: field.key, label: field.label }))]} className="mt-1 min-h-11" />
               </div>
               <div>
                 <label htmlFor="client-order" className="block font-medium">{labels.order}</label>
-                <NativeSelect key={search.order ?? 'asc'} id="client-order" name="order" defaultValue={search.order ?? 'asc'} className="mt-1 min-h-11">
-                  <option value="asc">{labels.orderAsc}</option>
-                  <option value="desc">{labels.orderDesc}</option>
-                </NativeSelect>
+                <Select key={search.order ?? 'asc'} id="client-order" name="order" defaultValue={search.order ?? 'asc'} items={[{ value: 'asc', label: labels.orderAsc }, { value: 'desc', label: labels.orderDesc }]} className="mt-1 min-h-11" />
               </div>
             </div>
 
@@ -906,44 +901,32 @@ function WorkspaceClientsPage() {
               <label htmlFor="filter-field" className="block font-medium">
                 {labels.field}
               </label>
-              <NativeSelect
+              <Select
                 id="filter-field"
-                ref={fieldRef}
                 name="filter_field"
                 className="mt-1 min-h-11 w-full sm:w-auto"
-                defaultValue={selectedField.key}
-                onChange={(event) => {
-                  const next = filterFields.find((field) => field.key === event.target.value)
-                  setBuilderField(event.target.value)
-                  setBuilderOp(next ? opsForKind(next.kind)[0] : 'equals')
+                value={selectedField.key}
+                items={filterFields.map((field) => ({ value: field.key, label: field.label }))}
+                onValueChange={(next) => {
+                  const value = typeof next === 'string' ? next : ''
+                  const found = filterFields.find((field) => field.key === value)
+                  setBuilderField(value)
+                  setBuilderOp(found ? opsForKind(found.kind)[0] : 'equals')
                 }}
-              >
-                {filterFields.map((field) => (
-                  <option key={field.key} value={field.key}>
-                    {field.label}
-                  </option>
-                ))}
-              </NativeSelect>
+              />
             </div>
             <div>
               <label htmlFor="filter-op" className="block font-medium">
                 {labels.operator}
               </label>
-              <NativeSelect
-                ref={opRef}
-                key={selectedField.key}
+              <Select
                 id="filter-op"
                 name="filter_op"
                 className="mt-1 min-h-11 w-full sm:w-auto"
-                defaultValue={effectiveOp}
-                onChange={(event) => setBuilderOp(event.target.value)}
-              >
-                {selectedOps.map((op) => (
-                  <option key={op} value={op}>
-                    {opLabel(op)}
-                  </option>
-                ))}
-              </NativeSelect>
+                value={effectiveOp}
+                items={selectedOps.map((op) => ({ value: op, label: opLabel(op) }))}
+                onValueChange={(next) => setBuilderOp(typeof next === 'string' ? next : '')}
+              />
             </div>
             {effectiveOp !== 'is_empty' ? (
               <div>
@@ -951,24 +934,9 @@ function WorkspaceClientsPage() {
                   {labels.value}
                 </label>
                 {selectedField.kind === 'yes_no' && effectiveOp === 'equals' ? (
-                  <NativeSelect id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? 'true'}>
-                    <option value="true">{withFacetCount(selectedField.key, 'true', labels.yes)}</option>
-                    <option value="false">{withFacetCount(selectedField.key, 'false', labels.no)}</option>
-                    {selectedUnsetCount !== undefined ? (
-                      <option value="">{`${labels.notSet} (${selectedUnsetCount})`}</option>
-                    ) : null}
-                  </NativeSelect>
+                  <Select id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? 'true'} items={[{ value: 'true', label: withFacetCount(selectedField.key, 'true', labels.yes) }, { value: 'false', label: withFacetCount(selectedField.key, 'false', labels.no) }, ...(selectedUnsetCount !== undefined ? [{ value: '', label: `${labels.notSet} (${selectedUnsetCount})` }] : [])]} />
                 ) : selectedField.kind === 'single_choice' && effectiveOp === 'equals' && selectedField.choices.length > 0 ? (
-                  <NativeSelect id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? selectedField.choices[0]?.value ?? ''}>
-                    {selectedField.choices.map((choice) => (
-                      <option key={choice.value} value={choice.value}>
-                        {withFacetCount(selectedField.key, choice.value, choice.label)}
-                      </option>
-                    ))}
-                    {selectedUnsetCount !== undefined ? (
-                      <option value="">{`${labels.notSet} (${selectedUnsetCount})`}</option>
-                    ) : null}
-                  </NativeSelect>
+                  <Select id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? selectedField.choices[0]?.value ?? ''} items={[...selectedField.choices.map((choice) => ({ value: choice.value, label: withFacetCount(selectedField.key, choice.value, choice.label) })), ...(selectedUnsetCount !== undefined ? [{ value: '', label: `${labels.notSet} (${selectedUnsetCount})` }] : [])]} />
                 ) : (
                   <Input
                     id="filter-value"
@@ -996,7 +964,6 @@ function WorkspaceClientsPage() {
                 />
               </div>
             ) : null}
-            <noscript><button type="submit" name="filter_action" value="configure" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.configureFilter}</button></noscript>
             <button type="submit" name="filter_action" value="add" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
               {labels.addFilter}
             </button>
@@ -1011,15 +978,13 @@ function WorkspaceClientsPage() {
               <label htmlFor="client-match" className="block font-medium">
                 {labels.operator}
               </label>
-              <NativeSelect
+              <Select
                 id="client-match"
                 name="match"
                 defaultValue={context.match}
+                items={[{ value: 'all', label: labels.matchAll }, { value: 'any', label: labels.matchAny }]}
                 className="mt-1 min-h-11"
-              >
-                <option value="all">{labels.matchAll}</option>
-                <option value="any">{labels.matchAny}</option>
-              </NativeSelect>
+              />
             </div>
           ) : null}
             <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
@@ -1097,7 +1062,7 @@ function WorkspaceClientsPage() {
             ) : (
               <EmptyState title={labels.emptyTitle} description={labels.emptyDescription}>
                 {context.canCreate ? (
-                  <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
+                  <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openNewClientDialog}>
                     {labels.newClient}
                   </a>
                 ) : null}
@@ -1187,18 +1152,12 @@ function WorkspaceClientsPage() {
               navLabel={labels.title}
               navClassName="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3"
             >
-              <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
+              <form ref={limitFormRef} method="get" action={pagePath} className="ml-auto flex items-end gap-2">
                 <div>
                   <label htmlFor="client-limit" className="block text-sm font-medium">
                     {labels.pageSize}
                   </label>
-                  <NativeSelect id="client-limit" name="limit" defaultValue={String(limit)} className="mt-1 min-h-11" onChange={(event) => event.currentTarget.form?.requestSubmit()}>
-                    {[10, 25, 50, 100].map((size) => (
-                      <option key={size} value={size}>
-                        {size}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <Select id="client-limit" name="limit" defaultValue={String(limit)} items={[10, 25, 50, 100].map((size) => ({ value: String(size), label: String(size) }))} className="mt-1 min-h-11" onValueChange={() => { window.setTimeout(() => limitFormRef.current?.requestSubmit(), 0) }} />
                 </div>
                 <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.apply}</button>
                 <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['archived', archived === 'active' ? undefined : archived], ['match', search.match], ['filter', search.filter ?? []]]} />

@@ -3,6 +3,7 @@ import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext, useRout
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AppShell } from '../components/AppShell'
 import { buttonVariants } from '../components/ui/button'
+import { ToastHost } from '../components/ui/toast'
 import { eyebrowClass, headingPageClass } from '../lib/table-classes'
 import { loadShellContext } from '../server/shell'
 import { useWebMCP } from '../webmcp'
@@ -155,6 +156,7 @@ function Root() {
             <Outlet />
           </main>
         )}
+        <ToastHost />
         <DevtoolsShell />
         <Scripts />
       </body>

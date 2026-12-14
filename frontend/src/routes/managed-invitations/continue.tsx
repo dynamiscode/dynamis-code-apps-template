@@ -3,7 +3,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
-import { useAppForm } from '../../lib/app-form'
+import { SelectField, useAppForm } from '../../lib/app-form'
 import {
   acceptManagedInvitationContinuation,
   declineManagedInvitationContinuation,
@@ -281,15 +281,7 @@ function ManagedInvitationContinuationPage() {
             </form.AppField>
             <form.AppField name="locale">
               {(field) => (
-                <field.NativeSelectField
-                  id="managed-locale"
-                  label={labels.languageFallback}
-                  labelClassName="mt-4 block text-sm"
-                  className="mt-1 w-full"
-                >
-                  <option value="en">{labels.english}</option>
-                  <option value="es">{labels.spanish}</option>
-                </field.NativeSelectField>
+                <SelectField id="managed-locale" label={labels.languageFallback} labelClassName="mt-4 block text-sm" className="mt-1 w-full" items={[{ value: 'en', label: labels.english }, { value: 'es', label: labels.spanish }]} />
               )}
             </form.AppField>
             <div className="mt-4 flex flex-wrap gap-2">

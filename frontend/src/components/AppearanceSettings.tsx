@@ -3,8 +3,11 @@ import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
 import { updateAccountProfile } from '../server/account'
 import { createLabels, useLabels } from '../lib/locale'
 import { loginReturnTo } from '../lib/auth-redirects'
-import { headingSectionClass, storeTableDensity, useTableDensity, type TableDensity } from '../lib/table-classes'
+import { createLocalStorage, createPreference } from '@ui-sdk/core'
+import { Preferences, usePreference } from '@ui-sdk/react/preferences'
+import { DENSITY_STORAGE_KEY, headingSectionClass, storeTableDensity, type TableDensity } from '../lib/table-classes'
 import { buttonVariants } from './ui/button'
+import { Radio, RadioGroup } from './ui/radio'
 
 // P11 appearance picker. The radios are the saved theme directly (no new
 // saved values — Go normalizeTheme accepts only system|light|dark): modes
@@ -38,6 +41,21 @@ const OPTIONS: { value: AppearanceChoice; labelKey: 'themeSystem' | 'themeLight'
   { value: 'system', labelKey: 'themeSystem', icon: Monitor },
 ]
 
+// SDK-029: density is the one AppearanceSettings value stored on this
+// device, so it moves to an SDK preference (usePreference below). Same
+// 'dyco-density' key useTableDensity reads — stored choices carry over,
+// and its server snapshot ('comfortable') is this preference's
+// defaultValue, so SSR/first paint never flash the wrong radio. Theme
+// deliberately NOT migrated: it is server-saved account state
+// (savedTheme prop, data-theme rendered in __root), so a localStorage
+// preference would diverge across devices and flash before hydration.
+const densityPreference = createPreference({
+  values: ['comfortable', 'compact'],
+  defaultValue: 'comfortable',
+  attribute: 'data-density',
+  storage: createLocalStorage(DENSITY_STORAGE_KEY),
+})
+
 export function AppearanceSettings({ savedTheme, csrf, displayName, timezone, locale }: {
   savedTheme: string
   csrf: string
@@ -51,10 +69,10 @@ export function AppearanceSettings({ savedTheme, csrf, displayName, timezone, lo
     : savedTheme === 'dark' ? 'dark'
     : 'system'
   const [choice, setChoice] = useState<AppearanceChoice>(initial)
-  // Density (X1): client-only localStorage pref, deliberately outside the
-  // profile form above so it never posts. No-JS: radios are inert and
-  // tables keep the comfortable SSR default.
-  const density = useTableDensity()
+  // Density (X1): client-only pref, deliberately outside the profile
+  // form above so it never posts. No-JS: radios are inert and tables
+  // keep the comfortable SSR default.
+  const { value: density } = usePreference(densityPreference)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -92,67 +110,65 @@ export function AppearanceSettings({ savedTheme, csrf, displayName, timezone, lo
           <input type="hidden" name="locale" value={locale} />
           <fieldset className="mt-4">
             <legend className="sr-only">{labels.appearance}</legend>
-            <div className="flex flex-wrap gap-2">
-              {OPTIONS.map(({ value, labelKey, icon: Icon }) => {
-                const id = `appearance-${value}`
-                return (
-                  <span key={value} className="flex-1 sm:flex-none">
-                    <input
-                      id={id}
-                      type="radio"
-                      name="appearance"
-                      value={value}
-                      checked={choice === value}
-                      onChange={() => setChoice(value)}
-                      className="peer sr-only"
-                    />
-                    <label
-                      htmlFor={id}
-                      className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-input bg-background px-4 font-medium peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground"
-                    >
-                      <Icon aria-hidden="true" className="size-4" />
-                      {labels[labelKey]}
-                    </label>
-                  </span>
-                )
-              })}
-            </div>
+            <RadioGroup
+              name="appearance"
+              value={choice}
+              onValueChange={(next) => {
+                if (!next) return
+                setChoice(next as AppearanceChoice)
+              }}
+              className="flex flex-wrap gap-2"
+            >
+              {OPTIONS.map(({ value, labelKey, icon: Icon }) => (
+                <span key={value} className="flex-1 sm:flex-none">
+                  <label
+                    className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md px-4 font-medium ${choice === value ? 'border border-primary bg-primary text-primary-foreground' : 'border border-input bg-background'}`}
+                  >
+                    <Radio value={value} />
+                    <Icon aria-hidden="true" className="size-4" />
+                    {labels[labelKey]}
+                  </label>
+                </span>
+              ))}
+            </RadioGroup>
           </fieldset>
           <button type="submit" disabled={busy} className={`${buttonVariants()} mt-6 min-h-11 w-full sm:w-auto`}>
             {busy ? labels.saving : labels.save}
           </button>
         </form>
+        <Preferences preferences={[densityPreference]}>
         <fieldset className="mt-6">
           <legend className={headingSectionClass}>{labels.density}</legend>
           <p className="mt-1">{labels.densityDescription}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
+          <RadioGroup
+            value={density}
+            onValueChange={(next) => {
+              if (!next) return
+              // SDK set updates this component + storage; storeTableDensity
+              // then rewrites the same key and dispatches the change event
+              // useTableDensity consumers (tables) subscribe to — SDK set
+              // alone emits no such event, so tables would lag till reload.
+              densityPreference.set(next as TableDensity)
+              storeTableDensity(next as TableDensity)
+            }}
+            className="mt-4 flex flex-wrap gap-2"
+          >
             {([
               { value: 'comfortable', labelKey: 'densityComfortable' },
               { value: 'compact', labelKey: 'densityCompact' },
-            ] as { value: TableDensity; labelKey: 'densityComfortable' | 'densityCompact' }[]).map(({ value, labelKey }) => {
-              const id = `density-${value}`
-              return (
-                <span key={value} className="flex-1 sm:flex-none">
-                  <input
-                    id={id}
-                    type="radio"
-                    name="density"
-                    value={value}
-                    checked={density === value}
-                    onChange={() => storeTableDensity(value)}
-                    className="peer sr-only"
-                  />
-                  <label
-                    htmlFor={id}
-                    className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-input bg-background px-4 font-medium peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground"
-                  >
-                    {labels[labelKey]}
-                  </label>
-                </span>
-              )
-            })}
-          </div>
+            ] as { value: TableDensity; labelKey: 'densityComfortable' | 'densityCompact' }[]).map(({ value, labelKey }) => (
+              <span key={value} className="flex-1 sm:flex-none">
+                <label
+                  className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md px-4 font-medium ${density === value ? 'border border-primary bg-primary text-primary-foreground' : 'border border-input bg-background'}`}
+                >
+                  <Radio value={value} />
+                  {labels[labelKey]}
+                </label>
+              </span>
+            ))}
+          </RadioGroup>
         </fieldset>
+        </Preferences>
       </div>
     </section>
   )

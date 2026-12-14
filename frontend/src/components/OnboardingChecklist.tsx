@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Briefcase, ReceiptText, Users, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { Panel } from './ui/panel'
+import { Checkbox } from './ui/checkbox'
+import { Progress } from './ui/progress'
 
 export type OnboardingChecklistLabels = {
   title: string
@@ -39,11 +41,14 @@ export function OnboardingChecklist({
 
   const base = `/workspaces/${workspaceId}`
   const steps = [
-    { href: `${base}/clients/new`, label: labels.createClient, Icon: Users },
-    { href: `${base}/engagements/new`, label: labels.createEngagement, Icon: Briefcase },
-    { href: `${base}/transactions`, label: labels.recordEntry, Icon: ReceiptText },
+    { href: `${base}/clients/new`, label: labels.createClient },
+    { href: `${base}/engagements/new`, label: labels.createEngagement },
+    { href: `${base}/transactions`, label: labels.recordEntry },
   ]
   const done = 0
+  const progressText = labels.progress
+    .replace('{done}', String(done))
+    .replace('{total}', String(steps.length))
 
   return (
     <Panel className="relative gap-3" aria-labelledby="onboarding-title">
@@ -53,9 +58,8 @@ export function OnboardingChecklist({
             {labels.title}
           </h2>
           <p className="text-sm text-muted-foreground">{labels.description}</p>
-          <p className="text-sm tabular-nums text-muted-foreground">
-            {labels.progress.replace('{done}', String(done)).replace('{total}', String(steps.length))}
-          </p>
+          <p className="text-sm tabular-nums text-muted-foreground">{progressText}</p>
+          <Progress value={done} max={steps.length} aria-label={progressText} className="mt-1" />
         </div>
       </div>
       <button
@@ -74,13 +78,16 @@ export function OnboardingChecklist({
         <X size={16} aria-hidden />
       </button>
       <ol className="flex flex-col gap-1">
-        {steps.map(({ href, label, Icon }) => (
+        {steps.map(({ href, label }) => (
           <li key={href}>
             <Link
               to={href}
               className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-muted"
             >
-              <Icon size={16} aria-hidden />
+              {/* Pending state only (card shows when nothing is created
+                  yet): visual checkbox, the link keeps the accessible name
+                  and the progress bar above carries the 0-of-N count. */}
+              <Checkbox checked={false} disabled aria-hidden tabIndex={-1} />
               {label}
             </Link>
           </li>

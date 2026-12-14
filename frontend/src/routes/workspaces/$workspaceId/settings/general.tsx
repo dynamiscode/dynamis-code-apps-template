@@ -1,6 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
-import { busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { SelectField, busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -235,11 +235,9 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
             <input type="hidden" name="operation" value="locale" />
             <localeForm.AppField name="locale">
               {(field) => (
-                <field.NativeSelectField id="workspace-locale" name="locale" label={labels.language} disabled={!general.canManage} aria-describedby="workspace-locale-help" error={localeError} errorClassName="mt-1 text-sm" className={FIELD_CLASS}>
-                  {LOCALES.map((value) => (
-                    <option key={value || 'choose'} value={value}>{localeOptionLabel(value)}</option>
-                  ))}
-                </field.NativeSelectField>
+                <SelectField id="workspace-locale" name="locale" label={labels.language} disabled={!general.canManage} aria-describedby="workspace-locale-help" error={localeError} errorClassName="mt-1 text-sm" className={FIELD_CLASS} items={[...LOCALES.map((value) => (
+                    ({ value: String(value), label: localeOptionLabel(value) })
+                  ))]} />
               )}
             </localeForm.AppField>
             {general.canManage ? (
@@ -278,21 +276,16 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
                 <div>
                   <notificationForm.AppField name="notificationType">
                     {(field) => (
-                      <field.NativeSelectField id="workspace-notification-type" name="notification_type" label={labels.notificationType} labelClassName="block font-medium" error={notificationError} errorClassName="mt-1 text-sm" className="mt-1 min-h-11 w-full sm:w-auto">
-                        {NOTIFICATION_KINDS.map((kind) => (
-                          <option key={kind} value={kind}>{notificationLabel(kind)}</option>
-                        ))}
-                      </field.NativeSelectField>
+                      <SelectField id="workspace-notification-type" name="notification_type" label={labels.notificationType} labelClassName="block font-medium" error={notificationError} errorClassName="mt-1 text-sm" className="mt-1 min-h-11 w-full sm:w-auto" items={[...NOTIFICATION_KINDS.map((kind) => (
+                          ({ value: String(kind), label: notificationLabel(kind) })
+                        ))]} />
                     )}
                   </notificationForm.AppField>
                 </div>
                 <div>
                   <notificationForm.AppField name="enabled">
                     {(field) => (
-                      <field.NativeSelectField id="workspace-notification-enabled" name="enabled" label={labels.notificationDelivery} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto">
-                        <option value="true">{labels.enabled}</option>
-                        <option value="false">{labels.disabled}</option>
-                      </field.NativeSelectField>
+                      <SelectField id="workspace-notification-enabled" name="enabled" label={labels.notificationDelivery} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: 'true', label: labels.enabled }, { value: 'false', label: labels.disabled }]} />
                     )}
                   </notificationForm.AppField>
                 </div>

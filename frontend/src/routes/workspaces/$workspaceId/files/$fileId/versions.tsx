@@ -4,7 +4,7 @@ import type { FormEvent } from 'react'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
-import { Input } from '../../../../../components/ui/input'
+import { FileInput } from '../../../../../components/ui/file-input'
 import { withCommonLabels, useLocale, useLabels } from '../../../../../lib/locale'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
@@ -29,6 +29,7 @@ const LABELS = withCommonLabels({
   download: 'Download',
   addVersion: 'Add a version',
   choose: 'File',
+  removeFile: 'Remove',
   upload: 'Upload file',
   uploading: 'Uploading file…',
   success: 'Upload complete.',
@@ -57,6 +58,7 @@ const LABELS = withCommonLabels({
   download: 'Descargar',
   addVersion: 'Añadir una versión',
   choose: 'Archivo',
+  removeFile: 'Quitar',
   upload: 'Cargar archivo',
   uploading: 'Subiendo archivo…',
   success: 'Carga completada.',
@@ -325,7 +327,7 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
             <input type="hidden" name="csrf" value={csrf} />
             {data.context.operationId ? <input type="hidden" name="operationId" value={data.context.operationId} /> : null}
             <label htmlFor="file-upload" className={formLabelClass}>{labels.choose}</label>
-            <Input id="file-upload" name="file" type="file" required className="h-auto min-h-11 w-full max-w-lg file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:font-medium" disabled={busy} />
+            <FileInput id="file-upload" name="file" required trigger={labels.choose} removeLabel={(fileName) => `${labels.removeFile}: ${fileName}`} disabled={busy} className="max-w-lg" />
             <Button type="submit" className="min-h-11 self-start" disabled={busy} aria-busy={busy}>
               {busy ? labels.uploading : labels.upload}
             </Button>

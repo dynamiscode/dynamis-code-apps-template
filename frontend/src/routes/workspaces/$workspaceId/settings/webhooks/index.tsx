@@ -1,5 +1,5 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { NativeSelect } from '../../../../../components/ui/native-select'
+import { Combobox } from '../../../../../components/ui/combobox'
 import { Checkbox } from '../../../../../components/ui/checkbox'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
@@ -425,18 +425,9 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                   return (
                     <div>
                       <label htmlFor="webhook-token" className="mt-1 block font-medium">{labels.token}</label>
-                      <NativeSelect
-                        id="webhook-token" name="token_id" value={field.state.value}
-                        onChange={(event) => field.handleChange(event.target.value)} onBlur={field.handleBlur}
-                        aria-invalid={fieldError ? true : undefined}
-                        aria-describedby={fieldError ? 'webhook-token-error' : 'webhook-token-help'}
-                        className={FIELD_CLASS}
-                      >
-                        <option value="">{labels.tokenSelect}</option>
-                        {context.tokens.map((token) => (
-                          <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
-                        ))}
-                      </NativeSelect>
+                      <Combobox id="webhook-token" name="token_id" value={field.state.value} onValueChange={(next) => field.handleChange((typeof next === 'string' ? next : ''))} onBlur={field.handleBlur} aria-invalid={fieldError ? true : undefined} aria-describedby={fieldError ? 'webhook-token-error' : 'webhook-token-help'} className={FIELD_CLASS} items={[{ value: '', label: labels.tokenSelect }, ...context.tokens.map((token) => (
+                          ({ value: String(token.id), label: `${token.name} (${token.id})` })
+                        ))]} />
                       <p id="webhook-token-help" className="mt-1 text-sm text-muted-foreground">{labels.tokenHelp}</p>
                       {fieldError ? <p id="webhook-token-error" className="text-destructive mt-1 text-sm">{fieldError}</p> : null}
                     </div>
@@ -524,10 +515,6 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
                         </Button>
                       ) : null}
                     </div>
-                    <noscript>
-                      {context.canRotate ? <details><summary>{labels.rotate}</summary><p>{labels.rotateConfirm}</p><form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`}><CsrfHidden token={csrf} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="confirm" value="yes" /><button name="action" value="rotate">{labels.confirm}</button></form></details> : null}
-                      {context.canDelete ? <details><summary>{labels.delete}</summary><p>{labels.deleteConfirm}</p><form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`}><CsrfHidden token={csrf} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="confirm" value="yes" /><button name="action" value="delete">{labels.confirm}</button></form></details> : null}
-                    </noscript>
                     {confirmRotateId === item.id ? (
                       <Alert variant="warning" role="alert" className="mt-3 outline-none">
                         <span>{labels.rotateConfirm}</span>

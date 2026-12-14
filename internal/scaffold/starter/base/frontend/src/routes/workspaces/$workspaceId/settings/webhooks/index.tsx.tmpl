@@ -1,7 +1,7 @@
 import { cardClass } from '../../../../../components/ui/card'
 import { Checkbox } from '../../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../../components/ui/alert'
-import { NativeSelect as ShadcnNativeSelect } from '../../../../../components/ui/native-select'
+import { Combobox } from '../../../../../components/ui/combobox'
 import { Input as ShadcnInput } from '../../../../../components/ui/input'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -325,18 +325,9 @@ function WorkspaceWebhooksPage() {
               </div>
               <div>
                 <label htmlFor="webhook-token" className="mt-1 block font-medium">{labels.token}</label>
-                <ShadcnNativeSelect
-                  id="webhook-token" name="token_id" value={tokenId}
-                  onChange={(event) => setTokenId(event.target.value)}
-                  aria-invalid={fields.tokenId ? true : undefined}
-                  aria-describedby={fields.tokenId ? 'webhook-token-error' : 'webhook-token-help'}
-                  className="mt-1 min-h-11 w-full max-w-md"
-                >
-                  <option value="">{labels.tokenSelect}</option>
-                  {context.tokens.map((token) => (
-                    <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
-                  ))}
-                </ShadcnNativeSelect>
+                <Combobox id="webhook-token" name="token_id" value={tokenId} onValueChange={(next) => setTokenId((typeof next === 'string' ? next : ''))} aria-invalid={fields.tokenId ? true : undefined} aria-describedby={fields.tokenId ? 'webhook-token-error' : 'webhook-token-help'} className="mt-1 min-h-11 w-full max-w-md" items={[{ value: '', label: labels.tokenSelect }, ...context.tokens.map((token) => (
+                    ({ value: String(token.id), label: `${token.name} (${token.id})` })
+                  ))]} />
                 <p id="webhook-token-help" className="mt-1 text-sm opacity-80">{labels.tokenHelp}</p>
                 {fields.tokenId ? <p id="webhook-token-error" className="text-destructive mt-1 text-sm">{fields.tokenId}</p> : null}
               </div>
@@ -412,10 +403,6 @@ function WorkspaceWebhooksPage() {
                         </button>
                       ) : null}
                     </div>
-                    <noscript>
-                      {context.canRotate ? <details><summary>{labels.rotate}</summary><p>{labels.rotateConfirm}</p><form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`}><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="confirm" value="yes" /><button name="action" value="rotate">{labels.confirm}</button></form></details> : null}
-                      {context.canDelete ? <details><summary>{labels.delete}</summary><p>{labels.deleteConfirm}</p><form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`}><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={item.id} /><input type="hidden" name="confirm" value="yes" /><button name="action" value="delete">{labels.confirm}</button></form></details> : null}
-                    </noscript>
                     {confirmRotateId === item.id ? (
                       <div role="alert" className={alertVariants({ variant: 'warning', className: 'mt-3 outline-none' })}>
                         <span>{labels.rotateConfirm}</span>

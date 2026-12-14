@@ -149,7 +149,7 @@ function WorkspaceDeletionContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const confirmRef = useRef<HTMLInputElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
 
   const [busy, setBusy] = useState<'delete' | 'schedule' | 'cancel' | null>(null)
   const { error, notice, setError, setNotice, errorRef, noticeRef: successRef } = useErrorNotice()
@@ -280,7 +280,7 @@ interface DeletionPreviewProps {
   locale: Locale
   preview: WorkspaceDeletionPreview
   labels: Record<string, string>
-  confirmRef: React.RefObject<HTMLInputElement | null>
+  confirmRef: React.RefObject<HTMLButtonElement | null>
   busy: 'delete' | 'schedule' | 'cancel' | null
   onDelete: (confirm: boolean) => Promise<boolean | null>
   onSchedule: (confirm: boolean, date: string) => Promise<boolean | null>

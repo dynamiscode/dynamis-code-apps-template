@@ -1,7 +1,7 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
-import { Button, buttonVariants } from '../../../../components/ui/button'
-import { applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { Button } from '../../../../components/ui/button'
+import { SelectField, applyProblem, busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { Panel } from '../../../../components/ui/panel'
 import { useSelector } from '@tanstack/react-form'
@@ -11,7 +11,8 @@ import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../../lib/auth-redirects'
 import { createLabels, withCommonLabels, type Locale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
+import { AlertDialog } from '../../../../components/ui/alert-dialog'
+import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, deleteClientField, deleteClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
 import {MUTED_TEXT, pageStackClass} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
@@ -133,6 +134,13 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   const errorRef = useRef<HTMLDivElement>(null)
 
   const [optionDrafts, setOptionDrafts] = useState<Record<string, string>>({})
+  // Pending destructive confirm (SDK-067): one AlertDialog for both
+  // delete-field and delete-option.
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: 'field'; field: ClientSettingsFieldItem }
+    | { kind: 'option'; field: ClientSettingsFieldItem; option: ClientSettingsFieldItem['options'][number] }
+    | null
+  >(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [errorTarget, setErrorTarget] = useState('')
@@ -213,6 +221,17 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
     return false
   }
 
+  async function confirmPendingDelete() {
+    if (!pendingDelete) return
+    if (pendingDelete.kind === 'field') {
+      const { field } = pendingDelete
+      await run(field.id, () => deleteClientField({ data: { workspaceId, fieldId: field.id, csrf } }))
+    } else {
+      const { field, option } = pendingDelete
+      await run(field.id, () => deleteClientFieldOption({ data: { workspaceId, fieldId: field.id, optionId: option.id, csrf } }))
+    }
+  }
+
   async function onAddOption(field: ClientSettingsFieldItem, label: string) {
     await run(field.id, () =>
       createClientFieldOption({ data: { workspaceId, fieldId: field.id, label, csrf } }),
@@ -266,15 +285,9 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
             <div>
               <createForm.AppField name="type">
                 {(field) => (
-                  <field.NativeSelectField
-                    id="client-field-new-type" name="type"
-                    label={labels.type} labelClassName="block font-medium"
-                    className="mt-1 min-h-11 w-full"
-                  >
-                    {Object.keys(TYPE_LABELS).map((type) => (
-                      <option key={type} value={type}>{typeLabel(type)}</option>
-                    ))}
-                  </field.NativeSelectField>
+                  <SelectField id="client-field-new-type" name="type" label={labels.type} labelClassName="block font-medium" className="mt-1 min-h-11 w-full" items={[...Object.keys(TYPE_LABELS).map((type) => (
+                      ({ value: String(type), label: typeLabel(type) })
+                    ))]} />
                 )}
               </createForm.AppField>
             </div>
@@ -342,19 +355,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                                 <li key={option.id} className="flex flex-wrap items-center gap-2">
                                   <span>{option.label}</span>
                                   {context.canDelete ? (
-                                    <details>
-                                      <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 cursor-pointer border-destructive text-destructive hover:text-destructive' })}>{labels.deleteOption}: {option.label}</summary>
-                                      <form method="post">
-                                        <Alert variant="warning">
-                                          <span>{labels.optionDeleteConfirm}</span>
-                                          <CsrfHidden token={csrf} />
-                                          <input type="hidden" name="fieldId" value={field.id} />
-                                          <input type="hidden" name="optionId" value={option.id} />
-                                          <input type="hidden" name="confirm" value="yes" />
-                                          <Button type="submit" name="action" value="delete-option" variant="destructive" className="min-h-11">{labels.confirm}</Button>
-                                        </Alert>
-                                      </form>
-                                    </details>
+                                    <Button type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null} onClick={() => setPendingDelete({ kind: 'option', field, option })}>{labels.deleteOption}: {option.label}</Button>
                                   ) : null}
                                 </li>
                               )
@@ -383,18 +384,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                         </form>
                       ) : null}
                       {context.canDelete ? (
-                        <details>
-                          <summary className={buttonVariants({ variant: 'outline', className: 'min-h-11 cursor-pointer border-destructive text-destructive hover:text-destructive' })}>{labels.deleteField}: {field.label}</summary>
-                          <form method="post">
-                            <Alert variant="warning">
-                              <span>{labels.deleteConfirm}</span>
-                              <CsrfHidden token={csrf} />
-                              <input type="hidden" name="fieldId" value={field.id} />
-                              <input type="hidden" name="confirm" value="yes" />
-                              <Button type="submit" name="action" value="delete" variant="destructive" className="min-h-11">{labels.confirm}</Button>
-                            </Alert>
-                          </form>
-                        </details>
+                        <Button type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null} onClick={() => setPendingDelete({ kind: 'field', field })}>{labels.deleteField}: {field.label}</Button>
                       ) : null}
                     </div>
                   </li>
@@ -403,6 +393,22 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
             </ul>
           )
         ) : null}
+        <AlertDialog
+          open={pendingDelete !== null}
+          title={
+            pendingDelete?.kind === 'option'
+              ? `${labels.deleteOption}: ${pendingDelete.option.label}`
+              : pendingDelete
+                ? `${labels.deleteField}: ${pendingDelete.field.label}`
+                : labels.deleteField
+          }
+          description={pendingDelete?.kind === 'option' ? labels.optionDeleteConfirm : labels.deleteConfirm}
+          confirmLabel={labels.confirm}
+          cancelLabel={labels.cancel}
+          confirmVariant="destructive"
+          onConfirm={confirmPendingDelete}
+          onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
+        />
       </Panel>
     </div>
   )

@@ -7,8 +7,9 @@ import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../server/private-ui'
 import { clearSessionCookies } from '../../server/session'
 import { Input } from '../../components/ui/input'
+import { Switch } from '../../components/ui/switch'
 import { AppearanceSettings } from '../../components/AppearanceSettings'
-import { busyFormOptions, useAppForm } from '../../lib/app-form'
+import { busyFormOptions, SelectField, useAppForm } from '../../lib/app-form'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLabels } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
@@ -120,7 +121,7 @@ function AccountPage() {
   const [notifError, setNotifError] = useState<string | null>(null)
   const [notifSaved, setNotifSaved] = useState(false)
   const timezoneRef = useRef<HTMLInputElement>(null)
-  const localeRef = useRef<HTMLSelectElement>(null)
+  const localeRef = useRef<HTMLButtonElement>(null)
   const profileErrorRef = useRef<HTMLDivElement>(null)
   const notifErrorRef = useRef<HTMLDivElement>(null)
 
@@ -194,7 +195,6 @@ function AccountPage() {
   const savingNotifs = notifBusy !== null
 
   const timezoneDescribedBy = [labels.timezoneHint ? 'timezone-hint' : undefined, timezoneError ? 'timezone-error' : undefined].filter(Boolean).join(' ') || undefined
-  const localeDescribedBy = localeError ? 'locale-error' : undefined
   const heroName = user.displayName?.trim() ?? ''
   const heroEmail = user.email?.trim() ?? ''
   const heroSubtitle = heroEmail || heroName
@@ -260,29 +260,18 @@ function AccountPage() {
               {timezoneError ? <p id="timezone-error" className="mt-1 text-sm">{timezoneError}</p> : null}
             </div>
             <div className="mt-4">
-              <label htmlFor="account-theme" className="mb-1 block font-medium">{labels.theme}</label>
               <profileForm.AppField name="theme">
-                {(field) => (
-                  <select id="account-theme" name="theme" value={field.state.value} onChange={(e) => field.handleChange(e.target.value as Theme)} onBlur={field.handleBlur} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
-                    <option value="system">{labels.themeSystem}</option>
-                    <option value="light">{labels.themeLight}</option>
-                    <option value="dark">{labels.themeDark}</option>
-                  </select>
+                {() => (
+                  <SelectField id="account-theme" name="theme" label={labels.theme} labelClassName="mb-1 block font-medium" items={[{ value: 'system', label: labels.themeSystem }, { value: 'light', label: labels.themeLight }, { value: 'dark', label: labels.themeDark }]} className="min-h-11 w-full" />
                 )}
               </profileForm.AppField>
             </div>
             <div className="mt-4">
-              <label htmlFor="account-locale" className="mb-1 block font-medium">{labels.language}</label>
               <profileForm.AppField name="locale">
-                {(field) => (
-                  <select id="account-locale" name="locale" value={field.state.value} onChange={(e) => field.handleChange(e.target.value as AccountLocale)} onBlur={field.handleBlur} ref={localeRef} aria-invalid={localeError ? true : undefined} aria-describedby={localeDescribedBy} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
-                    <option value="">{labels.automatic}</option>
-                    <option value="en">{labels.english}</option>
-                    <option value="es">{labels.spanish}</option>
-                  </select>
+                {() => (
+                  <SelectField id="account-locale" name="locale" label={labels.language} labelClassName="mb-1 block font-medium" items={[{ value: '', label: labels.automatic }, { value: 'en', label: labels.english }, { value: 'es', label: labels.spanish }]} ref={localeRef} error={localeError} errorClassName="mt-1 text-sm" className="min-h-11 w-full" />
                 )}
               </profileForm.AppField>
-              {localeError ? <p id="locale-error" className="mt-1 text-sm">{localeError}</p> : null}
             </div>
             <profileForm.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</profileForm.SubmitButton>
           </profileForm.AppForm></form>
@@ -315,7 +304,7 @@ function AccountPage() {
                           return (
                             <span className="flex items-center gap-3">
                               <span aria-hidden="true">{enabled ? labels.enabled : labels.disabled}</span>
-                              <input id={`notification-${type}`} name={type} type="checkbox" role="switch" aria-checked={enabled} checked={enabled} onChange={(e) => field.handleChange(e.target.checked)} onBlur={field.handleBlur} className="size-5 accent-primary" />
+                              <Switch id={`notification-${type}`} name={type} checked={enabled} onCheckedChange={(next) => field.handleChange(next === true)} onBlur={field.handleBlur} aria-label={labels[labelKey]} />
                             </span>
                           )
                         }}

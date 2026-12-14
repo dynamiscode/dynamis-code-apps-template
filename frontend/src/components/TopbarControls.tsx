@@ -1,22 +1,26 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Languages, Monitor, Moon, Sun, SunMoon, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
+import { Languages, Monitor, Moon, Sun, SunMoon, type LucideIcon } from 'lucide-react'
 import { updateAccountLocale, updateAccountProfile } from '../server/account'
 import { createLabels, type Locale } from '../lib/locale'
 import { loginReturnTo } from '../lib/auth-redirects'
-import { navMenuLinkClass } from '../lib/table-classes'
-import { cn } from '../lib/utils'
-import { buttonVariants } from './ui/button'
+import { Menu } from './ui/menu'
 
-// Topbar theme + language menus. Same mechanisms as the account pages
-// (no new saved values):
+// Topbar theme + language menus, on the shared SDK `Menu` wrapper
+// (ui/menu.tsx, SDK-009; HelpMenu/AppShell pattern). Same mechanisms as
+// the account pages (no new saved values):
 //   theme  -> updateAccountProfile (PATCH /_internal/ui/v1/account) with
 //             saved theme system|light|dark (modes within the brand theme).
 //   locale -> updateAccountLocale (PATCH /_internal/ui/v1/account/locale).
-// JS intercepts the row forms, saves, then full-reloads the current URL
-// (legacy theme param stripped) so __root re-resolves server-side. No-JS:
-// the same forms POST to the /account route handler (the
-// AppearanceSettings no-JS path), which persists and redirects to
-// /account; the language form carries the saved theme through untouched.
+// JS: each item's `onSelect` runs `choose()`, which saves then full-reloads
+// the current URL (legacy theme param stripped) so __root re-resolves
+// server-side — exactly the old native-disclosure onSubmit-intercept behavior.
+// The promise keeps the item pending and `closeOnSelect:false` keeps the
+// menu open so a save error stays visible (old native disclosure stayed open too).
+
+// Items deliberately do NOT carry the wrapper `form` def: probe evidence
+// (SDK-041 notes) shows the SDK press does not preventDefault a submit
+// button's click and the wrapper discards the selection event, so an item
+// with both `form` and `onSelect` double-saves (native POST + choose()).
 type SavedTheme = 'system' | 'light' | 'dark'
 type ThemeChoice = SavedTheme
 
@@ -48,53 +52,6 @@ const LANGUAGE_OPTIONS: { value: Locale; labelKey: 'english' | 'spanish' }[] = [
 ]
 
 type ProfileFields = { csrf: string | null; displayName: string; timezone: string; savedLocale: string; savedTheme: string }
-
-/** Native <details> dropdown (HelpMenu/FilterPanel pattern): toggles without JS; JS adds Esc/outside close. */
-function TopbarMenu({ label, icon: Icon, children }: { label: string; icon: LucideIcon; children: ReactNode }) {
-  const detailsRef = useRef<HTMLDetailsElement>(null)
-  const summaryRef = useRef<HTMLElement>(null)
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return
-    const onKeyDown = (event: KeyboardEvent) => {
-      const details = detailsRef.current
-      if (event.key === 'Escape' && details?.open) {
-        details.open = false
-        summaryRef.current?.focus()
-      }
-    }
-    const onPointerDown = (event: PointerEvent) => {
-      const details = detailsRef.current
-      if (details?.open && event.target instanceof Node && !details.contains(event.target)) {
-        details.open = false
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('pointerdown', onPointerDown)
-    }
-  }, [])
-
-  return (
-    <details ref={detailsRef} className="sm:relative">
-      <summary
-        ref={summaryRef}
-        className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden' })}
-      >
-        <Icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-        <span className="sr-only sm:not-sr-only">{label}</span>
-      </summary>
-      <div
-        aria-label={label}
-        className="filter-panel-enter absolute right-3 top-full z-40 mt-2 w-56 max-w-[calc(100vw-1.5rem)] rounded-lg border border-border bg-surface-raised p-2 shadow-pop sm:right-0"
-      >
-        <ul className="list-none p-0">{children}</ul>
-      </div>
-    </details>
-  )
-}
 
 function MenuError({ error }: { error: string | null }) {
   return error ? (
@@ -132,41 +89,41 @@ export function TopbarThemeMenu({ csrf, displayName, timezone, savedLocale, save
   }
 
   return (
-    <TopbarMenu label={labels.theme} icon={SunMoon}>
-      {THEME_OPTIONS.map(({ value, labelKey, icon: Icon }) => (
-        <li key={value}>
-          <form method="post" action="/account" onSubmit={(event) => { event.preventDefault(); void choose(value) }}>
-            <input type="hidden" name="csrf" value={csrf ?? ''} />
-            <input type="hidden" name="displayName" value={displayName} />
-            <input type="hidden" name="timezone" value={timezone} />
-            <input type="hidden" name="locale" value={savedLocale} />
-            <input type="hidden" name="appearance" value={value} />
-            <button
-              type="submit"
-              disabled={busy}
-              aria-current={active === value ? 'true' : undefined}
-              className={cn(navMenuLinkClass, 'w-full gap-2 text-left disabled:opacity-50')}
-            >
-              <Icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-              <span className="flex-1">
-                {labels[labelKey]}
-                {active === value ? <span className="sr-only"> ({labels.current})</span> : null}
-              </span>
-              {active === value ? <Check size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" /> : null}
-            </button>
-          </form>
-        </li>
-      ))}
-      <MenuError error={error} />
-    </TopbarMenu>
+    <span data-verify="theme-menu" className="contents">
+      <Menu
+        trigger={(
+          <>
+            <SunMoon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+            <span className="sr-only sm:not-sr-only">{labels.theme}</span>
+          </>
+        )}
+        align="end"
+        contentClassName="w-56 p-2"
+        items={THEME_OPTIONS.map(({ value, labelKey, icon: Icon }) => ({
+          value,
+          label: (
+            <>
+              {labels[labelKey]}
+              {active === value ? <span className="sr-only"> ({labels.current})</span> : null}
+            </>
+          ),
+          icon: <Icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />,
+          current: active === value,
+          disabled: busy,
+          closeOnSelect: false,
+          onSelect: () => choose(value),
+        }))}
+      >
+        <MenuError error={error} />
+      </Menu>
+    </span>
   )
 }
 
-export function TopbarLanguageMenu({ csrf, displayName, timezone, savedTheme, locale }: ProfileFields & { locale: Locale }) {
+export function TopbarLanguageMenu({ csrf, locale }: ProfileFields & { locale: Locale }) {
   const labels = LABELS[locale]
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const savedThemeValue: SavedTheme = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system'
 
   async function choose(value: Locale) {
     setError(null)
@@ -184,32 +141,33 @@ export function TopbarLanguageMenu({ csrf, displayName, timezone, savedTheme, lo
   }
 
   return (
-    <TopbarMenu label={labels.language} icon={Languages}>
-      {LANGUAGE_OPTIONS.map(({ value, labelKey }) => (
-        <li key={value}>
-          <form method="post" action="/account" onSubmit={(event) => { event.preventDefault(); void choose(value) }}>
-            <input type="hidden" name="csrf" value={csrf ?? ''} />
-            <input type="hidden" name="displayName" value={displayName} />
-            <input type="hidden" name="timezone" value={timezone} />
-            <input type="hidden" name="theme" value={savedThemeValue} />
-            <input type="hidden" name="locale" value={value} />
-            <button
-              type="submit"
-              disabled={busy}
-              aria-current={locale === value ? 'true' : undefined}
-              className={cn(navMenuLinkClass, 'w-full gap-2 text-left disabled:opacity-50')}
-            >
-              <Languages size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-              <span className="flex-1">
-                {labels[labelKey]}
-                {locale === value ? <span className="sr-only"> ({labels.current})</span> : null}
-              </span>
-              {locale === value ? <Check size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" /> : null}
-            </button>
-          </form>
-        </li>
-      ))}
-      <MenuError error={error} />
-    </TopbarMenu>
+    <span data-verify="language-menu" className="contents">
+      <Menu
+        trigger={(
+          <>
+            <Languages size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+            <span className="sr-only sm:not-sr-only">{labels.language}</span>
+          </>
+        )}
+        align="end"
+        contentClassName="w-56 p-2"
+        items={LANGUAGE_OPTIONS.map(({ value, labelKey }) => ({
+          value,
+          label: (
+            <>
+              {labels[labelKey]}
+              {locale === value ? <span className="sr-only"> ({labels.current})</span> : null}
+            </>
+          ),
+          icon: <Languages size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />,
+          current: locale === value,
+          disabled: busy,
+          closeOnSelect: false,
+          onSelect: () => choose(value),
+        }))}
+      >
+        <MenuError error={error} />
+      </Menu>
+    </span>
   )
 }

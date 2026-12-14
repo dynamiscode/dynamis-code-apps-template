@@ -158,9 +158,22 @@
 }
 
 /* FilterPanel open (§2.6/§2.13): fade + 4px rise, 150ms emphasized.
-   Runs when <details> opens (closed panel is display:none). */
+   Runs when the filter panel opens (closed panel is display:none). */
 .filter-panel-enter {
   animation: filter-panel-enter var(--duration-fast) var(--ease-emphasized);
+}
+
+/* Progress indeterminate sweep (SDK-048, starter pattern): SDK indicator
+   has no inline width when indeterminate; sweep a 40% fill across the
+   track (margin-inline-start keeps RTL correct). Reduced-motion block
+   below replaces it with a still full-width fill. */
+@keyframes progress-indeterminate-sweep {
+  from { margin-inline-start: -40%; }
+  to { margin-inline-start: 100%; }
+}
+[data-slot="progress-indicator"][data-indeterminate] {
+  width: 40%;
+  animation: progress-indeterminate-sweep 1.2s ease-in-out infinite;
 }
 
 body {
@@ -226,11 +239,11 @@ body {
   from { opacity: 0; transform: scale(.96); }
   to { opacity: 1; transform: scale(1); }
 }
-.ui-dialog::backdrop {
+[data-slot="dialog-backdrop"] {
   background: oklch(0% 0 0/.5);
   animation: dialog-backdrop-enter var(--duration-fast) var(--ease-standard);
 }
-.ui-dialog[open] {
+[data-slot="dialog-content"][data-open] {
   animation: dialog-panel-enter 200ms var(--ease-standard);
 }
 
@@ -285,6 +298,11 @@ h2,
     animation-delay: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
+  }
+  [data-slot="progress-indicator"][data-indeterminate] {
+    width: 100%;
+    margin-inline-start: 0;
+    animation: none;
   }
 }
 

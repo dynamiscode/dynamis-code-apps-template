@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { FocusAlert } from '../lib/focus-alert'
 import { Button, buttonVariants } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { PasswordInput } from '../components/ui/password-input'
 import { loadShellContext } from '../server/shell'
 import { loadSignInContext, signIn } from '../server/sign-in'
 import { publicOrigin } from '../server/private-ui'
@@ -29,6 +30,7 @@ const LABELS = createLabels({
   subtitle: 'Sign in to continue to your workspace.',
   email: 'Email',
   password: 'Password',
+  showPassword: 'Show password',
   submitting: 'Signing in…',
   forgotPassword: 'Forgot password?',
   otherWays: 'Other ways to sign in',
@@ -49,6 +51,7 @@ const LABELS = createLabels({
   subtitle: 'Inicia sesión para continuar a tu espacio de trabajo.',
   email: 'Correo electrónico',
   password: 'Contraseña',
+  showPassword: 'Mostrar contraseña',
   submitting: 'Iniciando sesión…',
   forgotPassword: '¿Olvidaste tu contraseña?',
   otherWays: 'Otras formas de iniciar sesión',
@@ -246,12 +249,12 @@ function SignIn() {
               {(field) => (
                 <label className="mt-4 flex w-full flex-col" htmlFor="password">
                   <span className="pb-1 font-semibold">{labels.password}</span>
-                  <Input
+                  <PasswordInput
                     id="password"
                     name={field.name}
-                    type="password"
                     autoComplete="current-password"
                     required
+                    toggleLabel={labels.showPassword}
                     maxLength={1024}
                     defaultValue={field.state.value}
                     onChange={(event) => field.handleChange(event.target.value)}
