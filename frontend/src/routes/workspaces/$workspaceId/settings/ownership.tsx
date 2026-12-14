@@ -179,11 +179,14 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
 
+  const contextForForm = data.status === 'denied' ? null : data.context
   const initialMemberId = (() => {
     const fromSearch = Number(search.memberId ?? '')
-    return Number.isInteger(fromSearch) && fromSearch > 0 ? fromSearch : 0
+    // No search selection: default to the first member, the one selectedMember
+    // presents (and the native select formerly submitted). "0" is not a member
+    // and the propose endpoint rejects it.
+    return Number.isInteger(fromSearch) && fromSearch > 0 ? fromSearch : (contextForForm?.members[0]?.memberId ?? 0)
   })()
-  const contextForForm = data.status === 'denied' ? null : data.context
   const pendingForForm = contextForForm?.pending
   let formMode: 'propose' | 'pending' | 'accept' | 'leave' | 'unavailable'
   if (pendingForForm?.viewerRole === 'target') formMode = 'accept'

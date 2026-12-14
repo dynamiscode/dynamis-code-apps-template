@@ -289,7 +289,7 @@ function EngagementDetailPage() {
     <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
       <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]" />
       <div className="relative flex flex-col gap-2">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-primary"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link><span aria-hidden>·</span><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/clients/$clientId" params={{ workspaceId: params.workspaceId, clientId: String(item.clientId) }}>{item.clientName}</Link></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-[oklch(76%_0.17_76)]"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back_to_engagements}</Link><span aria-hidden>·</span><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/clients/$clientId" params={{ workspaceId: params.workspaceId, clientId: String(item.clientId) }}>{item.clientName}</Link></p>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-2">
             <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">{item.name}</h1>

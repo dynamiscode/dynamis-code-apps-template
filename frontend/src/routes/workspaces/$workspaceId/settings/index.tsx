@@ -139,7 +139,7 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
           className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary opacity-10"
         />
         <div className="relative flex flex-col gap-2">
-          <p className="flex items-center gap-2 text-sm font-medium text-primary">
+          <p className="flex items-center gap-2 text-sm font-medium text-[oklch(76%_0.17_76)]">
             <Building2 size={16} aria-hidden />
             {landing.workspaceName}
           </p>

@@ -1,5 +1,5 @@
 import { Alert } from '../../../../components/ui/alert'
-import { Checkbox } from '../../../../components/ui/checkbox'
+import { disabledClass, focusRingClass } from '../../../../components/ui/class-names'
 import { Button } from '../../../../components/ui/button'
 import { InviteSharePanel } from '../../../../components/InviteSharePanel'
 import { SelectField, busyFormOptions, CsrfHidden, NumberField, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
@@ -333,12 +333,15 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
                 <input type="hidden" name="action" value="revoke" />
                 <input type="hidden" name="invitation_id" value={invitation.id} />
                 <label className="flex min-h-11 items-center gap-2">
-                  <Checkbox
+                  {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (member-role NativeSelectField precedent). */}
+                  <input
+                    type="checkbox"
                     data-webmcp-control=""
                     name="confirm" value="yes" required
                     checked={revokeConfirmed[invitation.id] === true}
                     aria-label={`${labels.revokeConfirm} ${invitation.email}`}
                     onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
+                    className={`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`}
                   />
                   <span>{labels.revokeConfirm}</span>
                 </label>

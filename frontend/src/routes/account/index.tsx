@@ -211,7 +211,7 @@ function AccountPage() {
         />
         <div className="relative flex flex-col gap-2">
           {heroName && heroEmail ? (
-            <p className="flex items-center gap-2 text-sm font-medium text-primary">
+            <p className="flex items-center gap-2 text-sm font-medium text-[oklch(76%_0.17_76)]">
               <User size={16} aria-hidden />
               {heroName}
             </p>

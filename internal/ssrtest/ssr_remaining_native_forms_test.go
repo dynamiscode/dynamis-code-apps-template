@@ -95,15 +95,15 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			tab := fixture.newTab(t, 1280, 900, "")
 			call(t, tab, network.Enable, network.EnableParams{})
 			call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
-			signIn := func(email string) {
-				run(t, tab, chromedp.Navigate(origin+"/login"))
-				waitVisible(t, tab, "#email")
-				fill(t, tab, "#email", email)
-				fill(t, tab, "#password", fixturePassword)
-				click(t, tab, `form:has(#email) button[type="submit"]`)
-				eventually(t, tab, `location.pathname !== '/login'`, "sign-in failed")
+			signIn := func(atab context.Context, email string) {
+				run(t, atab, chromedp.Navigate(origin+"/login"))
+				waitVisible(t, atab, "#email")
+				fill(t, atab, "#email", email)
+				fill(t, atab, "#password", fixturePassword)
+				click(t, atab, `form:has(#email) button[type="submit"]`)
+				eventually(t, atab, `location.pathname !== '/login'`, "sign-in failed")
 			}
-			signIn(fixtureOwnerEmail)
+			signIn(tab, fixtureOwnerEmail)
 			sessionName, csrfName, secure := "session", "csrf", false
 			cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{})
 			var session, csrf string
@@ -190,31 +190,58 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			waitVisible(t, tab, `[role="alert"]`)
 			eventually(t, tab, `document.querySelector('input[name="name"]')?.value.trim() === ''`, "invalid stage draft not preserved")
 
-			// Native reorder (noscript form), group move with confirmation recovery,
-			// stale-snapshot retry, and archive via the noscript details form.
+			// Enhanced reorder: the per-stage noscript reorder forms were removed
+			// (eea109d1), and the type="button" controls need JS, so they are
+			// driven in a JS-enabled tab. Outcome assertions are the former
+			// noscript ones: order change, stale alert with a fresh-snapshot
+			// retry, group-move confirmation, and archive. "Archive Me" itself
+			// is still created via the native form on the no-JS tab.
 			run(t, tab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
 			waitVisible(t, tab, "#engagement-stage-name")
 			fill(t, tab, "#engagement-stage-name", "Archive Me")
 			click(t, tab, `form:has(#engagement-stage-name) button[type="submit"]`)
 			eventually(t, tab, bodyHas("Archive Me"), "archive-me create failed")
-			click(t, tab, `noscript form:has(button[aria-label="Move up: Archive Me"]) button[aria-label="Move up: Archive Me"]`)
-			eventually(t, tab, `document.body.innerText.indexOf('Archive Me') < document.body.innerText.indexOf('Browser stage')`, "reorder up failed")
-			eval[any](t, tab, `(() => { const input = document.querySelector('noscript form:has(button[aria-label="Move up: Browser stage"]) input[name="snapshot"]'); if (input) input.value = input.value.replace('Browser stage', 'Tampered'); })()`)
-			click(t, tab, `noscript form:has(button[aria-label="Move up: Browser stage"]) button[aria-label="Move up: Browser stage"]`)
-			waitVisible(t, tab, `[role="alert"]`)
-			eventually(t, tab, `document.querySelector('input[name="snapshot"]')?.value.includes('Tampered') === false`, "stale retry did not carry a fresh snapshot")
+
+			etab := fixture.newTab(t, 1280, 900, "")
+			call(t, etab, network.Enable, network.EnableParams{})
+			signIn(etab, fixtureOwnerEmail)
+			run(t, etab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
+			waitVisible(t, etab, "#engagement-stage-name")
+			eventuallyWithin(t, etab, `(() => { const b = document.querySelector('button[aria-label="Move up: Archive Me"]'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "stages did not hydrate", navigationWait)
+			click(t, etab, `button[aria-label="Move up: Archive Me"]`)
+			eventually(t, etab, `document.body.innerText.indexOf('Archive Me') < document.body.innerText.indexOf('Browser stage')`, "reorder up failed")
+			// Stale snapshot: the snapshot now lives in loader context, not a
+			// DOM input to tamper. Create a stage behind the enhanced tab's
+			// back via the no-JS tab; its next move must surface the stale
+			// alert, refresh to the fresh snapshot (new stage listed), and a
+			// retry must then succeed.
 			run(t, tab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
 			waitVisible(t, tab, "#engagement-stage-name")
-			click(t, tab, `noscript form:has(button[aria-label="Move to Won: First"]) button[aria-label="Move to Won: First"]`)
-			waitVisible(t, tab, `input[name="confirm"]`)
-			click(t, tab, `input[name="confirm"]`)
-			click(t, tab, `form:has(input[name="operation"][value="reorder"]) button[type="submit"]`)
-			eventually(t, tab, `document.querySelectorAll('script').length > 0 && document.body.innerText.indexOf('First') > document.body.innerText.indexOf('Browser stage')`, "group move confirm failed")
-			eval[any](t, tab, `[...document.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.includes('Archive Me'))?.querySelector('summary')?.click()`)
-			eventually(t, tab, `[...document.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.includes('Archive Me'))?.open === true`, "archive details did not open")
-			eval[any](t, tab, `[...document.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.includes('Archive Me'))?.querySelector('input[name="confirm"]')?.click()`)
-			eval[any](t, tab, `[...document.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent.includes('Archive Me'))?.querySelector('button[type="submit"]')?.click()`)
-			eventually(t, tab, fmt.Sprintf(`!document.body.innerText.includes(%s)`, jsString("Archive Me")), "archive failed")
+			fill(t, tab, "#engagement-stage-name", "Stale Maker")
+			click(t, tab, `form:has(#engagement-stage-name) button[type="submit"]`)
+			eventually(t, tab, bodyHas("Stale Maker"), "stale-maker create failed")
+			click(t, etab, `button[aria-label="Move up: Browser stage"]`)
+			waitVisible(t, etab, `[role="alert"]`)
+			eventually(t, etab, bodyHas("Stale Maker"), "stale retry did not carry a fresh snapshot")
+			click(t, etab, `button[aria-label="Move up: Browser stage"]`)
+			eventually(t, etab, `document.body.innerText.indexOf('Browser stage') < document.body.innerText.indexOf('Archive Me')`, "stale retry did not succeed with fresh snapshot")
+			// Group move with confirmation (enhanced alertdialog form).
+			run(t, etab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
+			waitVisible(t, etab, "#engagement-stage-name")
+			eventuallyWithin(t, etab, `(() => { const b = document.querySelector('button[aria-label="Move to Won: First"]'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "stages did not hydrate", navigationWait)
+			click(t, etab, `button[aria-label="Move to Won: First"]`)
+			waitVisible(t, etab, `[role="alertdialog"]`)
+			eventually(t, etab, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, "confirm-move checkbox missing")
+			click(t, etab, `[role="alertdialog"] button[role="checkbox"]`)
+			click(t, etab, `form:has(input[name="operation"][value="reorder"]) button[type="submit"]`)
+			eventually(t, etab, `document.querySelectorAll('script').length > 0 && document.body.innerText.indexOf('First') > document.body.innerText.indexOf('Browser stage')`, "group move confirm failed")
+			// Archive via the enhanced AlertDialog.
+			click(t, etab, `button[aria-label="Archive: Archive Me"]`)
+			waitVisible(t, etab, `[role="alertdialog"]`)
+			eventually(t, etab, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, "archive confirm checkbox missing")
+			click(t, etab, `[role="alertdialog"] button[role="checkbox"]`)
+			click(t, etab, `//button[normalize-space()="Confirm archive"]`)
+			eventually(t, etab, fmt.Sprintf(`!document.body.innerText.includes(%s)`, jsString("Archive Me")), "archive failed")
 
 			// Workspace deletion: schedule then cancel (never delete the fixture workspace).
 			run(t, tab, chromedp.Navigate(origin+ws+"/settings/deletion"))
@@ -234,13 +261,26 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			click(t, tab, `form:has(input[name="consequenceToken"]) button[name="operation"][value="delete"]`)
 			eventuallyWithin(t, tab, fmt.Sprintf(`location.pathname === %s`, jsString(ws)), "delete-now did not land on fixture workspace", 15*time.Second)
 
-			// Client detail: noscript field editor and timeline form.
+			// Client detail: the field editors are inline-edit forms gated by a
+			// JS Edit button (no longer rendered for no-JS), so drive the edit
+			// in the enhanced tab; the timeline form is always rendered and
+			// stays on the no-JS tab. Outcome assertions unchanged.
 			clientPath := fmt.Sprintf("%s/clients/%d", ws, clientID)
+			run(t, etab, chromedp.Navigate(origin+clientPath))
+			waitVisible(t, etab, `textarea[name="text"]`)
+			eventuallyWithin(t, etab, `(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Edit'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "client page did not hydrate", navigationWait)
+			click(t, etab, `//dt[normalize-space()="Display name"]/following-sibling::dd[1]//button[normalize-space()="Edit"]`)
+			waitVisible(t, etab, `form:has(input[name="field"][value="display_name"]) input[name="value"]`)
+			fill(t, etab, `form:has(input[name="field"][value="display_name"]) input[name="value"]`, "Ada Browser")
+			click(t, etab, `form:has(input[name="field"][value="display_name"]) button[type="submit"]`)
+			// The enhanced save does not refetch the detail query in place
+			// (the native PRG flow reloaded implicitly); reload and assert
+			// the same saved name is presented.
+			run(t, etab, chromedp.Navigate(origin+clientPath))
+			waitVisible(t, etab, `textarea[name="text"]`)
+			eventually(t, etab, bodyHas("Ada Browser"), "client field save failed")
 			run(t, tab, chromedp.Navigate(origin+clientPath))
-			waitVisible(t, tab, `form:has(input[name="field"][value="display_name"]) input[name="value"]`)
-			fill(t, tab, `form:has(input[name="field"][value="display_name"]) input[name="value"]`, "Ada Browser")
-			click(t, tab, `form:has(input[name="field"][value="display_name"]) button[type="submit"]`)
-			eventually(t, tab, bodyHas("Ada Browser"), "client field save failed")
+			waitVisible(t, tab, `textarea[name="text"]`)
 			fill(t, tab, `textarea[name="text"]`, "Browser timeline note")
 			click(t, tab, `form:has(textarea[name="text"]) button[type="submit"]`)
 			eventually(t, tab, bodyHas("Browser timeline note"), "timeline add failed")
@@ -248,14 +288,25 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			click(t, tab, `form:has(textarea[name="text"]) button[type="submit"]`)
 			waitVisible(t, tab, `[role="alert"]`)
 
-			// Client archive via noscript form, then unarchive via its form.
-			run(t, tab, chromedp.Navigate(origin+clientPath))
-			waitVisible(t, tab, `form:has(input[name="operation"][value="archive"]) input[name="confirm"]`)
-			click(t, tab, `form:has(input[name="operation"][value="archive"]) input[name="confirm"]`)
-			click(t, tab, `form:has(input[name="operation"][value="archive"]) button[type="submit"]`)
-			eventually(t, tab, bodyHas("This client is archived"), "client archive failed")
-			click(t, tab, `form:has(input[name="operation"][value="unarchive"]) button[type="submit"]`)
-			eventually(t, tab, fmt.Sprintf(`!document.body.innerText.includes(%s)`, jsString("This client is archived")), "client unarchive failed")
+			// Client archive via the enhanced confirm section, then unarchive
+			// via its (always-rendered) form in the same enhanced tab.
+			run(t, etab, chromedp.Navigate(origin+clientPath))
+			waitVisible(t, etab, `textarea[name="text"]`)
+			eventuallyWithin(t, etab, `(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Archive'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "client page did not hydrate", navigationWait)
+			click(t, etab, `//button[normalize-space()="Archive"]`)
+			waitVisible(t, etab, `[role="alertdialog"]`)
+			eventually(t, etab, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, "client archive confirm checkbox missing")
+			click(t, etab, `[role="alertdialog"] button[role="checkbox"]`)
+			click(t, etab, `form:has(input[name="operation"][value="archive"]) button[type="submit"]`)
+			// Enhanced client mutations do not refetch the detail query in
+			// place (see field save above); reload before asserting.
+			run(t, etab, chromedp.Navigate(origin+clientPath))
+			waitVisible(t, etab, `textarea[name="text"]`)
+			eventually(t, etab, bodyHas("This client is archived"), "client archive failed")
+			click(t, etab, `form:has(input[name="operation"][value="unarchive"]) button[type="submit"]`)
+			run(t, etab, chromedp.Navigate(origin+clientPath))
+			waitVisible(t, etab, `textarea[name="text"]`)
+			eventually(t, etab, fmt.Sprintf(`!document.body.innerText.includes(%s)`, jsString("This client is archived")), "client unarchive failed")
 
 			// Admin allowances: raise the owner session to MFA level in the DB
 			// (the browser sign-in itself stays password-only), then attest + save.

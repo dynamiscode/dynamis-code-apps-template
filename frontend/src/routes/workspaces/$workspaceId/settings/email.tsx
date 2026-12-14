@@ -1,5 +1,5 @@
 import { Alert } from '../../../../components/ui/alert'
-import { SelectField, busyFormOptions, PasswordField, NumberField, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { SelectField, NativeSelectField, busyFormOptions, PasswordField, NumberField, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
@@ -292,14 +292,30 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
 
       <section className={panelVariants({ className: 'p-0' })} aria-label={labels.title}>
         <div className="flex flex-col gap-2 p-5">
-          <form method="post" action={`${base}/settings/email`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}><form.AppForm>
+          {/* noValidate: pre-hydration all provider sections render, so an
+              unselected section's native constraints (e.g. SMTP port max)
+              would block a Resend submission before it reaches the server;
+              the server validates provider-specific fields in both modes. */}
+          <form method="post" action={`${base}/settings/email`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate><form.AppForm>
             <input type="hidden" name="csrf" value={csrfToken} />
             <fieldset disabled={formDisabled}>
               <form.AppField name="provider">
                 {(field) => (
-                  <SelectField id="email-provider" name="provider" label={labels.provider} error={fieldError('provider')} className={FIELD_CLASS} items={[...PROVIDERS.map((value) => (
-                      ({ value: String(value), label: value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark })
-                    ))]} />
+                  // Pre-hydration (incl. no-JS) the SDK select's named carrier
+                  // is hidden, so provider cannot be changed without JS;
+                  // render a real named <select> until mount, then swap to
+                  // the SDK control (number-input/checkbox precedent).
+                  !hydrated ? (
+                    <NativeSelectField id="email-provider" name="provider" label={labels.provider} error={fieldError('provider')} className={FIELD_CLASS}>
+                      {PROVIDERS.map((value) => (
+                        <option key={value} value={value}>{value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark}</option>
+                      ))}
+                    </NativeSelectField>
+                  ) : (
+                    <SelectField id="email-provider" name="provider" label={labels.provider} error={fieldError('provider')} className={FIELD_CLASS} items={[...PROVIDERS.map((value) => (
+                        ({ value: String(value), label: value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark })
+                      ))]} />
+                  )
                 )}
               </form.AppField>
               <form.AppField name="senderName">

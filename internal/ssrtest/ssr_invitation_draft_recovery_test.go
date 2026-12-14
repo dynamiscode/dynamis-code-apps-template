@@ -68,9 +68,13 @@ func TestSSRInvitationDraftRecovery(t *testing.T) {
 				click(t, tab, `form button[type="submit"]`)
 				eventually(t, tab, `location.pathname !== '/login'`, "sign-in failed")
 			}
+			// By label, not button[type="button"]: the SDK lifetime stepper
+			// buttons are also type=button and precede Discard in the DOM, so
+			// the old selector clicked increment instead of Discard.
+			discardSel := `//section[@aria-labelledby="invitation-create-title"]//form//button[@type="button" and normalize-space(.)="Discard changes"]`
 			waitDraft := func(value string) {
 				eventually(t, tab, fmt.Sprintf(`document.querySelector('#invite-email')?.value === %q`, value), "typed invitation email was not retained")
-				eventually(t, tab, `!!document.querySelector('section[aria-labelledby="invitation-create-title"] form button[type="button"]')`, "invitation form did not become dirty")
+				eventually(t, tab, fmt.Sprintf(`document.evaluate(%q, document, null, 9, null).singleNodeValue !== null`, discardSel), "invitation form did not become dirty")
 				eventually(t, tab, fmt.Sprintf(`Array.from({length: sessionStorage.length}, (_, i) => sessionStorage.getItem(sessionStorage.key(i))).some(v => v && v.includes(%q))`, value), "draft was not saved")
 			}
 			waitEditable := func() {
@@ -120,7 +124,7 @@ func TestSSRInvitationDraftRecovery(t *testing.T) {
 			call(t, tab, fetch.Disable, cdp.Empty{})
 			run(t, tab, chromedp.Reload())
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === 'before-hydration@example.com'`, "pre-hydration draft was not restored")
-			click(t, tab, `section[aria-labelledby="invitation-create-title"] form button[type="button"]`)
+			click(t, tab, discardSel)
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === ''`, "discard did not clear pre-hydration draft")
 			waitEditable()
 			fill(t, tab, "#invite-email", "owner-draft@example.com")
@@ -154,7 +158,7 @@ func TestSSRInvitationDraftRecovery(t *testing.T) {
 			setMemberRole("admin")
 			run(t, tab, chromedp.Reload())
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === 'member-draft@example.com'`, "draft was lost after permission was restored")
-			click(t, tab, `section[aria-labelledby="invitation-create-title"] form button[type="button"]`)
+			click(t, tab, discardSel)
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === ''`, "discard did not clear the draft")
 			run(t, tab, chromedp.Reload())
 			waitEditable()

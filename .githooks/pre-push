@@ -1,4 +1,24 @@
 #!/bin/sh
 set -eu
 
-make scaffold-preflight-quick </dev/null
+head=$(git rev-parse --verify HEAD 2>/dev/null || :)
+seen=false
+run=false
+while read -r local_ref local_sha remote_ref remote_sha; do
+  seen=true
+  case "$local_sha:$remote_sha" in
+    *[!0-9a-f:]*|*:*0000000000000000000000000000000000000000|0000000000000000000000000000000000000000:*)
+      run=true
+      continue
+      ;;
+  esac
+  if [ "$local_sha" != "$head" ] || ! git diff --quiet --no-renames "$remote_sha" "$local_sha" -- . ':(exclude,glob)docs/**'; then
+    run=true
+  fi
+done
+
+if [ "$seen" = false ] || [ "$run" = true ]; then
+  make scaffold-preflight-quick </dev/null
+else
+  echo "Skipping scaffold preflight: pushed changes only affect docs."
+fi

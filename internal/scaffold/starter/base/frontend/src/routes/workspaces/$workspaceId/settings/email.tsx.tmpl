@@ -314,13 +314,23 @@ function WorkspaceEmailSettingsPage() {
 
       <section className={cardClass} aria-label={labels.title}>
         <div className="flex flex-col gap-2 p-5">
-          <form method="post" action={`${base}/settings/email`} onSubmit={onSubmit} aria-busy={saving}>
+          {/* noValidate: pre-hydration all provider sections render, so an unselected section's native constraints (e.g. SMTP port max) would block a Resend submission before it reaches the server; the server validates provider-specific fields in both modes. */}
+          <form method="post" action={`${base}/settings/email`} onSubmit={onSubmit} aria-busy={saving} noValidate>
             <input type="hidden" name="csrf" value={csrfToken} />
             <fieldset disabled={formDisabled}>
               <label htmlFor="email-provider" className={labelClass}>{labels.provider}</label>
-              <ShadcnSelect id="email-provider" name="provider" value={provider} onValueChange={(next) => setProvider((typeof next === 'string' ? next : '') as Provider)} aria-invalid={fieldError('provider') ? true : undefined} aria-describedby={fieldError('provider') ? 'email-provider-error' : undefined} className={selectClass} items={[...PROVIDERS.map((value) => (
-                  ({ value: String(value), label: value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark })
-                ))]} />
+              {/* Pre-hydration (incl. no-JS) the SDK select's named carrier is hidden, so provider cannot be changed without JS; render a real named <select> until mount, then swap to the SDK control (root number-input/checkbox precedent). */}
+              {!hydrated ? (
+                <select id="email-provider" name="provider" value={provider} onChange={(event) => setProvider(event.target.value as Provider)} aria-invalid={fieldError('provider') ? true : undefined} aria-describedby={fieldError('provider') ? 'email-provider-error' : undefined} className={selectClass}>
+                  {PROVIDERS.map((value) => (
+                    <option key={value} value={value}>{value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark}</option>
+                  ))}
+                </select>
+              ) : (
+                <ShadcnSelect id="email-provider" name="provider" value={provider} onValueChange={(next) => setProvider((typeof next === 'string' ? next : '') as Provider)} aria-invalid={fieldError('provider') ? true : undefined} aria-describedby={fieldError('provider') ? 'email-provider-error' : undefined} className={selectClass} items={[...PROVIDERS.map((value) => (
+                    ({ value: String(value), label: value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark })
+                  ))]} />
+              )}
               {renderFieldError('provider', 'email-provider-error')}
 
               <label htmlFor="email-sender-name" className={labelClass}>{labels.senderName} ({labels.optional})</label>

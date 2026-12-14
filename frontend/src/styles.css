@@ -7,7 +7,9 @@
    resolves data-theme by saved mode: "brand-light" (saved light),
    "brand-dark" (saved dark), "brand" (system/absent; its light/dark
    split follows prefers-color-scheme below). Signal amber primary
-   (hue 76-78): dark text on amber >=4.5:1 both variants; warning
+   (hue 76-78): light amber darkened (L49) so amber text on paper
+   tones >=4.5:1 with near-white text on it; dark-variant bright
+   amber keeps dark text on it >=4.5:1. Warning
    shifted to rust (hue 38-40) so it never reads as the accent. Dark
    variant is the dark-first warm near-black canvas; light variant is
    its warm-paper counterpart. Borders that convey use
@@ -19,14 +21,14 @@
   --shadcn-foreground: oklch(22% 0.008 70);
   --shadcn-muted: oklch(94% 0.005 75);
   --shadcn-border: oklch(89% 0.005 75);
-  --shadcn-primary: oklch(66% 0.16 78);
-  --shadcn-primary-foreground: oklch(17% 0.01 75);
+  --shadcn-primary: oklch(49% 0.16 78);
+  --shadcn-primary-foreground: oklch(99% 0.002 80);
   --shadcn-secondary: oklch(90% 0.006 75);
   --shadcn-secondary-foreground: oklch(26% 0.008 70);
   --shadcn-accent: oklch(93% 0.025 80);
   --shadcn-accent-foreground: oklch(24% 0.01 75);
-  --shadcn-destructive: oklch(71% 0.194 13.428);
-  --shadcn-destructive-foreground: oklch(27% 0.105 12.094);
+  --shadcn-destructive: oklch(50% 0.194 13.428);
+  --shadcn-destructive-foreground: oklch(99% 0.002 80);
   --shadcn-border-strong: oklch(60% 0.008 75);
   --shadcn-success: oklch(76% 0.177 163.223);
   --shadcn-success-content: oklch(37% 0.077 168.94);

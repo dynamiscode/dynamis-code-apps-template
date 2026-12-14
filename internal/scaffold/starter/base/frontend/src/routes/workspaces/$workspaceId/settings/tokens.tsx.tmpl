@@ -389,12 +389,15 @@ function WorkspaceAPITokensPage() {
                           <input type="hidden" name="action" value="revoke" />
                           <input type="hidden" name="token_id" value={token.id} />
                           <label className="flex min-h-11 items-center gap-2">
-                            <Checkbox
+                            {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (invitation-revoke precedent). */}
+                            <input
+                              type="checkbox"
                               data-webmcp-control=""
                               name="confirm" value="yes" required
                               checked={revokeConfirmed[token.id] === true}
                               aria-label={`${labels.revokeConfirm} ${token.name}`}
                               onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [token.id]: event.target.checked }))}
+                              className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
                             />
                             <span>{labels.revokeConfirm}</span>
                           </label>

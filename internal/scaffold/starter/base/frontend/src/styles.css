@@ -30,8 +30,8 @@
   --cue-shell: #18304b;
   --cue-canvas: #f0f4f5;
   --cue-priority: #f2b544;
-  --cue-overdue: #cc5b52;
-  --cue-overdue-ink: #1b0806;
+  --cue-overdue: #ad3f38;
+  --cue-overdue-ink: #ffffff;
   --cue-ink: #1c2d3b;
   --cue-muted: #4d606e;
   --cue-surface: #fff;
@@ -66,7 +66,7 @@
   --cue-shell: #9fc4e1;
   --cue-canvas: #111f2c;
   --cue-priority: #f2b544;
-  --cue-overdue: #f18b80;
+  --cue-overdue: #f79085;
   --cue-overdue-ink: #290d0a;
   --cue-ink: #edf4f7;
   --cue-muted: #bdcdd6;
@@ -83,7 +83,7 @@
     --cue-shell: #9fc4e1;
     --cue-canvas: #111f2c;
     --cue-priority: #f2b544;
-    --cue-overdue: #f18b80;
+    --cue-overdue: #f79085;
     --cue-overdue-ink: #290d0a;
     --cue-ink: #edf4f7;
     --cue-muted: #bdcdd6;

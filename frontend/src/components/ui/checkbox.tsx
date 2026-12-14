@@ -8,6 +8,10 @@ import { disabledClass, focusRingClass } from './class-names'
 // bridged here once (SDK-034: SDK renders a real hidden input carrier, so
 // name/value/required submit natively). `onChange` keeps its native
 // ChangeEvent<HTMLInputElement> shape via a synthesized target.
+// Pre-hydration (incl. no-JS) the visible control is a button that cannot
+// be toggled and `id` lands on it, so a named instance renders a real
+// named `<input type="checkbox">` until mount, then swaps to the SDK
+// control — clicks and required-validation work either way.
 type CheckboxProps = Omit<React.ComponentProps<'input'>, 'type' | 'defaultValue' | 'checked' | 'defaultChecked' | 'value' | 'ref'> & {
   checked?: CheckedState
   defaultChecked?: CheckedState
@@ -16,16 +20,37 @@ type CheckboxProps = Omit<React.ComponentProps<'input'>, 'type' | 'defaultValue'
   onCheckedChange?: (checked: CheckedState, details: CheckboxChangeOptions) => void
 }
 
-function Checkbox({ className, checked, defaultChecked, value, name, onChange, onCheckedChange, ref, ...props }: CheckboxProps) {
+function Checkbox({ className, id, checked, defaultChecked, value, name, required, disabled, onChange, onCheckedChange, ref, ...props }: CheckboxProps) {
+  const [hydrated, setHydrated] = React.useState(false)
+  React.useEffect(() => { setHydrated(true) }, [])
+  if (!hydrated && name !== undefined) {
+    return (
+      <input
+        type="checkbox"
+        id={id}
+        name={name}
+        value={value ?? 'on'}
+        required={required}
+        disabled={disabled}
+        {...(checked !== undefined ? { checked: checked === true } : { defaultChecked: defaultChecked === true })}
+        onChange={(event) => { onCheckedChange?.(event.target.checked, { reason: 'press' }); onChange?.(event) }}
+        className={cn(`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`, className)}
+        {...props}
+      />
+    )
+  }
   return (
     <CheckboxPrimitive
       {...(props as React.ComponentProps<'button'>)}
+      id={id}
       ref={ref}
       data-slot="checkbox"
       checked={checked}
       defaultChecked={defaultChecked}
       name={name}
       value={value}
+      required={required}
+      disabled={disabled}
       onCheckedChange={(next, details) => {
         onCheckedChange?.(next, details)
         if (onChange) {

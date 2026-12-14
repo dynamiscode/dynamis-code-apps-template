@@ -113,7 +113,7 @@ function FileDetailContent({ params }: { params: { workspaceId: string; fileId: 
         <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]" />
         <div className="relative flex flex-col gap-2">
           <p>
-            <Link className="text-sm font-medium text-primary underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{labels.backToFiles}</Link>
+            <Link className="text-sm font-medium text-[oklch(76%_0.17_76)] underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{labels.backToFiles}</Link>
           </p>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-2">

@@ -8,7 +8,7 @@ set -a; . ./.env; set +a
 go run ./cmd/server
 ```
 
-Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run the scaffold preflight before push. `make lint` tests the commit-message hook.
+Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run the scaffold preflight before push except for known documentation-only updates. `make lint` tests the commit-message hook.
 
 Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint`, `test-unit`, `race`, `deps-check`, `generate-check`, `build`, `frontend-build`, `secret-check`). CI-only targets are listed in the Makefile comment above `ci-local`.
 
@@ -107,7 +107,7 @@ New browser journeys and meaningful interaction or visual changes require
 [rendered UX review](ux-review.md). Report missing browser evidence as blocked;
 a passing automated check does not substitute for the review.
 
-The pre-push hook runs `make scaffold-preflight-quick`. That check covers the generator and capability resolver. Run `make scaffold-smoke` to build and start the generated Go and frontend services independently.
+The pre-push hook runs `make scaffold-preflight-quick`, except when every pushed update is known to change only `docs/`. New branches, unknown revisions, and other changes run the check. It covers the generator and capability resolver. Run `make scaffold-smoke` to build and start the generated Go and frontend services independently.
 
 ```sh
 make scaffold-preflight-quick
