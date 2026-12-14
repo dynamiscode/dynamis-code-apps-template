@@ -9,9 +9,15 @@ if [ -n "$status" ]; then
 fi
 printf 'Checking commit %s (clean working tree)\n' "$head"
 failed=""
+lint_passed=false
 for target in lint test-unit race deps-check workflow-check generate-check build frontend-build secret-check scaffold-smoke; do
+  if [ "$target" = frontend-build ] && [ "$lint_passed" = true ]; then
+    continue
+  fi
   printf '\n=== %s ===\n' "$target"
-  if ! make "$target"; then
+  if make "$target"; then
+    if [ "$target" = lint ]; then lint_passed=true; fi
+  else
     failed="$failed $target"
   fi
 done

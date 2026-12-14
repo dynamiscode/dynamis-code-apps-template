@@ -172,6 +172,25 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: make scaffold-smoke
 
+  template-smoke:
+    if: always()
+    needs: [scaffold-changes, scaffold-smoke]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require scaffold smoke when applicable
+        env:
+          CHANGES_RESULT: ${{ needs.scaffold-changes.result }}
+          RUN_SMOKE: ${{ needs.scaffold-changes.outputs.run }}
+          SMOKE_RESULT: ${{ needs.scaffold-smoke.result }}
+        run: |
+          test "$CHANGES_RESULT" = success
+          if [ "$RUN_SMOKE" = true ]; then
+            test "$SMOKE_RESULT" = success
+          else
+            test "$RUN_SMOKE" = false
+            test "$SMOKE_RESULT" = skipped
+          fi
+
   go-race:
     if: always()
     needs: [postgres, go-web, go-scaffold]
@@ -304,9 +323,47 @@ jobs:
           echo "ux=$ux" >> "$GITHUB_OUTPUT"
 
   accessibility:
+    needs: [changes, browser-smoke]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.result == 'success' && github.event_name == 'pull_request' && needs.changes.outputs.ux == 'true'
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.changes.result == 'success' && github.event_name == 'pull_request' && needs.changes.outputs.ux == 'true'
+        with:
+          node-version: 24
+      - name: Require browser UX evidence
+        if: needs.changes.result == 'success' && github.event_name == 'pull_request' && needs.changes.outputs.ux == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-current-pr-ux-review.mjs "$GITHUB_EVENT_PATH"
+      - name: Require browser smoke checks
+        if: always()
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          WEB: ${{ needs.changes.outputs.web }}
+          UX: ${{ needs.changes.outputs.ux }}
+          EVENT_NAME: ${{ github.event_name }}
+          BROWSER_RESULT: ${{ needs.browser-smoke.result }}
+        run: |
+          test "$CHANGES_RESULT" = success
+          if [ "$WEB" = true ] || [ "$UX" = true ] || [ "$EVENT_NAME" != pull_request ]; then
+            test "$BROWSER_RESULT" = success
+          else
+            test "$BROWSER_RESULT" = skipped
+          fi
+
+  browser-smoke:
     needs: changes
     if: needs.changes.outputs.web == 'true' || needs.changes.outputs.ux == 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [accessibility-smoke, webmcp-smoke, starter-webmcp-smoke, browser-regression]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -320,6 +377,9 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        if: matrix.target == 'webmcp-smoke' || matrix.target == 'browser-regression'
+        run: npm ci --prefix frontend
       - name: Resolve Go build cache
         id: gocache
         run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
@@ -334,19 +394,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/browser-smoke-bin"
           go build -o "$RUNNER_TEMP/browser-smoke-bin/" ./cmd/server ./cmd/bootstrap-admin ./cmd/browsersmoke ./cmd/webmcpfixture
       - run: make accessibility-smoke
+        if: matrix.target == 'accessibility-smoke'
         env:
           BROWSER_SMOKE_BIN_DIR: ${{ runner.temp }}/browser-smoke-bin
       - run: make webmcp-smoke
+        if: matrix.target == 'webmcp-smoke'
         env:
           BROWSER_SMOKE_BIN_DIR: ${{ runner.temp }}/browser-smoke-bin
           WEBMCP_REQUIRE_NATIVE: "1"
-      - run: make starter-webmcp-smoke
-      - run: make browser-regression
-      - name: Require browser UX evidence
-        if: always() && github.event_name == 'pull_request' && needs.changes.outputs.ux == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/check-current-pr-ux-review.mjs "$GITHUB_EVENT_PATH"
+      - run: make "${{ matrix.target }}"
+        if: matrix.target == 'starter-webmcp-smoke' || matrix.target == 'browser-regression'
 
   source-vulnerabilities:
     runs-on: ubuntu-24.04
