@@ -447,7 +447,7 @@ function WorkspaceMembersPage() {
             }
             if (!query.toString()) query.set('all', '1')
             return <li key={field}><span className={badgeVariants({ variant: 'outline', className: 'gap-2 py-3' })}>{field === 'email' ? labels.email : labels.role}: {search[field]} <a href={`${pagePath}?${query}`} aria-label={`${locale === 'es' ? 'Quitar' : 'Remove'}: ${field}`}>×</a></span></li>
-          {{"}}"}})}
+          {{"}"}})}
         </ul>
       ) : null}
       <div className="flex flex-wrap items-end gap-3">
