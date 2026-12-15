@@ -1,12 +1,19 @@
 import { Table } from '../../../../components/ui/table'
+import { FilterPanel } from '../../../../components/FilterPanel'
+import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../../components/FilterCondition'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { badgeVariants } from '../../../../components/ui/badge'
-import { Select as ShadcnSelect } from '../../../../components/ui/select'
 import { Select } from '../../../../components/ui/select'
 import { Input as ShadcnInput, InputClear, InputGroup } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
-import { useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
+import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
+import { Dialog } from '../../../../components/ui/dialog'
+import { loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
+import { NewEngagementContent } from './new'
+import { StageSetup } from './-stage-setup'
+import { StageEditorNotice } from '../../../../components/stage-editor'
+import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import {
   bulkMoveWorkspaceEngagements,
   loadWorkspaceEngagements,
@@ -29,17 +36,28 @@ const LABELS: Record<Locale, Record<string, string>> = {
     clearSearch: 'Clear search',
     clearFilters: 'Clear filters',
     filter: 'Filter',
+    filters: 'Filters',
     apply: 'Apply',
+    cancel: 'Cancel',
+    addCondition: 'Add condition',
+    field: 'Field',
+    operator: 'Operator',
+    is: 'is',
+    value: 'Value',
+    removeCondition: 'Remove condition',
     stage: 'Stage',
     assignee: 'Assignee',
     all: 'All',
     unassigned: 'Unassigned',
     name: 'Name',
     client: 'Client',
-    create: 'Create engagement',
+    create: 'Create engagement', close: 'Close', loading: 'Loading…', loadFailed: 'Unable to load the form. Try again.', retry: 'Try again',
     manageStages: 'Manage stages',
+    addOpenStage: 'Add an open stage',
+    addOpenStageBody: 'Engagements need an active Open stage. Add one in Manage stages.',
     emptyTitle: 'No engagements yet',
-    emptyDescription: 'Create an engagement to track work for a client.',
+    emptyDescription: 'Create engagements to track work for a client.',
+    terminologyLink: 'Prefer another word for engagements? Change terminology',
     noMatches: 'No engagements match these filters.',
     rowsPastEnd: 'This page is empty. {total} rows match in total.',
     firstPage: 'First page',
@@ -75,17 +93,28 @@ const LABELS: Record<Locale, Record<string, string>> = {
     clearSearch: 'Borrar búsqueda',
     clearFilters: 'Borrar filtros',
     filter: 'Filtrar',
+    filters: 'Filtros',
     apply: 'Aplicar',
+    cancel: 'Cancelar',
+    addCondition: 'Agregar condición',
+    field: 'Campo',
+    operator: 'Operador',
+    is: 'es',
+    value: 'Valor',
+    removeCondition: 'Quitar condición',
     stage: 'Etapa',
     assignee: 'Asignado a',
     all: 'Todas',
     unassigned: 'Sin asignar',
     name: 'Nombre',
     client: 'Cliente',
-    create: 'Crear gestión',
+    create: 'Crear gestión', close: 'Cerrar', loading: 'Cargando…', loadFailed: 'No se pudo cargar el formulario. Vuelve a intentarlo.', retry: 'Volver a intentar',
     manageStages: 'Gestionar etapas',
+    addOpenStage: 'Añadir una etapa abierta',
+    addOpenStageBody: 'Las gestiones necesitan una etapa abierta activa. Añade una en Gestionar etapas.',
     emptyTitle: 'Aún no hay gestiones',
-    emptyDescription: 'Crea una gestión para dar seguimiento al trabajo de un cliente.',
+    emptyDescription: 'Crea gestiones para dar seguimiento al trabajo de un cliente.',
+    terminologyLink: '¿Prefieres otra palabra para las gestiones? Cambia la terminología',
     noMatches: 'No hay gestiones que coincidan con estos filtros.',
     rowsPastEnd: 'Esta página está vacía. Coinciden {total} filas en total.',
     firstPage: 'Primera página',
@@ -162,15 +191,60 @@ function sortHref(path: string, search: EngagementsSearch, key: string): string 
   return hrefFor(path, search, { sort: key, direction: descending ? 'desc' : 'asc', page: 1 })
 }
 
+function NewEngagementDialog({ workspaceId, labels, onClose, onCreated }: {
+  workspaceId: number
+  labels: Record<string, string>
+  onClose: () => void
+  onCreated: () => void
+}) {
+  const [data, setData] = useState<NewEngagementLoadResult | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setFailed(false)
+    void loadNewEngagement({ data: { workspaceId } }).then((result) => {
+      if (!active) return
+      if (result.status === 'signed-out') {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/engagements/new`)}`
+      } else setData(result)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [workspaceId, attempt])
+
+  return (
+    <Dialog open onClose={onClose} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
+      {failed ? (
+        <div role="alert"><p>{labels.loadFailed}</p><button type="button" onClick={() => setAttempt((value) => value + 1)}>{labels.retry}</button></div>
+      ) : data ? (
+        <NewEngagementContent data={data} params={{"{{"}} workspaceId: String(workspaceId) {{"}}"}} onClose={onClose} onCreated={onCreated} onBusyChange={setBusy} />
+      ) : <p role="status">{labels.loading}</p>}
+    </Dialog>
+  )
+}
+
 function WorkspaceEngagementsPage() {
   const search: EngagementsSearch = Route.useSearch()
   const data = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
+  const labels = applyWorkspaceTerms(LABELS[locale], locale, data.status === 'ok' ? data.engagements.workItemLabelSingular : '', data.status === 'ok' ? data.engagements.workItemLabelPlural : '')
   const [selected, setSelected] = useState<string[]>([])
   const [moveError, setMoveError] = useState<string | null>(null)
   const [moveBusy, setMoveBusy] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [setupSaved, setSetupSaved] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [filterFields, setFilterFields] = useState<('stage' | 'assignee')[]>([])
+  const [filterValues, setFilterValues] = useState({ stage: '', assignee: '' })
+  const router = useRouter()
+  const openCreate = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    setCreateOpen(true)
+  }
 
   if (data.status === 'signed-out') {
     return (
@@ -211,7 +285,20 @@ function WorkspaceEngagementsPage() {
   const itemAssignee = (id: string) =>
     context.members.find((m) => m.id === id)?.email ?? labels.unassigned
   const movable = context.engagements.filter((e) => e.canUpdate)
-  const openStages = context.stages.filter((s) => !s.archived)
+  const activeStages = context.stages.filter((s) => !s.archived)
+  const openStages = activeStages.filter((s) => s.kind === 'open')
+  const needsOpenStage = openStages.length === 0
+  const showSetup = activeStages.length === 0 || (setupSaved && openStages.length > 0)
+  const availableFields = (['stage', 'assignee'] as const).filter((field) =>
+    field === 'stage' ? context.stages.length > 0 : context.members.length > 0,
+  )
+  const setFiltersOpen = (open: boolean) => {
+    if (open) {
+      setFilterFields(availableFields.filter((field) => Boolean(search[field])))
+      setFilterValues({ stage: search.stage ?? '', assignee: search.assignee ?? '' })
+    }
+    setFilterOpen(open)
+  }
 
   async function onBulkMove(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -258,8 +345,8 @@ function WorkspaceEngagementsPage() {
               {labels.manageStages}
             </a>
           ) : null}
-          {!isEmptyList && context.canCreate ? (
-            <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
+          {!isEmptyList && context.canCreate && openStages.length > 0 ? (
+            <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openCreate}>
               {labels.create}
             </a>
           ) : null}
@@ -267,17 +354,65 @@ function WorkspaceEngagementsPage() {
       </header>
 
       {isEmptyList ? (
-        <section className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center">
-          <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
-          <p>{labels.emptyDescription}</p>
-          {context.canCreate ? (
-            <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
-              {labels.create}
-            </a>
+        <>
+          {showSetup ? (
+            <StageSetup
+              workspaceId={workspaceId}
+              locale={locale}
+              canReadStages={context.canReadStages}
+              onSaved={() => {
+                setSetupSaved(true)
+                void router.invalidate()
+              }}
+              onCreate={() => setCreateOpen(true)}
+            />
+          ) : needsOpenStage ? (
+            <section aria-labelledby="add-open-stage-title" className="rounded-md border border-border bg-card p-6 text-card-foreground">
+              <h2 id="add-open-stage-title" className="text-lg font-semibold">{labels.addOpenStage}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
+              <a
+                className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })}
+                href={`${base}/settings/engagement-stages`}
+              >
+                {labels.manageStages}
+              </a>
+            </section>
+          ) : (
+            <section className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center">
+              <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
+              <p>{labels.emptyDescription}</p>
+              {context.canCreate ? (
+                <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openCreate}>
+                  {labels.create}
+                </a>
+              ) : null}
+            </section>
+          )}
+          {context.canManageLabel ? (
+            <p className="mt-4 text-sm">
+              <a className="underline underline-offset-2" href={`${base}/settings/general#terminology`}>{labels.terminologyLink}</a>
+            </p>
           ) : null}
-        </section>
+        </>
       ) : (
         <>
+          {needsOpenStage ? (
+            <StageEditorNotice
+              variant="warning"
+              action={(
+                <a
+                  className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
+                  href={`${base}/settings/engagement-stages`}
+                >
+                  {labels.manageStages}
+                </a>
+              )}
+            >
+              <p className="font-medium">{labels.addOpenStage}</p>
+              <p className="text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
+            </StageEditorNotice>
+          ) : null}
+          <div className="flex flex-wrap items-end gap-4">
           <form
             method="get"
             action={pagePath}
@@ -308,36 +443,42 @@ function WorkspaceEngagementsPage() {
               {labels.searchButton}
             </button>
             {hasFilters ? (
-              <a className="underline underline-offset-4 min-h-11 content-center" href={pagePath}>
+              <a className="underline underline-offset-4 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, stage: undefined, assignee: undefined, page: 1 })}>
                 {labels.clearFilters}
               </a>
             ) : null}
           </form>
 
-          <form method="get" action={pagePath} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
-            <div>
-              <label htmlFor="engagement-stage-filter" className="block font-medium">
-                {labels.stage}
-              </label>
-              <ShadcnSelect id="engagement-stage-filter" name="stage" defaultValue={search.stage ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.all }, ...context.stages.map((stage) => (
-                  ({ value: String(stage.id), label: stage.name })
-                ))]} />
-            </div>
-            <div>
-              <label htmlFor="engagement-assignee-filter" className="block font-medium">
-                {labels.assignee}
-              </label>
-              <ShadcnSelect id="engagement-assignee-filter" name="assignee" defaultValue={search.assignee ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.all }, { value: 'unassigned', label: labels.unassigned }, ...context.members.map((member) => (
-                  ({ value: String(member.id), label: member.email })
-                ))]} />
-            </div>
-            {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
-            {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-            {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
-            <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
-              {labels.apply}
-            </button>
-          </form>
+          <FilterPanel count={[search.stage, search.assignee].filter(Boolean).length} labels={ { filters: labels.filters } } open={filterOpen} onOpenChange={setFiltersOpen}>
+            <form method="get" action={pagePath} className="flex flex-col gap-4 p-4">
+              {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
+              {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
+              {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
+              {!availableFields.includes('stage') && search.stage ? <input type="hidden" name="stage" value={search.stage} /> : null}
+              {!availableFields.includes('assignee') && search.assignee ? <input type="hidden" name="assignee" value={search.assignee} /> : null}
+              {filterFields.map((field) => (
+                <FilterConditionEditor key={field}
+                  field={field}
+                  fields={availableFields.filter((item) => item === field || !filterFields.includes(item)).map((item) => ({ value: item, label: labels[item] }))}
+                  onFieldChange={(next) => setFilterFields((current) => current.map((item) => item === field ? next : item))}
+                  operator={labels.is}
+                  value={ { kind: 'select', name: field, value: filterValues[field], onChange: (value) => setFilterValues((current) => ({ ...current, [field]: value })), options: field === 'stage'
+                    ? [{ value: '', label: labels.all }, ...context.stages.map((stage) => ({ value: String(stage.id), label: stage.name }))]
+                    : [{ value: '', label: labels.all }, { value: 'unassigned', label: labels.unassigned }, ...context.members.map((member) => ({ value: String(member.id), label: member.email }))] } }
+                  labels={ { field: labels.field, operator: labels.operator, value: labels.value, remove: `${labels.removeCondition}: ${labels[field]}` } }
+                  onRemove={() => setFilterFields((current) => current.filter((item) => item !== field))}
+                />
+              ))}
+              {filterFields.length < availableFields.length ? (
+                <FilterAddCondition label={labels.addCondition} onClick={() => {
+                  const next = availableFields.find((field) => !filterFields.includes(field))
+                  if (next) setFilterFields((current) => [...current, next])
+                }} />
+              ) : null}
+              <FilterActions applyLabel={labels.apply} cancelLabel={labels.cancel} onCancel={() => setFiltersOpen(false)} />
+            </form>
+          </FilterPanel>
+          </div>
 
           {search.stage || search.assignee ? (
             <ul className="flex flex-wrap gap-2" aria-label={labels.activeFilters}>
@@ -383,7 +524,7 @@ function WorkspaceEngagementsPage() {
             ) : hasFilters ? (
               <div role="status" className="text-sm opacity-80">
                 <p>{labels.noMatches}</p>
-                <a className="underline underline-offset-4" href={pagePath}>
+                <a className="underline underline-offset-4" href={hrefFor(pagePath, search, { q: undefined, stage: undefined, assignee: undefined, page: 1 })}>
                   {labels.clearFilters}
                 </a>
               </div>
@@ -458,13 +599,14 @@ function WorkspaceEngagementsPage() {
                             : 'ascending'
                           : undefined
                         return (
-                          <th key={column.key} aria-sort={direction}>
+                          <th key={column.key} scope="col" aria-sort={direction}>
                             <a
                               href={sortHref(pagePath, search, column.key)}
                               aria-label={labels.sortBy.replace('{name}', column.label)}
+                              className="inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             >
                               {column.label}
-                              {active ? (search.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                              {active ? (search.direction === 'desc' ? ' ↓' : ' ↑') : ' ↕'}
                             </a>
                           </th>
                         )
@@ -544,6 +686,9 @@ function WorkspaceEngagementsPage() {
           ) : null}
         </>
       )}
+      {createOpen ? (
+        <NewEngagementDialog workspaceId={workspaceId} labels={labels} onClose={() => setCreateOpen(false)} onCreated={() => { setSetupSaved(false); setCreateOpen(false); void router.invalidate() }} />
+      ) : null}
     </div>
   )
 }

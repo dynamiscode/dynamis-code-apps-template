@@ -1,15 +1,18 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
-import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Button } from '../../../../components/ui/button'
+import { FilterPanel } from '../../../../components/FilterPanel'
+import { FilterActions, FilterCondition } from '../../../../components/FilterCondition'
 import { useEffect, useRef, useState } from 'react'
 import { SelectField, applyProblem, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { engagementBoardOptions, moveEngagementBoardItem, type EngagementBoardKind, type EngagementBoardLoadResult } from '../../../../server/engagement-board'
 import type { EngagementBoardItem } from '../../../../server/private-ui-types'
-import { createLabels, useLabels } from '../../../../lib/locale'
+import { createLabels, useLabels, useLocale } from '../../../../lib/locale'
+import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -25,7 +28,8 @@ const LABELS = createLabels({
   denied: 'Engagement board not available',
   deniedBody: 'You do not have access to the engagement board in this workspace.',
   open: 'Open', won: 'Won', lost: 'Lost',
-  help: 'Engagements grouped by stage. Use the stage picker on an engagement, then confirm, to move it. No drag is required.',
+  filters: 'Filters', field: 'Field', operator: 'Operator', value: 'Value', is: 'is', kind: 'Status', apply: 'Apply filters',
+  help: 'Engagements grouped by stage. Use the stage picker on each engagement, then confirm, to move it. No drag is required.',
   emptyColumn: 'No engagements in this stage.', emptyBoard: 'No stages in this group yet.',
   archived: 'Archived', total: 'engagements', showing: 'Showing',
   moveTo: 'Move to stage', move: 'Move engagement', confirmMove: 'Confirm move', cancel: 'Cancel',
@@ -42,7 +46,8 @@ const LABELS = createLabels({
   denied: 'Tablero de gestiones no disponible',
   deniedBody: 'No tienes acceso al tablero de gestiones en este espacio de trabajo.',
   open: 'Abiertas', won: 'Ganadas', lost: 'Perdidas',
-  help: 'Gestiones agrupadas por etapa. Usa el selector de etapa en una gestión y confirma para moverla. No necesitas arrastrar.',
+  filters: 'Filtros', field: 'Campo', operator: 'Operador', value: 'Valor', is: 'es', kind: 'Estado', apply: 'Aplicar filtros',
+  help: 'Gestiones agrupadas por etapa. Usa el selector de etapa en cada gestión y confirma para moverla. No necesitas arrastrar.',
   emptyColumn: 'No hay gestiones en esta etapa.', emptyBoard: 'Aún no hay etapas en este grupo.',
   archived: 'Archivada', total: 'gestiones', showing: 'Mostrando',
   moveTo: 'Mover a la etapa', move: 'Mover gestión', confirmMove: 'Confirmar movimiento', cancel: 'Cancelar',
@@ -149,7 +154,8 @@ function EngagementBoardPage() {
 function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const search = Route.useSearch()
   const params = Route.useParams()
-  const labels = useLabels(LABELS)
+  const baseLabels = useLabels(LABELS)
+  const locale = useLocale()
   const errorRef = useRef<HTMLDivElement>(null)
   const workspaceId = workspaceIdNum
   const kind = search.kind
@@ -172,12 +178,15 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
   const { data } = useSuspenseQuery(boardOptions)
 
   const board = data.status === 'ok' ? data.board : null
+  const labels = applyWorkspaceTerms(baseLabels, locale, board?.workItemLabelSingular, board?.workItemLabelPlural)
   const csrf = data.status === 'ok' ? data.csrf : null
 
   const [pending, setPending] = useState<PendingMove | null>(null)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [kindDraft, setKindDraft] = useState(kind)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -316,21 +325,23 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
         <p className="mt-1">{labels.help}</p>
       </header>
 
-      <nav aria-label={labels.title} className="flex flex-wrap gap-2">
-        {KINDS.map((k) => (
-          <Link
-            key={k}
-            to="/workspaces/$workspaceId/engagements/board"
-            params={{ workspaceId: params.workspaceId }}
-            activeOptions={{ exact: true, includeSearch: true }}
-            search={{ kind: k }}
-            aria-current={k === kind ? 'page' : undefined}
-            className={k === kind ? buttonVariants({ className: 'min-h-11' }) : buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-          >
-            {labels[k]}
-          </Link>
-        ))}
-      </nav>
+      <FilterPanel count={Number(kind !== 'open')} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={(open) => {
+        if (open) setKindDraft(kind)
+        setFilterOpen(open)
+      }}>
+        <form method="get" aria-label={labels.title} className="flex flex-col gap-4 p-4">
+          <FilterCondition
+            field={<div><span className="block font-medium">{labels.field}</span><span className="flex min-h-11 items-center">{labels.kind}</span></div>}
+            operator={<div><span className="block font-medium">{labels.operator}</span><span className="flex min-h-11 items-center">{labels.is}</span></div>}
+            value={<label className="min-w-0 font-medium">{labels.value}
+              <select name="kind" aria-label={`${labels.kind}: ${labels.value}`} value={kindDraft} onChange={(event) => setKindDraft(KINDS.find((k) => k === event.target.value) ?? 'open')} className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3">
+                {KINDS.map((k) => <option key={k} value={k}>{labels[k]}</option>)}
+              </select>
+            </label>}
+          />
+          <FilterActions applyLabel={labels.apply} cancelLabel={labels.cancel} onCancel={() => setFilterOpen(false)} />
+        </form>
+      </FilterPanel>
 
       {saved ? (
         <Alert role="status" variant="success">

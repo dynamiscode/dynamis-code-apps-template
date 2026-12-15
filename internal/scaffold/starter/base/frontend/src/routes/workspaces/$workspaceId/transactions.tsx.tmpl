@@ -1,4 +1,6 @@
 import { Combobox } from '../../../components/ui/combobox'
+import { Dialog } from '../../../components/ui/dialog'
+import { Collapsible } from '../../../components/ui/collapsible'
 import { Select } from '../../../components/ui/select'
 import { Table } from '../../../components/ui/table'
 import { useRef, useState, type FormEvent } from 'react'
@@ -17,6 +19,8 @@ import type {
   TransactionMethod,
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
+import { FilterPanel } from '../../../components/FilterPanel'
+import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../components/FilterCondition'
 import { buttonVariants } from '../../../components/ui/button'
 import { Input, InputClear, InputGroup } from '../../../components/ui/input'
 import { DateInput } from '../../../components/ui/date-input'
@@ -37,6 +41,14 @@ const LABELS: Record<Locale, Record<string, string>> = {
     filters: 'Filters',
     applyFilters: 'Apply filters',
     clearFilters: 'Clear filters',
+    removeFilter: 'Remove',
+    addCondition: 'Add condition',
+    filterField: 'Field',
+    filterOperator: 'Operator',
+    filterValue: 'Value',
+    equals: 'is',
+    onOrAfter: 'on or after',
+    onOrBefore: 'on or before',
     direction: 'Transaction type',
     all: 'All',
     moneyIn: 'Money in',
@@ -63,6 +75,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     currency: 'Currency',
     note: 'Note',
     create: 'Record entry',
+    cancel: 'Cancel',
+    close: 'Close',
+    advancedOptions: 'Advanced options',
     entries: 'Entries',
     statusVoided: 'Voided',
     empty: 'No entries yet. Record an entry to get started.',
@@ -125,6 +140,14 @@ const LABELS: Record<Locale, Record<string, string>> = {
     filters: 'Filtros',
     applyFilters: 'Aplicar filtros',
     clearFilters: 'Borrar filtros',
+    removeFilter: 'Quitar',
+    addCondition: 'Añadir condición',
+    filterField: 'Campo',
+    filterOperator: 'Operador',
+    filterValue: 'Valor',
+    equals: 'es',
+    onOrAfter: 'desde',
+    onOrBefore: 'hasta',
     direction: 'Tipo de movimiento',
     all: 'Todos',
     moneyIn: 'Entrada de dinero',
@@ -151,6 +174,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     currency: 'Moneda',
     note: 'Nota',
     create: 'Registrar movimiento',
+    cancel: 'Cancelar',
+    close: 'Cerrar',
+    advancedOptions: 'Opciones avanzadas',
     entries: 'Movimientos',
     statusVoided: 'Anulado',
     empty: 'Aún no hay movimientos. Registra uno para comenzar.',
@@ -357,15 +383,65 @@ function correctionKind(entry: TransactionEntry): 'refund' | 'non_refund' {
   return entry.refundOfEntryId ? 'refund' : 'non_refund'
 }
 
+type FilterKey = 'direction' | 'payment_method' | 'category_id' | 'client_id' | 'entry_id' | 'refund_of_entry_id' | 'from' | 'to'
+type FilterDefinition = { key: FilterKey; label: string; operator: string; options?: { value: string; label: string }[]; type?: 'text' | 'date' }
+
+function TransactionFilterForm({ search, definitions, labels, basePath, onCancel }: {
+  search: TransactionsSearch
+  definitions: FilterDefinition[]
+  labels: Record<string, string>
+  basePath: string
+  onCancel: () => void
+}) {
+  const [rows, setRows] = useState(() => definitions.filter((field) => search[field.key]).map((field) => ({ key: field.key, value: search[field.key] ?? '' })))
+  const update = (index: number, row: { key: FilterKey; value: string }) => setRows((current) => current.map((item, i) => i === index ? row : item))
+  return (
+    <form method="get" action={basePath} className="flex flex-col gap-3 p-4">
+      {(['q', 'sort', 'order', 'limit', 'details', 'client_q', 'client_page'] as const).map((key) => search[key] ? <input key={key} type="hidden" name={key} value={String(search[key])} /> : null)}
+      {rows.map((row, index) => {
+        const field = definitions.find((item) => item.key === row.key)!
+        const options = field.options
+        return (
+          <FilterConditionEditor key={row.key}
+            field={row.key}
+            fields={definitions.filter((item) => item.key === row.key || !rows.some((other) => other.key === item.key)).map((item) => ({ value: item.key, label: item.label }))}
+            onFieldChange={(key) => update(index, { key, value: '' })}
+            operator={field.operator}
+            value={options ? {
+              kind: 'select', name: row.key, value: row.value,
+              onChange: (value) => update(index, { ...row, value }),
+              options: [{ value: '', label: labels.all }, ...(row.value && !options.some((option) => option.value === row.value) ? [{ value: row.value, label: row.value }] : []), ...options],
+            } : {
+              kind: 'input', name: row.key, type: field.type, value: row.value,
+              onChange: (value) => update(index, { ...row, value }),
+            }}
+            labels={{"{{"}} field: labels.filterField, operator: labels.filterOperator, value: labels.filterValue, remove: `${labels.removeFilter}: ${field.label}` {{"}}"}}
+            onRemove={() => setRows((current) => current.filter((_, i) => i !== index))}
+          />
+        )
+      })}
+      {rows.length < definitions.length ? <FilterAddCondition label={labels.addCondition} onClick={() => {
+        const next = definitions.find((field) => !rows.some((row) => row.key === field.key))
+        if (next) setRows((current) => [...current, { key: next.key, value: '' }])
+      }} /> : null}
+      <FilterActions applyLabel={labels.applyFilters} cancelLabel={labels.cancel} onCancel={onCancel} />
+    </form>
+  )
+}
+
 function WorkspaceTransactionsPage() {
   const search: TransactionsSearch = Route.useSearch()
   const { page: data, saved } = Route.useLoaderData()
   const router = useRouter()
   const navigate = Route.useNavigate()
+  const [filterOpen, setFilterOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
-  const createRef = useRef<HTMLDivElement>(null)
+  const createErrorRef = useRef<HTMLDivElement>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [createBusy, setCreateBusy] = useState(false)
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -423,6 +499,17 @@ function WorkspaceTransactionsPage() {
     })
   const methods = txns.methods
   const filterMethods = txns.filterMethods.length > 0 ? txns.filterMethods : methods
+  const filterDefinitions: FilterDefinition[] = [
+    { key: 'direction', label: labels.direction, operator: labels.equals, options: [{ value: 'in', label: labels.moneyIn }, { value: 'out', label: labels.moneyOut }] },
+    ...(filterMethods.length || search.payment_method ? [{ key: 'payment_method' as const, label: labels.method, operator: labels.equals, options: filterMethods.map((method) => ({ value: method.id, label: methodLabel(labels, method) })) }] : []),
+    ...(txns.categories.length || search.category_id ? [{ key: 'category_id' as const, label: labels.category, operator: labels.equals, options: txns.categories.map((category) => ({ value: category.id, label: category.name })) }] : []),
+    { key: 'client_id', label: labels.client, operator: labels.equals, options: txns.clientOptions.map((client) => ({ value: client.id, label: client.name })) },
+    { key: 'entry_id', label: labels.entryId, operator: labels.equals },
+    { key: 'refund_of_entry_id', label: labels.originalRefund, operator: labels.equals },
+    { key: 'from', label: labels.date, operator: labels.onOrAfter, type: 'date' },
+    { key: 'to', label: labels.date, operator: labels.onOrBefore, type: 'date' },
+  ]
+  const activeFilters = filterDefinitions.filter((field) => search[field.key])
   const activeCategories = txns.categories.filter((c) => !c.archived)
   const usableCurrencies = txns.currencies.filter((c) => c.usable)
   const createOnly = txns.mode === 'create-only'
@@ -487,6 +574,9 @@ function WorkspaceTransactionsPage() {
 
   async function onCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (createBusy) return
+    setCreateBusy(true)
+    setCreateError(null)
     const body: CreateTransactionRequest = {
       description: formDraft.description,
       direction: formDraft.direction as 'in' | 'out',
@@ -511,14 +601,19 @@ function WorkspaceTransactionsPage() {
         return
       }
       if (result.problem) {
-        showError(problemText(result.problem))
+        setCreateError(problemText(result.problem))
+        requestAnimationFrame(() => createErrorRef.current?.focus())
         return
       }
       setDraft(null)
+      setCreateOpen(false)
       showNotice(labels.saved)
       await router.invalidate()
     } catch {
-      showError(labels.invalid)
+      setCreateError(labels.invalid)
+      requestAnimationFrame(() => createErrorRef.current?.focus())
+    } finally {
+      setCreateBusy(false)
     }
   }
 
@@ -606,7 +701,8 @@ function WorkspaceTransactionsPage() {
       replacesEntryId: '',
       refundOfEntryId: entry.id,
     })
-    requestAnimationFrame(() => createRef.current?.scrollIntoView({ block: 'start' }))
+    setCreateError(null)
+    setCreateOpen(true)
   }
 
   function prefillReplace(entry: TransactionEntry) {
@@ -624,12 +720,15 @@ function WorkspaceTransactionsPage() {
       replacesEntryId: entry.id,
       refundOfEntryId: entry.refundOfEntryId,
     })
-    requestAnimationFrame(() => createRef.current?.scrollIntoView({ block: 'start' }))
+    setCreateError(null)
+    setCreateOpen(true)
   }
 
   const sortLink = (key: string) => {
-    const current = search.sort ?? ''
-    const order = current === key && search.order !== 'desc' ? 'desc' : 'asc'
+    if (search.sort === key && search.order !== 'asc') {
+      return buildHref(basePath, search, { sort: undefined, order: undefined, page: undefined })
+    }
+    const order = search.sort === key ? 'desc' : 'asc'
     return buildHref(basePath, search, { sort: key, order, page: undefined })
   }
 
@@ -674,30 +773,6 @@ function WorkspaceTransactionsPage() {
       <header>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
       </header>
-      {!createOnly ? (
-        <ListViewSwitcher
-          workspaceId={workspaceId}
-          listKey="transactions"
-          csrf={data.csrf}
-          initialViews={saved?.status === 'ok' ? saved.views : null}
-          columnLabels={{"{{"}} date: labels.date, description: labels.description, direction: labels.direction, amount: labels.amount, method: labels.method, category: labels.category, client: labels.client, note: labels.note, status: labels.statusVoided {{"}}"}}
-          currentQuery={new URLSearchParams(
-            Object.entries({
-              direction: search.direction, payment_method: search.payment_method,
-              category_id: search.category_id, client_id: search.client_id,
-              entry_id: search.entry_id, refund_of_entry_id: search.refund_of_entry_id,
-              from: search.from, to: search.to, sort: search.sort, order: search.order,
-            }).filter((entry): entry is [string, string] => Boolean(entry[1])),
-          ).toString()}
-          currentQ={search.q}
-          locale={locale}
-          onColumns={setColumnPrefs}
-          onApplied={(query) => {
-            window.location.href = `${basePath}?${query || 'all=1'}`
-          {{"}}"}}
-        />
-      ) : null}
-
       {createOnly ? <p className="text-sm opacity-80">{labels.createOnlyNote}</p> : null}
       {search.saved === '1' ? (
         <p role="status" className="rounded-md border border-border bg-surface p-3 text-foreground">
@@ -721,124 +796,52 @@ function WorkspaceTransactionsPage() {
       ) : null}
 
       {!createOnly ? (
-        <section aria-labelledby="txn-filters-title" className="rounded-lg border border-border bg-surface text-foreground shadow-xl">
-          <div className="flex flex-col gap-4 p-6 sm:p-8">
-            <h2 id="txn-filters-title" className="text-lg font-semibold">
-              {labels.filters}
-            </h2>
-            <form method="get" action={basePath} className="flex flex-col gap-4">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <section aria-label={labels.filters}>
+          <div className="flex flex-col gap-4">
+            {activeFilters.length ? (
+              <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
+                {activeFilters.map((field) => {
+                  const value = search[field.key] ?? ''
+                  const text = `${field.label}: ${field.options?.find((option) => option.value === value)?.label ?? value}`
+                  return <li key={field.key} className="rounded-md border px-3 py-2">{text} <a className="text-primary underline" aria-label={`${labels.removeFilter}: ${text}`} href={buildHref(basePath, search, { [field.key]: undefined, page: undefined })}>×</a></li>
+                })}
+              </ul>
+            ) : null}
+            <div className="flex flex-wrap items-end gap-4">
+              <form method="get" action={basePath} className="flex flex-wrap items-end gap-4">
                 <div>
-                  <label htmlFor="txn-search" className="block font-medium">
-                    {labels.search}
-                  </label>
+                  <label htmlFor="txn-search" className="block font-medium">{labels.search}</label>
                   <InputGroup className="mt-1 min-h-11 w-full">
-                    <Input
-                      id="txn-search"
-                      name="q"
-                      type="search"
-                      defaultValue={search.q ?? ''}
-                    />
+                    <Input id="txn-search" name="q" type="search" defaultValue={search.q ?? ''} />
                     <InputClear aria-label={labels.clearSearch} />
                   </InputGroup>
                 </div>
-                <div>
-                  <label htmlFor="txn-direction" className="block font-medium">
-                    {labels.direction}
-                  </label>
-                  <Select id="txn-direction" name="direction" defaultValue={search.direction ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, { value: 'in', label: labels.moneyIn }, { value: 'out', label: labels.moneyOut }]} />
-                </div>
-                <div>
-                  <label htmlFor="txn-method" className="block font-medium">
-                    {labels.method}
-                  </label>
-                  <Select id="txn-method" name="payment_method" defaultValue={search.payment_method ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...filterMethods.map((m) => (
-                      ({ value: String(m.id), label: methodLabel(labels, m) })
-                    ))]} />
-                </div>
-                <div>
-                  <label htmlFor="txn-category" className="block font-medium">
-                    {labels.category}
-                  </label>
-                  <Select id="txn-category" name="category_id" defaultValue={search.category_id ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...txns.categories.map((c) => (
-                      ({ value: String(c.id), label: c.name })
-                    ))]} />
-                </div>
-                <div>
-                  <label htmlFor="txn-client-filter" className="block font-medium">
-                    {labels.client}
-                  </label>
-                  <Select id="txn-client-filter" name="client_id" defaultValue={search.client_id ?? ''} className={selectCls} items={[{ value: '', label: labels.all }, ...txns.clientOptions.map((c) => (
-                      ({ value: String(c.id), label: c.name })
-                    ))]} />
-                </div>
-                <div>
-                  <label htmlFor="txn-entry-id" className="block font-medium">
-                    {labels.entryId}
-                  </label>
-                  <Input
-                    id="txn-entry-id"
-                    name="entry_id"
-                    type="text"
-                    defaultValue={search.entry_id ?? ''}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="txn-from" className="block font-medium">
-                    {labels.fromDate}
-                  </label>
-                  {/* Date filters stay native (SDK-056): SDK DateInput is inert without hydration and submits "" while partly typed. */}
-                  <Input
-                    id="txn-from"
-                    name="from"
-                    type="date"
-                    defaultValue={search.from ?? ''}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="txn-to" className="block font-medium">
-                    {labels.toDate}
-                  </label>
-                  <Input
-                    id="txn-to"
-                    name="to"
-                    type="date"
-                    defaultValue={search.to ?? ''}
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-              {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-              {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
-              {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
-              <div className="flex flex-wrap items-center gap-4">
-                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
-                  {labels.applyFilters}
-                </button>
-                {hasFilters ? (
-                  <a
-                    className="text-primary underline underline-offset-4 min-h-11 content-center"
-                    href={buildHref(basePath, search, {
-                      q: undefined,
-                      direction: undefined,
-                      payment_method: undefined,
-                      category_id: undefined,
-                      client_id: undefined,
-                      entry_id: undefined,
-                      refund_of_entry_id: undefined,
-                      from: undefined,
-                      to: undefined,
-                      page: undefined,
-                      details: undefined,
-                    })}
-                  >
-                    {labels.clearFilters}
-                  </a>
-                ) : null}
-              </div>
-            </form>
+                {(['direction', 'payment_method', 'category_id', 'client_id', 'entry_id', 'refund_of_entry_id', 'from', 'to', 'sort', 'order', 'limit', 'details', 'client_q', 'client_page'] as const).map((key) => search[key] ? <input key={key} type="hidden" name={key} value={String(search[key])} /> : null)}
+                <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.search}</button>
+              </form>
+              <FilterPanel count={activeFilters.length} labels={{"{{"}} filters: labels.filters {{"}}"}} open={filterOpen} onOpenChange={setFilterOpen}>
+                {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
+              </FilterPanel>
+              <ListViewSwitcher
+                workspaceId={workspaceId}
+                listKey="transactions"
+                csrf={data.csrf}
+                initialViews={saved?.status === 'ok' ? saved.views : null}
+                columnLabels={{"{{"}} date: labels.date, description: labels.description, direction: labels.direction, amount: labels.amount, method: labels.method, category: labels.category, client: labels.client, note: labels.note, status: labels.statusVoided {{"}}"}}
+                currentQuery={new URLSearchParams(
+                  Object.entries({
+                    direction: search.direction, payment_method: search.payment_method,
+                    category_id: search.category_id, client_id: search.client_id,
+                    entry_id: search.entry_id, refund_of_entry_id: search.refund_of_entry_id,
+                    from: search.from, to: search.to, sort: search.sort, order: search.order,
+                  }).filter((entry): entry is [string, string] => Boolean(entry[1])),
+                ).toString()}
+                currentQ={search.q}
+                locale={locale}
+                onColumns={setColumnPrefs}
+                onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
+              />
+            </div>
           </div>
         </section>
       ) : null}
@@ -861,10 +864,11 @@ function WorkspaceTransactionsPage() {
                 <thead>
                   <tr>
                     {columns.map((column) => (
-                      <th key={column.key}>
+                      <th key={column.key} scope="col" aria-sort={search.sort === column.key ? (search.order === 'asc' ? 'ascending' : 'descending') : undefined}>
                         {column.key === 'description' ? column.label : (
-                          <a href={sortLink(column.key)} aria-label={`${column.label} ${labels.sortBy}`}>
+                          <a href={sortLink(column.key)} aria-label={`${column.label} ${labels.sortBy}`} className="inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                             {column.label}
+                            {search.sort === column.key ? (search.order === 'asc' ? ' ↑' : ' ↓') : ' ↕'}
                           </a>
                         )}
                       </th>
@@ -1084,9 +1088,15 @@ function WorkspaceTransactionsPage() {
       ) : null}
 
       {txns.canCreate ? (
-        <div ref={createRef} className="rounded-lg border border-border bg-surface text-foreground shadow-xl">
-          <div className="flex flex-col gap-4 p-6 sm:p-8">
-            <h2 className="text-lg font-semibold">{labels.create}</h2>
+        <>
+        <button type="button" className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => { setCreateError(null); setCreateOpen(true) }}>
+          {labels.create}
+        </button>
+        <Dialog open={createOpen} onClose={() => setCreateOpen(false)} title={labels.create} closeLabel={labels.close} size="form" preventClose={createBusy}>
+          <div className="flex flex-col gap-4">
+            {createError ? (
+              <div ref={createErrorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">{createError}</div>
+            ) : null}
             {formDraft.refundOfEntryId ? (
               <p role="status" className="text-sm">
                 {labels.correctionRefundOf}: {formDraft.refundOfEntryId}{' '}
@@ -1190,6 +1200,8 @@ function WorkspaceTransactionsPage() {
                   className={inputCls}
                 />
               </div>
+              <Collapsible key={`${formDraft.refundOfEntryId}:${formDraft.replacesEntryId}`} defaultOpen={Boolean(formDraft.clientId || formDraft.categoryId || formDraft.note)} className="sm:col-span-2" trigger={labels.advancedOptions} triggerClassName="min-h-11 w-auto justify-start px-0 py-2 font-medium">
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="create-category" className="block font-medium">
                   {labels.category}
@@ -1251,14 +1263,20 @@ function WorkspaceTransactionsPage() {
                   className={inputCls}
                 />
               </div>
-              <div className="sm:col-span-2">
-                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
+                </div>
+              </Collapsible>
+              <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
+                <button type="button" disabled={createBusy} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => { setDraft(null); setCreateError(null); setCreateOpen(false) }}>
+                  {labels.cancel}
+                </button>
+                <button type="submit" disabled={createBusy} className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>
                   {labels.create}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </Dialog>
+        </>
       ) : null}
     </div>
   )

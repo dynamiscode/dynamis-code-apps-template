@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
 type generalSettingsJSON struct {
@@ -23,6 +25,9 @@ type generalSettingsJSON struct {
 	CanManage               bool                         `json:"canManage"`
 	CatalogEnabled          bool                         `json:"catalogEnabled"`
 	NotificationPreferences []notificationPreferenceJSON `json:"notificationPreferences"`
+	WorkItemLabelsAvailable bool                         `json:"workItemLabelsAvailable"`
+	WorkItemLabelSingular   string                       `json:"workItemLabelSingular"`
+	WorkItemLabelPlural     string                       `json:"workItemLabelPlural"`
 }
 
 // insertGeneralUser adds a viewer-role member whose sole workspace role grants
@@ -65,7 +70,8 @@ func TestWorkspaceGeneralSettingsEditorReadWriteAndConcealment(t *testing.T) {
 	}
 	wsID := strconv.FormatInt(int64(owner.WorkspaceID), 10)
 	path := "/workspaces/" + wsID + "/settings/general"
-	handler := New(service, "service-secret", "https://app.example")
+	eng := engagement.NewService(db, config.SQLite, service)
+	handler := NewWithEngagement(service, eng, "service-secret", "https://app.example")
 
 	ownerSession, err := service.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
@@ -127,6 +133,33 @@ func TestWorkspaceGeneralSettingsEditorReadWriteAndConcealment(t *testing.T) {
 	if stored, err := service.GetWorkspaceLocale(ctx, owner.WorkspaceID); err != nil || stored != "es" {
 		t.Fatalf("stored workspace locale = %q, %v", stored, err)
 	}
+	if !general.WorkItemLabelsAvailable || general.WorkItemLabelSingular != "" || general.WorkItemLabelPlural != "" {
+		t.Fatalf("default terminology facts: %+v", general)
+	}
+	response = do(http.MethodPatch, path+"/terminology", ownerSession, ownerSession.CSRFSecret, `{"singularLabel":"Deal","pluralLabel":"Deals"}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("owner PATCH terminology status = %d: %s", response.Code, response.Body.String())
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &patched); err != nil {
+		t.Fatal(err)
+	}
+	if patched.WorkItemLabelSingular != "Deal" || patched.WorkItemLabelPlural != "Deals" {
+		t.Fatalf("patched terminology = %+v", patched)
+	}
+	if reloaded := getGeneral(ownerSession, path); reloaded.WorkItemLabelSingular != "Deal" || reloaded.WorkItemLabelPlural != "Deals" {
+		t.Fatalf("reloaded terminology = %+v", reloaded)
+	}
+	response = do(http.MethodPatch, path+"/terminology", ownerSession, ownerSession.CSRFSecret, `{"singularLabel":"Deal","pluralLabel":""}`)
+	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), `"code":"work-item-label-invalid"`) {
+		t.Fatalf("partial terminology status = %d body=%s, want 422 work-item-label-invalid", response.Code, response.Body.String())
+	}
+	response = do(http.MethodPatch, path+"/terminology", ownerSession, ownerSession.CSRFSecret, `{"singularLabel":"","pluralLabel":""}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("reset terminology status = %d: %s", response.Code, response.Body.String())
+	}
+	if reloaded := getGeneral(ownerSession, path); reloaded.WorkItemLabelSingular != "" || reloaded.WorkItemLabelPlural != "" {
+		t.Fatalf("reset terminology = %+v", reloaded)
+	}
 
 	// Validation: invalid locale is a field-level 422 from Go.
 	response = do(http.MethodPatch, path, ownerSession, ownerSession.CSRFSecret, `{"locale":"fr"}`)
@@ -171,6 +204,9 @@ func TestWorkspaceGeneralSettingsEditorReadWriteAndConcealment(t *testing.T) {
 	if response := do(http.MethodPatch, path, viewerSession, viewerSession.CSRFSecret, `{"locale":"en"}`); response.Code != http.StatusForbidden {
 		t.Fatalf("read-only PATCH locale status = %d, want 403", response.Code)
 	}
+	if response := do(http.MethodPatch, path+"/terminology", viewerSession, viewerSession.CSRFSecret, `{"singularLabel":"Deal","pluralLabel":"Deals"}`); response.Code != http.StatusForbidden {
+		t.Fatalf("read-only PATCH terminology status = %d, want 403", response.Code)
+	}
 
 	// Write-only editor: no read fact — existing locale and preferences are
 	// concealed (legacy write-only semantics), but the save still lands.
@@ -180,7 +216,7 @@ func TestWorkspaceGeneralSettingsEditorReadWriteAndConcealment(t *testing.T) {
 		t.Fatal(err)
 	}
 	general = getGeneral(writerSession, path)
-	if general.CanRead || !general.CanManage || general.Locale != "" || len(general.NotificationPreferences) != 0 {
+	if general.CanRead || !general.CanManage || general.Locale != "" || len(general.NotificationPreferences) != 0 || general.WorkItemLabelSingular != "" || general.WorkItemLabelPlural != "" {
 		t.Fatalf("write-only general facts must conceal values: %+v", general)
 	}
 	response = do(http.MethodPatch, path, writerSession, writerSession.CSRFSecret, `{"locale":"en"}`)

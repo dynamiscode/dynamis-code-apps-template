@@ -146,6 +146,12 @@ body {
   outline-offset: 2px;
 }
 
+/* Stage rows own the focus indicator via focus-within; child controls stay borderless. */
+[data-stage-row] :focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 
 .cue-shell {
   min-height: 3.5rem;

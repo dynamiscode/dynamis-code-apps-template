@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { PostSelectView, Problem, UpdateWorkspaceGeneralSettingsRequest, UpdateWorkspaceNotificationPreferenceRequest, WorkspaceGeneralSettings } from './private-ui-types'
+import type { PostSelectView, Problem, UpdateWorkspaceGeneralSettingsRequest, UpdateWorkspaceNotificationPreferenceRequest, UpdateWorkspaceTerminologyRequest, WorkspaceGeneralSettings } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
@@ -48,7 +48,7 @@ export function workspaceGeneralSettingsOptions(query: { workspaceId: number }) 
 
 export type UpdateWorkspaceGeneralResult = { status: number; general: WorkspaceGeneralSettings | null; problem: Problem | null }
 
-async function patchGeneral(context: PrivateUIContext, path: string, body: UpdateWorkspaceGeneralSettingsRequest | UpdateWorkspaceNotificationPreferenceRequest, csrf: string): Promise<UpdateWorkspaceGeneralResult> {
+async function patchGeneral(context: PrivateUIContext, path: string, body: UpdateWorkspaceGeneralSettingsRequest | UpdateWorkspaceNotificationPreferenceRequest | UpdateWorkspaceTerminologyRequest, csrf: string): Promise<UpdateWorkspaceGeneralResult> {
   const outcome = await mutateAuthed<WorkspaceGeneralSettings>(
     context,
     { path, method: 'PATCH', csrf, body },
@@ -69,4 +69,11 @@ export const updateWorkspaceGeneralNotificationPreference = createServerFn({ met
   .handler(async ({ data, context }): Promise<UpdateWorkspaceGeneralResult> => {
     const { workspaceId, csrf, ...body } = data
     return patchGeneral(context, `/_internal/ui/v1/workspaces/${workspaceId}/settings/general/notification-preferences`, body, csrf)
+  })
+
+export const updateWorkspaceGeneralTerminology = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: UpdateWorkspaceTerminologyRequest & { workspaceId: number; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<UpdateWorkspaceGeneralResult> => {
+    const { workspaceId, csrf, ...body } = data
+    return patchGeneral(context, `/_internal/ui/v1/workspaces/${workspaceId}/settings/general/terminology`, body, csrf)
   })

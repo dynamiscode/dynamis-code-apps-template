@@ -33,6 +33,8 @@ import {
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { FilterPanel } from '../../../../components/FilterPanel'
+import { FilterCondition, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
 import { NativeSelectField, NumberField, CsrfHidden, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 
 
@@ -387,6 +389,8 @@ function WorkspaceMembersPage() {
   usePageRecovery(search.page, data.status === 'ok' && !data.context.blind ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
   const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [filterFields, setFilterFields] = useState<Array<'email' | 'role'>>([])
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionWarning, setActionWarning] = useState(search.native === 'warning')
   const [blindProcessed, setBlindProcessed] = useState(false)
@@ -614,24 +618,6 @@ function WorkspaceMembersPage() {
   return (
     <div className={pageStackClass}>
       <PageHeader title={labels.title} description={labels.subtitle} />
-      <ListViewSwitcher
-        workspaceId={workspaceId}
-        listKey="members"
-        csrf={data.csrf}
-        initialViews={saved?.status === 'ok' ? saved.views : null}
-        columnLabels={{ id: labels.memberId, email: labels.email, role: labels.role, created_at: labels.joined }}
-        currentQuery={new URLSearchParams(
-          Object.entries({ email: search.email, role: search.role, sort: search.sort })
-            .filter((entry): entry is [string, string] => Boolean(entry[1])),
-        ).toString()}
-        currentQ={search.q}
-        locale={locale}
-        onColumns={setColumnPrefs}
-        onApplied={(query) => {
-          window.location.href = `${pagePath}?${query || 'all=1'}`
-        }}
-      />
-
       <p className={MUTED_TEXT}>{labels.roleHelp}</p>
       {members.canTransfer ? <p className={MUTED_TEXT}>{labels.transferConsequence}</p> : null}
       {members.pendingOwnership === 'outgoing' ? (
@@ -661,48 +647,73 @@ function WorkspaceMembersPage() {
         {members.total === 1 ? labels.countOne : labels.countOther.replace('{count}', String(members.total))}
       </p>
 
-      {search.email ? (
-        <p>
-          {labels.email}: {search.email}{' '}
-          <Link
-            className="underline underline-offset-2"
-            to="/workspaces/$workspaceId/settings/members"
-            params={{ workspaceId: String(workspaceId) }}
-            search={searchFor(search, { email: undefined, page: undefined })}
-            aria-label={`${labels.removeFilter}: ${labels.email} ${search.email}`}
-          >×</Link>
-        </p>
+      {search.email || search.role ? (
+        <ul className="flex flex-wrap gap-2" aria-label={locale === 'es' ? 'Filtros' : 'Filters'}>
+          {(['email', 'role'] as const).filter((field) => search[field]).map((field) => (
+            <li key={field}><Badge variant="outline" className="gap-2 py-3">
+              {field === 'email' ? labels.email : labels.role}: {field === 'role' && search.role && ['owner', 'admin', 'member', 'viewer'].includes(search.role) ? roleLabel(search.role) : search[field]}
+              <a href={`${pagePath}?${new URLSearchParams(Object.entries({ q: search.q, email: field === 'email' ? undefined : search.email, role: field === 'role' ? undefined : search.role, sort: search.sort, limit: search.limit, all: '1' }).filter((entry) => entry[1] !== undefined).map(([key, value]) => [key, String(value)]))}`} aria-label={`${labels.removeFilter}: ${field === 'email' ? labels.email : labels.role}`}>×</a>
+            </Badge></li>
+          ))}
+        </ul>
       ) : null}
-      <form method="get" action={pagePath} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
-        <div>
-          <label htmlFor="member-search" className="block font-medium">
-            {labels.search}
-          </label>
-          <Input
-            id="member-search"
-            name="q"
-            type="search"
-            defaultValue={search.q ?? ''}
-            placeholder={labels.searchPlaceholder}
-            className="mt-1 min-h-11 w-full sm:w-auto"
-          />
-        </div>
-        <div>
-          <label htmlFor="member-role-filter" className="block font-medium">
-            {labels.roleFilter}
-          </label>
-          <Select id="member-role-filter" name="role" defaultValue={search.role ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.allRoles }, { value: 'owner', label: labels.owner }, { value: 'admin', label: labels.admin }, { value: 'member', label: labels.member }]} />
-        </div>
-        <HiddenInputs fields={[['email', search.email], ['sort', search.sort], ['limit', search.limit]]} />
-        <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
-          {labels.search}
-        </Button>
+      <div className="flex flex-wrap items-end gap-3">
+        <form method="get" action={pagePath}>
+          <label htmlFor="member-search" className="block font-medium">{labels.search}</label>
+          <Input id="member-search" name="q" type="search" defaultValue={search.q ?? ''} placeholder={labels.searchPlaceholder} className="mt-1 min-h-11" />
+          <HiddenInputs fields={[['email', search.email], ['role', search.role], ['sort', search.sort], ['limit', search.limit], ['all', '1']]} />
+          <Button type="submit" variant="outline" className="mt-2 min-h-11">{labels.search}</Button>
+        </form>
+        <FilterPanel count={Number(Boolean(search.email)) + Number(Boolean(search.role))} labels={{ filters: locale === 'es' ? 'Filtros' : 'Filters' }} open={filterOpen} onOpenChange={(open) => {
+          if (open) setFilterFields((['email', 'role'] as const).filter((field) => Boolean(search[field])))
+          setFilterOpen(open)
+        }}>
+          <form key={String(filterOpen)} method="get" action={pagePath} className="flex flex-col gap-3 p-4">
+            <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['limit', search.limit], ['all', '1']]} />
+            {filterFields.map((field, index) => (
+              <FilterCondition key={field} field={
+                <label className="flex flex-col gap-1">{locale === 'es' ? 'Campo' : 'Field'}
+                  <select className="min-h-11 rounded border border-input bg-background px-2" value={field} onChange={(event) => {
+                    const next = (['email', 'role'] as const).find((item) => item === event.target.value)
+                    if (next) setFilterFields(filterFields.map((item, i) => i === index ? next : item))
+                  }}>
+                    {(['email', 'role'] as const).map((item) => <option key={item} value={item} disabled={item !== field && filterFields.includes(item)}>{item === 'email' ? labels.email : labels.role}</option>)}
+                  </select>
+                </label>
+                } operator={<span className="min-h-11 content-center">{field === 'email' ? (locale === 'es' ? 'contiene' : 'contains') : (locale === 'es' ? 'es' : 'is')}</span>} value={
+                <label className="flex flex-col gap-1">{locale === 'es' ? 'Valor' : 'Value'}
+                  {field === 'email' ? <Input name="email" defaultValue={search.email ?? ''} /> : <Select name="role" defaultValue={search.role ?? ''} items={[{ value: '', label: labels.allRoles }, { value: 'owner', label: labels.owner }, { value: 'admin', label: labels.admin }, { value: 'member', label: labels.member }, ...(search.role && !['owner', 'admin', 'member'].includes(search.role) ? [{ value: search.role, label: search.role === 'viewer' ? labels.viewer : search.role }] : [])]} />}
+                </label>
+                } onRemove={() => setFilterFields(filterFields.filter((item) => item !== field))} removeLabel={`${labels.removeFilter}: ${field === 'email' ? labels.email : labels.role}`} />
+            ))}
+            {filterFields.length < 2 ? <FilterAddCondition label={locale === 'es' ? 'Agregar condición' : 'Add condition'} onClick={() => {
+              const next = (['email', 'role'] as const).find((field) => !filterFields.includes(field))
+              if (next) setFilterFields([...filterFields, next])
+            }} /> : null}
+            <FilterActions cancelLabel={locale === 'es' ? 'Cancelar' : 'Cancel'} applyLabel={locale === 'es' ? 'Aplicar' : 'Apply'} onCancel={() => setFilterOpen(false)} />
+          </form>
+        </FilterPanel>
+        <ListViewSwitcher
+          workspaceId={workspaceId}
+          listKey="members"
+          csrf={data.csrf}
+          initialViews={saved?.status === 'ok' ? saved.views : null}
+          columnLabels={{ id: labels.memberId, email: labels.email, role: labels.role, created_at: labels.joined }}
+          currentQuery={new URLSearchParams(
+            Object.entries({ email: search.email, role: search.role, sort: search.sort })
+              .filter((entry): entry is [string, string] => Boolean(entry[1])),
+          ).toString()}
+          currentQ={search.q}
+          locale={locale}
+          onColumns={setColumnPrefs}
+          onApplied={(query) => {
+            window.location.href = `${pagePath}?${query || 'all=1'}`
+          }}
+        />
         {search.q || search.role || search.email ? (
-          <Link className="cursor-pointer underline min-h-11 content-center" to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { q: undefined, role: undefined, email: undefined, page: undefined })}>
-            {labels.clearFilters}
-          </Link>
+          <a className="underline min-h-11 content-center" href={`${pagePath}?${new URLSearchParams(Object.entries({ sort: search.sort, limit: search.limit, all: '1' }).filter((entry) => entry[1] !== undefined).map(([key, value]) => [key, String(value)]))}`}>{labels.clearFilters}</a>
         ) : null}
-      </form>
+      </div>
 
       {members.members.length === 0 ? (
         <EmptyState as="p" role="status" className={MUTED_TEXT} description={search.q || search.role || search.email ? labels.none : labels.empty} />

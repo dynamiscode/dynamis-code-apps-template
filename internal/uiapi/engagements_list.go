@@ -76,19 +76,22 @@ func facetsJSON[V any](facets map[string][]V, convert func(V) facetCountJSON) ma
 }
 
 type engagementsContextJSON struct {
-	WorkspaceID   int64                       `json:"workspaceId"`
-	Locale        string                      `json:"locale"`
-	Engagements   []engagementItemJSON        `json:"engagements"`
-	Total         int                         `json:"total"`
-	TotalAll      int                         `json:"totalAll"`
-	Page          int                         `json:"page"`
-	Limit         int                         `json:"limit"`
-	Stages        []engagementStageJSON       `json:"stages"`
-	Members       []engagementMemberJSON      `json:"members"`
-	Facets        map[string][]facetCountJSON `json:"facets"`
-	CanCreate     bool                        `json:"canCreate"`
-	CanReadStages bool                        `json:"canReadStages"`
-	Selectable    bool                        `json:"selectable"`
+	WorkspaceID           int64                       `json:"workspaceId"`
+	Locale                string                      `json:"locale"`
+	Engagements           []engagementItemJSON        `json:"engagements"`
+	Total                 int                         `json:"total"`
+	TotalAll              int                         `json:"totalAll"`
+	Page                  int                         `json:"page"`
+	Limit                 int                         `json:"limit"`
+	Stages                []engagementStageJSON       `json:"stages"`
+	Members               []engagementMemberJSON      `json:"members"`
+	Facets                map[string][]facetCountJSON `json:"facets"`
+	CanCreate             bool                        `json:"canCreate"`
+	CanReadStages         bool                        `json:"canReadStages"`
+	Selectable            bool                        `json:"selectable"`
+	CanManageLabel        bool                        `json:"canManageLabel,omitempty"`
+	WorkItemLabelSingular string                      `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural   string                      `json:"workItemLabelPlural,omitempty"`
 }
 
 var engagementsQueryKeys = map[string]bool{
@@ -231,6 +234,20 @@ func (h *Handler) engagementsListContext(w http.ResponseWriter, r *http.Request)
 	}
 	if _, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, identity.Permission("engagement_stages:read")); err == nil {
 		result.CanReadStages = true
+	}
+	if _, err := h.identity.Authorize(ctx, session.UserID, workspaceID, identity.WorkspaceUpdate); err == nil {
+		result.CanManageLabel = true
+	}
+	if h.home != nil {
+		labels, err := h.home.Labels(ctx, principal, workspaceID)
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
+			writeProblem(w, http.StatusInternalServerError, "engagements-failed", "Unable to load the engagements.", requestID(r))
+			return
+		}
+		if err == nil {
+			result.WorkItemLabelSingular = labels.Singular
+			result.WorkItemLabelPlural = labels.Plural
+		}
 	}
 	_, updateErr := h.identity.PlanResourceAccess(ctx, principal, workspaceID, "engagements:update")
 	if updateErr == nil {

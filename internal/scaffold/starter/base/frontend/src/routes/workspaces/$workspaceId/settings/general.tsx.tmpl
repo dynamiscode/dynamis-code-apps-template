@@ -4,8 +4,9 @@ import { Select as ShadcnSelect } from '../../../../components/ui/select'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
-import { loadWorkspaceGeneralSettings, updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings } from '../../../../server/workspace-general'
+import { loadWorkspaceGeneralSettings, updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, updateWorkspaceGeneralTerminology } from '../../../../server/workspace-general'
 import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
+import { workspaceTerms } from '../../../../lib/workspace-terms'
 
 type Locale = 'en' | 'es'
 type WorkspaceLocale = '' | 'en' | 'es'
@@ -33,6 +34,13 @@ const LABELS: Record<Locale, Record<string, string>> = {
     notificationDelivery: 'Delivery', enabled: 'enabled', disabled: 'disabled',
     reminderDelivery: 'Reminder delivery', deleteWorkspace: 'Delete workspace',
     currencies: 'Currencies', currenciesIntro: 'Choose the currencies available across your workspace.', manageCurrencies: 'Manage currencies',
+    terminology: 'Terminology', terminologyHelp: 'Choose the singular and plural labels used for engagement records across this workspace.',
+    terminologySingular: 'Singular label', terminologyPlural: 'Plural label',
+    terminologySingularPlaceholder: 'Engagement (default)', terminologyPluralPlaceholder: 'Engagements (default)',
+    terminologyExample: 'Example: New {singular} · No {plural} yet · {singular} stages',
+    terminologyReset: 'Reset to default', terminologySave: 'Save terminology',
+    terminologyInvalid: 'Enter both singular and plural labels, or leave both empty to reset.',
+    unableTerminology: 'Unable to save workspace terminology. Please try again.',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
   },
   es: {
@@ -53,6 +61,13 @@ const LABELS: Record<Locale, Record<string, string>> = {
     notificationDelivery: 'Entrega', enabled: 'activadas', disabled: 'desactivadas',
     reminderDelivery: 'Entrega de recordatorios', deleteWorkspace: 'Eliminar espacio de trabajo',
     currencies: 'Monedas', currenciesIntro: 'Elige las monedas disponibles en tu espacio de trabajo.', manageCurrencies: 'Administrar monedas',
+    terminology: 'Terminología', terminologyHelp: 'Elige las etiquetas singular y plural usadas para las gestiones en este espacio de trabajo.',
+    terminologySingular: 'Etiqueta singular', terminologyPlural: 'Etiqueta plural',
+    terminologySingularPlaceholder: 'Gestión (predeterminado)', terminologyPluralPlaceholder: 'Gestiones (predeterminado)',
+    terminologyExample: 'Ejemplo: {singular} · {plural} · Etapas de {singular}',
+    terminologyReset: 'Restablecer valores predeterminados', terminologySave: 'Guardar terminología',
+    terminologyInvalid: 'Introduce las formas singular y plural, o deja ambas vacías para restablecer.',
+    unableTerminology: 'No se pudo guardar la terminología del espacio de trabajo. Inténtalo de nuevo.',
     owner: 'Propietario', admin: 'Administrador', member: 'Miembro', viewer: 'Visualizador',
   },
 }
@@ -86,11 +101,17 @@ function WorkspaceGeneralSettingsPage() {
   const [savingNotification, setSavingNotification] = useState(false)
   const [notificationKind, setNotificationKind] = useState<NotificationKind>('security')
   const [notificationEnabled, setNotificationEnabled] = useState(true)
+  const [singularLabel, setSingularLabel] = useState(general?.workItemLabelSingular ?? '')
+  const [pluralLabel, setPluralLabel] = useState(general?.workItemLabelPlural ?? '')
+  const [terminologyError, setTerminologyError] = useState<string | null>(null)
+  const [savingTerminology, setSavingTerminology] = useState(false)
   const localeErrorRef = useRef<HTMLDivElement>(null)
   const notificationErrorRef = useRef<HTMLDivElement>(null)
+  const terminologyErrorRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => { if (localeError) localeErrorRef.current?.focus() }, [localeError])
   useEffect(() => { if (notificationError) notificationErrorRef.current?.focus() }, [notificationError])
+  useEffect(() => { if (terminologyError) terminologyErrorRef.current?.focus() }, [terminologyError])
 
   if (data.status === 'signed-out') {
     return (
@@ -148,6 +169,46 @@ function WorkspaceGeneralSettingsPage() {
     } finally {
       setSavingLocale(false)
     }
+  }
+
+  async function saveTerminology(nextSingular: string, nextPlural: string) {
+    if (savingTerminology) return
+    const singular = nextSingular.trim()
+    const plural = nextPlural.trim()
+    setTerminologyError(null)
+    setSaved(false)
+    if ((singular === '') !== (plural === '')) {
+      setTerminologyError(labels.terminologyInvalid)
+      return
+    }
+    setSavingTerminology(true)
+    try {
+      const result = await updateWorkspaceGeneralTerminology({ data: { workspaceId, singularLabel: singular, pluralLabel: plural, csrf: csrfToken } })
+      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+      if (result.problem) {
+        setTerminologyError(
+          result.problem.code === 'work-item-label-invalid' ? labels.terminologyInvalid
+            : result.problem.code === 'workspace-forbidden' ? labels.deniedBody
+              : (result.problem.detail ?? labels.unableTerminology),
+        )
+        return
+      }
+      setSaved(true)
+      if (result.general?.canRead) {
+        setSingularLabel(result.general.workItemLabelSingular ?? '')
+        setPluralLabel(result.general.workItemLabelPlural ?? '')
+      }
+      await router.invalidate()
+    } catch {
+      setTerminologyError(labels.unableTerminology)
+    } finally {
+      setSavingTerminology(false)
+    }
+  }
+
+  async function onTerminologySubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    await saveTerminology(singularLabel, pluralLabel)
   }
 
   async function onNotificationSubmit(event: FormEvent<HTMLFormElement>) {
@@ -235,6 +296,39 @@ function WorkspaceGeneralSettingsPage() {
           </form>
         </div>
       </section>
+
+      {general.workItemLabelsAvailable && general.canManage ? (
+        <section id="terminology" aria-labelledby="workspace-terminology-title" className={`${cardClass} scroll-mt-24`}>
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
+            <h2 id="workspace-terminology-title" className="text-lg font-semibold">{labels.terminology}</h2>
+            <p id="workspace-terminology-help" className="mt-1">{labels.terminologyHelp}</p>
+            {terminologyError ? (
+              <div ref={terminologyErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}><span>{terminologyError}</span></div>
+            ) : null}
+            <form method="post" onSubmit={onTerminologySubmit} aria-busy={savingTerminology}>
+              <input type="hidden" name="csrf" value={csrfToken} />
+              <input type="hidden" name="operation" value="terminology" />
+              <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start">
+                <div className="w-full sm:w-56">
+                  <label htmlFor="workspace-terminology-singular" className="block font-medium">{labels.terminologySingular}</label>
+                  <input id="workspace-terminology-singular" name="singular_label" maxLength={100} autoComplete="off" value={singularLabel} onChange={(event) => setSingularLabel(event.target.value)} placeholder={labels.terminologySingularPlaceholder} aria-describedby="workspace-terminology-help" className="mt-1 min-h-11 w-full rounded-sm border border-input bg-background px-3 py-2 text-base text-foreground" />
+                </div>
+                <div className="w-full sm:w-56">
+                  <label htmlFor="workspace-terminology-plural" className="block font-medium">{labels.terminologyPlural}</label>
+                  <input id="workspace-terminology-plural" name="plural_label" maxLength={100} autoComplete="off" value={pluralLabel} onChange={(event) => setPluralLabel(event.target.value)} placeholder={labels.terminologyPluralPlaceholder} aria-describedby="workspace-terminology-help" className="mt-1 min-h-11 w-full rounded-sm border border-input bg-background px-3 py-2 text-base text-foreground" />
+                </div>
+              </div>
+              <p className="mt-3 text-sm opacity-80">
+                {labels.terminologyExample.replaceAll('{singular}', workspaceTerms(locale, singularLabel, pluralLabel).singular).replaceAll('{plural}', workspaceTerms(locale, singularLabel, pluralLabel).plural)}
+              </p>
+              <div className="mt-6 flex flex-wrap gap-2">
+                <button type="submit" disabled={savingTerminology} className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>{savingTerminology ? labels.saving : labels.terminologySave}</button>
+                <button type="button" disabled={savingTerminology} onClick={() => { setSingularLabel(''); setPluralLabel(''); void saveTerminology('', '') }} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.terminologyReset}</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      ) : null}
 
       {general.canRead ? (
         <section aria-labelledby="workspace-notifications-title" className={cardClass}>

@@ -93,23 +93,25 @@ type clientDetailEngagementJSON struct {
 }
 
 type clientDetailContextJSON struct {
-	WorkspaceID         int64                        `json:"workspaceId"`
-	Locale              string                       `json:"locale"`
-	Client              clientDetailClientJSON       `json:"client"`
-	CanUpdate           bool                         `json:"canUpdate"`
-	CanArchive          bool                         `json:"canArchive"`
-	CanRestore          bool                         `json:"canRestore"`
-	CanManageFields     bool                         `json:"canManageFields"`
-	CustomValuesVisible bool                         `json:"customValuesVisible"`
-	CustomValues        []clientDetailValueJSON      `json:"customValues"`
-	Timeline            []clientDetailTimelineJSON   `json:"timeline"`
-	TimelinePage        int                          `json:"timelinePage"`
-	TimelineHasMore     bool                         `json:"timelineHasMore"`
-	EngagementsEnabled  bool                         `json:"engagementsEnabled"`
-	Engagements         []clientDetailEngagementJSON `json:"engagements"`
-	HasOpenStage        bool                         `json:"hasOpenStage"`
-	CanCreateEngagement bool                         `json:"canCreateEngagement"`
-	CanReadStages       bool                         `json:"canReadStages"`
+	WorkspaceID           int64                        `json:"workspaceId"`
+	Locale                string                       `json:"locale"`
+	Client                clientDetailClientJSON       `json:"client"`
+	CanUpdate             bool                         `json:"canUpdate"`
+	CanArchive            bool                         `json:"canArchive"`
+	CanRestore            bool                         `json:"canRestore"`
+	CanManageFields       bool                         `json:"canManageFields"`
+	CustomValuesVisible   bool                         `json:"customValuesVisible"`
+	CustomValues          []clientDetailValueJSON      `json:"customValues"`
+	Timeline              []clientDetailTimelineJSON   `json:"timeline"`
+	TimelinePage          int                          `json:"timelinePage"`
+	TimelineHasMore       bool                         `json:"timelineHasMore"`
+	EngagementsEnabled    bool                         `json:"engagementsEnabled"`
+	Engagements           []clientDetailEngagementJSON `json:"engagements"`
+	HasOpenStage          bool                         `json:"hasOpenStage"`
+	CanCreateEngagement   bool                         `json:"canCreateEngagement"`
+	CanReadStages         bool                         `json:"canReadStages"`
+	WorkItemLabelSingular string                       `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural   string                       `json:"workItemLabelPlural,omitempty"`
 }
 
 type clientDetailResultJSON struct {
@@ -251,6 +253,13 @@ func (h *Handler) buildClientDetail(w http.ResponseWriter, r *http.Request, sess
 		Client: detailClientJSON(client), TimelinePage: page,
 		CustomValues: []clientDetailValueJSON{}, Timeline: []clientDetailTimelineJSON{},
 		Engagements: []clientDetailEngagementJSON{},
+	}
+	if labels, labelErr := h.workItemLabels(ctx, principal, workspaceID); labelErr == nil {
+		result.WorkItemLabelSingular = labels.Singular
+		result.WorkItemLabelPlural = labels.Plural
+	} else if !errors.Is(labelErr, identity.ErrForbidden) {
+		writeProblem(w, http.StatusInternalServerError, "client-detail-failed", "Unable to load the client.", requestID(r))
+		return result, false
 	}
 	attributes := identity.ResourceAttributes{}
 	if client.CreatedByUserID != nil {

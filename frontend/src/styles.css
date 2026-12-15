@@ -230,6 +230,12 @@ body {
   outline-offset: 2px;
 }
 
+/* Stage rows own the focus indicator via focus-within; child controls stay borderless. */
+[data-stage-row] :focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 /* Dialog wrapper (§2.13, T7; motion §2.6): backdrop fades 150ms, panel
    scales .96->1 over 200ms on open (CSS only; reduced-motion block kills
    durations). */

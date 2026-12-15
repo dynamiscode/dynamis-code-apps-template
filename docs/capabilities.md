@@ -168,11 +168,8 @@ use the shared service; no REST list route is exposed.
 Workspace export includes archived stages in all profiles and engagement records
 when Clients is enabled. [SQLite and PostgreSQL export tests](../internal/clients/engagement_export_test.go)
 cover scoped records, action and stage history, actor IDs, and limits.
-Owners and admins can set or reset the workspace work item label. The shared
-service audits changes and [migration 000037](../internal/platform/database/migrations/template_20200101000037_48a29868-f7b0-4839-a1a9-2a8138938cde_engagement_label.sql)
-stores it per workspace. Evidence: [service](../internal/engagement/label_test.go),
-[REST](../internal/httpapi/engagement_test.go), and [web](https://github.com/dynamiscode/dynamis-code-apps-template/blob/4a282b65db2ad13531a675480c54e94fbd633be8/internal/web/engagement_test.go)
-tests. The label is deleted with its workspace and is not included in export.
+Owners and admins can set or reset the workspace work item singular and plural labels from Settings → General → Terminology. Both labels are saved together or both cleared to reset, and admins with workspace update permission see an empty-state link from Engagements when the list is empty. The shared service audits changes; [migration 000037](../internal/platform/database/migrations/template_20200101000037_48a29868-f7b0-4839-a1a9-2a8138938cde_engagement_label.sql) stores the labels per workspace and [migration 000146](../internal/platform/database/migrations/template_20200101000146_946165cc-d001-4a6e-a349-48f707266656_engagement_label_plural.sql) adds the plural label. Evidence: [service](../internal/engagement/label_test.go),
+[REST](../internal/httpapi/engagement_test.go), and general settings/stage tests cover reads, writes, permissions, and reset. The labels are deleted with the workspace and are not included in export.
 Next actions have text, an optional date, and an optional workspace-member owner.
 Writers can change, complete, reschedule, and reopen actions; readers can view
 active actions and the action queue. Dates use UTC for queue boundaries. Active

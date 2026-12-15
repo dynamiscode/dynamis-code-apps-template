@@ -186,3 +186,55 @@ func (s *Service) MoveStages(ctx context.Context, actor identity.Principal, work
 	}
 	return tx.Commit()
 }
+
+// StageEngagementCounts returns engagement counts per stage under the same
+// stage and conditional engagement read plans as StageEngagementCount. A
+// caller without engagements:read receives an empty map (all counts zero)
+// rather than being denied the stage list.
+func (s *Service) StageEngagementCounts(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) (map[StageID]int, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
+		return nil, err
+	}
+	counts := map[StageID]int{}
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	if errors.Is(err, identity.ErrForbidden) {
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return counts, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	predicate, args := engagementPredicate(plan, "e")
+	args = append(args, workspaceID)
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT s.id, COUNT(e.id) FROM engagement_stages s LEFT JOIN engagements e ON e.workspace_id = s.workspace_id AND e.stage_id = s.id AND `+predicate+` WHERE s.workspace_id = ? GROUP BY s.id`), args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var stageID StageID
+		var count int
+		if err := rows.Scan(&stageID, &count); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		counts[stageID] = count
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return counts, nil
+}

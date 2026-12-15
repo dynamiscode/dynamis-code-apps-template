@@ -13,6 +13,7 @@ import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 import { FilterPanel } from '../../../../components/FilterPanel'
+import { FilterConditionEditor, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
 import {
   type ColumnDef,
   type ColumnFilter,
@@ -24,7 +25,6 @@ import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input, InputClear, InputGroup } from '../../../../components/ui/input'
 import { Collapsible } from '../../../../components/ui/collapsible'
 import { FileInput } from '../../../../components/ui/file-input'
-import { NumberInput } from '../../../../components/ui/number-input'
 import { Progress } from '../../../../components/ui/progress'
 import { withCommonLabels, useLocale, formatDateMedium, useLabels } from '../../../../lib/locale'
 import { formatNumber } from '../../../../lib/format'
@@ -346,6 +346,8 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const limitFormRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [filterFields, setFilterFields] = useState<Array<'mime' | 'min_size' | 'max_size'>>([])
   const [busy, setBusy] = useState(false)
   const [uploadOverride, setUploadOverride] = useState<boolean | null>(null)
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
@@ -487,11 +489,13 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     : null
   const uploadOpen = uploadOverride ?? Boolean(error || recovery || busy)
   const hasFilters = Boolean(search.q || search.mime || search.min_size !== undefined || search.max_size !== undefined)
-  const sortNonDefault = Boolean(search.sort && search.sort !== '-created_at')
-  const filterCount =
-    [search.mime, search.min_size, search.max_size].filter((value) => value !== undefined && value !== '').length +
-    (sortNonDefault ? 1 : 0)
-  const sortLabels: Record<string, string> = { original_name: labels.name, size: labels.size, created_at: labels.createdAt }
+  const filterCount = [search.mime, search.min_size, search.max_size].filter((value) => value !== undefined && value !== '').length
+  const fileFilterFields = ['mime', 'min_size', 'max_size'] as const
+  const filterFieldLabels = { mime: labels.type, min_size: labels.minSize, max_size: labels.maxSize }
+  const setFilterPanelOpen = (open: boolean) => {
+    if (open) setFilterFields(fileFilterFields.filter((field) => search[field] !== undefined && search[field] !== ''))
+    setFilterOpen(open)
+  }
   const page = context.page
   const limit = context.limit
   const pageCount = pageCountFor(context.total, limit)
@@ -593,38 +597,6 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           <StatCard className="min-w-0" label={labels.recent} value={context.total} icon={Folder} tone="warning" />
         </div>
       ) : null}
-      {context.canRead ? (
-        <ListViewSwitcher
-          workspaceId={workspaceId}
-          listKey="files"
-          csrf={data.csrf}
-          initialViews={saved?.status === 'ok' ? saved.views : null}
-          columnLabels={Object.fromEntries(columns.map((column) => [column.key, column.label]))}
-          currentQuery={(() => {
-            const query = buildParams(search, {})
-            query.delete('q')
-            query.delete('page')
-            query.delete('limit')
-            return query.toString()
-          })()}
-          currentQ={search.q}
-          locale={locale}
-          onColumns={setColumnPrefs}
-          onApplied={(query) => {
-            const target = query || 'all=1'
-            const parsed = filesSearchSchema.parse(Object.fromEntries(new URLSearchParams(target)))
-            // Validated-empty (incl. the `all=1` clear sentinel) must stay in
-            // the URL verbatim: typed search would serialize bare and the
-            // loader's default-view redirect would bounce it back.
-            if (Object.values(parsed).every((value) => value === undefined)) {
-              window.location.href = `${pagePath}?${target}`
-              return
-            }
-            void navigate({ search: parsed })
-          }}
-        />
-      ) : null}
-
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
@@ -701,7 +673,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 <li className="flex items-center gap-2">
                   <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
                     {`${labels.type}: ${search.mime}`}
-                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={hrefFor(pagePath, search, { mime: undefined, page: 1 })} aria-label={`${labels.removeFilter}: ${labels.type}`}>
+                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={`${hrefFor(pagePath, search, { mime: undefined, page: 1 })}${buildParams(search, { mime: undefined, page: 1 }).toString() ? '&' : '?'}all=1`} aria-label={`${labels.removeFilter}: ${labels.type}`}>
                       ×
                     </a>
                   </span>
@@ -711,7 +683,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 <li className="flex items-center gap-2">
                   <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
                     {`${labels.minSize}: ${search.min_size}`}
-                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={hrefFor(pagePath, search, { min_size: undefined, page: 1 })} aria-label={`${labels.removeFilter}: ${labels.minSize}`}>
+                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={`${hrefFor(pagePath, search, { min_size: undefined, page: 1 })}${buildParams(search, { min_size: undefined, page: 1 }).toString() ? '&' : '?'}all=1`} aria-label={`${labels.removeFilter}: ${labels.minSize}`}>
                       ×
                     </a>
                   </span>
@@ -721,7 +693,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 <li className="flex items-center gap-2">
                   <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
                     {`${labels.maxSize}: ${search.max_size}`}
-                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={hrefFor(pagePath, search, { max_size: undefined, page: 1 })} aria-label={`${labels.removeFilter}: ${labels.maxSize}`}>
+                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={`${hrefFor(pagePath, search, { max_size: undefined, page: 1 })}${buildParams(search, { max_size: undefined, page: 1 }).toString() ? '&' : '?'}all=1`} aria-label={`${labels.removeFilter}: ${labels.maxSize}`}>
                       ×
                     </a>
                   </span>
@@ -730,53 +702,71 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
             </ul>
           ) : null}
 
-          <form method="get" action={pagePath} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end" aria-label={labels.filterLegend}>
-            <div>
-              <label htmlFor="file-q" className="block font-medium">{labels.search}</label>
-              <InputGroup className="mt-1 sm:w-56">
-                <Input
-                  id="file-q"
-                  name="q"
-                  type="search"
-                  defaultValue={context.search}
-                />
-                <InputClear aria-label={labels.clearSearch} />
-              </InputGroup>
-            </div>
-            <HiddenInputs fields={[['limit', search.limit !== undefined ? String(search.limit) : undefined]]} />
-            <FilterPanel count={filterCount} labels={{ filters: labels.filters }}>
-              <div className="flex flex-col gap-4 p-4">
-                <div>
-                  <label htmlFor="file-sort" className="block font-medium">{labels.sort}</label>
-                  <Select id="file-sort" name="sort" defaultValue={search.sort ?? ''} items={[{ value: '', label: labels.defaultSort }, ...SORTS.map((value) => ({ value, label: `${sortLabels[value.replace(/^-/, '')]} — ${value.startsWith('-') ? labels.descending : labels.ascending}` }))]} className="mt-1 min-h-11 w-full sm:w-auto" />
-                </div>
-                <div className="flex flex-wrap items-end gap-3">
-                  <div>
-                    <label htmlFor="file-mime" className="block font-medium">{labels.type}</label>
-                    <Input id="file-mime" name="mime" type="text" defaultValue={context.mime} className="mt-1 min-h-11 w-full sm:w-auto" />
-                  </div>
-                  <div>
-                    <label htmlFor="file-min-size" className="block font-medium">{labels.minSize}</label>
-                    <NumberInput id="file-min-size" name="min_size" min={0} step={1} locale={locale} defaultValue={context.minSize ?? null} incrementLabel={labels.increase} decrementLabel={labels.decrease} className="mt-1 sm:w-40" />
-                  </div>
-                  <div>
-                    <label htmlFor="file-max-size" className="block font-medium">{labels.maxSize}</label>
-                    <NumberInput id="file-max-size" name="max_size" min={0} step={1} locale={locale} defaultValue={context.maxSize ?? null} incrementLabel={labels.increase} decrementLabel={labels.decrease} className="mt-1 sm:w-40" />
-                  </div>
-                  <div>
-                    <label htmlFor="file-match" className="block font-medium">{labels.filterLegend}</label>
-                    <Select id="file-match" name="match" defaultValue={context.match} items={[{ value: 'all', label: labels.matchAll }, { value: 'any', label: labels.matchAny }]} className="mt-1 min-h-11 w-full sm:w-auto" />
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
-                  {hasFilters ? (
-                    <a className="underline underline-offset-2 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 })}>{labels.clearFilters}</a>
-                  ) : <span />}
-                  <Button type="submit" className="min-h-11">{labels.apply}</Button>
-                </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <form method="get" action={pagePath} className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+              <div className="min-w-0 flex-1 sm:flex-none">
+                <label htmlFor="file-q" className="block font-medium">{labels.search}</label>
+                <InputGroup className="mt-1 sm:w-56">
+                  <Input id="file-q" name="q" type="search" defaultValue={context.search} />
+                  <InputClear aria-label={labels.clearSearch} />
+                </InputGroup>
               </div>
+              <HiddenInputs fields={[['mime', search.mime], ['min_size', search.min_size?.toString()], ['max_size', search.max_size?.toString()], ['match', search.match], ['sort', search.sort], ['limit', search.limit], ['all', '1']]} />
+              <Button type="submit" variant="outline" className="min-h-11">{labels.search}</Button>
+            </form>
+            <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterPanelOpen}>
+              <form key={String(filterOpen)} method="get" action={pagePath} className="flex flex-col gap-3 p-4" aria-label={labels.filterLegend}>
+                <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['limit', search.limit], ['all', '1']]} />
+                {filterFields.map((field, index) => (
+                  <FilterConditionEditor key={field}
+                    field={field}
+                    fields={fileFilterFields.map((item) => ({ value: item, label: filterFieldLabels[item], disabled: item !== field && filterFields.includes(item) }))}
+                    onFieldChange={(next) => setFilterFields(filterFields.map((item, i) => i === index ? next : item))}
+                    operator={field === 'mime' ? (locale === 'es' ? 'es' : 'is') : field === 'min_size' ? '≥' : '≤'}
+                    value={{ kind: 'input', name: field, type: field === 'mime' ? 'text' : 'number', min: field === 'mime' ? undefined : 0, step: field === 'mime' ? undefined : 1, defaultValue: String(search[field] ?? '') }}
+                    labels={{ field: locale === 'es' ? 'Campo' : 'Field', operator: locale === 'es' ? 'Operador' : 'Operator', value: locale === 'es' ? 'Valor' : 'Value', remove: `${labels.removeFilter}: ${filterFieldLabels[field]}` }}
+                    onRemove={() => setFilterFields(filterFields.filter((item) => item !== field))}
+                  />
+                ))}
+                {filterFields.length < fileFilterFields.length ? <FilterAddCondition label={locale === 'es' ? 'Agregar condición' : 'Add condition'} onClick={() => {
+                  const next = fileFilterFields.find((field) => !filterFields.includes(field))
+                  if (next) setFilterFields([...filterFields, next])
+                }} /> : null}
+                <label className="flex flex-col gap-1">{locale === 'es' ? 'Coincidencia' : 'Match'}
+                  <Select name="match" defaultValue={search.match ?? 'all'} items={[{ value: 'all', label: labels.matchAll }, { value: 'any', label: labels.matchAny }]} />
+                </label>
+                <p className="text-sm text-muted-foreground">{locale === 'es' ? 'Los límites mínimo y máximo forman una sola condición de tamaño.' : 'Minimum and maximum bounds form one size condition.'}</p>
+                <FilterActions cancelLabel={locale === 'es' ? 'Cancelar' : 'Cancel'} applyLabel={locale === 'es' ? 'Aplicar' : 'Apply'} onCancel={() => setFilterPanelOpen(false)} />
+              </form>
             </FilterPanel>
-          </form>
+            <ListViewSwitcher
+              workspaceId={workspaceId}
+              listKey="files"
+              csrf={data.csrf}
+              initialViews={saved?.status === 'ok' ? saved.views : null}
+              columnLabels={Object.fromEntries(columns.map((column) => [column.key, column.label]))}
+              currentQuery={(() => {
+                const query = buildParams(search, {})
+                query.delete('q')
+                query.delete('page')
+                query.delete('limit')
+                return query.toString()
+              })()}
+              currentQ={search.q}
+              locale={locale}
+              onColumns={setColumnPrefs}
+              onApplied={(query) => {
+                const target = query || 'all=1'
+                const parsed = filesSearchSchema.parse(Object.fromEntries(new URLSearchParams(target)))
+                if (Object.values(parsed).every((value) => value === undefined)) {
+                  window.location.href = `${pagePath}?${target}`
+                  return
+                }
+                void navigate({ search: parsed })
+              }}
+            />
+            {hasFilters ? <a className="underline min-h-11 content-center" href={`${hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 })}${buildParams(search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 }).toString() ? '&' : '?'}all=1`}>{labels.clearFilters}</a> : null}
+          </div>
 
           {context.files.length === 0 ? (
             context.total > 0 ? (

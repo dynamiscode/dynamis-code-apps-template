@@ -26,6 +26,7 @@ type listViewsFixture struct {
 	outsider string
 	auth     *identity.Service
 	prefs    *listprefs.Service
+	views    *listviews.Service
 }
 
 func newListViewsFixture(t *testing.T) listViewsFixture {
@@ -63,9 +64,10 @@ func newListViewsFixture(t *testing.T) listViewsFixture {
 	viewer, viewerCS := sessionFor(viewerID)
 	outsider, _ := sessionFor(insertUser("outsider@example.com"))
 	prefs := listprefs.NewService(db, config.SQLite, service)
+	views := listviews.NewService(db, config.SQLite, service)
 	handler := New(service, "service-secret", "https://app.example",
-		WithListViews(listviews.NewService(db, config.SQLite, service), prefs))
-	return listViewsFixture{handler, owner, secret, csrf, viewer, viewerCS, outsider, service, prefs}
+		WithListViews(views, prefs))
+	return listViewsFixture{handler, owner, secret, csrf, viewer, viewerCS, outsider, service, prefs, views}
 }
 
 func (f listViewsFixture) request(method, path, body, secret, csrf string) *httptest.ResponseRecorder {
@@ -155,15 +157,15 @@ func TestListViewsCRUDDefaultApply(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &applied); err != nil {
 		t.Fatal(err)
 	}
-	if applied.Query != "filter=displayName%3Aequals%3AAcme&sort=email&q=ac" {
+	if applied.Query != "filter=displayName%3Aequals%3AAcme" {
 		t.Fatalf("apply query = %q", applied.Query)
 	}
 	visible, err := f.prefs.Get(ctx, actor, f.owner.WorkspaceID, "clients", defaults)
-	if err != nil || !visible["phone"] {
+	if err != nil || visible["phone"] {
 		t.Fatalf("applied visibility = %v, %v", visible, err)
 	}
 	order, err := f.prefs.GetOrder(ctx, actor, f.owner.WorkspaceID, "clients", defaults)
-	if err != nil || len(order) != 2 || order[0] != "phone" || order[1] != "email" {
+	if err != nil || len(order) != 0 {
 		t.Fatalf("applied order = %v, %v", order, err)
 	}
 
@@ -173,7 +175,7 @@ func TestListViewsCRUDDefaultApply(t *testing.T) {
 		t.Fatalf("rename = %+v", body.Views)
 	}
 	body = decodeViews(t, f.request(http.MethodPost, f.path(fmt.Sprintf("/%d/update", id)), `{"query":"sort=phone"}`, f.secret, f.csrf), http.StatusOK)
-	if body.Views[0].Name != "Renamed" || body.Views[0].Query != "sort=phone" {
+	if body.Views[0].Name != "Renamed" || body.Views[0].Query != "" {
 		t.Fatalf("update = %+v", body.Views)
 	}
 	body = decodeViews(t, f.request(http.MethodPost, f.path(fmt.Sprintf("/%d/default", id)), ``, f.secret, f.csrf), http.StatusOK)
@@ -187,6 +189,63 @@ func TestListViewsCRUDDefaultApply(t *testing.T) {
 	body = decodeViews(t, f.request(http.MethodPost, f.path(fmt.Sprintf("/%d/delete", id)), ``, f.secret, f.csrf), http.StatusOK)
 	if len(body.Views) != 0 {
 		t.Fatalf("delete = %+v", body.Views)
+	}
+}
+
+func TestListViewsPreserveLegacyAndClientArchiveFilters(t *testing.T) {
+	f := newListViewsFixture(t)
+	ctx := context.Background()
+	actor, err := f.auth.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, "clients:read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := listviews.State{
+		Query:   "archived=archived&filter=displayName%3Aequals%3AAcme&sort=email&order=desc",
+		Visible: map[string]bool{"phone": true},
+		Order:   []string{"phone"},
+	}
+	view, err := f.views.Create(ctx, actor, f.owner.WorkspaceID, listviews.ListClients, "Legacy", false, legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := decodeViews(t, f.request(http.MethodGet, f.path(""), "", f.secret, ""), http.StatusOK)
+	if len(body.Views) != 1 || body.Views[0].Query != "archived=archived&filter=displayName%3Aequals%3AAcme" {
+		t.Fatalf("legacy list = %+v", body.Views)
+	}
+	rec := f.request(http.MethodPost, f.path(fmt.Sprintf("/%d/apply", view.ID)), `{}`, f.secret, f.csrf)
+	var applied savedViewStateJSON
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &applied) != nil || applied.Query != body.Views[0].Query {
+		t.Fatalf("legacy apply = %d %s", rec.Code, rec.Body.String())
+	}
+	if applied.Visible != nil || applied.Order != nil {
+		t.Fatalf("legacy columns returned = %+v", applied)
+	}
+	defaults := map[string]bool{"displayName": true, "id": false, "email": true, "phone": false, "notes": false, "createdAt": false, "updatedAt": false}
+	visible, err := f.prefs.Get(ctx, actor, f.owner.WorkspaceID, "clients", defaults)
+	if err != nil || visible["phone"] {
+		t.Fatalf("legacy apply changed visibility = %v, %v", visible, err)
+	}
+	order, err := f.prefs.GetOrder(ctx, actor, f.owner.WorkspaceID, "clients", defaults)
+	if err != nil || len(order) != 0 {
+		t.Fatalf("legacy apply changed order = %v, %v", order, err)
+	}
+	stored, err := f.views.Get(ctx, actor, f.owner.WorkspaceID, view.ID)
+	if err != nil || stored.State.Query != legacy.Query || !stored.State.Visible["phone"] || len(stored.State.Order) != 1 {
+		t.Fatalf("legacy state changed = %+v, %v", stored.State, err)
+	}
+	for _, selector := range []string{"active", "archived", "all"} {
+		body = decodeViews(t, f.request(http.MethodPost, f.path(""), `{"name":"Status","query":"archived=`+selector+`&sort=email"}`, f.secret, f.csrf), http.StatusCreated)
+		saved := body.Views[len(body.Views)-1]
+		if saved.Query != "archived="+selector {
+			t.Fatalf("saved query = %q", saved.Query)
+		}
+		stored, err = f.views.Get(ctx, actor, f.owner.WorkspaceID, saved.ID)
+		if err != nil || stored.State.Query != saved.Query || stored.State.Visible != nil || stored.State.Order != nil {
+			t.Fatalf("saved state = %+v, %v", stored.State, err)
+		}
+	}
+	if rec := f.request(http.MethodPost, f.path(""), `{"name":"Invalid","query":"archived=invalid"}`, f.secret, f.csrf); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid archive = %d (%s)", rec.Code, rec.Body.String())
 	}
 }
 
@@ -240,6 +299,29 @@ func TestListViewColumns(t *testing.T) {
 		if rec := f.request(http.MethodPost, f.path("/columns"), payload, f.secret, f.csrf); rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("invalid columns = %d (%s)", rec.Code, rec.Body.String())
 		}
+	}
+}
+
+func TestListViewsKeepListSpecificFilters(t *testing.T) {
+	f := newListViewsFixture(t)
+	for _, tc := range []struct {
+		list, query, want string
+	}{
+		{"members", "email=example.com&role=member&sort=email", "email=example.com&role=member"},
+		{"files", "mime=application%2Fpdf&min_size=10&sort=size", "mime=application%2Fpdf&min_size=10"},
+		{"transactions", "direction=in&payment_method=cash&details=123&client_q=x&client_page=2&sort=date", "direction=in&payment_method=cash"},
+	} {
+		t.Run(tc.list, func(t *testing.T) {
+			path := fmt.Sprintf("/workspaces/%d/lists/%s/views", f.owner.WorkspaceID, tc.list)
+			payload, err := json.Marshal(map[string]string{"name": "Filtered", "query": tc.query})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := decodeViews(t, f.request(http.MethodPost, path, string(payload), f.secret, f.csrf), http.StatusCreated)
+			if len(body.Views) != 1 || body.Views[0].Query != tc.want {
+				t.Fatalf("views = %+v", body.Views)
+			}
+		})
 	}
 }
 

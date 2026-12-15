@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
 
@@ -18,6 +19,9 @@ type workspaceGeneralSettingsJSON struct {
 	CanManage               bool                         `json:"canManage"`
 	CatalogEnabled          bool                         `json:"catalogEnabled"`
 	NotificationPreferences []notificationPreferenceJSON `json:"notificationPreferences"`
+	WorkItemLabelsAvailable bool                         `json:"workItemLabelsAvailable,omitempty"`
+	WorkItemLabelSingular   string                       `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural     string                       `json:"workItemLabelPlural,omitempty"`
 }
 
 // generalContext builds the facts the general settings page renders. The
@@ -66,10 +70,23 @@ func (h *Handler) generalContext(w http.ResponseWriter, r *http.Request, session
 			catalogEnabled = available
 		}
 	}
+	labels := engagement.Labels{}
+	if canRead && h.home != nil {
+		loaded, err := h.home.Labels(ctx, principal, workspaceID)
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
+			writeProblem(w, http.StatusInternalServerError, "general-settings-failed", "Unable to load workspace general settings.", requestID(r))
+			return workspaceGeneralSettingsJSON{}, false
+		}
+		if err == nil {
+			labels = loaded
+		}
+	}
 	return workspaceGeneralSettingsJSON{
 		WorkspaceID: int64(workspaceID), WorkspaceName: name, Role: principal.Role,
 		Locale: locale, CanRead: canRead, CanManage: updateErr == nil,
 		CatalogEnabled: catalogEnabled, NotificationPreferences: preferences,
+		WorkItemLabelsAvailable: h.home != nil,
+		WorkItemLabelSingular:   labels.Singular, WorkItemLabelPlural: labels.Plural,
 	}, true
 }
 
@@ -192,6 +209,60 @@ func (h *Handler) updateWorkspaceGeneralNotificationPreference(w http.ResponseWr
 			writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
 		default:
 			writeProblem(w, http.StatusInternalServerError, "general-settings-failed", "Unable to save notification preferences.", requestID(r))
+		}
+		return
+	}
+	general, ok := h.generalContext(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, general)
+}
+
+// updateWorkspaceGeneralTerminology saves the workspace's singular and plural
+// work-item labels through the shared engagement service. Session + CSRF and
+// workspace:update are required; both labels must be set together or both
+// empty to reset.
+func (h *Handler) updateWorkspaceGeneralTerminology(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	if h.home == nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+		return
+	}
+	principal, err := h.identity.Authorize(r.Context(), session.UserID, workspaceID, identity.WorkspaceUpdate)
+	if err != nil {
+		writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
+		return
+	}
+	var input struct {
+		SingularLabel *string `json:"singularLabel"`
+		PluralLabel   *string `json:"pluralLabel"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil || input.SingularLabel == nil || input.PluralLabel == nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	if err := h.home.SetLabels(r.Context(), principal, workspaceID, *input.SingularLabel, *input.PluralLabel, audit); err != nil {
+		switch {
+		case errors.Is(err, engagement.ErrInvalidInput):
+			writeEngagementStageFields(w, r, "work-item-label-invalid", "singularLabel", "Enter both singular and plural labels, or leave both empty to reset.")
+		case errors.Is(err, identity.ErrForbidden):
+			writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
+		default:
+			writeProblem(w, http.StatusInternalServerError, "general-settings-failed", "Unable to save workspace terminology.", requestID(r))
 		}
 		return
 	}

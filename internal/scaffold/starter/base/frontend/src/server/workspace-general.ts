@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
-import type { Problem, UpdateWorkspaceGeneralSettingsRequest, UpdateWorkspaceNotificationPreferenceRequest, WorkspaceGeneralSettings } from './private-ui-types'
+import type { Problem, UpdateWorkspaceGeneralSettingsRequest, UpdateWorkspaceNotificationPreferenceRequest, UpdateWorkspaceTerminologyRequest, WorkspaceGeneralSettings } from './private-ui-types'
 import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
@@ -38,7 +38,7 @@ export const loadWorkspaceGeneralSettings = createServerFn({ method: 'GET' })
 
 export type UpdateWorkspaceGeneralResult = { status: number; general: WorkspaceGeneralSettings | null; problem: Problem | null }
 
-async function patchGeneral(path: string, body: UpdateWorkspaceGeneralSettingsRequest | UpdateWorkspaceNotificationPreferenceRequest, csrf: string): Promise<UpdateWorkspaceGeneralResult> {
+async function patchGeneral(path: string, body: UpdateWorkspaceGeneralSettingsRequest | UpdateWorkspaceNotificationPreferenceRequest | UpdateWorkspaceTerminologyRequest, csrf: string): Promise<UpdateWorkspaceGeneralResult> {
   setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({
     path,
@@ -66,4 +66,11 @@ export const updateWorkspaceGeneralNotificationPreference = createServerFn({ met
   .handler(async ({ data }): Promise<UpdateWorkspaceGeneralResult> => {
     const { workspaceId, csrf, ...body } = data
     return patchGeneral(`/_internal/ui/v1/workspaces/${workspaceId}/settings/general/notification-preferences`, body, csrf)
+  })
+
+export const updateWorkspaceGeneralTerminology = createServerFn({ method: 'POST' })
+  .validator((input: UpdateWorkspaceTerminologyRequest & { workspaceId: number; csrf: string }) => input)
+  .handler(async ({ data }): Promise<UpdateWorkspaceGeneralResult> => {
+    const { workspaceId, csrf, ...body } = data
+    return patchGeneral(`/_internal/ui/v1/workspaces/${workspaceId}/settings/general/terminology`, body, csrf)
   })

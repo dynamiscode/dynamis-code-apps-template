@@ -2711,6 +2711,83 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/general/terminology": {
+      "patch": {
+        "operationId": "updateWorkspaceGeneralTerminology",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceTerminologyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace general settings facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceGeneralSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/settings/email": {
       "get": {
         "operationId": "getWorkspaceEmailSettings",
@@ -11666,6 +11743,93 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/engagement-stages/batch": {
+      "post": {
+        "operationId": "createEngagementStageConfiguration",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEngagementStageConfigurationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Engagement stage configuration saved or retry matched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementStageConfigurationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "description": "Invalid stage configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementStageValidationProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/settings/engagement-stages/label": {
       "post": {
         "operationId": "setEngagementStageLabel",
@@ -11899,6 +12063,101 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/engagement-stages/{stageId}/rename": {
+      "post": {
+        "operationId": "renameEngagementStage",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "stageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameEngagementStageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Engagement stage renamed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementStageResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "description": "Invalid stage name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementStageValidationProblem"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -17616,6 +17875,15 @@
             "items": {
               "$ref": "#/components/schemas/NotificationPreference"
             }
+          },
+          "workItemLabelsAvailable": {
+            "type": "boolean"
+          },
+          "workItemLabelSingular": {
+            "type": "string"
+          },
+          "workItemLabelPlural": {
+            "type": "string"
           }
         }
       },
@@ -17632,6 +17900,22 @@
               "en",
               "es"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateWorkspaceTerminologyRequest": {
+        "type": "object",
+        "required": [
+          "singularLabel",
+          "pluralLabel"
+        ],
+        "properties": {
+          "singularLabel": {
+            "type": "string"
+          },
+          "pluralLabel": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -24156,6 +24440,9 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "count": {
+            "type": "integer"
           }
         },
         "additionalProperties": false
@@ -24177,6 +24464,9 @@
             "type": "integer"
           },
           "label": {
+            "type": "string"
+          },
+          "labelPlural": {
             "type": "string"
           },
           "canCreate": {
@@ -24242,6 +24532,73 @@
           },
           "saved": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EngagementStageConfigurationStage": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "open",
+              "won",
+              "lost"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateEngagementStageConfigurationRequest": {
+        "type": "object",
+        "required": [
+          "stages"
+        ],
+        "properties": {
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementStageConfigurationStage"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "EngagementStageConfigurationResult": {
+        "type": "object",
+        "required": [
+          "saved",
+          "stages"
+        ],
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementStageItem"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RenameEngagementStageRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -24777,6 +25134,15 @@
           },
           "selectable": {
             "type": "boolean"
+          },
+          "canManageLabel": {
+            "type": "boolean"
+          },
+          "workItemLabelSingular": {
+            "type": "string"
+          },
+          "workItemLabelPlural": {
+            "type": "string"
           }
         }
       },
@@ -25060,6 +25426,12 @@
           },
           "canReadStages": {
             "type": "boolean"
+          },
+          "workItemLabelSingular": {
+            "type": "string"
+          },
+          "workItemLabelPlural": {
+            "type": "string"
           }
         }
       },
@@ -25493,6 +25865,12 @@
           },
           "search": {
             "type": "string"
+          },
+          "workItemLabelSingular": {
+            "type": "string"
+          },
+          "workItemLabelPlural": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -25709,6 +26087,12 @@
             "items": {
               "$ref": "#/components/schemas/EngagementBoardStage"
             }
+          },
+          "workItemLabelSingular": {
+            "type": "string"
+          },
+          "workItemLabelPlural": {
+            "type": "string"
           }
         }
       },
@@ -26041,6 +26425,12 @@
           },
           "agreementFilesTotal": {
             "type": "integer"
+          },
+          "workItemLabelSingular": {
+            "type": "string"
+          },
+          "workItemLabelPlural": {
+            "type": "string"
           }
         }
       },
@@ -26667,6 +27057,12 @@
             "items": {
               "$ref": "#/components/schemas/DueActionMember"
             }
+          },
+          "workItemLabelSingular": {
+            "type": "string"
+          },
+          "workItemLabelPlural": {
+            "type": "string"
           }
         }
       },

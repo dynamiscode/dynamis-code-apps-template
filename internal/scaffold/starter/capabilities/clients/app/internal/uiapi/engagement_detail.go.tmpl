@@ -144,6 +144,8 @@ type engagementDetailContextJSON struct {
 	AgreementFilesAvailable bool                           `json:"agreementFilesAvailable"`
 	AgreementFilesPage      int                            `json:"agreementFilesPage"`
 	AgreementFilesTotal     int                            `json:"agreementFilesTotal"`
+	WorkItemLabelSingular   string                         `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural     string                         `json:"workItemLabelPlural,omitempty"`
 }
 
 type engagementDetailResultJSON struct {
@@ -280,6 +282,13 @@ func (h *Handler) engagementDetailContext(w http.ResponseWriter, r *http.Request
 		Stages: []engagementDetailStageJSON{}, Members: []engagementDetailMemberJSON{},
 		Activity: []engagementDetailActivityJSON{}, ActivityPage: activityPage,
 		AgreementFiles: []engagementDetailFileJSON{}, AgreementFilesPage: filePage,
+	}
+	if labels, labelErr := h.workItemLabels(ctx, principal, workspaceID); labelErr == nil {
+		result.WorkItemLabelSingular = labels.Singular
+		result.WorkItemLabelPlural = labels.Plural
+	} else if !errors.Is(labelErr, identity.ErrForbidden) {
+		writeProblem(w, http.StatusInternalServerError, "engagement-detail-failed", "Unable to load the engagement.", requestID(r))
+		return
 	}
 	result.Engagement = engagementDetailEngagementJSON{
 		ID: item.ID.String(), Name: item.Name, ClientID: item.ClientID.String(),

@@ -1,4 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
+import { FilterPanel } from '../../../../components/FilterPanel'
+import { FilterActions, FilterCondition } from '../../../../components/FilterCondition'
 import { Combobox } from '../../../../components/ui/combobox'
 import { Panel } from '../../../../components/ui/panel'
 import { Button, buttonVariants } from '../../../../components/ui/button'
@@ -10,7 +12,8 @@ import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { mutateDueAction, workspaceDueActionsOptions, type DueActionsFilter, type WorkspaceDueActionsQuery } from '../../../../server/engagement-actions'
 import { submitDueActionForm } from '../../../../server/engagement-actions-form'
-import { createLabels, useLabels } from '../../../../lib/locale'
+import { createLabels, useLabels, useLocale } from '../../../../lib/locale'
+import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -30,6 +33,7 @@ const LABELS = createLabels({
   filterUrgent: 'Urgent (overdue and today)', filterOverdue: 'Overdue', filterToday: 'Due today',
   filterUpcoming: 'Upcoming', filterUndated: 'Undated', filterCompleted: 'Completed',
   owner: 'Owner', all: 'All', unassigned: 'Unassigned', apply: 'Apply filters',
+  filters: 'Filters', field: 'Field', operator: 'Operator', value: 'Value', is: 'is', actionStatus: 'Due status', cancel: 'Cancel',
   client: 'Client', engagement: 'Engagement', stage: 'Stage', due: 'Due date',
   completedAt: 'Completed at', undated: 'Undated',
   rescheduleDate: 'Due date (optional)', reschedule: 'Reschedule',
@@ -53,6 +57,7 @@ const LABELS = createLabels({
   filterUrgent: 'Urgentes (vencidas y de hoy)', filterOverdue: 'Vencidas', filterToday: 'Para hoy',
   filterUpcoming: 'Próximas', filterUndated: 'Sin fecha', filterCompleted: 'Completadas',
   owner: 'Responsable', all: 'Todo', unassigned: 'Sin asignar', apply: 'Aplicar filtros',
+  filters: 'Filtros', field: 'Campo', operator: 'Operador', value: 'Valor', is: 'es', actionStatus: 'Estado de vencimiento', cancel: 'Cancelar',
   client: 'Cliente', engagement: 'Gestión', stage: 'Etapa', due: 'Fecha límite',
   completedAt: 'Completada el', undated: 'Sin fecha',
   rescheduleDate: 'Fecha límite (opcional)', reschedule: 'Reprogramar',
@@ -260,13 +265,17 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const { data } = useSuspenseQuery(
     workspaceDueActionsOptions(dueActionsQueryFor(routeWorkspaceId, search)),
   )
-  const labels = useLabels(LABELS)
+  const baseLabels = useLabels(LABELS)
+  const locale = useLocale()
   const router = useRouter()
 
   const queue = data.status === 'ok' ? data.queue : null
+  const labels = applyWorkspaceTerms(baseLabels, locale, queue?.workItemLabelSingular, queue?.workItemLabelPlural)
   const csrf = data.status === 'ok' ? data.csrf : null
 
   const [ownerDraft, setOwnerDraft] = useState(search.owner)
+  const [filterDraft, setFilterDraft] = useState(search.filter)
+  const [filterOpen, setFilterOpen] = useState(false)
 
   useEffect(() => {
     setOwnerDraft(search.owner)
@@ -282,10 +291,11 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
   function onApplyOwners(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setFilterOpen(false)
     void router.navigate({
       to: '/workspaces/$workspaceId/engagements/actions',
       params: { workspaceId: params.workspaceId },
-      search: { filter: search.filter, owner: ownerDraft, page: 1 },
+      search: { filter: filterDraft, owner: ownerDraft, page: 1 },
     })
   }
 
@@ -317,35 +327,34 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         <h1 className={headingPageClass}>{labels.title}</h1>
       </header>
 
-      <nav aria-label={labels.queueLabel} className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <a
-            key={f || 'urgent'}
-            href={hrefFor({ filter: f, page: 1 })}
-            aria-current={f === search.filter ? 'page' : undefined}
-            className={f === search.filter ? buttonVariants({ className: 'min-h-11' }) : buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-          >
-            {labels[FILTER_LABEL[f]]}
-          </a>
-        ))}
-      </nav>
-
-      <form
-        method="get"
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={onApplyOwners}
-      >
-        <input type="hidden" name="filter" value={search.filter} />
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none">
-          {labels.owner}
-          <Combobox name="owner" className="min-h-11 w-full sm:w-56" value={ownerDraft} onValueChange={(next) => setOwnerDraft((typeof next === 'string' ? next : ''))} items={[{ value: '', label: labels.all }, { value: 'unassigned', label: labels.unassigned }, ...(queue?.members ?? []).map((member) => (
-              ({ value: String(member.id), label: member.email })
-            ))]} />
-        </label>
-        <Button type="submit" className="min-h-11">
-          {labels.apply}
-        </Button>
-      </form>
+      <FilterPanel count={Number(Boolean(search.filter)) + Number(Boolean(search.owner))} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={(open) => {
+        if (open) { setFilterDraft(search.filter); setOwnerDraft(search.owner) }
+        setFilterOpen(open)
+      }}>
+        <form method="get" aria-label={labels.queueLabel} className="flex flex-col gap-4 p-4" onSubmit={onApplyOwners}>
+          <FilterCondition
+            field={<div><span className="block font-medium">{labels.field}</span><span className="flex min-h-11 items-center">{labels.actionStatus}</span></div>}
+            operator={<div><span className="block font-medium">{labels.operator}</span><span className="flex min-h-11 items-center">{labels.is}</span></div>}
+            value={<label className="min-w-0 font-medium">{labels.value}
+              <select name="filter" aria-label={`${labels.actionStatus}: ${labels.value}`} value={filterDraft} onChange={(event) => setFilterDraft(FILTERS.find((f) => f === event.target.value) ?? '')} className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3">
+                {FILTERS.map((f) => <option key={f || 'urgent'} value={f}>{labels[FILTER_LABEL[f]]}</option>)}
+              </select>
+            </label>}
+          />
+          <FilterCondition
+            field={<div><span className="block font-medium">{labels.field}</span><span className="flex min-h-11 items-center">{labels.owner}</span></div>}
+            operator={<div><span className="block font-medium">{labels.operator}</span><span className="flex min-h-11 items-center">{labels.is}</span></div>}
+            value={<label className="min-w-0 font-medium">{labels.value}
+              <Combobox name="owner" aria-label={`${labels.owner}: ${labels.value}`} value={ownerDraft} onValueChange={(next) => setOwnerDraft(typeof next === 'string' ? next : '')} className="mt-1 min-h-11 w-full" items={[
+                { value: '', label: labels.all },
+                { value: 'unassigned', label: labels.unassigned },
+                ...(queue?.members ?? []).map((member) => ({ value: String(member.id), label: member.email })),
+              ]} />
+            </label>}
+          />
+          <FilterActions applyLabel={labels.apply} cancelLabel={labels.cancel} onCancel={() => setFilterOpen(false)} />
+        </form>
+      </FilterPanel>
       {search.status ? (
         <Alert role="status" variant="success">
           <span>{search.status === 'complete' ? labels.savedCompleted : search.status === 'reopen' ? labels.savedReopened : labels.savedRescheduled}</span>

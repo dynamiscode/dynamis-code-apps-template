@@ -31,11 +31,13 @@ type engagementStageJSON struct {
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
 	Archived bool   `json:"archived"`
+	Count    *int   `json:"count,omitempty"`
 }
 
 type engagementStagesContextJSON struct {
 	WorkspaceID    int64                 `json:"workspaceId"`
 	Label          string                `json:"label"`
+	LabelPlural    string                `json:"labelPlural,omitempty"`
 	CanCreate      bool                  `json:"canCreate"`
 	CanUpdate      bool                  `json:"canUpdate"`
 	CanArchive     bool                  `json:"canArchive"`
@@ -46,6 +48,12 @@ type engagementStagesContextJSON struct {
 
 func engagementStageItem(stage engagement.Stage) engagementStageJSON {
 	return engagementStageJSON{ID: stage.ID.String(), Name: stage.Name, Kind: stage.Kind, Archived: stage.Archived}
+}
+
+func engagementStageContextItem(stage engagement.Stage, count int) engagementStageJSON {
+	item := engagementStageItem(stage)
+	item.Count = &count
+	return item
 }
 
 func writeEngagementStageFields(w http.ResponseWriter, r *http.Request, code, field, message string) {
@@ -144,7 +152,7 @@ func (h *Handler) engagementStagesContext(w http.ResponseWriter, r *http.Request
 		h.engagementStageProblem(w, r, err)
 		return
 	}
-	label, err := h.home.Label(ctx, principal, workspaceID)
+	labels, err := h.home.Labels(ctx, principal, workspaceID)
 	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.engagementStageProblem(w, r, err)
 		return
@@ -163,12 +171,17 @@ func (h *Handler) engagementStagesContext(w http.ResponseWriter, r *http.Request
 			*fact.grant = true
 		}
 	}
+	counts, err := h.home.StageEngagementCounts(ctx, principal, workspaceID)
+	if err != nil {
+		h.engagementStageProblem(w, r, err)
+		return
+	}
 	items := make([]engagementStageJSON, 0, len(stages))
 	for _, stage := range stages {
-		items = append(items, engagementStageItem(stage))
+		items = append(items, engagementStageContextItem(stage, counts[stage.ID]))
 	}
 	writeJSON(w, http.StatusOK, engagementStagesContextJSON{
-		WorkspaceID: int64(workspaceID), Label: label,
+		WorkspaceID: int64(workspaceID), Label: labels.Singular, LabelPlural: labels.Plural,
 		CanCreate: canCreate, CanUpdate: canUpdate, CanArchive: canArchive, CanManageLabel: canManageLabel,
 		Stages: items, Snapshot: string(snapshotBytes),
 	})
@@ -177,6 +190,11 @@ func (h *Handler) engagementStagesContext(w http.ResponseWriter, r *http.Request
 type engagementStageResultJSON struct {
 	Stage *engagementStageJSON `json:"stage"`
 	Saved bool                 `json:"saved"`
+}
+
+type engagementStageConfigurationResultJSON struct {
+	Saved  bool                  `json:"saved"`
+	Stages []engagementStageJSON `json:"stages"`
 }
 
 func (h *Handler) createEngagementStage(w http.ResponseWriter, r *http.Request) {
@@ -206,6 +224,66 @@ func (h *Handler) createEngagementStage(w http.ResponseWriter, r *http.Request) 
 		result.Stage = &item
 	}
 	writeJSON(w, http.StatusCreated, result)
+}
+
+func (h *Handler) createEngagementStageConfiguration(w http.ResponseWriter, r *http.Request) {
+	principal, workspaceID, ok := h.engagementStageMutation(w, r, permissionEngagementStagesCreate)
+	if !ok {
+		return
+	}
+	var input struct {
+		Stages []engagement.StageInput `json:"stages"`
+	}
+	if !decodeEngagementStageBody(w, r, &input) {
+		return
+	}
+	stages, err := h.home.CreateStageConfiguration(r.Context(), principal, workspaceID, input.Stages, h.engagementStagesAudit(r))
+	if errors.Is(err, engagement.ErrInvalidInput) {
+		writeEngagementStageFields(w, r, "stage-invalid", "name", "Enter a valid name and kind, with at least one open stage.")
+		return
+	}
+	if err != nil {
+		h.engagementStageProblem(w, r, err)
+		return
+	}
+	items := make([]engagementStageJSON, 0, len(stages))
+	for _, stage := range stages {
+		items = append(items, engagementStageItem(stage))
+	}
+	writeJSON(w, http.StatusOK, engagementStageConfigurationResultJSON{Saved: true, Stages: items})
+}
+
+func (h *Handler) renameEngagementStage(w http.ResponseWriter, r *http.Request) {
+	stageID := engagement.ParseStageID(r.PathValue("stageId"))
+	if stageID == 0 {
+		writeProblem(w, http.StatusBadRequest, "invalid-stage", "The engagement stage selection is invalid.", requestID(r))
+		return
+	}
+	principal, workspaceID, ok := h.engagementStageMutation(w, r, permissionEngagementStagesUpdate)
+	if !ok {
+		return
+	}
+	var input struct {
+		Name string `json:"name"`
+	}
+	if !decodeEngagementStageBody(w, r, &input) {
+		return
+	}
+	stage, err := h.home.RenameStage(r.Context(), principal, workspaceID, stageID, input.Name, h.engagementStagesAudit(r))
+	if errors.Is(err, engagement.ErrInvalidInput) {
+		writeEngagementStageFields(w, r, "stage-invalid", "name", "Enter a stage name of 1 to 200 characters.")
+		return
+	}
+	if err != nil {
+		h.engagementStageProblem(w, r, err)
+		return
+	}
+	result := engagementStageResultJSON{Saved: true}
+	if stage.ID != 0 {
+		item := engagementStageItem(stage)
+		result.Stage = &item
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) setEngagementStageLabel(w http.ResponseWriter, r *http.Request) {

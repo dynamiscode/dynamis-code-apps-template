@@ -107,9 +107,11 @@ type clientDetailContextJSON struct {
 	TimelineHasMore     bool                         `json:"timelineHasMore"`
 	EngagementsEnabled  bool                         `json:"engagementsEnabled"`
 	Engagements         []clientDetailEngagementJSON `json:"engagements"`
-	HasOpenStage        bool                         `json:"hasOpenStage"`
-	CanCreateEngagement bool                         `json:"canCreateEngagement"`
-	CanReadStages       bool                         `json:"canReadStages"`
+	HasOpenStage          bool                         `json:"hasOpenStage"`
+	CanCreateEngagement   bool                         `json:"canCreateEngagement"`
+	CanReadStages         bool                         `json:"canReadStages"`
+	WorkItemLabelSingular string                       `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural   string                       `json:"workItemLabelPlural,omitempty"`
 }
 
 type clientDetailResultJSON struct {
@@ -249,6 +251,13 @@ func (h *Handler) buildClientDetail(w http.ResponseWriter, r *http.Request, sess
 		Client: detailClientJSON(client), TimelinePage: page,
 		CustomValues: []clientDetailValueJSON{}, Timeline: []clientDetailTimelineJSON{},
 		Engagements: []clientDetailEngagementJSON{},
+	}
+	if labels, labelErr := h.workItemLabels(ctx, principal, workspaceID); labelErr == nil {
+		result.WorkItemLabelSingular = labels.Singular
+		result.WorkItemLabelPlural = labels.Plural
+	} else if !errors.Is(labelErr, identity.ErrForbidden) {
+		writeProblem(w, http.StatusInternalServerError, "client-detail-failed", "Unable to load the client.", requestID(r))
+		return result, false
 	}
 	attributes := identity.ResourceAttributes{}
 	if client.CreatedByUserID != nil {

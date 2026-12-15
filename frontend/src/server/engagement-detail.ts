@@ -17,6 +17,7 @@ import type {
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
+import { applyWorkspaceTerms } from '../lib/workspace-terms'
 
 type Context = EngagementDetailContext
 type Problem = EngagementDetailValidationProblem
@@ -138,7 +139,8 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
     return new Response('Invalid request.', { status: 400, headers })
   }
   const es = 'locale' in submitted && submitted.locale === 'es'
-  const t = (en: string, spanish: string) => es ? spanish : en
+  let workItemLabels = { singular: '', plural: '' }
+  const t = (en: string, spanish: string) => applyWorkspaceTerms({ value: es ? spanish : en }, es ? 'es' : 'en', workItemLabels.singular, workItemLabels.plural).value
   let mutation: Mutation
   if (form.has('name')) mutation = { kind: 'name', body: { name: value('name') } }
   else if (form.has('notes')) mutation = { kind: 'notes', body: { notes: value('notes'), revision: submitted.revision } }
@@ -166,6 +168,14 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
     return new Response(null, { status: 303, headers: { Location: location.href, 'Cache-Control': 'private, no-store' } })
   }
   const problem = await readProblem(response) as Problem | undefined
+  let snapshot: Context | null = null
+  try {
+    const read = await fetchAuthed(auth, { path: path(workspaceId, engagementId), method: 'GET' })
+    if (read.ok) snapshot = await read.json()
+  } catch {
+    snapshot = null
+  }
+  if (snapshot) workItemLabels = { singular: snapshot.workItemLabelSingular ?? '', plural: snapshot.workItemLabelPlural ?? '' }
   const escape = (v: string) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
   const labels: Record<string, [string, string]> = {
     name: ['Name', 'Nombre'], notes: ['Notes', 'Notas'], stageId: ['Stage', 'Etapa'],
@@ -197,9 +207,7 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
   let retryContext = value('_context')
   let retryLabel = t('Retry', 'Volver a intentar')
   if (response.status === 409) {
-    const read = await fetchAuthed(auth, { path: path(workspaceId, engagementId), method: 'GET' })
-    if (read.ok) {
-      const snapshot: Context = await read.json()
+    if (snapshot) {
       const item = snapshot.engagement
       const entries: [string, string][] = mutation.kind === 'notes' ? [[t('Notes', 'Notas'), item.notes]] :
         mutation.kind === 'stage' ? [[t('Stage', 'Etapa'), snapshot.stages.find((stage) => stage.id === item.stageId)?.name ?? item.stageId]] :

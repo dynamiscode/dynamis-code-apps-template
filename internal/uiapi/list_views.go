@@ -151,26 +151,15 @@ func decodeListViewBody(w http.ResponseWriter, r *http.Request, target any) bool
 	return true
 }
 
-func (h *Handler) listViewState(r *http.Request, actor identity.Principal, workspace identity.WorkspaceID, listKey, query string) (listviews.State, error) {
+func listViewFilterQuery(query string) (string, error) {
 	values, err := url.ParseQuery(query)
 	if err != nil || len(query) > 2000 {
-		return listviews.State{}, listviews.ErrInvalidInput
+		return "", listviews.ErrInvalidInput
 	}
-	for _, excluded := range []string{"q", "search", "page", "limit", "archived", "part", "all"} {
-		if values.Has(excluded) {
-			return listviews.State{}, listviews.ErrInvalidInput
-		}
+	for _, key := range []string{"q", "search", "page", "limit", "sort", "order", "details", "client_q", "client_page"} {
+		values.Del(key)
 	}
-	defaults, err := h.listViewColumnDefaults(r.Context(), actor, workspace, listKey)
-	if err != nil {
-		return listviews.State{}, err
-	}
-	visible, err := h.listViewPrefs.Get(r.Context(), actor, workspace, listKey, defaults)
-	if err != nil {
-		return listviews.State{}, err
-	}
-	order, err := h.listViewPrefs.GetOrder(r.Context(), actor, workspace, listKey, defaults)
-	return listviews.State{Query: query, Visible: visible, Order: order}, err
+	return values.Encode(), nil
 }
 
 func (h *Handler) listViewForList(w http.ResponseWriter, r *http.Request, principal identity.Principal, workspaceID identity.WorkspaceID, listKey string) (listviews.View, bool) {
@@ -197,7 +186,17 @@ func (h *Handler) listViewsContext(w http.ResponseWriter, r *http.Request, princ
 		h.listViewProblem(w, r, err)
 		return
 	}
-	current, err := h.listViewState(r, principal, workspaceID, listKey, "")
+	defaults, err := h.listViewColumnDefaults(r.Context(), principal, workspaceID, listKey)
+	if err != nil {
+		h.listViewProblem(w, r, err)
+		return
+	}
+	visible, err := h.listViewPrefs.Get(r.Context(), principal, workspaceID, listKey, defaults)
+	if err != nil {
+		h.listViewProblem(w, r, err)
+		return
+	}
+	order, err := h.listViewPrefs.GetOrder(r.Context(), principal, workspaceID, listKey, defaults)
 	if err != nil {
 		h.listViewProblem(w, r, err)
 		return
@@ -207,16 +206,21 @@ func (h *Handler) listViewsContext(w http.ResponseWriter, r *http.Request, princ
 	_, deleteErr := h.identity.AuthorizePrincipal(r.Context(), principal, workspaceID, identity.Permission("shared_views:delete"))
 	items := make([]savedViewJSON, 0, len(views))
 	for _, view := range views {
+		query, err := listViewFilterQuery(view.State.Query)
+		if err != nil {
+			h.listViewProblem(w, r, err)
+			return
+		}
 		items = append(items, savedViewJSON{
 			ID: view.ID, Name: view.Name, Shared: view.Shared, Default: view.ID == defaultID,
 			Editable:  (!view.Shared && view.CreatedBy == principal.UserID) || (view.Shared && updateErr == nil),
 			Deletable: (!view.Shared && view.CreatedBy == principal.UserID) || (view.Shared && deleteErr == nil),
-			Query:     view.State.Query, Visible: view.State.Visible, Order: view.State.Order,
+			Query:     query,
 		})
 	}
 	writeJSON(w, status, listViewsContextJSON{
 		WorkspaceID: int64(workspaceID), ListKey: listKey, Views: items,
-		DefaultViewID: defaultID, CanShare: createErr == nil, Visible: current.Visible, Order: current.Order,
+		DefaultViewID: defaultID, CanShare: createErr == nil, Visible: visible, Order: order,
 	})
 }
 
@@ -237,15 +241,15 @@ func (h *Handler) createListViewUI(w http.ResponseWriter, r *http.Request) {
 	if !decodeListViewBody(w, r, &req) {
 		return
 	}
-	state, err := h.listViewState(r, principal, workspaceID, listKey, req.Query)
+	query, err := listViewFilterQuery(req.Query)
 	if err != nil {
 		h.listViewProblem(w, r, err)
 		return
 	}
-	if !h.validListViewQuery(w, r, principal, workspaceID, listKey, req.Query) {
+	if !h.validListViewQuery(w, r, principal, workspaceID, listKey, query) {
 		return
 	}
-	if _, err := h.listViews.Create(r.Context(), principal, workspaceID, listKey, req.Name, req.Shared, state); err != nil {
+	if _, err := h.listViews.Create(r.Context(), principal, workspaceID, listKey, req.Name, req.Shared, listviews.State{Query: query}); err != nil {
 		h.listViewProblem(w, r, err)
 		return
 	}
@@ -269,15 +273,15 @@ func (h *Handler) updateListViewUI(w http.ResponseWriter, r *http.Request) {
 	if req.Name != nil {
 		name = *req.Name
 	}
-	state, err := h.listViewState(r, principal, workspaceID, listKey, req.Query)
+	query, err := listViewFilterQuery(req.Query)
 	if err != nil {
 		h.listViewProblem(w, r, err)
 		return
 	}
-	if !h.validListViewQuery(w, r, principal, workspaceID, listKey, req.Query) {
+	if !h.validListViewQuery(w, r, principal, workspaceID, listKey, query) {
 		return
 	}
-	if err := h.listViews.Update(r.Context(), principal, workspaceID, current.ID, name, state); err != nil {
+	if err := h.listViews.Update(r.Context(), principal, workspaceID, current.ID, name, listviews.State{Query: query}); err != nil {
 		h.listViewProblem(w, r, err)
 		return
 	}
@@ -302,30 +306,13 @@ func (h *Handler) applyListViewUI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	defaults, err := h.listViewColumnDefaults(r.Context(), principal, workspaceID, listKey)
+	query, err := listViewFilterQuery(view.State.Query)
 	if err != nil {
 		h.listViewProblem(w, r, err)
 		return
 	}
-	order := make([]string, 0, len(view.State.Order))
-	for _, key := range view.State.Order {
-		if _, known := defaults[key]; known {
-			order = append(order, key)
-		}
-	}
-	if err := h.listViewPrefs.ApplyView(r.Context(), principal, workspaceID, listKey, view.State.Visible, order, defaults); err != nil {
-		h.listViewProblem(w, r, err)
-		return
-	}
-	query := view.State.Query
-	if req.Q != "" {
-		if query != "" {
-			query += "&"
-		}
-		query += "q=" + url.QueryEscape(req.Q)
-	}
 	writeJSON(w, http.StatusOK, savedViewStateJSON{
-		ID: view.ID, Name: view.Name, Query: query, Visible: view.State.Visible, Order: view.State.Order,
+		ID: view.ID, Name: view.Name, Query: query,
 	})
 }
 
