@@ -47,13 +47,15 @@ type dueActionMemberJSON struct {
 }
 
 type dueActionsContextJSON struct {
-	WorkspaceID int64                 `json:"workspaceId"`
-	Filter      string                `json:"filter"`
-	Owner       string                `json:"owner"`
-	Page        int                   `json:"page"`
-	HasMore     bool                  `json:"hasMore"`
-	Entries     []dueActionEntryJSON  `json:"entries"`
-	Members     []dueActionMemberJSON `json:"members"`
+	WorkspaceID           int64                 `json:"workspaceId"`
+	Filter                string                `json:"filter"`
+	Owner                 string                `json:"owner"`
+	Page                  int                   `json:"page"`
+	HasMore               bool                  `json:"hasMore"`
+	Entries               []dueActionEntryJSON  `json:"entries"`
+	Members               []dueActionMemberJSON `json:"members"`
+	WorkItemLabelSingular string                `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural   string                `json:"workItemLabelPlural,omitempty"`
 }
 
 type dueActionMutationRequest struct {
@@ -191,9 +193,17 @@ func (h *Handler) dueActionsContext(w http.ResponseWriter, r *http.Request) {
 			CanUpdate: h.home.AuthorizeClientEngagementUpdate(ctx, principal, workspaceID, item.ClientID, item.EngagementID) == nil,
 		})
 	}
+	labels := engagement.Labels{}
+	if loaded, labelErr := h.workItemLabels(ctx, principal, workspaceID); labelErr == nil {
+		labels = loaded
+	} else if !errors.Is(labelErr, identity.ErrForbidden) {
+		h.dueActionsProblem(w, r, labelErr)
+		return
+	}
 	writeJSON(w, http.StatusOK, dueActionsContextJSON{
 		WorkspaceID: int64(workspaceID), Filter: string(filter), Owner: owner,
 		Page: page, HasMore: items.HasMore, Entries: entries, Members: members,
+		WorkItemLabelSingular: labels.Singular, WorkItemLabelPlural: labels.Plural,
 	})
 }
 

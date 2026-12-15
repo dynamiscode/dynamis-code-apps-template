@@ -13,6 +13,7 @@ import { useFormDraft, clearStringDraft } from '../../../../lib/form-draft'
 import { goToLogin } from '../../../../lib/auth-redirects'
 import { Dialog } from '../../../../components/ui/dialog'
 import { formErrorClass, formFieldClass, formLabelClass } from '../../../../lib/table-classes'
+import type { CreatedClient } from '../../../../server/private-ui-types'
 
 // Same strings as clients/new.tsx (kept word for word in both locales),
 // plus the dialog-only close label.
@@ -50,12 +51,13 @@ type FieldErrors = { displayName?: string; email?: string }
 
 const rootApi = getRouteApi('__root__')
 
-export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated }: {
+export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, returnTo }: {
   open: boolean
   onClose: () => void
   workspaceId: number
   csrf: string
-  onCreated: () => void
+  onCreated: (client: CreatedClient) => void
+  returnTo?: string
 }) {
   const labels = useLabels(LABELS)
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
@@ -98,7 +100,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated }:
         if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
           if (draftKey) clearStringDraft(draftKey)
           form.reset()
-          onCreated()
+          onCreated(outcome.result.client)
           closeDialog()
           return
         }
@@ -116,7 +118,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated }:
             setFieldErrors,
             fieldErrorCodes: ['client-invalid'],
             fallback: labels.failure, setError,
-            on401: () => goToLogin(clientsPath),
+            on401: () => goToLogin(returnTo ?? clientsPath),
           })
         } else setError(labels.failure)
       } catch {

@@ -8,6 +8,7 @@ import type {
 } from './private-ui-types'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
+import { applyWorkspaceTerms } from '../lib/workspace-terms'
 
 export type NewEngagementLoadResult =
   | { status: 'ok'; context: NewEngagementContext; csrf: string | null }
@@ -113,7 +114,7 @@ export const handleNewEngagementPost = createServerOnlyFn(async (request: Reques
       if (response.status === 401) { clearSessionCookies(); return login() }
       if (response.ok) {
         const result: CreateNewEngagementResult = await response.json()
-        const destination = result.engagement.id ? `/workspaces/${workspaceId}/engagements/${encodeURIComponent(result.engagement.id)}` : `/workspaces/${workspaceId}`
+        const destination = result.engagement.id ? `/workspaces/${workspaceId}/engagements` : `/workspaces/${workspaceId}`
         return new Response(null, { status: 303, headers: { 'Cache-Control': 'private, no-store', Location: new URL(destination, publicOrigin).href } })
       }
       status = response.status
@@ -134,7 +135,8 @@ export const handleNewEngagementPost = createServerOnlyFn(async (request: Reques
     if (status === 200) status = 502
   }
   const es = field('locale') === 'es'
-  const t = (en: string, spanish: string) => es ? spanish : en
+  const locale = es ? 'es' : 'en'
+  const t = (en: string, spanish: string) => applyWorkspaceTerms({ value: es ? spanish : en }, locale, context?.workItemLabelSingular, context?.workItemLabelPlural).value
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
   const options = (items: { id: string; name: string }[], selected: string) => items.map((item) => `<option value="${escape(item.id)}"${item.id === selected ? ' selected' : ''}>${escape(item.name)}</option>`).join('')
   const clients = context?.clients ?? []

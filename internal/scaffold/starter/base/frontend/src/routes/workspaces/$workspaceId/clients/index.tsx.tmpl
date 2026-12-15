@@ -8,6 +8,8 @@ import { loadWorkspaceClients } from '../../../../server/clients'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ClientField, ListViewsContext } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { FilterPanel } from '../../../../components/FilterPanel'
+import { FilterActions, FilterCondition } from '../../../../components/FilterCondition'
 import { formatClientFilterDate } from '../../../../components/client-date'
 
 type Locale = 'en' | 'es'
@@ -33,14 +35,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
     archived: 'Archived',
     statusActive: 'Active',
     statusArchived: 'Archived',
-    statusAll: 'All',
-    archivedLegend: 'Archived',
+    statusAll: 'All records',
+    archivedLegend: 'Archive status',
     emptyTitle: 'Add your first client',
     emptyDescription: 'Clients hold your records with custom fields, filters, and saved views. Create one to get the list started.',
     noMatches: 'No clients match these filters.',
     noArchived: 'No archived clients.',
     clearFilters: 'Clear filters',
     clearSearch: 'Clear search',
+    filters: 'Filters',
+    addCondition: 'Add condition',
+    applyFilters: 'Apply filters',
+    cancelFilters: 'Cancel',
     addFilter: 'Add filter',
     configureFilter: 'Update field or operator',
     configureHelp: 'After changing the field or operator, update the controls before entering a value.',
@@ -90,14 +96,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
     archived: 'Archivados',
     statusActive: 'Activos',
     statusArchived: 'Archivados',
-    statusAll: 'Todas',
-    archivedLegend: 'Archivados',
+    statusAll: 'Todos los registros',
+    archivedLegend: 'Estado de archivo',
     emptyTitle: 'Agrega tu primer cliente',
     emptyDescription: 'Los clientes guardan tus registros con campos personalizados, filtros y vistas guardadas. Crea uno para empezar la lista.',
     noMatches: 'Ningún cliente coincide con estos filtros.',
     noArchived: 'No hay clientes archivados.',
     clearFilters: 'Borrar filtros',
     clearSearch: 'Borrar búsqueda',
+    filters: 'Filtros',
+    addCondition: 'Agregar condición',
+    applyFilters: 'Aplicar filtros',
+    cancelFilters: 'Cancelar',
     addFilter: 'Agregar filtro',
     configureFilter: 'Actualizar campo u operador',
     configureHelp: 'Después de cambiar el campo u operador, actualiza los controles antes de introducir un valor.',
@@ -185,6 +195,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
       const valueTo = (deps.filter_value_to ?? '').trim()
       const field = deps.filter_field ?? ''
       const op = deps.filter_op ?? ''
+      if (field === 'archiveStatus' && op === 'equals' && (value === 'active' || value === 'archived' || value === 'all')) {
+        throw redirect({ href: hrefFor(`/workspaces/${workspaceId}/clients`, deps, { archived: value, filter: (deps.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')), page: 1 }) })
+      }
       const timestamp = field === 'createdAt' || field === 'updatedAt'
       const from = timestamp && value ? `${value}T00:00:00Z` : value
       const to = timestamp && valueTo ? `${valueTo}T00:00:00Z` : valueTo
@@ -193,12 +206,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
         builderError = true
       } else {
         const filters = [...(deps.filter ?? []), `${field}:${op}:${filterValue}`]
-        const checked = await loadWorkspaceClients({ data: { workspaceId, ...deps, archived: undefined, page: 1, filters } }).catch((error: unknown) => {
+        const checked = await loadWorkspaceClients({ data: { workspaceId, ...deps, page: 1, filters } }).catch((error: unknown) => {
           if (error instanceof Error && error.message === 'The client list selection is invalid.') return null
           throw error
         })
         if (checked?.status === 'ok') {
-          throw redirect({ href: hrefFor(`/workspaces/${workspaceId}/clients`, deps, { filter: filters, archived: undefined, page: 1 }) })
+          throw redirect({ href: hrefFor(`/workspaces/${workspaceId}/clients`, deps, { filter: filters, page: 1 }) })
         }
         if (checked) return { page: checked, saved: null, builderError: false }
         builderError = true
@@ -220,6 +233,7 @@ type FilterFieldDef = {
 }
 
 function opsForKind(kind: string): string[] {
+  if (kind === 'archive') return ['equals']
   const ops = ['equals']
   if (kind === 'number' || kind === 'date') ops.push('before', 'after', 'between')
   else if (kind === 'text') ops.push('contains')
@@ -275,6 +289,19 @@ function WorkspaceClientsPage() {
   const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
   const [builderOp, setBuilderOp] = useState(search.filter_op ?? 'equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [addingCondition, setAddingCondition] = useState(false)
+  const [draftFilters, setDraftFilters] = useState<string[]>([])
+  const [draftArchived, setDraftArchived] = useState<'active' | 'archived' | 'all'>('active')
+  const changeFilterOpen = (open: boolean) => {
+    if (open) {
+      setDraftFilters((search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')))
+      setDraftArchived(data.status === 'ok' && (data.clients.archived === 'archived' || data.clients.archived === 'all') ? data.clients.archived : 'active')
+      setBuilderError(null)
+      setAddingCondition(false)
+    }
+    setFilterOpen(open)
+  }
   // SDK Selects are controlled from builder state; re-sync from search on navigation (the former DOM-ref sync).
   useEffect(() => {
     setBuilderField(search.filter_field ?? 'displayName')
@@ -315,8 +342,8 @@ function WorkspaceClientsPage() {
   const pageCount = limit > 0 ? Math.max(1, Math.ceil(context.total / limit)) : 1
   const isEmptyList = context.totalAll === 0
   const filters = context.filters
-  const hasFilters = filters.length > 0
   const archived = context.archived
+  const hasFilters = filters.length > 0 || archived !== 'active'
   const dateFormat = new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en-US', {
     dateStyle: 'medium',
   })
@@ -329,6 +356,7 @@ function WorkspaceClientsPage() {
 
   const builtinFields: FilterFieldDef[] = [
     { key: 'displayName', label: labels.displayName, kind: 'text', choices: [] },
+    { key: 'archiveStatus', label: labels.archivedLegend, kind: 'archive', choices: [] },
     { key: 'email', label: labels.email, kind: 'text', choices: [] },
     { key: 'phone', label: labels.phone, kind: 'text', choices: [] },
     { key: 'notes', label: labels.notes, kind: 'text', choices: [] },
@@ -406,7 +434,7 @@ function WorkspaceClientsPage() {
     ? shownColumns
     : [columnDefs[0]!, ...shownColumns]
 
-  function onAddFilter(event: FormEvent<HTMLFormElement>) {
+  function onAddFilter(event: FormEvent<HTMLFormElement>, apply = false) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const field = filterFields.find((item) => item.key === form.get('filter_field'))
@@ -417,6 +445,22 @@ function WorkspaceClientsPage() {
     }
     const value = String(form.get('filter_value') ?? '').trim()
     const valueTo = String(form.get('filter_value_to') ?? '').trim()
+    if (field.kind === 'archive') {
+      if (value !== 'active' && value !== 'archived' && value !== 'all') {
+        setBuilderError(labels.invalidFilter)
+        return
+      }
+      setBuilderError(null)
+      if (apply) {
+        const match = String(form.get('match') ?? '')
+        const params = buildParams(search, { filter: draftFilters, archived: value, page: 1, match: match === 'any' ? 'any' : undefined })
+        window.location.href = `${pagePath}?${params.toString()}`
+      } else {
+        setDraftArchived(value)
+        setAddingCondition(false)
+      }
+      return
+    }
     let filterValue = value
     if (op === 'between') {
       if (!value || !valueTo) {
@@ -432,13 +476,20 @@ function WorkspaceClientsPage() {
     if (filterValue && (field.key === 'createdAt' || field.key === 'updatedAt')) {
       filterValue = filterValue.split(',').map((date) => `${date}T00:00:00Z`).join(',')
     }
-    const next = [...(search.filter ?? []), `${field.key}:${op}:${filterValue}`]
+    const next = [...draftFilters, `${field.key}:${op}:${filterValue}`]
     if (next.length > 20) {
       setBuilderError(labels.value)
       return
     }
     setBuilderError(null)
-    window.location.href = hrefFor(pagePath, search, { filter: next, page: 1, archived: undefined })
+    if (apply) {
+      const match = String(form.get('match') ?? '')
+      const params = buildParams(search, { filter: next, archived: draftArchived, page: 1, match: match === 'any' ? 'any' : undefined })
+      window.location.href = `${pagePath}?${params.toString()}`
+      return
+    }
+    setDraftFilters(next)
+    setAddingCondition(false)
   }
 
   return (
@@ -446,28 +497,7 @@ function WorkspaceClientsPage() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-            <ListViewSwitcher
-              workspaceId={workspaceId}
-              listKey="clients"
-              csrf={data.csrf}
-              initialViews={saved?.status === 'ok' ? saved.views : null}
-              columnLabels={Object.fromEntries(columnDefs.map((column) => [column.key, column.label]))}
-              currentQuery={(() => {
-                const params = buildParams(search, {})
-                params.delete('q')
-                params.delete('page')
-                params.delete('limit')
-                params.delete('archived')
-                return params.toString()
-              })()}
-              currentQ={search.q}
-              canSave={archived === 'active'}
-              locale={locale}
-              onColumns={setColumns}
-              onApplied={(query) => {
-                window.location.href = `${pagePath}?${query || 'all=1'}`
-              {{"}}"}}
-            />
+
           {!isEmptyList && context.canCreate ? (
             <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`}>
               {labels.newClient}
@@ -480,7 +510,7 @@ function WorkspaceClientsPage() {
         <p className="text-sm opacity-80">{labels.readOnly}</p>
       ) : null}
 
-      {isEmptyList ? (
+      {isEmptyList && !hasFilters && !search.q ? (
         <section className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center">
           <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
           <p>{labels.emptyDescription}</p>
@@ -512,35 +542,11 @@ function WorkspaceClientsPage() {
                 <InputClear aria-label={labels.clearSearch} />
               </InputGroup>
             </div>
-            <div>
-              <span id="client-archived-label" className="block font-medium">
-                {labels.archivedLegend}
-              </span>
-              <div role="group" aria-labelledby="client-archived-label" className="mt-1 inline-flex flex-wrap gap-1">
-                {(
-                  [
-                    ['active', labels.statusActive],
-                    ['archived', labels.statusArchived],
-                    ['all', labels.statusAll],
-                  ] as const
-                ).map(([value, label]) => (
-                  <a
-                    key={value}
-                    className={buttonVariants({ variant: archived === value ? 'default' : 'outline', className: 'min-h-11' })}
-                    href={hrefFor(pagePath, search, { archived: value, page: 1, filter: search.filter?.filter((f) => !f.startsWith('archiveStatus:')) })}
-                    aria-current={archived === value ? 'true' : undefined}
-                  >
-                    {label}
-                    {value === 'archived' && context.archivedCount > 0 ? ` (${context.archivedCount})` : ''}
-                  </a>
-                ))}
-              </div>
-            </div>
             {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
             {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
             {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
             {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
-            {(search.filter ?? []).map((filter) => (
+            {(search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')).map((filter) => (
               <input key={filter} type="hidden" name="filter" value={filter} />
             ))}
             {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
@@ -559,8 +565,16 @@ function WorkspaceClientsPage() {
           {hasFilters ? (
             <div className="flex flex-col gap-3">
               <ul className="flex flex-wrap gap-2" aria-label={labels.addFilter}>
+                {archived !== 'active' ? (
+                  <li className="flex items-center gap-2">
+                    <span className="inline-flex items-center rounded-md border border-border px-2 py-3 text-xs font-medium gap-1">
+                      {labels.archivedLegend}: {archived === 'archived' ? labels.statusArchived : labels.statusAll}
+                      <a className="text-primary underline underline-offset-4" href={hrefFor(pagePath, search, { archived: undefined, filter: (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')), page: 1 })} aria-label={`${labels.removeFilter}: ${labels.archivedLegend}`}>×</a>
+                    </span>
+                  </li>
+                ) : null}
                 {filters.map((filter, index) => {
-                  const remaining = (search.filter ?? []).filter((_, i) => i !== index)
+                  const remaining = (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')).filter((_, i) => i !== index)
                   return (
                     <li key={`${filter.field}:${filter.op}:${filter.value}:${index}`} className="flex items-center gap-2">
                       <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium gap-1 py-3">
@@ -577,44 +591,55 @@ function WorkspaceClientsPage() {
                   )
                 })}
               </ul>
-              {filters.length > 1 ? (
-                <form method="get" action={pagePath} className="flex items-end gap-2">
-                  <div>
-                    <label htmlFor="client-match" className="block font-medium">
-                      {labels.operator}
-                    </label>
-                    <Select
-                      id="client-match"
-                      name="match"
-                      defaultValue={context.match}
-                      items={[{ value: 'all', label: labels.matchAll }, { value: 'any', label: labels.matchAny }]}
-                      className="mt-1 min-h-11"
-                    />
-                  </div>
-                  {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
-                  {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-                  {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
-                  {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
-                  {(search.filter ?? []).map((filter) => (
-                    <input key={filter} type="hidden" name="filter" value={filter} />
-                  ))}
-                  {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
-                  <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
-                    {labels.search}
-                  </button>
-                </form>
-              ) : null}
+
             </div>
           ) : null}
 
-          <form method="get" action={pagePath} onSubmit={onAddFilter} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+          <div className="flex flex-wrap items-end gap-2">
+          <FilterPanel count={filters.length + (archived !== 'active' ? 1 : 0)} labels={ {{"{"}} filters: labels.filters {{"}"}} } open={filterOpen} onOpenChange={changeFilterOpen}>
+          <form method="get" action={pagePath} onSubmit={(event) => {
+            const submitter = (event.nativeEvent as SubmitEvent).submitter
+            if (submitter instanceof HTMLButtonElement && submitter.value === 'add') onAddFilter(event)
+            else if (addingCondition) onAddFilter(event, true)
+          {{"}}"}} className="flex flex-col gap-4 p-4">
             {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
             {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
             {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
-            {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
-            {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
-            {(search.filter ?? []).map((filter, index) => <input key={index} type="hidden" name="filter" value={filter} />)}
+            <FilterCondition
+              field={labels.archivedLegend}
+              operator={labels.opEquals}
+              value={<Select aria-label={labels.archivedLegend} name="archived" value={draftArchived} onValueChange={(value) => {
+                if (value === 'active' || value === 'archived' || value === 'all') setDraftArchived(value)
+              {{"}}"}} items={[
+                { value: 'active', label: labels.statusActive {{"}"}},
+                { value: 'archived', label: labels.statusArchived {{"}"}},
+                { value: 'all', label: labels.statusAll {{"}"}},
+              ]} />}
+            />
+            {draftFilters.length <= 1 && search.match ? <input type="hidden" name="match" value={search.match} /> : null}
+            {draftFilters.map((filter, index) => <input key={index} type="hidden" name="filter" value={filter} />)}
             {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
+            {draftFilters.length > 0 ? (
+              <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
+                {draftFilters.map((raw, index) => {
+                  const [field, op, ...value] = raw.split(':')
+                  return <li key={index}><FilterCondition
+                    field={fieldLabel(field)}
+                    operator={opLabel(op)}
+                    value={filterValueLabel({ field, op, value: value.join(':') {{"}"}} )}
+                    removeLabel={`${labels.removeFilter}: ${fieldLabel(field)}`}
+                    onRemove={() => setDraftFilters((current) => current.filter((_, i) => i !== index))}
+                  /></li>
+                {{"}"}})}
+              </ul>
+            ) : null}
+            {draftFilters.length > 1 ? (
+              <div>
+                <label htmlFor="client-match" className="block font-medium">{labels.operator}</label>
+                <Select id="client-match" name="match" defaultValue={context.match} items={[{ value: 'all', label: labels.matchAll {{"}"}}, { value: 'any', label: labels.matchAny {{"}"}}]} className="mt-1 min-h-11" />
+              </div>
+            ) : null}
+            {addingCondition ? <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
             <noscript><p>{labels.configureHelp}</p></noscript>
             <div>
               <label htmlFor="filter-field" className="block font-medium">
@@ -652,7 +677,9 @@ function WorkspaceClientsPage() {
                 <label htmlFor="filter-value" className="block font-medium">
                   {labels.value}
                 </label>
-                {selectedField.kind === 'yes_no' && effectiveOp === 'equals' ? (
+                {selectedField.kind === 'archive' ? (
+                  <Select id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={draftArchived} items={[{ value: 'active', label: labels.statusActive }, { value: 'archived', label: labels.statusArchived }, { value: 'all', label: labels.statusAll }]} />
+                ) : selectedField.kind === 'yes_no' && effectiveOp === 'equals' ? (
                   <Select id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? 'true'} items={[{ value: 'true', label: labels.yes }, { value: 'false', label: labels.no }]} />
                 ) : selectedField.kind === 'single_choice' && effectiveOp === 'equals' ? (
                   <Select id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? selectedField.choices[0]?.value ?? ''} items={selectedField.choices.map((choice) => ({ value: choice.value, label: choice.label }))} />
@@ -683,15 +710,39 @@ function WorkspaceClientsPage() {
                 />
               </div>
             ) : null}
-            <button type="submit" name="filter_action" value="add" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
-              {labels.addFilter}
-            </button>
+
+            </div> : null}
+            <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 self-start' {{"}"}} )} onClick={() => { if (addingCondition) document.getElementById('client-add-condition')?.click(); else setAddingCondition(true) {{"}}"}}>{labels.addCondition}</button>
+            <button id="client-add-condition" type="submit" name="filter_action" value="add" hidden />
             {builderError || nativeBuilderError ? (
               <p role="alert" className="text-destructive">
                 {nativeBuilderError ? labels.invalidFilter : builderError}
               </p>
             ) : null}
+            <FilterActions applyLabel={labels.applyFilters} cancelLabel={labels.cancelFilters} onCancel={() => changeFilterOpen(false)} clearLabel={labels.clearFilters} onClear={() => { setDraftFilters([]); setDraftArchived('active'); setAddingCondition(false) {{"}}"}} />
           </form>
+          </FilterPanel>
+            <ListViewSwitcher
+              workspaceId={workspaceId}
+              listKey="clients"
+              csrf={data.csrf}
+              initialViews={saved?.status === 'ok' ? saved.views : null}
+              columnLabels={Object.fromEntries(columnDefs.map((column) => [column.key, column.label]))}
+              currentQuery={(() => {
+                const params = buildParams(search, {})
+                params.delete('q')
+                params.delete('page')
+                params.delete('limit')
+                return params.toString()
+              })()}
+              currentQ={search.q}
+              locale={locale}
+              onColumns={setColumns}
+              onApplied={(query) => {
+                window.location.href = `${pagePath}?${query || 'all=1'}`
+              {{"}}"}}
+            />
+          </div>
 
           {context.clients.length === 0 ? (
             context.total > 0 ? (
@@ -701,6 +752,10 @@ function WorkspaceClientsPage() {
                   {labels.firstPage}
                 </a>
               </p>
+            ) : archived === 'archived' && filters.length === 0 && !search.q ? (
+              <p role="status" className="text-sm opacity-80">
+                {labels.noArchived}
+              </p>
             ) : hasFilters || search.q ? (
               <div role="status" className="text-sm opacity-80">
                 <p>{labels.noMatches}</p>
@@ -708,10 +763,6 @@ function WorkspaceClientsPage() {
                   {labels.clearFilters}
                 </a>
               </div>
-            ) : archived === 'archived' ? (
-              <p role="status" className="text-sm opacity-80">
-                {labels.noArchived}
-              </p>
             ) : (
               <div className="flex flex-col items-center gap-4 px-4 text-center">
                 <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
@@ -803,7 +854,7 @@ function WorkspaceClientsPage() {
                 {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
                 {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
                 {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
-                {(search.filter ?? []).map((filter) => (
+                {(search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')).map((filter) => (
                   <input key={filter} type="hidden" name="filter" value={filter} />
                 ))}
                 <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>

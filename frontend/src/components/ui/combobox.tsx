@@ -77,6 +77,8 @@ type ComboboxProps = Omit<
   loadErrorMessage?: React.ReactNode
   /** Fires after the async loader sees the same query change. */
   onQueryChange?: SDKComboboxProps['onQueryChange']
+  /** Optional action rendered inside the popup after the list (e.g. New client). */
+  footer?: React.ReactNode
 }
 
 function flattenOptions(items: ListData | undefined): ComboboxOption[] {
@@ -156,6 +158,7 @@ function Combobox({
   loadingMessage,
   loadErrorMessage,
   onQueryChange,
+  footer,
   itemToLabel,
   ...props
 }: ComboboxProps) {
@@ -244,6 +247,7 @@ function Combobox({
         ) : null}
         {emptyMessage ? <ComboboxEmpty className="px-2 py-1.5 text-sm text-muted-foreground">{emptyMessage}</ComboboxEmpty> : null}
         <ComboboxList>{(state) => renderItems(state.items as ListData)}</ComboboxList>
+        {footer ? <div className="mt-1 border-t border-border pt-1">{footer}</div> : null}
       </ComboboxContent>
     </ComboboxPrimitive>
   )

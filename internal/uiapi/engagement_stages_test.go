@@ -2,6 +2,7 @@ package uiapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	appclients "example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -24,6 +26,9 @@ type engagementStagesFixture struct {
 	viewerSecret string
 	viewerCSRF   string
 	stages       []engagement.Stage // A, B, C open
+	auth         *identity.Service
+	db           *sql.DB
+	eng          *engagement.Service
 }
 
 func newEngagementStagesFixture(t *testing.T) engagementStagesFixture {
@@ -102,7 +107,7 @@ func newEngagementStagesFixture(t *testing.T) engagementStagesFixture {
 		handler: handler, withoutSvc: withoutSvc, owner: owner,
 		secret: session.Secret, csrf: session.CSRFSecret,
 		viewerSecret: viewerSession.Secret, viewerCSRF: viewerSession.CSRFSecret,
-		stages: stages,
+		stages: stages, auth: service, db: db, eng: eng,
 	}
 }
 
@@ -136,6 +141,7 @@ type engagementStageTestJSON struct {
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
 	Archived bool   `json:"archived"`
+	Count    *int   `json:"count"`
 }
 
 type engagementStagesTestContext struct {
@@ -346,5 +352,242 @@ func TestEngagementStages(t *testing.T) {
 	}
 	if !archived {
 		t.Fatalf("after archive A not archived: %+v", ownerCtx.Stages)
+	}
+}
+
+func stagePositionsByID(t *testing.T, db *sql.DB, workspaceID identity.WorkspaceID) map[engagement.StageID]int {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(), `SELECT id, position FROM engagement_stages WHERE workspace_id = ?`, workspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	positions := map[engagement.StageID]int{}
+	for rows.Next() {
+		var id int64
+		var position int
+		if err := rows.Scan(&id, &position); err != nil {
+			t.Fatal(err)
+		}
+		positions[engagement.StageID(id)] = position
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return positions
+}
+
+func TestEngagementStageBatchConfiguration(t *testing.T) {
+	f := newEngagementStagesFixture(t)
+	for _, stage := range f.stages {
+		rec := f.request(http.MethodPost, f.path("/"+stage.ID.String()+"/archive"), `{"confirm":true}`, f.secret, f.csrf)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("archive seed %s = %d (%s)", stage.Name, rec.Code, rec.Body.String())
+		}
+	}
+	archivedPositions := stagePositionsByID(t, f.db, f.owner.WorkspaceID)
+	body := func(stages []map[string]string) string {
+		raw, err := json.Marshal(map[string]any{"stages": stages})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	validStages := []map[string]string{
+		{"name": "Open A", "kind": "open"},
+		{"name": "Open B", "kind": "open"},
+		{"name": "Won C", "kind": "won"},
+	}
+	if rec := f.request(http.MethodPost, f.path("/batch"), body(validStages), f.viewerSecret, f.viewerCSRF); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer batch = %d, want 403 (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := f.request(http.MethodPost, f.path("/batch"), body(validStages), f.secret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("batch without CSRF = %d, want 403", rec.Code)
+	}
+	invalidBodies := []string{
+		`{"stages":[]}`,
+		`{"stages":[{"name":"Won only","kind":"won"}]}`,
+		body([]map[string]string{{"name": "Bad kind", "kind": "other"}}),
+		body([]map[string]string{{"name": "   ", "kind": "open"}}),
+		body([]map[string]string{{"name": strings.Repeat("界", 201), "kind": "open"}}),
+	}
+	for _, invalid := range invalidBodies {
+		rec := f.request(http.MethodPost, f.path("/batch"), invalid, f.secret, f.csrf)
+		if rec.Code != http.StatusUnprocessableEntity || stageProblemCode(t, rec) != "stage-invalid" {
+			t.Fatalf("invalid batch %s = %d (%s), want 422 stage-invalid", invalid, rec.Code, rec.Body.String())
+		}
+	}
+	validBody := body(validStages)
+	rec := f.request(http.MethodPost, f.path("/batch"), validBody, f.secret, f.csrf)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("owner batch = %d (%s)", rec.Code, rec.Body.String())
+	}
+	var result struct {
+		Saved  bool                      `json:"saved"`
+		Stages []engagementStageTestJSON `json:"stages"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.Saved || len(result.Stages) != len(validStages) {
+		t.Fatalf("batch result = %+v, want saved 3 stages", result)
+	}
+	for i, stage := range result.Stages {
+		if stage.ID == "" || stage.Name != validStages[i]["name"] || stage.Kind != validStages[i]["kind"] || stage.Archived || stage.Count != nil {
+			t.Fatalf("batch stage[%d] = %+v, want active without count", i, stage)
+		}
+	}
+	stagesContext := f.getContext(t, f.secret)
+	if len(stagesContext.Stages) != 6 || strings.Contains(stagesContext.Snapshot, `"count"`) {
+		t.Fatalf("context after batch = %+v, snapshot = %s", stagesContext.Stages, stagesContext.Snapshot)
+	}
+	for i, stage := range stagesContext.Stages {
+		if stage.Count == nil {
+			t.Fatalf("context stage[%d] = %+v, want count present", i, stage)
+		}
+	}
+	for stageID, position := range archivedPositions {
+		if got := stagePositionsByID(t, f.db, f.owner.WorkspaceID)[stageID]; got != position {
+			t.Fatalf("archived stage %s position = %d, want %d", stageID, got, position)
+		}
+	}
+	retried := f.request(http.MethodPost, f.path("/batch"), validBody, f.secret, f.csrf)
+	if retried.Code != http.StatusOK {
+		t.Fatalf("retry batch = %d (%s)", retried.Code, retried.Body.String())
+	}
+	var retryResult struct {
+		Saved  bool                      `json:"saved"`
+		Stages []engagementStageTestJSON `json:"stages"`
+	}
+	if err := json.NewDecoder(retried.Body).Decode(&retryResult); err != nil {
+		t.Fatal(err)
+	}
+	for i := range result.Stages {
+		if retryResult.Stages[i].ID != result.Stages[i].ID || retryResult.Stages[i].Name != result.Stages[i].Name {
+			t.Fatalf("retry stage[%d] = %+v, want %+v", i, retryResult.Stages[i], result.Stages[i])
+		}
+	}
+	for _, stale := range []string{
+		body([]map[string]string{{"name": "Open B", "kind": "open"}, {"name": "Open A", "kind": "open"}, {"name": "Won C", "kind": "won"}}),
+		body([]map[string]string{{"name": "Open A", "kind": "open"}, {"name": "Open B", "kind": "open"}, {"name": "Won C", "kind": "open"}}),
+	} {
+		staleRec := f.request(http.MethodPost, f.path("/batch"), stale, f.secret, f.csrf)
+		if staleRec.Code != http.StatusConflict || stageProblemCode(t, staleRec) != "engagement-stages-stale" {
+			t.Fatalf("stale batch %s = %d (%s), want 409 engagement-stages-stale", stale, staleRec.Code, staleRec.Body.String())
+		}
+	}
+	var auditCount int
+	if err := f.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type = 'engagement_stage.created'`, f.owner.WorkspaceID).Scan(&auditCount); err != nil || auditCount != 6 {
+		t.Fatalf("stage created audits = %d, %v, want 6", auditCount, err)
+	}
+	if got := len(stagePositionsByID(t, f.db, f.owner.WorkspaceID)); got != 6 {
+		t.Fatalf("stage row count = %d, want 6", got)
+	}
+}
+
+func TestEngagementStageRename(t *testing.T) {
+	f := newEngagementStagesFixture(t)
+	a, b := f.stages[0], f.stages[1]
+	body := func(name string) string {
+		raw, err := json.Marshal(map[string]string{"name": name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	if rec := f.request(http.MethodPost, f.path("/"+b.ID.String()+"/rename"), body("Denied"), f.viewerSecret, f.viewerCSRF); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer rename = %d, want 403 (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := f.request(http.MethodPost, f.path("/"+b.ID.String()+"/rename"), body("No CSRF"), f.secret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("rename without CSRF = %d, want 403", rec.Code)
+	}
+	for _, invalid := range []string{"", "   ", strings.Repeat("界", 201)} {
+		rec := f.request(http.MethodPost, f.path("/"+b.ID.String()+"/rename"), body(invalid), f.secret, f.csrf)
+		if rec.Code != http.StatusUnprocessableEntity || stageProblemCode(t, rec) != "stage-invalid" {
+			t.Fatalf("invalid rename %q = %d (%s), want 422 stage-invalid", invalid, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := f.request(http.MethodPost, f.path("/not-a-stage/rename"), body("Bad id"), f.secret, f.csrf); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid stage id rename = %d, want 400 (%s)", rec.Code, rec.Body.String())
+	}
+	rec := f.request(http.MethodPost, f.path("/"+b.ID.String()+"/rename"), body("Qualified"), f.secret, f.csrf)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("owner rename = %d (%s)", rec.Code, rec.Body.String())
+	}
+	var result struct {
+		Saved bool                     `json:"saved"`
+		Stage *engagementStageTestJSON `json:"stage"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.Saved || result.Stage == nil || result.Stage.ID != b.ID.String() || result.Stage.Name != "Qualified" || result.Stage.Kind != "open" || result.Stage.Archived {
+		t.Fatalf("rename result = %+v, want saved active Qualified", result)
+	}
+	stagesContext := f.getContext(t, f.secret)
+	for _, stage := range stagesContext.Stages {
+		if stage.ID == b.ID.String() && stage.Name != "Qualified" {
+			t.Fatalf("context stage after rename = %+v", stage)
+		}
+		if stage.ID == a.ID.String() && stage.Name != a.Name {
+			t.Fatalf("other stage changed by rename: %+v", stage)
+		}
+	}
+	var auditCount int
+	if err := f.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type = 'engagement_stage.renamed'`, f.owner.WorkspaceID).Scan(&auditCount); err != nil || auditCount != 1 {
+		t.Fatalf("rename audits = %d, %v, want 1", auditCount, err)
+	}
+	if rec := f.request(http.MethodPost, f.path("/"+a.ID.String()+"/archive"), `{"confirm":true}`, f.secret, f.csrf); rec.Code != http.StatusOK {
+		t.Fatalf("archive before rename = %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = f.request(http.MethodPost, f.path("/"+a.ID.String()+"/rename"), body("Archived rename"), f.secret, f.csrf)
+	if rec.Code != http.StatusConflict || stageProblemCode(t, rec) != "engagement-stages-stale" {
+		t.Fatalf("archived rename = %d (%s), want 409 engagement-stages-stale", rec.Code, rec.Body.String())
+	}
+	stagesContext = f.getContext(t, f.secret)
+	for _, stage := range stagesContext.Stages {
+		if stage.ID == a.ID.String() && (stage.Name != a.Name || !stage.Archived) {
+			t.Fatalf("archived stage after rejected rename = %+v", stage)
+		}
+	}
+	if err := f.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type = 'engagement_stage.renamed'`, f.owner.WorkspaceID).Scan(&auditCount); err != nil || auditCount != 1 {
+		t.Fatalf("rename audits after archive rename = %d, %v, want 1", auditCount, err)
+	}
+}
+
+func TestEngagementStageContextCounts(t *testing.T) {
+	f := newEngagementStagesFixture(t)
+	before := f.getContext(t, f.secret)
+	ownerActor, err := f.auth.Authorize(context.Background(), f.owner.UserID, f.owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := appclients.NewService(f.db, config.SQLite, f.auth, 50).Create(context.Background(), ownerActor, f.owner.WorkspaceID, appclients.Input{DisplayName: "Count client"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.eng.Create(context.Background(), ownerActor, f.owner.WorkspaceID, engagement.Input{Name: "Counted", ClientID: client.ID, StageID: f.stages[1].ID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	after := f.getContext(t, f.secret)
+	if before.Snapshot != after.Snapshot {
+		t.Fatalf("counts changed snapshot: before %s after %s", before.Snapshot, after.Snapshot)
+	}
+	for _, stage := range after.Stages {
+		if stage.Count == nil {
+			t.Fatalf("owner context stage = %+v, want count", stage)
+		}
+		if stage.ID == f.stages[1].ID.String() && *stage.Count != 1 {
+			t.Fatalf("counted stage = %+v, want count 1", stage)
+		}
+		if stage.ID != f.stages[1].ID.String() && *stage.Count != 0 {
+			t.Fatalf("uncounted stage = %+v, want count 0", stage)
+		}
+	}
+	viewer := f.getContext(t, f.viewerSecret)
+	for _, stage := range viewer.Stages {
+		if stage.Count == nil || *stage.Count != 0 {
+			t.Fatalf("viewer stage = %+v, want present zero count", stage)
+		}
 	}
 }

@@ -741,6 +741,22 @@ export interface paths {
         patch: operations["updateWorkspaceGeneralNotificationPreference"];
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/general/terminology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceGeneralTerminology"];
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/email": {
         parameters: {
             query?: never;
@@ -2597,6 +2613,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/engagement-stages/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createEngagementStageConfiguration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/engagement-stages/label": {
         parameters: {
             query?: never;
@@ -2639,6 +2671,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["archiveEngagementStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/engagement-stages/{stageId}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["renameEngagementStage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3813,10 +3861,17 @@ export interface components {
             canManage: boolean;
             catalogEnabled: boolean;
             notificationPreferences: components["schemas"]["NotificationPreference"][];
+            workItemLabelsAvailable?: boolean;
+            workItemLabelSingular?: string;
+            workItemLabelPlural?: string;
         };
         UpdateWorkspaceGeneralSettingsRequest: {
             /** @enum {string} */
             locale: "" | "en" | "es";
+        };
+        UpdateWorkspaceTerminologyRequest: {
+            singularLabel: string;
+            pluralLabel: string;
         };
         WorkspaceEmailSettings: {
             workspaceId: number;
@@ -5424,10 +5479,12 @@ export interface components {
             /** @enum {string} */
             kind: "open" | "won" | "lost";
             archived: boolean;
+            count?: number;
         };
         EngagementStagesContext: {
             workspaceId: number;
             label: string;
+            labelPlural?: string;
             canCreate: boolean;
             canUpdate: boolean;
             canArchive: boolean;
@@ -5443,6 +5500,21 @@ export interface components {
         EngagementStageResult: {
             stage?: components["schemas"]["EngagementStageItem"] | null;
             saved: boolean;
+        };
+        EngagementStageConfigurationStage: {
+            name: string;
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+        };
+        CreateEngagementStageConfigurationRequest: {
+            stages: components["schemas"]["EngagementStageConfigurationStage"][];
+        };
+        EngagementStageConfigurationResult: {
+            saved: boolean;
+            stages: components["schemas"]["EngagementStageItem"][];
+        };
+        RenameEngagementStageRequest: {
+            name: string;
         };
         SetEngagementStageLabelRequest: {
             label: string;
@@ -5573,6 +5645,9 @@ export interface components {
             canCreate: boolean;
             canReadStages: boolean;
             selectable: boolean;
+            canManageLabel?: boolean;
+            workItemLabelSingular?: string;
+            workItemLabelPlural?: string;
         };
         BulkMoveEngagementsRequest: {
             engagementIds: string[];
@@ -5640,6 +5715,8 @@ export interface components {
             hasOpenStage: boolean;
             canCreateEngagement: boolean;
             canReadStages: boolean;
+            workItemLabelSingular?: string;
+            workItemLabelPlural?: string;
         };
         ClientDetailResult: {
             client: components["schemas"]["ClientDetailClient"];
@@ -5746,6 +5823,8 @@ export interface components {
             total: number;
             page: number;
             search: string;
+            workItemLabelSingular?: string;
+            workItemLabelPlural?: string;
         };
         CreatedEngagement: {
             id: string;
@@ -5799,6 +5878,8 @@ export interface components {
             kind: string;
             columns: components["schemas"]["EngagementBoardColumn"][];
             moveTargets: components["schemas"]["EngagementBoardStage"][];
+            workItemLabelSingular?: string;
+            workItemLabelPlural?: string;
         };
         EngagementBoardMoveRequest: {
             engagementId: string;
@@ -5879,6 +5960,8 @@ export interface components {
             agreementFilesAvailable: boolean;
             agreementFilesPage: number;
             agreementFilesTotal: number;
+            workItemLabelSingular?: string;
+            workItemLabelPlural?: string;
         };
         EngagementDetailResult: {
             engagementId: string;
@@ -6024,6 +6107,8 @@ export interface components {
             hasMore: boolean;
             entries: components["schemas"]["DueActionEntry"][];
             members: components["schemas"]["DueActionMember"][];
+            workItemLabelSingular?: string;
+            workItemLabelPlural?: string;
         };
         DueActionMutationRequest: {
             engagementId: string;
@@ -7588,6 +7673,41 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceGeneralTerminology: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceTerminologyRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated workspace general settings facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
@@ -11885,6 +12005,50 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    createEngagementStageConfiguration: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEngagementStageConfigurationRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement stage configuration saved or retry matched */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementStageConfigurationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Invalid stage configuration */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementStageValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
     setEngagementStageLabel: {
         parameters: {
             query?: never;
@@ -11994,6 +12158,51 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    renameEngagementStage: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                stageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameEngagementStageRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement stage renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementStageResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Invalid stage name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementStageValidationProblem"];
+                };
+            };
             500: components["responses"]["Problem"];
         };
     };

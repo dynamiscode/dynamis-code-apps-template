@@ -86,14 +86,29 @@ func TestWorkspaceLabel(t *testing.T) {
 			t.Fatalf("%s changed label: %q %v", role, got, err)
 		}
 	}
+	if err := svc.SetLabels(ctx, owner, boot.WorkspaceID, "Matter", "Matters", identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.Labels(ctx, owner, boot.WorkspaceID); err != nil || got.Singular != "Matter" || got.Plural != "Matters" {
+		t.Fatalf("labels: %+v %v", got, err)
+	}
+	if err := svc.SetLabel(ctx, owner, boot.WorkspaceID, "Case", identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.Labels(ctx, owner, boot.WorkspaceID); err != nil || got.Singular != "Case" || got.Plural != "Matters" {
+		t.Fatalf("singular update preserves plural: %+v %v", got, err)
+	}
+	if err := svc.SetLabels(ctx, owner, boot.WorkspaceID, "Deal", "", identity.AuditContext{}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("one empty label: %v", err)
+	}
 	if err := svc.SetLabel(ctx, owner, boot.WorkspaceID, "", identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := svc.Label(ctx, owner, boot.WorkspaceID); err != nil || got != "" {
-		t.Fatalf("reset: %q %v", got, err)
+	if got, err := svc.Labels(ctx, owner, boot.WorkspaceID); err != nil || got.Singular != "" || got.Plural != "" {
+		t.Fatalf("reset: %+v %v", got, err)
 	}
 	var count int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type = 'engagement_label.updated'`, boot.WorkspaceID).Scan(&count); err != nil || count != 3 {
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type = 'engagement_label.updated'`, boot.WorkspaceID).Scan(&count); err != nil || count != 5 {
 		t.Fatalf("audit: %d %v", count, err)
 	}
 }

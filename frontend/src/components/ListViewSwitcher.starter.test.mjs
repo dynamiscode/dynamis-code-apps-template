@@ -9,7 +9,7 @@ const frontend = fileURLToPath(new URL('../../', import.meta.url))
 const component = fileURLToPath(new URL('../../../internal/scaffold/starter/base/frontend/src/components/ListViewSwitcher.tsx', import.meta.url))
 
 // Mount the actual starter component, replacing only its server transport.
-test('starter applies saved columns and Escape restores focus to each panel trigger', async () => {
+test('starter applies filters without changing columns, sorting or search and Escape restores focus', async () => {
   const server = await createServer({
     configFile: false,
     root: frontend,
@@ -24,7 +24,8 @@ test('starter applies saved columns and Escape restores focus to each panel trig
         }
       },
       load(id) {
-        if (id === '\0list-view-transport') return `export async function mutateWorkspaceListView() { return { status: 'applied', applied: { query: 'sort=name', visible: { name: false, id: true, removed: true }, order: ['id', 'removed', 'name'] } } }`
+        if (id === '\0list-view-transport') return `export function savedFilterQuery(query) { const params = new URLSearchParams(query); for (const key of ['sort', 'order', 'q', 'page', 'limit', 'all', '_defaultView']) params.delete(key); return params.toString() }
+export async function mutateWorkspaceListView() { return { status: 'applied', applied: { query: 'mime=image%2Fpng&sort=name&order=asc', visible: { name: false, id: true, removed: true }, order: ['id', 'removed', 'name'] } } }`
       },
       configureServer(vite) {
         vite.middlewares.use('/starter-test', (_req, res) => {
@@ -41,12 +42,12 @@ test('starter applies saved columns and Escape restores focus to each panel trig
         return `import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ListViewSwitcher } from ${JSON.stringify(`/@fs${component}`)}
-const initialViews = { views: [{ id: 1, name: 'Saved', query: 'sort=name' }], visible: { name: true, id: false }, order: ['name', 'id'], canShare: false }
+const initialViews = { views: [{ id: 1, name: 'Saved', query: 'mime=image%2Fpng&sort=name&order=asc' }], visible: { name: true, id: false }, order: ['name', 'id'], canShare: false }
 function App() {
   const [columns, setColumns] = useState(null)
   const [query, setQuery] = useState('')
   return React.createElement(React.Fragment, null,
-    React.createElement(ListViewSwitcher, { workspaceId: 1, listKey: 'files', csrf: 'test', initialViews, columnLabels: { name: 'Name', id: 'ID' }, currentQuery: '', onApplied: setQuery, onColumns: setColumns }),
+    React.createElement(ListViewSwitcher, { workspaceId: 1, listKey: 'files', csrf: 'test', initialViews, columnLabels: { name: 'Name', id: 'ID' }, currentQuery: 'mime=text%2Fplain&sort=date&order=desc', currentQ: 'receipt', onApplied: setQuery, onColumns: setColumns }),
     React.createElement('output', { id: 'query' }, query),
     React.createElement('output', { id: 'columns' }, JSON.stringify(columns)))
 }
@@ -67,11 +68,12 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     }
     await browser.evaluate(`document.querySelector('.saved-views-enhanced > button').click()`)
     await browser.evaluate(`Array.from(document.querySelectorAll('.saved-views-enhanced button')).find(button => button.textContent.trim() === 'Saved').click()`)
-    await browser.waitForExpr(`document.querySelector('#query').textContent === 'sort=name'`, 'applied query')
-    await browser.waitForExpr(`document.querySelector('#columns').textContent.includes('"name":false')`, 'applied columns')
+    await browser.waitForExpr(`document.querySelector('#query').textContent === 'mime=image%2Fpng&sort=date&order=desc&q=receipt'`, 'applied query')
     assert.deepEqual(JSON.parse(await browser.evaluate(`document.querySelector('#columns').textContent`)), {
-      visible: { name: false, id: true }, order: ['id', 'name'],
+      visible: { name: true, id: false }, order: ['name', 'id'],
     })
+    await browser.evaluate(`Array.from(document.querySelectorAll('.saved-views-enhanced button')).find(button => button.textContent.trim().startsWith('All')).click()`)
+    await browser.waitForExpr(`document.querySelector('#query').textContent === 'sort=date&order=desc&q=receipt&all=1'`, 'cleared filters')
     await browser.evaluate(`document.querySelector('.saved-views-enhanced button[aria-controls="list-view-columns"]').click()`)
     await browser.evaluate(`document.querySelector('#list-view-columns input').focus()`)
     await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })

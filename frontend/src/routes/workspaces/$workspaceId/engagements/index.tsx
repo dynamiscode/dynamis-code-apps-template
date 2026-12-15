@@ -1,14 +1,20 @@
 import { Badge } from '../../../../components/ui/badge'
 import { FilterPanel } from '../../../../components/FilterPanel'
+import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../../components/FilterCondition'
 import { Checkbox } from '../../../../components/ui/checkbox'
-import { Select } from '../../../../components/ui/select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input, InputClear, InputGroup } from '../../../../components/ui/input'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { SelectField, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { Dialog } from '../../../../components/ui/dialog'
+import { newEngagementOptions } from '../../../../server/engagement-new'
+import { goToLogin } from '../../../../lib/auth-redirects'
+import { NewEngagementContent } from './new'
+import { StageSetup } from './-stage-setup'
+import { StageEditorNotice } from '../../../../components/stage-editor'
 import {
   columnFilteringFeature,
   globalFilteringFeature,
@@ -22,7 +28,8 @@ import {
   type RowSelectionState,
 } from '@tanstack/react-table'
 import { useServerTable } from '../../../../lib/server-table'
-import { withCommonLabels, useLabels } from '../../../../lib/locale'
+import { withCommonLabels, useLabels, useLocale } from '../../../../lib/locale'
+import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
 import {headingPageClass, MUTED_TEXT, bulkBarPillClass, stickyTableHeadClass, pageStackClass, toolbarRowClass} from '../../../../lib/table-classes'
@@ -57,6 +64,13 @@ const LABELS = withCommonLabels({
   filters: 'Filters',
   filter: 'Filter',
   apply: 'Apply',
+  cancel: 'Cancel',
+  addCondition: 'Add condition',
+  field: 'Field',
+  operator: 'Operator',
+  is: 'is',
+  value: 'Value',
+  removeCondition: 'Remove condition',
   stage: 'Stage',
   assignee: 'Assignee',
   all: 'All',
@@ -65,9 +79,16 @@ const LABELS = withCommonLabels({
   name: 'Name',
   client: 'Client',
   create: 'Create engagement',
+  close: 'Close',
+  loading: 'Loading…',
+  loadFailed: 'Unable to load the form. Try again.',
+  retry: 'Try again',
   manageStages: 'Manage stages',
+  addOpenStage: 'Add an open stage',
+  addOpenStageBody: 'Engagements need an active Open stage. Add one in Manage stages.',
   emptyTitle: 'No engagements yet',
-  emptyDescription: 'Create an engagement to track work for a client.',
+  emptyDescription: 'Create engagements to track work for a client.',
+  terminologyLink: 'Prefer another word for engagements? Change terminology',
   noMatches: 'No engagements match these filters.',
   rowsPastEnd: 'This page is empty. {total} rows match in total.',
   firstPage: 'First page',
@@ -116,6 +137,13 @@ const LABELS = withCommonLabels({
   filters: 'Filtros',
   filter: 'Filtrar',
   apply: 'Aplicar',
+  cancel: 'Cancelar',
+  addCondition: 'Agregar condición',
+  field: 'Campo',
+  operator: 'Operador',
+  is: 'es',
+  value: 'Valor',
+  removeCondition: 'Quitar condición',
   stage: 'Etapa',
   assignee: 'Asignado a',
   all: 'Todas',
@@ -124,9 +152,16 @@ const LABELS = withCommonLabels({
   name: 'Nombre',
   client: 'Cliente',
   create: 'Crear gestión',
+  close: 'Cerrar',
+  loading: 'Cargando…',
+  loadFailed: 'No se pudo cargar el formulario. Vuelve a intentarlo.',
+  retry: 'Volver a intentar',
   manageStages: 'Gestionar etapas',
+  addOpenStage: 'Añadir una etapa abierta',
+  addOpenStageBody: 'Las gestiones necesitan una etapa abierta activa. Añade una en Gestionar etapas.',
   emptyTitle: 'Aún no hay gestiones',
-  emptyDescription: 'Crea una gestión para dar seguimiento al trabajo de un cliente.',
+  emptyDescription: 'Crea gestiones para dar seguimiento al trabajo de un cliente.',
+  terminologyLink: '¿Prefieres otra palabra para las gestiones? Cambia la terminología',
   noMatches: 'No hay gestiones que coincidan con estos filtros.',
   rowsPastEnd: 'Esta página está vacía. Coinciden {total} filas en total.',
   firstPage: 'Primera página',
@@ -273,6 +308,40 @@ const engagementsTableFeatures = tableFeatures({
 })
 type EngagementsTableFeatures = typeof engagementsTableFeatures
 
+function NewEngagementDialog({ workspaceId, onClose, onCreated }: {
+  workspaceId: number
+  onClose: () => void
+  onCreated: () => void
+}) {
+  const labels = useLabels(LABELS)
+  const [busy, setBusy] = useState(false)
+  const query = useQuery({ ...newEngagementOptions({ workspaceId }), retry: false })
+  useEffect(() => {
+    if (query.data?.status === 'signed-out') goToLogin(`/workspaces/${workspaceId}/engagements/new`)
+  }, [query.data, workspaceId])
+
+  return (
+    <Dialog open onClose={onClose} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
+      {query.isPending ? <p role="status">{labels.loading}</p> : query.isError ? (
+        <div role="alert">
+          <p>{labels.loadFailed}</p>
+          <Button type="button" variant="outline" onClick={() => void query.refetch()}>{labels.retry}</Button>
+        </div>
+      ) : query.data.status === 'ok' ? (
+        <NewEngagementContent
+          workspaceIdNum={workspaceId}
+          loaderData={query.data}
+          params={{ workspaceId: String(workspaceId) }}
+          search={{}}
+          onClose={onClose}
+          onCreated={onCreated}
+          onBusyChange={setBusy}
+        />
+      ) : query.data.status === 'denied' ? <p role="alert">{labels.deniedBody}</p> : null}
+    </Dialog>
+  )
+}
+
 function WorkspaceEngagementsPage() {
   const search: EngagementsSearch = Route.useSearch()
   const { workspaceId } = Route.useParams()
@@ -296,16 +365,28 @@ function WorkspaceEngagementsContent() {
   )
   usePageRecovery(search.page, data.status === 'ok' ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
   const queryClient = useQueryClient()
-  const labels = useLabels(LABELS)
+  const rawLabels = useLabels(LABELS)
+  const locale = useLocale()
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [moveError, setMoveError] = useState<string | null>(null)
   const [moveSuccess, setMoveSuccess] = useState<string | null>(null)
   const [moving, setMoving] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [setupSaved, setSetupSaved] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [filterFields, setFilterFields] = useState<('stage' | 'assignee')[]>([])
+  const [filterValues, setFilterValues] = useState({ stage: '', assignee: '' })
+  const openCreate = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    setCreateOpen(true)
+  }
   // Panel defaults open so SSR/no-JS render keeps the stage fields visible
   // exactly as before; the Edit toggle only collapses/re-expands them.
   const [bulkEditOpen, setBulkEditOpen] = useState(true)
   const navigate = Route.useNavigate()
   const okContext = data.status === 'ok' ? data.context : null
+  const labels = applyWorkspaceTerms(rawLabels, locale, okContext?.workItemLabelSingular, okContext?.workItemLabelPlural)
   const eligibleRows = okContext?.selectable ? okContext.engagements.filter((item) => item.canUpdate) : []
   const selectedIds = eligibleRows.filter((item) => rowSelection[item.id]).map((item) => item.id)
   useEffect(() => {
@@ -489,7 +570,10 @@ function WorkspaceEngagementsContent() {
   const isEmptyList = context.totalAll === 0
   const hasFilters = Boolean(search.q || search.stage || search.assignee)
   const movable = eligibleRows
-  const openStages = context.stages.filter((s) => !s.archived)
+  const activeStages = context.stages.filter((s) => !s.archived)
+  const openStages = activeStages.filter((s) => s.kind === 'open')
+  const needsOpenStage = openStages.length === 0
+  const showSetup = activeStages.length === 0 || (setupSaved && openStages.length > 0)
   // Facets: Go degrades stages/members to empty lists (never an error)
   // without the matching read permission, so an empty list means no facet UI.
   // Counts are exclude-self: each dimension ignores only its own filter
@@ -497,7 +581,17 @@ function WorkspaceEngagementsContent() {
   // reflect every other active filter. Absent dimension = values-only labels.
   const hasStageFacet = context.stages.length > 0
   const hasAssigneeFacet = context.members.length > 0
-  const filterCount = [search.stage, search.assignee].filter(Boolean).length + (search.sort ? 1 : 0)
+  const filterCount = [search.stage, search.assignee].filter(Boolean).length
+  const availableFields = (['stage', 'assignee'] as const).filter((field) =>
+    field === 'stage' ? hasStageFacet : hasAssigneeFacet,
+  )
+  const setFiltersOpen = (open: boolean) => {
+    if (open) {
+      setFilterFields(availableFields.filter((field) => Boolean(search[field])))
+      setFilterValues({ stage: search.stage ?? '', assignee: search.assignee ?? '' })
+    }
+    setFilterOpen(open)
+  }
   const facetLabel = (label: string, dimension: string, value: string) => {
     const facet = context.facets?.[dimension]
     return facet ? `${label} (${facet.find((entry) => entry.value === value)?.count ?? 0})` : label
@@ -524,15 +618,67 @@ function WorkspaceEngagementsContent() {
       />
 
       {isEmptyList ? (
-        <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
-          {context.canCreate ? (
-            <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/engagements/new" params={{ workspaceId: String(workspaceId) }}>
-              <Plus size={16} aria-hidden /> {labels.create}
-            </Link>
+        <>
+          {showSetup ? (
+            <StageSetup
+              workspaceId={workspaceId}
+              locale={locale}
+              canReadStages={context.canReadStages}
+              onSaved={() => {
+                setSetupSaved(true)
+                void queryClient.invalidateQueries({ queryKey: ['workspace-engagements', { workspaceId }] })
+                void queryClient.invalidateQueries({ queryKey: ['new-engagement', { workspaceId }] })
+              }}
+              onCreate={() => setCreateOpen(true)}
+            />
+          ) : needsOpenStage ? (
+            <section aria-labelledby="add-open-stage-title" className="rounded-md border border-border bg-card p-6 text-card-foreground">
+              <h2 id="add-open-stage-title" className="text-lg font-semibold">{labels.addOpenStage}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
+              <Link
+                className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })}
+                to="/workspaces/$workspaceId/settings/engagement-stages"
+                params={{ workspaceId: String(workspaceId) }}
+              >
+                {labels.manageStages}
+              </Link>
+            </section>
+          ) : (
+            <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
+              {context.canCreate ? (
+                <a className={buttonVariants({ className: 'min-h-11' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openCreate}>
+                  <Plus size={16} aria-hidden /> {labels.create}
+                </a>
+              ) : null}
+            </EmptyState>
+          )}
+          {context.canManageLabel ? (
+            <p className="mt-4 text-sm">
+              <a className="underline underline-offset-2" href={`${base}/settings/general#terminology`}>
+                {labels.terminologyLink}
+              </a>
+            </p>
           ) : null}
-        </EmptyState>
+        </>
       ) : (
         <>
+          {needsOpenStage ? (
+            <StageEditorNotice
+              variant="warning"
+              action={(
+                <Link
+                  className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
+                  to="/workspaces/$workspaceId/settings/engagement-stages"
+                  params={{ workspaceId: String(workspaceId) }}
+                >
+                  {labels.manageStages}
+                </Link>
+              )}
+            >
+              <p className="font-medium">{labels.addOpenStage}</p>
+              <p className="text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
+            </StageEditorNotice>
+          ) : null}
           <div className={toolbarRowClass}>
           <form
             method="get"
@@ -567,59 +713,35 @@ function WorkspaceEngagementsContent() {
             ) : null}
           </form>
 
-          <FilterPanel count={filterCount} labels={{ filters: labels.filters }}>
-          <form method="get" action={pagePath} className="flex flex-col gap-4 p-4">
-            <HiddenInputs fields={[['q', search.q]]} />
-            {hasStageFacet ? (
-            <div>
-              <label htmlFor="engagement-stage-filter" className="block font-medium">
-                {labels.stage}
-              </label>
-              <Select id="engagement-stage-filter" name="stage" defaultValue={search.stage ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.all }, ...context.stages.map((stage) => (
-                  ({ value: String(stage.id), label: facetLabel(stage.name, 'stage', stage.id) })
-                ))]} />
-            </div>
-            ) : search.stage ? (
-              <HiddenInputs fields={[['stage', search.stage]]} />
-            ) : null}
-            {hasAssigneeFacet ? (
-            <div>
-              <label htmlFor="engagement-assignee-filter" className="block font-medium">
-                {labels.assignee}
-              </label>
-              <Select id="engagement-assignee-filter" name="assignee" defaultValue={search.assignee ?? ''} className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.all }, { value: 'unassigned', label: facetLabel(labels.unassigned, 'assignee', 'unassigned') }, ...context.members.map((member) => (
-                  ({ value: String(member.id), label: facetLabel(member.email, 'assignee', member.id) })
-                ))]} />
-            </div>
-            ) : search.assignee ? (
-              <HiddenInputs fields={[['assignee', search.assignee]]} />
-            ) : null}
-            <div className="flex flex-wrap items-end gap-2">
-              <div>
-                <label htmlFor="engagement-sort" className="block font-medium">{labels.sort}</label>
-                <Select id="engagement-sort" name="sort" defaultValue={search.sort ?? ''} className="mt-1 min-h-11" items={[{ value: '', label: labels.defaultSort }, ...([['name', labels.name], ['client', labels.client], ['stage', labels.stage], ['assignee', labels.assignee]] as const).map(([key, label]) => (
-                    ({ value: String(key), label: label })
-                  ))]} />
-              </div>
-              <div>
-                <label htmlFor="engagement-direction" className="block font-medium">{labels.direction}</label>
-                <Select id="engagement-direction" name="direction" defaultValue={search.direction ?? 'asc'} className="mt-1 min-h-11" items={[{ value: 'asc', label: labels.orderAsc }, { value: 'desc', label: labels.orderDesc }]} />
-              </div>
-            </div>
-            <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
-              <a className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, stage: undefined, assignee: undefined, page: 1 })}>
-                {labels.clearFilters}
-              </a>
-              <Button type="submit" className="min-h-11">
-                {labels.apply}
-              </Button>
-            </div>
-          </form>
+          <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFiltersOpen}>
+            <form method="get" action={pagePath} className="flex flex-col gap-4 p-4">
+              <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['direction', search.direction], ...(!hasStageFacet ? [['stage', search.stage] as const] : []), ...(!hasAssigneeFacet ? [['assignee', search.assignee] as const] : [])]} />
+              {filterFields.map((field) => (
+                <FilterConditionEditor key={field}
+                  field={field}
+                  fields={availableFields.filter((item) => item === field || !filterFields.includes(item)).map((item) => ({ value: item, label: labels[item] }))}
+                  onFieldChange={(next) => setFilterFields((current) => current.map((item) => item === field ? next : item))}
+                  operator={labels.is}
+                  value={{ kind: 'select', name: field, value: filterValues[field], onChange: (value) => setFilterValues((current) => ({ ...current, [field]: value })), options: field === 'stage'
+                    ? [{ value: '', label: labels.all }, ...context.stages.map((stage) => ({ value: String(stage.id), label: facetLabel(stage.name, 'stage', stage.id) }))]
+                    : [{ value: '', label: labels.all }, { value: 'unassigned', label: facetLabel(labels.unassigned, 'assignee', 'unassigned') }, ...context.members.map((member) => ({ value: String(member.id), label: facetLabel(member.email, 'assignee', member.id) }))] }}
+                  labels={{ field: labels.field, operator: labels.operator, value: labels.value, remove: `${labels.removeCondition}: ${labels[field]}` }}
+                  onRemove={() => setFilterFields((current) => current.filter((item) => item !== field))}
+                />
+              ))}
+              {filterFields.length < availableFields.length ? (
+                <FilterAddCondition label={labels.addCondition} onClick={() => {
+                  const next = availableFields.find((field) => !filterFields.includes(field))
+                  if (next) setFilterFields((current) => [...current, next])
+                }} />
+              ) : null}
+              <FilterActions applyLabel={labels.apply} cancelLabel={labels.cancel} onCancel={() => setFiltersOpen(false)} />
+            </form>
           </FilterPanel>
-          {!isEmptyList && context.canCreate ? (
-            <Link className={buttonVariants({ className: 'min-h-11 w-full sm:w-auto sm:ml-auto' })} to="/workspaces/$workspaceId/engagements/new" params={{ workspaceId: String(workspaceId) }}>
+          {!isEmptyList && context.canCreate && openStages.length > 0 ? (
+            <a className={buttonVariants({ className: 'min-h-11 w-full sm:w-auto sm:ml-auto' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openCreate}>
               {labels.create}
-            </Link>
+            </a>
           ) : null}
           </div>
 
@@ -832,6 +954,18 @@ function WorkspaceEngagementsContent() {
           ) : null}
         </>
       )}
+      {createOpen ? (
+        <NewEngagementDialog
+          workspaceId={workspaceId}
+          onClose={() => setCreateOpen(false)}
+          onCreated={() => {
+            setSetupSaved(false)
+            setCreateOpen(false)
+            void queryClient.invalidateQueries({ queryKey: ['workspace-engagements', { workspaceId }] })
+            void queryClient.invalidateQueries({ queryKey: ['new-engagement', { workspaceId }] })
+          }}
+        />
+      ) : null}
     </div>
   )
 }

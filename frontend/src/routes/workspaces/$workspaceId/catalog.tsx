@@ -1,4 +1,7 @@
+import { FilterPanel } from '../../../components/FilterPanel'
+import { FilterActions, FilterCondition } from '../../../components/FilterCondition'
 import { Collapsible } from '../../../components/ui/collapsible'
+import { Dialog } from '../../../components/ui/dialog'
 import { Select } from '../../../components/ui/select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
@@ -100,17 +103,19 @@ type CatalogSearch = z.infer<typeof catalogSearchSchema>
 
 // Legacy catalog strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
-  title: 'Catalog', description: 'Manage entries and their price options.',
+  title: 'Catalog', description: 'Manage items and their price options.',
   signedOut: 'Sign in to manage the catalog.',
   disabledTitle: 'Catalog unavailable',
   disabledBody: 'Catalog is unavailable for this workspace. Ask an administrator if you need access.',
-  create: 'Add entry', createAction: 'Create', cancel: 'Cancel', save: 'Save',
-  entryDetails: 'Entry details', editEntry: 'Edit entry', prices: 'Price options',
+  create: 'Add item', newItem: 'New item', createAction: 'Create', cancel: 'Cancel', close: 'Close', save: 'Save',
+  entryDetails: 'Item details', editEntry: 'Edit item', prices: 'Price options',
   addPrice: 'Add price', editPrice: 'Edit price', deletePrice: 'Delete price',
-  deletePriceConfirm: 'Delete this price permanently? Each entry must keep at least one price.',
-  deleteConfirm: 'Delete this entry permanently? This cannot be undone.',
+  deletePriceConfirm: 'Delete this price permanently? Each item must keep at least one price.',
+  deleteConfirm: 'Delete this item permanently? This cannot be undone.',
   confirm: 'Confirm', delete: 'Delete', archive: 'Archive', restore: 'Restore',
   back: 'Back to catalog', status: 'Status', active: 'Active', archived: 'Archived',
+  filters: 'Filters', filterOperator: 'Operator', equals: 'is', applyFilters: 'Apply filters',
+  archiveStatus: 'Archive status', allRecords: 'All records', removeArchiveFilter: 'Remove archive status filter',
   name: 'Name', duration: 'Duration in minutes (optional)', durationLabel: 'Duration',
   durationDecrease: 'Decrease duration', durationIncrease: 'Increase duration',
   notSet: 'Not set', firstPrice: 'First price', advancedPricing: 'Advanced pricing options',
@@ -119,36 +124,38 @@ const LABELS = withCommonLabels({
   mode: 'Pricing mode', fixed: 'Fixed price', manual: 'Manual price',
   currency: 'Currency', currencyUnavailable: 'Not available in this workspace',
   decimals: 'decimal places', variant: 'Variant', eligibility: 'Eligibility (optional)',
-  emptyTitle: 'No catalog entries yet', emptyDescription: 'Add an entry to start building your catalog.',
-  empty: 'No catalog entries yet.', emptyArchived: 'No archived catalog entries.',
+  emptyTitle: 'No items yet', emptyDescription: 'Add an item to start building your catalog.',
+  empty: 'No items yet.', emptyArchived: 'No archived items.',
   invalid: 'Check the required fields, use a positive duration if provided, and enter a non-negative fixed amount with no more decimal places than the selected currency allows.',
-  lastPrice: 'An entry must have at least one price.',
-  inUse: 'This entry is in use. Archive it instead of deleting it.',
+  lastPrice: 'An item must have at least one price.',
+  inUse: 'This item is in use. Archive it instead of deleting it.',
   priceConflict: 'This price changed. Review the current value and retry your change.',
   changed: 'Something went wrong. Try again.',
-  notFound: 'This catalog entry could not be found. The catalog has been refreshed.',
+  notFound: 'This item could not be found. The catalog has been refreshed.',
   failure: 'The catalog request could not be completed. Review the current catalog and try again.',
   forbidden: 'You do not have permission to make this change.',
   saved: 'Item saved.', open: 'Open', actions: 'Actions',
-  deleteConfirmationRequired: 'Confirm that you want to delete this entry.',
+  deleteConfirmationRequired: 'Confirm that you want to delete this item.',
   tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
-  summary: 'Catalog summary', summaryEntries: 'Entries', summaryPrices: 'Prices',
+  summary: 'Catalog summary', summaryEntries: 'Items', summaryPrices: 'Prices',
   summaryFixed: 'fixed prices', summaryManual: 'manual prices',
   priceStats: 'Fixed prices by currency', minPrice: 'Minimum', maxPrice: 'Maximum', averagePrice: 'Average',
   noFixedPrices: 'No fixed prices yet.',
-  summaryNote: 'Totals cover all entries, including archived ones, regardless of the status filter.',
+  summaryNote: 'Totals cover all items, including archived ones, regardless of the status filter.',
 }, {
-  title: 'Catálogo', description: 'Administra las entradas y sus opciones de precio.',
+  title: 'Catálogo', description: 'Administra los elementos y sus opciones de precio.',
   signedOut: 'Inicia sesión para gestionar el catálogo.',
   disabledTitle: 'Catálogo no disponible',
   disabledBody: 'El catálogo no está disponible para este espacio de trabajo. Pide acceso a un administrador si lo necesitas.',
-  create: 'Añadir entrada', createAction: 'Crear', cancel: 'Cancelar', save: 'Guardar',
-  entryDetails: 'Detalles de la entrada', editEntry: 'Editar entrada', prices: 'Opciones de precio',
+  create: 'Añadir elemento', newItem: 'Nuevo elemento', createAction: 'Crear', cancel: 'Cancelar', close: 'Cerrar', save: 'Guardar',
+  entryDetails: 'Detalles del elemento', editEntry: 'Editar elemento', prices: 'Opciones de precio',
   addPrice: 'Añadir precio', editPrice: 'Editar precio', deletePrice: 'Eliminar precio',
-  deletePriceConfirm: '¿Eliminar este precio permanentemente? Cada entrada debe conservar al menos un precio.',
-  deleteConfirm: '¿Eliminar esta entrada permanentemente? Esta acción no se puede deshacer.',
+  deletePriceConfirm: '¿Eliminar este precio permanentemente? Cada elemento debe conservar al menos un precio.',
+  deleteConfirm: '¿Eliminar este elemento permanentemente? Esta acción no se puede deshacer.',
   confirm: 'Confirmar', delete: 'Eliminar', archive: 'Archivar', restore: 'Restaurar',
   back: 'Volver al catálogo', status: 'Estado', active: 'Activas', archived: 'Archivada',
+  filters: 'Filtros', filterOperator: 'Operador', equals: 'es', applyFilters: 'Aplicar filtros',
+  archiveStatus: 'Estado de archivo', allRecords: 'Todos los registros', removeArchiveFilter: 'Quitar filtro de estado de archivo',
   name: 'Nombre', duration: 'Duración en minutos (opcional)', durationLabel: 'Duración',
   durationDecrease: 'Reducir duración', durationIncrease: 'Aumentar duración',
   notSet: 'Sin definir', firstPrice: 'Primer precio', advancedPricing: 'Opciones avanzadas de precio',
@@ -157,24 +164,24 @@ const LABELS = withCommonLabels({
   mode: 'Tipo de precio', fixed: 'Precio fijo', manual: 'Precio manual',
   currency: 'Moneda', currencyUnavailable: 'No disponible en este espacio de trabajo',
   decimals: 'decimales', variant: 'Variante', eligibility: 'Elegibilidad (opcional)',
-  emptyTitle: 'Aún no hay entradas en el catálogo', emptyDescription: 'Añade una entrada para empezar a crear tu catálogo.',
-  empty: 'Todavía no hay entradas en el catálogo.', emptyArchived: 'No hay entradas archivadas en el catálogo.',
+  emptyTitle: 'Aún no hay elementos', emptyDescription: 'Añade un elemento para empezar a crear tu catálogo.',
+  empty: 'Aún no hay elementos.', emptyArchived: 'No hay elementos archivados.',
   invalid: 'Revisa los campos obligatorios, usa una duración positiva si corresponde e introduce un importe fijo no negativo con los decimales permitidos por la moneda seleccionada.',
-  lastPrice: 'Una entrada debe tener al menos un precio.',
-  inUse: 'Esta entrada está en uso. Archívala en lugar de eliminarla.',
+  lastPrice: 'Un elemento debe tener al menos un precio.',
+  inUse: 'Este elemento está en uso. Archívalo en lugar de eliminarlo.',
   priceConflict: 'Este precio cambió. Revisa el valor actual y vuelve a intentar el cambio.',
   changed: 'Algo salió mal. Inténtalo de nuevo.',
-  notFound: 'No se encontró esta entrada del catálogo. El catálogo se ha actualizado.',
+  notFound: 'No se encontró este elemento. El catálogo se ha actualizado.',
   failure: 'No se pudo completar la solicitud del catálogo. Revisa el catálogo actual e inténtalo de nuevo.',
   forbidden: 'No tienes permiso para hacer este cambio.',
   saved: 'Elemento guardado.', open: 'Abrir', actions: 'Acciones',
-  deleteConfirmationRequired: 'Confirma que quieres eliminar esta entrada.',
+  deleteConfirmationRequired: 'Confirma que quieres eliminar este elemento.',
   tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
-  summary: 'Resumen del catálogo', summaryEntries: 'Entradas', summaryPrices: 'Precios',
+  summary: 'Resumen del catálogo', summaryEntries: 'Elementos', summaryPrices: 'Precios',
   summaryFixed: 'precios fijos', summaryManual: 'precios manuales',
   priceStats: 'Precios fijos por moneda', minPrice: 'Mínimo', maxPrice: 'Máximo', averagePrice: 'Promedio',
   noFixedPrices: 'Aún no hay precios fijos.',
-  summaryNote: 'Los totales cubren todas las entradas, incluidas las archivadas, sin importar el filtro de estado.',
+  summaryNote: 'Los totales cubren todos los elementos, incluidos los archivados, sin importar el filtro de estado.',
 })
 
 export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
@@ -402,14 +409,15 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
   )
 }
 
-function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, canRead, onSubmit }: {
+function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, error, onCancel, onSubmit }: {
   labels: CatalogLabels
   currencies: CatalogCurrency[]
   csrf: string
   locale: string
   basePath: string
   busy: boolean
-  canRead: boolean
+  error: string | null
+  onCancel: () => void
   onSubmit: (value: CreateEntryValues) => void
 }) {
   const form = useAppForm({
@@ -417,6 +425,8 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
     onSubmit: async ({ value }) => { onSubmit(value) },
   })
   const currency = useSelector(form.store, (state) => state.values.currency)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  useEffect(() => { if (error) setAdvancedOpen(true) }, [error])
   return (
     <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <input type="hidden" name="csrf" value={csrf} />
@@ -428,18 +438,6 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
             <field.TextField
               id="catalog-create-name" label={labels.name} labelClassName={formLabelClass}
               type="text" required autoComplete="off"
-              className={FIELD_CLASS}
-            />
-          )}
-        </form.AppField>
-      </div>
-      <div>
-        <form.AppField name="duration_minutes">
-          {() => (
-            <NumberField
-              id="catalog-create-duration" label={labels.duration} labelClassName={formLabelClass}
-              min={1} step={1}
-              decrementLabel={labels.durationDecrease} incrementLabel={labels.durationIncrease}
               className={FIELD_CLASS}
             />
           )}
@@ -460,12 +458,26 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
         </form.AppField>
       </div>
       <Collapsible
+        open={advancedOpen}
+        onOpenChange={setAdvancedOpen}
         trigger={labels.advancedPricing}
         // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
         triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
         panelClassName="mt-3"
       >
         <div className="flex flex-col gap-4">
+          <div>
+            <form.AppField name="duration_minutes">
+              {() => (
+                <NumberField
+                  id="catalog-create-duration" label={labels.duration} labelClassName={formLabelClass}
+                  min={1} step={1}
+                  decrementLabel={labels.durationDecrease} incrementLabel={labels.durationIncrease}
+                  className={FIELD_CLASS}
+                />
+              )}
+            </form.AppField>
+          </div>
           <div>
             <form.AppField name="currency">
               {(field) => (
@@ -480,9 +492,7 @@ function CreateEntryForm({ labels, currencies, csrf, locale, basePath, busy, can
       </Collapsible>
       <div className="flex flex-wrap gap-2">
         <form.SubmitButton className="min-h-11" disabled={busy}>{labels.createAction}</form.SubmitButton>
-        {canRead ? (
-          <a className={buttonVariants({ variant: "outline", className: "min-h-11" })} href={basePath}>{labels.cancel}</a>
-        ) : null}
+        <button type="button" className={buttonVariants({ variant: "outline", className: "min-h-11" })} disabled={busy} onClick={onCancel}>{labels.cancel}</button>
       </div>
     </form.AppForm></form>
   )
@@ -651,6 +661,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const [editingPrices, setEditingPrices] = useState<Record<string, boolean>>({})
   const [confirmDeleteEntry, setConfirmDeleteEntry] = useState(false)
   const [confirmDeletePriceId, setConfirmDeletePriceId] = useState('')
+  const [filterOpen, setFilterOpen] = useState(false)
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => { setHydrated(true) }, [])
 
@@ -692,6 +703,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.csrf
   const includeArchived = search.includeArchived === 'true'
+  const archiveStatus = includeArchived ? 'true' : search.includeArchived === 'all' ? 'all' : 'false'
   const allEntries = context?.entries ?? []
 
   const detailHref = (entry: CatalogEntry) => {
@@ -716,9 +728,12 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       sortFn: (rowA, rowB) =>
         rowA.original.name.toLowerCase().localeCompare(rowB.original.name.toLowerCase()),
       cell: ({ row }) => (
-        <a href={detailHref(row.original)} className="text-primary underline underline-offset-4 hover:text-primary/80">
-          {row.original.name}
-        </a>
+        <>
+          <a href={detailHref(row.original)} className="text-primary underline underline-offset-4 hover:text-primary/80">
+            {row.original.name}
+          </a>
+          {row.original.archived ? <span className={badgeVariants({ className: 'ml-2' })}>{labels.archived}</span> : null}
+        </>
       ),
     },
     {
@@ -765,7 +780,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     !search.entry && (search.sort === 'name' || search.sort === 'duration')
       ? [{ id: search.sort, desc: search.direction === 'desc' }]
       : []
-  const seededColumnFilters: ColumnFilter[] = search.entry
+  const seededColumnFilters: ColumnFilter[] = search.entry || archiveStatus === 'all'
     ? []
     : [{ id: 'status', value: includeArchived ? 'archived' : 'active' }]
 
@@ -788,10 +803,10 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     },
     onColumnFiltersChange: (updater) => {
       const next = resolveUpdater(updater, seededColumnFilters)
-      const archived = next.find((filter) => filter.id === 'status')?.value === 'archived'
+      const status = next.find((filter) => filter.id === 'status')?.value
       void navigate({
         replace: true,
-        search: (prev: CatalogSearch) => ({ ...prev, includeArchived: archived ? 'true' : undefined }),
+        search: (prev: CatalogSearch) => ({ ...prev, includeArchived: status === 'archived' ? 'true' : status === 'active' ? undefined : 'all' }),
       })
     },
   })
@@ -822,7 +837,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       settleCatalogOutcome(outcome, outcome.status === 201 || outcome.status === 200, () => {
         setCreateOpen(false)
         setNotice(labels.saved)
-        void navigate({ search: () => ({ includeArchived: undefined, entry: undefined, create: undefined, sort: undefined, direction: undefined, created: '1' }) })
+        void navigate({ replace: true, search: (prev: CatalogSearch) => ({ ...prev, create: undefined }) })
       }),
     onError: onCatalogMutationError,
     onSettled: onCatalogSettled,
@@ -912,7 +927,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const canPriceUpdate = Boolean(context?.canPriceUpdate && enabled)
   const canPriceDelete = Boolean(context?.canPriceDelete && enabled)
   const currencies = context?.currencies ?? []
-  const hasArchived = allEntries.some((e) => e.archived)
   const aggregates = catalogAggregates(allEntries, currencies)
   const detailEntry: CatalogEntry | undefined = search.entry
     ? allEntries.find((e) => e.id === search.entry)
@@ -927,7 +941,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       search,
       { sort: key, direction: active && search.direction !== 'desc' ? 'desc' : 'asc' },
       (merged, params) => {
-        if (includeArchived) params.set('includeArchived', 'true')
+        if (archiveStatus !== 'false') params.set('includeArchived', archiveStatus)
         if (merged.sort) params.set('sort', merged.sort)
         if (merged.direction) params.set('direction', merged.direction)
       },
@@ -1122,50 +1136,74 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
         <p role="status" className={alertVariants({ variant: 'success', className: 'outline-none' })}><span>{notice}</span></p>
       ) : null}
 
-      {error ? (
+      {error && !createOpen ? (
         <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
 
       {canCreate && !search.entry ? (
-        <Collapsible open={createOpen} onOpenChange={setCreateOpen} className="rounded-lg border bg-card text-card-foreground shadow-xl" trigger={<><Plus size={16} aria-hidden /> {labels.create}</>} triggerClassName={`${buttonVariants({ className: "min-h-11 cursor-pointer" })} m-4`}>
-          <div className="p-6 pt-0 sm:p-8 sm:pt-0">
-            <CreateEntryForm
+        <>
+          <button type="button" className={buttonVariants({ className: "min-h-11 w-fit" })} onClick={() => { setError(null); setCreateOpen(true) }}>
+            <Plus size={16} aria-hidden /> {labels.create}
+          </button>
+          <Dialog open={createOpen} onClose={() => { setError(null); setCreateOpen(false) }} title={labels.newItem} closeLabel={labels.close} size="sm" preventClose={busy !== null}>
+            {error ? (
+              <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
+                <span>{error}</span>
+              </div>
+            ) : null}
+            {createOpen ? <CreateEntryForm
               labels={labels} currencies={currencies} csrf={csrf} locale={locale} basePath={basePath}
-              busy={busy !== null} canRead={Boolean(context?.canRead)} onSubmit={onCreate}
-            />
-          </div>
-        </Collapsible>
+              busy={busy !== null} error={error} onCancel={() => { setError(null); setCreateOpen(false) }} onSubmit={onCreate}
+            /> : null}
+          </Dialog>
+        </>
       ) : null}
 
-      {context?.canRead && !search.entry && hasArchived ? (
-        <form
-          action={`${basePath}#catalog-status`}
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const value = new FormData(event.currentTarget).get('includeArchived')
-            const query = new URLSearchParams()
-            if (value === 'true') query.set('includeArchived', 'true')
-            if (search.sort) query.set('sort', search.sort)
-            if (search.direction) query.set('direction', search.direction)
-            window.location.href = `${basePath}?${query.toString()}#catalog-status`
-          }}
-        >
-          {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-          {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
-          <div>
-            <label htmlFor="catalog-status" className={formLabelClass}>{labels.status}</label>
-            <Select id="catalog-status" name="includeArchived" defaultValue={includeArchived ? 'true' : 'false'} className="mt-1 min-h-11" items={[{ value: 'false', label: labels.active }, { value: 'true', label: labels.archived }]} />
-          </div>
-          <Button type="submit" className="min-h-11">{labels.open}</Button>
-        </form>
+      {context?.canRead && !search.entry ? (
+        hydrated ? (
+          <FilterPanel count={archiveStatus !== 'false' ? 1 : 0} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
+            {filterOpen ? (
+              <form action={`${basePath}#catalog-status`} className="flex flex-col gap-4 p-4" onSubmit={(event) => {
+                event.preventDefault()
+                const query = new URLSearchParams()
+                const status = new FormData(event.currentTarget).get('includeArchived')
+                if (status === 'true' || status === 'all') query.set('includeArchived', status)
+                if (search.sort) query.set('sort', search.sort)
+                if (search.direction) query.set('direction', search.direction)
+                window.location.href = `${basePath}?${query.toString()}#catalog-status`
+              }}>
+                {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
+                {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
+                <FilterCondition
+                  field={labels.archiveStatus}
+                  operator={<span aria-label={labels.filterOperator}>{labels.equals}</span>}
+                  value={<><label htmlFor="catalog-status" className="sr-only">{labels.archiveStatus}</label><Select id="catalog-status" name="includeArchived" defaultValue={archiveStatus} className="min-h-11" items={[{ value: 'false', label: labels.active }, { value: 'true', label: labels.archived }, { value: 'all', label: labels.allRecords }]} /></>}
+                />
+                <FilterActions applyLabel={labels.applyFilters} cancelLabel={labels.cancel} onCancel={() => setFilterOpen(false)} />
+              </form>
+            ) : null}
+          </FilterPanel>
+        ) : (
+          <form action={`${basePath}#catalog-status`} className="flex flex-wrap items-end gap-2">
+            {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
+            {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
+            <div>
+              <label htmlFor="catalog-status" className={formLabelClass}>{labels.archiveStatus}</label>
+              <Select id="catalog-status" name="includeArchived" defaultValue={archiveStatus} className="mt-1 min-h-11" items={[{ value: 'false', label: labels.active }, { value: 'true', label: labels.archived }, { value: 'all', label: labels.allRecords }]} />
+            </div>
+            <Button type="submit" className="min-h-11">{labels.applyFilters}</Button>
+          </form>
+        )
       ) : null}
 
-      {includeArchived && !search.entry ? (
+      {context?.canRead && archiveStatus !== 'false' && !search.entry ? (
         <p className="flex flex-wrap gap-2">
-          <span className={badgeVariants({ className: 'gap-1 py-1 pl-3' })}>{labels.status}: {labels.archived}</span>
+          <a className={badgeVariants({ className: 'gap-1 py-1 pl-3' })} aria-label={labels.removeArchiveFilter} href={buildHref(basePath, search, { includeArchived: undefined }, (merged, query) => {
+            if (merged.sort) query.set('sort', merged.sort)
+            if (merged.direction) query.set('direction', merged.direction)
+          })}>{labels.archiveStatus}: {includeArchived ? labels.archived : labels.allRecords} ×</a>
         </p>
       ) : null}
 

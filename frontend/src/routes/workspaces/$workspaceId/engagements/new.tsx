@@ -1,20 +1,24 @@
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Collapsible } from '../../../../components/ui/collapsible'
+import { Combobox } from '../../../../components/ui/combobox'
 import { Input } from '../../../../components/ui/input'
 import { Select } from '../../../../components/ui/select'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { createFileRoute, useBlocker, useNavigate } from '@tanstack/react-router'
-import { useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { createFileRoute, Link, useBlocker, useNavigate } from '@tanstack/react-router'
+import { useQuery, useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { UserPlus } from 'lucide-react'
 import { z } from 'zod'
-import { useAsyncDebouncer } from '@tanstack/react-pacer'
 import { applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
-import { createNewEngagement, handleNewEngagementPost, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
-import { createNewClient } from '../../../../server/client-new'
+import { createNewEngagement, handleNewEngagementPost, loadNewEngagement, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
+import { StageSetup } from './-stage-setup'
+import { NewClientDialog } from '../clients/-new-client-dialog'
+import { engagementStagesOptions } from '../../../../server/engagement-stages'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 import { withCommonLabels, useLocale, useLabels } from '../../../../lib/locale'
+import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
 import {headingPageClass, MUTED_TEXT, formErrorClass, formFieldClass, formLabelClass, pageStackClass} from '../../../../lib/table-classes'
@@ -24,48 +28,54 @@ import {headingPageClass, MUTED_TEXT, formErrorClass, formFieldClass, formLabelC
 const LABELS = withCommonLabels({
   create: 'Create engagement', title: 'Engagements', back: 'Back to engagements',
   name: 'Name', client: 'Client', chooseClient: 'Choose a client', searchClients: 'Search clients',
-  noClients: 'There are no clients yet. Create a client before creating an engagement.',
+  noClients: 'There are no clients yet. Create a client before creating engagements.',
   noClientMatches: 'No clients match your search.', newClient: 'New client',
   stage: 'Stage', selectStage: 'Select an open stage',
   noOpenStage: 'The workspace has no open stage.', setupStages: 'Set up stages',
+  addOpenStage: 'Add an open stage',
+  addOpenStageBody: 'Engagements need an active Open stage. Add one in Manage stages.',
+  manageStages: 'Manage stages',
   askAdmin: 'Ask a workspace administrator to set up an open stage.',
   notes: 'Notes', optional: '(optional)', advanced: 'Advanced',
   clientName: 'Client name', createClient: 'Create client',
   clientNameRequired: 'The display name is required.',
   clientCapacity: 'The shared client limit has been reached. Permanently delete an unneeded client or contact your workspace manager to change the limit.',
   clientCapacityUncertain: 'Client capacity could not be checked. Try again or contact your workspace manager.',
-  requirements: 'Enter a name and select a client and stage to create an engagement.',
+  requirements: 'Enter a name and select a client and stage to create engagements.',
   invalidName: 'Enter a valid name of up to 200 characters.',
   invalidClient: 'Select an available client in this workspace.',
   invalidStage: 'Select a valid open stage.',
   invalidNotes: 'Notes must be valid text of at most 5,000 characters.',
   invalid: 'The engagement is invalid.',
   search: 'Search', previousPage: 'Previous page', nextPage: 'Next page', pages: 'Pages',
-  cancel: 'Cancel', saving: 'Saving…', loading: 'Loading…',
+  clearClient: 'Clear client', cancel: 'Cancel', saving: 'Saving…', loading: 'Loading…',
   forbidden: 'You do not have permission to make this change.',
   failure: 'Something went wrong. Try again.',
   unsaved: 'You have unsaved changes.', discard: 'Discard changes', keepEditing: 'Keep editing',
 }, {
   create: 'Crear gestión', title: 'Gestiones', back: 'Volver a gestiones',
   name: 'Nombre', client: 'Cliente', chooseClient: 'Elige un cliente', searchClients: 'Buscar clientes',
-  noClients: 'Aún no hay clientes. Crea un cliente antes de crear una gestión.',
+  noClients: 'Aún no hay clientes. Crea un cliente antes de crear gestiones.',
   noClientMatches: 'Ningún cliente coincide con la búsqueda.', newClient: 'Nuevo cliente',
   stage: 'Etapa', selectStage: 'Selecciona una etapa abierta',
   noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.', setupStages: 'Configurar etapas',
+  addOpenStage: 'Añadir una etapa abierta',
+  addOpenStageBody: 'Las gestiones necesitan una etapa abierta activa. Añade una en Gestionar etapas.',
+  manageStages: 'Gestionar etapas',
   askAdmin: 'Pide a un administrador del espacio de trabajo que configure una etapa abierta.',
   notes: 'Notas', optional: '(opcional)', advanced: 'Opciones avanzadas',
   clientName: 'Nombre del cliente', createClient: 'Crear cliente',
   clientNameRequired: 'El nombre para mostrar es obligatorio.',
   clientCapacity: 'Se alcanzó el límite compartido de clientes. Elimina permanentemente un cliente que ya no necesites o consulta al gestor del espacio para cambiar el límite.',
   clientCapacityUncertain: 'No se pudo comprobar la capacidad de clientes. Vuelve a intentarlo o consulta al gestor del espacio.',
-  requirements: 'Introduce un nombre y selecciona un cliente y una etapa para crear una gestión.',
+  requirements: 'Introduce un nombre y selecciona un cliente y una etapa para crear gestiones.',
   invalidName: 'Introduzca un nombre válido de hasta 200 caracteres.',
   invalidClient: 'Selecciona un cliente disponible de este espacio de trabajo.',
   invalidStage: 'Seleccione una etapa abierta válida.',
   invalidNotes: 'Las notas deben contener texto válido de hasta 5.000 caracteres.',
   invalid: 'La gestión no es válida.',
   search: 'Buscar', previousPage: 'Página anterior', nextPage: 'Página siguiente', pages: 'Páginas',
-  cancel: 'Cancelar', saving: 'Guardando…', loading: 'Cargando…',
+  clearClient: 'Borrar cliente', cancel: 'Cancelar', saving: 'Guardando…', loading: 'Cargando…',
   forbidden: 'No tienes permiso para hacer este cambio.',
   failure: 'Algo salió mal. Vuelve a intentarlo.',
   unsaved: 'Tienes cambios sin guardar.', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
@@ -74,15 +84,6 @@ const LABELS = withCommonLabels({
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
 // chrome stays mounted while this route's loader/suspense settles.
-
-const PAGE_LIMIT = 25
-
-type PickerState = {
-  clients: NewEngagementClientOption[]
-  total: number
-  page: number
-  search: string
-}
 
 // catch+prefault: missing/invalid -> undefined (key always present, as manual validator).
 // page: string-only as manual (numeric input -> undefined), then positive integer.
@@ -118,6 +119,7 @@ type FieldErrors = { name?: string; client?: string; stage?: string; notes?: str
 function NewEngagementPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  const search = Route.useSearch()
   const routeWorkspaceId = Number(params.workspaceId)
   const labels = useLabels(LABELS)
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
@@ -130,13 +132,20 @@ function NewEngagementPage() {
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <NewEngagementContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
+  return <NewEngagementContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} params={params} search={search} />
 }
 
-function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: NewEngagementView }) {
-  const params = Route.useParams()
+export function NewEngagementContent({ workspaceIdNum, loaderData, params, search, onCreated, onClose, onBusyChange }: {
+  workspaceIdNum: number
+  loaderData: NewEngagementView
+  params: { workspaceId: string }
+  search: { client?: string; q?: string; page?: number }
+  onCreated?: () => void
+  onClose?: () => void
+  onBusyChange?: (busy: boolean) => void
+}) {
   const navigate = useNavigate()
-  const search = Route.useSearch()
+  const queryClient = useQueryClient()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). 'signed-out' cannot arrive
   // from the loader (it redirects), so a refetch returning it keeps the
@@ -147,18 +156,22 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   )
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const locale = useLocale()
-  const labels = LABELS[locale]
+  const initial = data.status === 'ok' ? data : null
+  const labels = applyWorkspaceTerms(LABELS[locale], locale, initial?.context.workItemLabelSingular, initial?.context.workItemLabelPlural)
   const errorRef = useRef<HTMLDivElement>(null)
   const keepRef = useRef<HTMLButtonElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
-
-  const initial = data.status === 'ok' ? data : null
-  const [picker, setPicker] = useState<PickerState>({
-    clients: initial?.clients ?? [],
-    total: initial?.total ?? 0,
-    page: initial?.page ?? 1,
-    search: initial?.search ?? '',
+  const [selectedClient, setSelectedClient] = useState<NewEngagementClientOption | null>(initial?.selectedClient ?? null)
+  const [knownClients] = useState(() => {
+    const map = new Map<string, NewEngagementClientOption>()
+    for (const client of initial?.clients ?? []) map.set(client.id, client)
+    if (initial?.selectedClient) map.set(initial.selectedClient.id, initial.selectedClient)
+    return map
   })
+  const [createdClients, setCreatedClients] = useState<NewEngagementClientOption[]>([])
+  const [clientQuery, setClientQuery] = useState('')
+  const [clientPickerOpen, setClientPickerOpen] = useState(false)
+  const [newClientOpen, setNewClientOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(
     initial?.invalidClient ? { client: labels.invalidClient } : {},
@@ -167,12 +180,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   const [enhanced, setEnhanced] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [busyKey, setBusyKey] = useState<string | null>(null)
-  const [quickClientOpen, setQuickClientOpen] = useState(false)
-  const [quickClientName, setQuickClientName] = useState('')
-  const [quickClientError, setQuickClientError] = useState<string | null>(null)
   const [advancedOverride, setAdvancedOverride] = useState<boolean | null>(null)
-  const [quickBusy, setQuickBusy] = useState(false)
-  const quickClientNameRef = useRef<HTMLInputElement>(null)
 
   const context = data.status === 'ok' ? data.context : null
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
@@ -180,6 +188,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   const workspacePath = `/workspaces/${encodeURIComponent(params.workspaceId)}`
   const engagementsPath = `${workspacePath}/engagements`
   const backHref = engagementsPath
+  const serverStages = data.status === 'ok' ? data.stages : []
 
   const form = useAppForm(busyFormOptions({
     busyKey: 'create', setBusy: setBusyKey,
@@ -192,12 +201,11 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
         })
         if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
           setSubmitted(true)
+          if (onCreated) { onCreated(); return }
           const engagement = outcome.result.engagement
-          // Canonical detail route (DCS-421); a write-only create (empty id,
-          // concealed by Go) lands on the workspace home, matching the
-          // legacy 204 result destination.
+          // Write-only creators cannot read the list, so return them home.
           await navigate(engagement.id
-            ? { to: '/workspaces/$workspaceId/engagements/$engagementId', params: { workspaceId: params.workspaceId, engagementId: engagement.id } }
+            ? { to: '/workspaces/$workspaceId/engagements', params: { workspaceId: params.workspaceId } }
             : { to: '/workspaces/$workspaceId', params: { workspaceId: params.workspaceId } })
           return
         }
@@ -229,12 +237,13 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   // busyKey covers the in-flight submit (helper clears it in finally); the
   // submitted latch keeps busy set until that navigation lands.
   const busy = busyKey !== null || submitted
+  useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
   const clientId = useSelector(form.store, (state) => state.values.clientId)
   const notesValue = useSelector(form.store, (state) => state.values.notes)
   // FORM-15: dirty compares against the form defaults (preselected client /
   // first open stage), so an untouched form is clean.
   const dirty = useSelector(form.store, (state) =>
-    state.values.name !== '' || state.values.clientId !== (initial?.selectedClient?.id ?? '') || state.values.stageId !== (initial?.stages[0]?.id ?? '') || state.values.notes !== '' || quickClientName !== '')
+    state.values.name !== '' || state.values.clientId !== (initial?.selectedClient?.id ?? '') || state.values.stageId !== (initial?.stages[0]?.id ?? '') || state.values.notes !== '')
   const showDirtyWarning = dirty && !busy && !submitted
   // ROUTER-37: block client-side nav while dirty, surfacing the same discard
   // dialog. The native beforeunload effect below stays the document-nav guard
@@ -243,7 +252,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   const shouldBlockNav = useCallback(() => true, [])
   const blocker = useBlocker({
     shouldBlockFn: shouldBlockNav,
-    disabled: !showDirtyWarning,
+    disabled: !showDirtyWarning || Boolean(onClose),
     enableBeforeUnload: false,
     withResolver: true,
   })
@@ -254,7 +263,6 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   useEffect(() => { setEnhanced(true) }, [])
   useEffect(() => { if (error) { setAdvancedOverride(null); errorRef.current?.focus() } }, [error])
   useEffect(() => { if (confirmDiscard) keepRef.current?.focus() }, [confirmDiscard])
-  useEffect(() => { if (quickClientOpen) quickClientNameRef.current?.focus() }, [quickClientOpen])
 
   useEffect(() => {
     if (!showDirtyWarning) return
@@ -266,65 +274,11 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [showDirtyWarning])
 
-  // QUERY-11: the picker search stays useQuery, deliberately not suspense.
-  // Its identity (debounced keystrokes / page turns) is client-driven
-  // local state, never loaderDeps or URL search, and suspense has no
-  // `enabled` to express "only after first interaction": the initial
-  // picker state above already comes from the loader view, so mount must
-  // not refetch. The pacer debouncer below only commits query identity;
-  // responses are keyed by it, so a stale in-flight fetch can never
-  // overwrite a newer picker state (replacing the old seq/abort guard).
-  const [committedPicker, setCommittedPicker] = useState<{ search: string; page: number } | null>(null)
-  const committedPickerRef = useRef<{ search: string; page: number } | null>(null)
-  const pickerQuery = useQuery({
-    ...newEngagementOptions({
-      workspaceId,
-      q: committedPicker?.search || undefined,
-      page: committedPicker?.page,
-    }),
-    enabled: committedPicker !== null,
-    // Single attempt, as the manual reload did; the error surfaces below.
+  const stageContextQuery = useQuery({
+    ...engagementStagesOptions({ workspaceId }),
+    enabled: data.status === 'ok' && serverStages.length === 0,
     retry: false,
   })
-  const pickerBusy = pickerQuery.isFetching
-  useEffect(() => {
-    const result = pickerQuery.data
-    if (!result) return
-    if (result.status === 'ok') {
-      // Sync list fields only; picker.search stays the text being typed.
-      setPicker((current) => ({
-        ...current,
-        clients: result.clients,
-        total: result.total,
-        page: result.page,
-      }))
-    } else if (result.status === 'signed-out') {
-      goToLogin(`${workspacePath}/engagements/new`)
-    } else {
-      setError(labels.forbidden)
-    }
-  }, [pickerQuery.data, workspacePath, labels.forbidden])
-  useEffect(() => {
-    if (pickerQuery.error) setError(labels.failure)
-  }, [pickerQuery.error, labels.failure])
-
-  function commitPicker(search: string, page: number) {
-    if (committedPickerRef.current?.search === search && committedPickerRef.current?.page === page) {
-      void pickerQuery.refetch()
-      return
-    }
-    const next = { search, page }
-    committedPickerRef.current = next
-    setCommittedPicker(next)
-  }
-
-  // Trailing-only: the first keystroke must not fire a partial-query request.
-  const pickerSearch = useAsyncDebouncer(
-    async (search: string) => {
-      commitPicker(search, 1)
-    },
-    { wait: 300, leading: false, trailing: true },
-  )
 
   if (data.status === 'denied') {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
@@ -338,6 +292,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
 
   function onCancel() {
     if (busy) return
+    if (onClose) { onClose(); return }
     if (dirty) { setConfirmDiscard(true); return }
     void navigate({ to: '/workspaces/$workspaceId/engagements', params: { workspaceId: params.workspaceId } })
   }
@@ -357,73 +312,101 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
     nameRef.current?.focus()
   }
 
-  function reloadPickerNow(search: string, page: number) {
-    pickerSearch.cancel()
-    pickerSearch.abort()
-    commitPicker(search, page)
-  }
-
-  // Quick-create lives outside a nested <form> (invalid inside the engagement
-  // form): a div whose button/Enter path calls the existing client action.
-  async function onQuickCreateClient() {
-    const displayName = quickClientName.trim()
-    if (!displayName) { setQuickClientError(labels.clientNameRequired); return }
-    setQuickBusy(true); setQuickClientError(null)
-    try {
-      const outcome = await createNewClient({
-        data: { workspaceId, csrf, body: { displayName, email: '', phone: '', notes: '' } },
-      })
-      if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
-        const created = outcome.result.client
-        // A write-only create can return an empty id (concealed by Go); there
-        // is nothing to preselect then.
-        if (!created.id) { setQuickClientError(labels.failure); return }
-        setPicker((current) => current.clients.some((c) => c.id === created.id)
-          ? current
-          : { ...current, clients: [{ id: created.id, displayName: created.displayName }, ...current.clients], total: current.total + 1 })
-        form.setFieldValue('clientId', created.id)
-        setFieldErrors((current) => { const next = { ...current }; delete next.client; return next })
-        setQuickClientName(''); setQuickClientOpen(false)
-        document.getElementById('engagement-client')?.focus()
-        return
-      }
-      const code = outcome.problem?.code
-      setQuickClientError(
-        code === 'client-capacity' ? labels.clientCapacity
-        : code === 'client-capacity-uncertain' ? labels.clientCapacityUncertain
-        : code === 'new-client-denied' || outcome.status === 403 ? labels.forbidden
-        : code === 'client-invalid' && outcome.problem?.fields?.displayName ? labels.clientNameRequired
-        : labels.failure,
-      )
-      if (outcome.status === 401) goToLogin(`${workspacePath}/engagements/new`)
-    } catch {
-      setQuickClientError(labels.failure)
-    } finally {
-      setQuickBusy(false)
+  const searchClients = useCallback(async (query: string) => {
+    const result = await loadNewEngagement({ data: { workspaceId, q: query.trim() || undefined, page: 1 } })
+    if (result.status === 'signed-out') {
+      goToLogin(`${workspacePath}/engagements/new`)
+      throw new Error('signed-out')
     }
-  }
+    if (result.status === 'denied') throw new Error('new-engagement-denied')
+    const serverClients = result.context.clients.map((client) => ({ id: client.id, displayName: client.displayName }))
+    for (const client of serverClients) knownClients.set(client.id, client)
+    const needle = query.trim().toLowerCase()
+    const localMatches = createdClients.filter((client) => !needle || client.displayName.toLowerCase().includes(needle))
+    return [...localMatches, ...serverClients]
+      .filter((client, index, all) => all.findIndex((item) => item.id === client.id) === index)
+      .slice(0, 5)
+      .map((client) => ({ value: client.id, label: client.displayName }))
+  }, [workspaceId, workspacePath, knownClients, createdClients])
 
-  const stages = data.status === 'ok' ? data.stages : []
-  const noOpenStage = stages.length === 0
-  const hasPrev = picker.page > 1
-  const hasNext = picker.page * PAGE_LIMIT < picker.total
-  // Keep a preselected client selectable even when it is not on the current picker page.
-  const selectedClient = data.status === 'ok' ? data.selectedClient : null
-  const selectedOption =
-    selectedClient && selectedClient.id === clientId && !picker.clients.some((c) => c.id === clientId)
-      ? selectedClient
-      : null
+  const stages = serverStages
+  const stageContext = stageContextQuery.data?.status === 'ok' ? stageContextQuery.data.context : null
+  const knownActiveStages = stageContext ? stageContext.stages.filter((stage) => !stage.archived) : null
+  const openStages = knownActiveStages ? knownActiveStages.filter((stage) => stage.kind === 'open') : stages
+  const noOpenStage = openStages.length === 0
+  const stageLookupPending = stages.length === 0 && stageContextQuery.isPending
+  const noActiveStages = knownActiveStages !== null && knownActiveStages.length === 0
   const advancedOpen = advancedOverride ?? Boolean(error || notesValue || fieldErrors.notes)
+
+  if (noOpenStage) {
+    const header = !onClose ? (
+      <>
+        <p>
+          <Link className="text-primary underline underline-offset-4" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
+        </p>
+        <div>
+          <h1 className={headingPageClass}>{labels.create}</h1>
+          <p className={MUTED_TEXT}>{labels.title}</p>
+        </div>
+      </>
+    ) : null
+    if (stageLookupPending) {
+      return (
+        <div className={pageStackClass}>
+          {header}
+          <p role="status" className={MUTED_TEXT}>{labels.loading}</p>
+          <noscript>
+            <p>
+              <Link className="text-primary underline underline-offset-4" to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: params.workspaceId }}>
+                {labels.manageStages}
+              </Link>
+            </p>
+          </noscript>
+        </div>
+      )
+    }
+    return (
+      <div className={pageStackClass}>
+        {header}
+        {noActiveStages ? (
+          <StageSetup
+            workspaceId={workspaceId}
+            locale={locale}
+            canReadStages
+            onSaved={() => { void queryClient.invalidateQueries({ queryKey: ['workspace-engagements', { workspaceId }] }) }}
+            onCreate={() => window.location.reload()}
+          />
+        ) : (
+          <section aria-labelledby="no-open-stage-title" className="rounded-md border border-border bg-card text-card-foreground">
+            <div className="p-6 sm:p-8">
+              <h2 id="no-open-stage-title" className="text-lg font-semibold">{labels.addOpenStage}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
+              <p className="mt-3">
+                <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: params.workspaceId }}>
+                  {labels.manageStages}
+                </Link>
+              </p>
+              {!context?.canManageFields ? <p className="mt-2 text-sm">{labels.askAdmin}</p> : null}
+            </div>
+          </section>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className={pageStackClass}>
-      <p>
-        <a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a>
-      </p>
-      <div>
-        <h1 className={headingPageClass}>{labels.create}</h1>
-        <p className={MUTED_TEXT}>{labels.title}</p>
-      </div>
+      {!onClose ? (
+        <>
+          <p>
+            <a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a>
+          </p>
+          <div>
+            <h1 className={headingPageClass}>{labels.create}</h1>
+            <p className={MUTED_TEXT}>{labels.title}</p>
+          </div>
+        </>
+      ) : null}
 
       {error ? (
         <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-4 text-foreground outline-none">
@@ -457,31 +440,14 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
         </div>
       ) : null}
 
-      {noOpenStage ? (
-        <section aria-labelledby="no-open-stage-title" className="rounded-md border border-border bg-card text-card-foreground">
-          <div className="p-6 sm:p-8">
-            <h2 id="no-open-stage-title" className="sr-only">{labels.noOpenStage}</h2>
-            <p role="status">{labels.noOpenStage}</p>
-            {context?.canManageFields ? (
-              <p className="mt-3">
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${workspacePath}/settings/engagement-stages`}>
-                  {labels.setupStages}
-                </a>
-              </p>
-            ) : (
-              <p className="mt-3">{labels.askAdmin}</p>
-            )}
-          </div>
-        </section>
-      ) : null}
 
-      <section aria-labelledby="new-engagement-title" className="rounded-md border border-border bg-card text-card-foreground">
-        <div className="p-6 sm:p-8">
+      <section aria-labelledby="new-engagement-title" className={onClose ? undefined : 'rounded-md border border-border bg-card text-card-foreground'}>
+        <div className={onClose ? undefined : 'p-6 sm:p-8'}>
           <h2 id="new-engagement-title" className="sr-only">{labels.create}</h2>
           <form method="post" action={`${workspacePath}/engagements/new`} className="flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="locale" value={locale} />
-            <input type="hidden" name="page" value={picker.page} />
+            <input type="hidden" name="page" value={search.page ?? 1} />
             <div className={formFieldClass}>
               <label htmlFor="engagement-name" className={formLabelClass}>{labels.name}</label>
               <form.AppField name="name">
@@ -504,117 +470,67 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
             </div>
 
             <div>
-              <label htmlFor="engagement-client" className={formLabelClass}>{labels.client}</label>
               <form.AppField name="clientId">
                 {(field) => (
-                  <Select id="engagement-client" name="client" required value={field.state.value} disabled={busy || pickerBusy} aria-invalid={fieldErrors.client ? true : undefined} aria-describedby="engagement-create-requirements engagement-client-error" onValueChange={(next) => field.handleChange((typeof next === 'string' ? next : ''))} onBlur={field.handleBlur} className={FIELD_CLASS} items={[{ value: '', label: labels.chooseClient }, ...(selectedOption ? [{ value: String(selectedOption.id), label: selectedOption.displayName }] : []), ...picker.clients.map((client) => (
-                      ({ value: String(client.id), label: client.displayName })
-                    ))]} />
+                  <>
+                    <label htmlFor="engagement-client" className={formLabelClass}>{labels.client}</label>
+                    <Combobox
+                      id="engagement-client"
+                      open={clientPickerOpen}
+                      onOpenChange={setClientPickerOpen}
+                      value={field.state.value}
+                      disabled={busy}
+                      onValueChange={(next) => {
+                        const id = typeof next === 'string' ? next : ''
+                        const chosen = id ? knownClients.get(id) ?? (selectedClient?.id === id ? selectedClient : null) : null
+                        setSelectedClient(chosen)
+                        field.handleChange(id)
+                        if (chosen) setFieldErrors((current) => { const next = { ...current }; delete next.client; return next })
+                        setClientPickerOpen(false)
+                      }}
+                      onBlur={field.handleBlur}
+                      loader={searchClients}
+                      loaderOptions={{ debounce: 300, immediate: true }}
+                      onQueryChange={(query) => setClientQuery(query)}
+                      itemToLabel={(id) => selectedClient?.id === id ? selectedClient.displayName : knownClients.get(id)?.displayName ?? id}
+                      placeholder={labels.chooseClient}
+                      aria-label={labels.client}
+                      aria-invalid={fieldErrors.client ? true : undefined}
+                      aria-describedby={fieldErrors.client ? 'engagement-client-error' : undefined}
+                      triggerLabel={labels.searchClients}
+                      clearLabel={labels.clearClient}
+                      emptyMessage={clientQuery.trim() ? labels.noClientMatches : labels.noClients}
+                      loadingMessage={labels.loading}
+                      loadErrorMessage={labels.failure}
+                      className={FIELD_CLASS}
+                      error={Boolean(fieldErrors.client)}
+                      footer={(
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => { setClientPickerOpen(false); setNewClientOpen(true) }}
+                          className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-base outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 md:text-sm"
+                        >
+                          <UserPlus size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+                          <span className="flex-1">{labels.newClient}</span>
+                        </button>
+                      )}
+                    />
+                    <noscript>
+                      <label htmlFor="engagement-client-native" className={formLabelClass}>{labels.client}</label>
+                      <select id="engagement-client-native" name="client" required defaultValue={selectedClient?.id ?? ''} className={FIELD_CLASS}>
+                        <option value="">{labels.chooseClient}</option>
+                        {(selectedClient && !(initial?.clients ?? []).some((client) => client.id === selectedClient.id)
+                          ? [selectedClient, ...(initial?.clients ?? [])]
+                          : (initial?.clients ?? [])).map((client) => (
+                            <option key={client.id} value={client.id}>{client.displayName}</option>
+                          ))}
+                      </select>
+                    </noscript>
+                  </>
                 )}
               </form.AppField>
-              <p id="engagement-client-error" className={formErrorClass}>
-                {fieldErrors.client ?? ''}
-              </p>
-              {picker.clients.length === 0 && !selectedOption ? (
-                picker.search ? (
-                  <p role="status" className="mt-1 text-sm">{labels.noClientMatches}</p>
-                ) : (
-                  <div className="mt-2">
-                    <p role="status" className="rounded-md border border-border bg-muted p-4">{labels.noClients}</p>
-                    <p className="mt-3">
-                      <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${workspacePath}/clients/new`}>
-                        {labels.newClient}
-                      </a>
-                    </p>
-                  </div>
-                )
-              ) : null}
-              <div className="mt-3 flex flex-wrap items-end gap-2">
-                <div>
-                  <label htmlFor="engagement-client-search" className={formLabelClass}>
-                    {labels.searchClients} {labels.optional}
-                  </label>
-                  <Input
-                    id="engagement-client-search" name="q" type="search" maxLength={200} autoComplete="off"
-                    value={picker.search} disabled={busy || pickerBusy}
-                    aria-describedby={pickerBusy ? 'engagement-client-search-loading' : undefined}
-                    onChange={(event) => {
-                      const value = event.target.value
-                      setPicker((current) => ({ ...current, search: value }))
-                      pickerSearch.abort()
-                      void pickerSearch.maybeExecute(value)
-                    }}
-                    className={FIELD_CLASS}
-                  />
-                </div>
-                <Button
-                  type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" className="min-h-11" disabled={busy || pickerBusy}
-                  onClick={() => reloadPickerNow(picker.search, 1)}
-                >
-                  {labels.search}
-                </Button>
-                {pickerBusy ? (
-                  <span id="engagement-client-search-loading" role="status" className="text-sm">{labels.loading}</span>
-                ) : null}
-              </div>
-              {hasPrev || hasNext ? (
-                <nav aria-label={labels.pages} className="mt-3 flex flex-wrap gap-2">
-                  {hasPrev ? (
-                    <Button
-                      type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" size="sm" className="min-h-11" disabled={busy || pickerBusy}
-                      onClick={() => reloadPickerNow(picker.search, picker.page - 1)}
-                    >
-                      {labels.previousPage}
-                    </Button>
-                  ) : null}
-                  {hasNext ? (
-                    <Button
-                      type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" size="sm" className="min-h-11" disabled={busy || pickerBusy}
-                      onClick={() => reloadPickerNow(picker.search, picker.page + 1)}
-                    >
-                      {labels.nextPage}
-                    </Button>
-                  ) : null}
-                </nav>
-              ) : null}
-              <div className="mt-3">
-                <Button
-                  type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" className="min-h-11" disabled={busy || pickerBusy || quickBusy} aria-expanded={quickClientOpen}
-                  onClick={() => { if (quickClientOpen) setQuickClientName(''); setQuickClientOpen(!quickClientOpen); setQuickClientError(null) }}
-                >
-                  {labels.newClient}
-                </Button>
-              </div>
-              {quickClientOpen ? (
-                <div className="mt-3">
-                  <label htmlFor="engagement-quick-client-name" className={formLabelClass}>{labels.clientName}</label>
-                  <div className="mt-1 flex flex-wrap items-start gap-2">
-                    <Input
-                      ref={quickClientNameRef}
-                      id="engagement-quick-client-name" type="text" maxLength={200} autoComplete="off"
-                      value={quickClientName} disabled={busy || pickerBusy || quickBusy}
-                      aria-invalid={quickClientError ? true : undefined}
-                      aria-describedby={quickClientError ? 'engagement-quick-client-error' : undefined}
-                      onChange={(event) => setQuickClientName(event.target.value)}
-                      // shortcut: Enter handler kept (SDK-117) — a nested <form> is invalid inside the engagement form this inline panel must sit in; drop when quick-create moves out (Dialog/Combobox adoption).
-                      onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void onQuickCreateClient() } }}
-                      className={FIELD_CLASS}
-                    />
-                    <Button type="button" variant="default" className="min-h-11" disabled={busy || pickerBusy || quickBusy} onClick={() => void onQuickCreateClient()}>
-                      {quickBusy ? labels.saving : labels.createClient}
-                    </Button>
-                    <Button
-                      type="button" variant="outline" className="min-h-11" disabled={busy || pickerBusy || quickBusy}
-                      onClick={() => { setQuickClientOpen(false); setQuickClientName(''); setQuickClientError(null) }}
-                    >
-                      {labels.cancel}
-                    </Button>
-                  </div>
-                  {quickClientError ? (
-                    <p id="engagement-quick-client-error" role="alert" className={formErrorClass}>{quickClientError}</p>
-                  ) : null}
-                </div>
-              ) : null}
+              {fieldErrors.client ? <p id="engagement-client-error" className={formErrorClass}>{fieldErrors.client}</p> : null}
             </div>
 
             <div className={formFieldClass}>
@@ -675,6 +591,22 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
           </form>
         </div>
       </section>
+      <NewClientDialog
+        open={newClientOpen}
+        onClose={() => setNewClientOpen(false)}
+        workspaceId={workspaceId}
+        csrf={csrf}
+        returnTo={`${engagementsPath}/new`}
+        onCreated={(client) => {
+          if (!client.id) { setError(labels.failure); return }
+          const option = { id: client.id, displayName: client.displayName }
+          knownClients.set(option.id, option)
+          setCreatedClients((current) => current.some((item) => item.id === option.id) ? current : [option, ...current])
+          setSelectedClient(option)
+          form.setFieldValue('clientId', option.id)
+          setFieldErrors((current) => { const next = { ...current }; delete next.client; return next })
+        }}
+      />
     </div>
   )
 }

@@ -11,6 +11,7 @@ const state = {
   stageStatus: 201,
   stageCode: '',
   labelStatus: 200,
+  terminologyStatus: 200,
   clientStatus: 200,
   clientCode: '',
   clientFields: undefined,
@@ -116,9 +117,15 @@ mock.module('./private-ui', () => {
     if (path.endsWith('/settings/deletion') && method === 'GET') {
       return Response.json({ workspaceId: 1, workspaceName: 'Workspace One', managerId: 1, managerName: 'Manager', directChildren: [], recoveryDeadline: '2027-01-01T00:00:00Z', scheduledAt: null, consequenceToken: 'fresh-token', affectedControls: [], controlDetails: [] })
     }
-    if (path.endsWith('/settings/engagement-stages/label')) {
-      return state.labelStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.labelStatus, 'stage-label-invalid')
-    }
+     if (path.endsWith('/settings/engagement-stages/label')) {
+       return state.labelStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.labelStatus, 'stage-label-invalid')
+     }
+     if (path.endsWith('/settings/general/terminology') && method === 'PATCH') {
+       if (state.terminologyStatus !== 200) return problem(state.terminologyStatus, 'work-item-label-invalid')
+       const body = JSON.parse(request.body ?? '{}')
+       return Response.json({ workspaceId: 1, workspaceName: 'Workspace One', role: 'owner', locale: 'en', canRead: true, canManage: true, catalogEnabled: false, notificationPreferences: [], workItemLabelsAvailable: true, workItemLabelSingular: body.singularLabel ?? '', workItemLabelPlural: body.pluralLabel ?? '' })
+     }
+     if (path.startsWith('/_internal/ui/v1/shell-context')) return Response.json({ user: { locale: 'en', theme: 'brand' }, currentWorkspace: { name: 'Workspace One' } })
     if (path.endsWith('/settings/engagement-stages/reorder') && method === 'POST') {
       if (state.reorderMode === 'confirm') return Response.json({ confirmationRequired: true, count: 3 }, { status: 200 })
       if (state.reorderMode === 'stale') return problem(409, 'engagement-stages-stale')
@@ -180,7 +187,8 @@ mock.module('./private-ui', () => {
 const { handleWorkspaceCreateNative } = await import('./workspace-selection')
 const { handleWorkspaceAllowanceNative } = await import('./workspace-allowances')
 const { handleWorkspaceDeletionNative } = await import('./workspace-deletion')
-const { handleEngagementStagesNative } = await import('./engagement-stages')
+ const { handleEngagementStagesNative } = await import('./engagement-stages')
+const { submitWorkspaceGeneralForm } = await import('./workspace-general-form')
 const { handleClientDetailNative } = await import('./client-detail')
 const { handlePublicIntakeNative } = await import('./intake')
 
@@ -201,7 +209,8 @@ beforeEach(() => {
   state.deletionCode = ''
   state.stageStatus = 201
   state.stageCode = ''
-  state.labelStatus = 200
+   state.labelStatus = 200
+  state.terminologyStatus = 200
   state.clientStatus = 200
   state.clientCode = ''
   state.clientFields = undefined
@@ -303,6 +312,27 @@ describe('workspace deletion native', () => {
     state.deletionStatus = 200
     const unconfirmed = await handleWorkspaceDeletionNative(request('/workspaces/1/settings/deletion', { operation: 'delete', consequenceToken: 'old' }), '1')
     expect(unconfirmed.status).toBe(422)
+  })
+})
+
+describe('workspace general terms native', () => {
+  test('saves a label pair, preserves errors, and resets both labels', async () => {
+    const saved = await submitWorkspaceGeneralForm(request('/workspaces/1/settings/general', { operation: 'terminology', singular_label: 'Deal', plural_label: 'Deals' }), '1')
+    expect(saved.status).toBe(303)
+    expect(saved.headers.get('location')).toBe('/workspaces/1/settings/general')
+    expect(JSON.parse(calls.at(-1).body)).toEqual({ singularLabel: 'Deal', pluralLabel: 'Deals' })
+
+    state.terminologyStatus = 422
+    const invalid = await submitWorkspaceGeneralForm(request('/workspaces/1/settings/general', { operation: 'terminology', singular_label: 'Deal', plural_label: '' }), '1')
+    expect(invalid.status).toBe(422)
+    const html = await invalid.text()
+    expect(html).toContain('name="singular_label"')
+    expect(html).toContain('Enter both singular and plural labels')
+
+    state.terminologyStatus = 200
+    const reset = await submitWorkspaceGeneralForm(request('/workspaces/1/settings/general', { operation: 'terminology', singular_label: 'Deal', plural_label: 'Deals', action: 'reset' }), '1')
+    expect(reset.status).toBe(303)
+    expect(JSON.parse(calls.at(-1).body)).toEqual({ singularLabel: '', pluralLabel: '' })
   })
 })
 

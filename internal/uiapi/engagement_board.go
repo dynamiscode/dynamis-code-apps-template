@@ -44,10 +44,12 @@ type engagementBoardColumnJSON struct {
 }
 
 type engagementBoardContextJSON struct {
-	WorkspaceID int64                       `json:"workspaceId"`
-	Kind        string                      `json:"kind"`
-	Columns     []engagementBoardColumnJSON `json:"columns"`
-	MoveTargets []engagementBoardStageJSON  `json:"moveTargets"`
+	WorkspaceID           int64                       `json:"workspaceId"`
+	Kind                  string                      `json:"kind"`
+	Columns               []engagementBoardColumnJSON `json:"columns"`
+	MoveTargets           []engagementBoardStageJSON  `json:"moveTargets"`
+	WorkItemLabelSingular string                      `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural   string                      `json:"workItemLabelPlural,omitempty"`
 }
 
 type engagementBoardMoveRequest struct {
@@ -145,8 +147,16 @@ func (h *Handler) engagementBoardContext(w http.ResponseWriter, r *http.Request)
 			Total:       page.Total,
 		})
 	}
+	labels := engagement.Labels{}
+	if loaded, labelErr := h.workItemLabels(ctx, principal, workspaceID); labelErr == nil {
+		labels = loaded
+	} else if !errors.Is(labelErr, identity.ErrForbidden) {
+		h.engagementBoardProblem(w, r, labelErr)
+		return
+	}
 	writeJSON(w, http.StatusOK, engagementBoardContextJSON{
 		WorkspaceID: int64(workspaceID), Kind: kind, Columns: columns, MoveTargets: moveTargets,
+		WorkItemLabelSingular: labels.Singular, WorkItemLabelPlural: labels.Plural,
 	})
 }
 

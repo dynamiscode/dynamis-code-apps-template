@@ -20,6 +20,7 @@ import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../serv
 import type { ClientField, ClientItem, ListViewsContext } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 import { FilterPanel } from '../../../../components/FilterPanel'
+import { FilterActions, FilterCondition } from '../../../../components/FilterCondition'
 import { formatClientFilterDate } from '../../../../components/client-date'
 import { useAsyncThrottler } from '@tanstack/react-pacer'
 import { useAppForm } from '../../../../lib/app-form'
@@ -38,7 +39,6 @@ import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { NewClientDialog } from './-new-client-dialog'
 import { z } from 'zod'
-import { Radio, RadioGroup } from '../../../../components/ui/radio'
 
 
 const LABELS = withCommonLabels({
@@ -61,8 +61,8 @@ const LABELS = withCommonLabels({
   archived: 'Archived',
   statusActive: 'Active',
   statusArchived: 'Archived',
-  statusAll: 'All',
-  archivedLegend: 'Archived',
+  statusAll: 'All records',
+  archivedLegend: 'Archive status',
   emptyTitle: 'Add your first client',
   emptyDescription: 'Clients hold your records with custom fields, filters, and saved views. Create your first client to get started.',
   noMatches: 'No clients match these filters.',
@@ -70,12 +70,14 @@ const LABELS = withCommonLabels({
   noArchived: 'No archived clients.',
   clearFilters: 'Clear filters',
   filters: 'Filters',
+  addCondition: 'Add condition',
   sort: 'Sort',
   defaultSort: 'Default',
   order: 'Direction',
   orderAsc: 'Ascending',
   orderDesc: 'Descending',
   apply: 'Apply',
+  cancelFilters: 'Cancel',
   clearSearch: 'Clear search',
   addFilter: 'Add filter',
   configureFilter: 'Update field or operator',
@@ -126,8 +128,8 @@ const LABELS = withCommonLabels({
   archived: 'Archivados',
   statusActive: 'Activos',
   statusArchived: 'Archivados',
-  statusAll: 'Todas',
-  archivedLegend: 'Archivados',
+  statusAll: 'Todos los registros',
+  archivedLegend: 'Estado de archivo',
   emptyTitle: 'Agrega tu primer cliente',
   emptyDescription: 'Los clientes guardan tus registros con campos personalizados, filtros y vistas guardadas. Crea tu primer cliente para empezar.',
   noMatches: 'Ningún cliente coincide con estos filtros.',
@@ -135,12 +137,14 @@ const LABELS = withCommonLabels({
   noArchived: 'No hay clientes archivados.',
   clearFilters: 'Borrar filtros',
   filters: 'Filtros',
+  addCondition: 'Agregar condición',
   sort: 'Ordenar',
   defaultSort: 'Predeterminado',
   order: 'Dirección',
   orderAsc: 'Ascendente',
   orderDesc: 'Descendente',
   apply: 'Aplicar',
+  cancelFilters: 'Cancelar',
   clearSearch: 'Borrar búsqueda',
 
   addFilter: 'Agregar filtro',
@@ -289,6 +293,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
       const valueTo = (deps.filter_value_to ?? '').trim()
       const field = deps.filter_field ?? ''
       const op = deps.filter_op ?? ''
+      if (field === 'archiveStatus' && op === 'equals' && (value === 'active' || value === 'archived' || value === 'all')) {
+        throw redirect({ href: hrefFor(`/workspaces/${workspaceId}/clients`, deps, { archived: value, filter: (deps.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')), page: 1 }) })
+      }
       // The builder's "Not set" facet option submits equals:"" for a
       // choice/yes-no field; Go rejects that but accepts is_empty.
       const fieldDef = page.status === 'ok' ? page.context.fields.find((item) => item.id === field) : undefined
@@ -342,6 +349,7 @@ type FilterFieldDef = {
 }
 
 function opsForKind(kind: string): string[] {
+  if (kind === 'archive') return ['equals']
   const ops = ['equals']
   if (kind === 'number' || kind === 'date') ops.push('before', 'after', 'between')
   else if (kind === 'text') ops.push('contains')
@@ -448,6 +456,19 @@ function WorkspaceClientsPage() {
   const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
   const [builderOp, setBuilderOp] = useState(search.filter_op ?? 'equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [addingCondition, setAddingCondition] = useState(false)
+  const [draftFilters, setDraftFilters] = useState<string[]>([])
+  const [draftArchived, setDraftArchived] = useState<'active' | 'archived' | 'all'>('active')
+  const changeFilterOpen = (open: boolean) => {
+    if (open) {
+      setDraftFilters((search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')))
+      setDraftArchived(data.status === 'ok' && (data.context.archived === 'archived' || data.context.archived === 'all') ? data.context.archived : 'active')
+      setBuilderError(null)
+      setAddingCondition(false)
+    }
+    setFilterOpen(open)
+  }
   const limitFormRef = useRef<HTMLFormElement>(null)
   // SDK Selects are controlled from builder state; re-sync from search on navigation (the former DOM-ref sync).
   useEffect(() => {
@@ -641,10 +662,11 @@ function WorkspaceClientsPage() {
   const filters = context.filters
   const archived = context.archived === 'archived' || context.archived === 'all' ? context.archived : 'active'
   const hasFilters = filters.length > 0 || archived !== 'active'
-  const filterCount = filters.length + (archived !== 'active' ? 1 : 0) + (search.sort ? 1 : 0)
+  const filterCount = filters.length + (archived !== 'active' ? 1 : 0)
 
   const builtinFields: FilterFieldDef[] = [
     { key: 'displayName', label: labels.displayName, kind: 'text', choices: [] },
+    { key: 'archiveStatus', label: labels.archivedLegend, kind: 'archive', choices: [] },
     { key: 'email', label: labels.email, kind: 'text', choices: [] },
     { key: 'phone', label: labels.phone, kind: 'text', choices: [] },
     { key: 'notes', label: labels.notes, kind: 'text', choices: [] },
@@ -696,7 +718,7 @@ function WorkspaceClientsPage() {
   }
 
 
-  function onAddFilter(event: FormEvent<HTMLFormElement>) {
+  function onAddFilter(event: FormEvent<HTMLFormElement>, apply = false) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const field = filterFields.find((item) => item.key === form.get('filter_field'))
@@ -707,6 +729,22 @@ function WorkspaceClientsPage() {
     }
     const value = String(form.get('filter_value') ?? '').trim()
     const valueTo = String(form.get('filter_value_to') ?? '').trim()
+    if (field.kind === 'archive') {
+      if (value !== 'active' && value !== 'archived' && value !== 'all') {
+        setBuilderError(labels.invalidFilter)
+        return
+      }
+      setBuilderError(null)
+      if (apply) {
+        const match = String(form.get('match') ?? '')
+        const params = buildParams(search, { filter: draftFilters, archived: value, page: 1, match: match === 'any' ? 'any' : undefined })
+        window.location.href = `${pagePath}?${params.toString()}`
+      } else {
+        setDraftArchived(value)
+        setAddingCondition(false)
+      }
+      return
+    }
     // "Not set" facet option: equals:"" means is_empty for choice/yes-no.
     const unsetSelection =
       op === 'equals' && !value && (field.kind === 'single_choice' || field.kind === 'yes_no')
@@ -731,26 +769,26 @@ function WorkspaceClientsPage() {
         ? `${start},${op === 'equals' ? from : to}T23:59:59.999999999Z`
         : start
     }
-    const next = [...(search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')), `${field.key}:${submittedOp}:${filterValue}`]
+    const next = [...draftFilters, `${field.key}:${submittedOp}:${filterValue}`]
     if (next.length > 20) {
       setBuilderError(labels.value)
       return
     }
     setBuilderError(null)
-    window.location.href = hrefFor(pagePath, search, {
-      filter: next,
-      page: 1,
-      q: String(form.get('q') ?? '') || undefined,
-      sort: String(form.get('sort') ?? '') || undefined,
-      order: (String(form.get('order') ?? '') || undefined) as ClientsSearch['order'],
-      archived: (String(form.get('archived') ?? '') || undefined) as ClientsSearch['archived'],
-      match: (String(form.get('match') ?? '') || undefined) as ClientsSearch['match'],
-    })
+    if (apply) {
+      const match = String(form.get('match') ?? '')
+      const params = buildParams(search, { filter: next, archived: draftArchived, page: 1, match: match === 'any' ? 'any' : undefined })
+      window.location.href = `${pagePath}?${params.toString()}`
+      return
+    }
+    setDraftFilters(next)
+    setAddingCondition(false)
   }
 
   function onPanelSubmit(event: FormEvent<HTMLFormElement>) {
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
     if (submitter?.name === 'filter_action' && submitter.value === 'add') onAddFilter(event)
+    else if (addingCondition) onAddFilter(event, true)
   }
 
   // JS enhancement only: the New client anchors keep href={.../new}, so the
@@ -776,45 +814,7 @@ function WorkspaceClientsPage() {
             ) : null}
           </div>
         ) : undefined}
-        actions={<>
-            <ListViewSwitcher
-              workspaceId={workspaceId}
-              listKey="clients"
-              csrf={data.csrf}
-              initialViews={saved?.status === 'ok' ? saved.views : null}
-              columnLabels={Object.fromEntries(columnDefs.map((column) => [column.key, column.label]))}
-              currentQuery={(() => {
-                const params = buildParams(search, {})
-                params.delete('q')
-                params.delete('page')
-                params.delete('limit')
-                params.delete('archived')
-                return params.toString()
-              })()}
-              currentQ={search.q}
-              canSave={archived === 'active'}
-              locale={locale}
-              onColumns={setColumns}
-              onApplied={(query) => {
-                const target = query || 'all=1'
-                const params = new URLSearchParams(target)
-                const raw: Record<string, string | string[]> = {}
-                for (const key of new Set(params.keys())) {
-                  const values = params.getAll(key)
-                  raw[key] = values.length > 1 ? values : values[0]
-                }
-                const parsed = clientsSearchSchema.parse(raw)
-                // Validated-empty (incl. the `all=1` clear sentinel) must stay
-                // in the URL verbatim: typed search would serialize bare and
-                // the loader's default-view redirect would bounce it back.
-                if (Object.values(parsed).every((value) => value === undefined)) {
-                  window.location.href = `${pagePath}?${target}`
-                  return
-                }
-                void navigate({ search: parsed })
-              }}
-            />
-        </>}
+
       />
 
       {!isEmptyList && !context.canUpdate ? (
@@ -861,41 +861,37 @@ function WorkspaceClientsPage() {
             </button>
             </searchForm.AppForm>
           </form>
-          <FilterPanel count={filterCount} labels={{ filters: labels.filters }}>
+          <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={changeFilterOpen}>
           <form method="get" action={pagePath} onSubmit={onPanelSubmit} className="flex flex-col gap-4 p-4">
-            <HiddenInputs fields={[['q', search.q], ['filter', (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:'))], ['limit', search.limit], ['match', filters.length > 1 ? undefined : search.match]]} />
-            <fieldset>
-              <legend className="block font-medium">{labels.archivedLegend}</legend>
-              <RadioGroup name="archived" defaultValue={archived} className="mt-1 inline-flex flex-wrap gap-1">
-                {(
-                  [
-                    ['active', labels.statusActive],
-                    ['archived', labels.statusArchived],
-                    ['all', labels.statusAll],
-                  ] as const
-                ).map(([value, label]) => (
-                  <label key={value} className={buttonVariants({ variant: archived === value ? 'default' : 'outline', className: 'min-h-11 cursor-pointer focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2' })}>
-                    <Radio value={value} />
-                    {label}
-                    {facetEntries('archived')
-                      ? ` (${value === 'all' ? (facetEntries('archived')?.reduce((sum, entry) => sum + entry.count, 0) ?? 0) : (facetCount('archived', value) ?? 0)})`
-                      : ''}
-                  </label>
-                ))}
-              </RadioGroup>
-            </fieldset>
-            <div className="flex flex-wrap items-end gap-2">
-              <div>
-                <label htmlFor="client-sort" className="block font-medium">{labels.sort}</label>
-                <Select key={search.sort ?? ''} id="client-sort" name="sort" defaultValue={search.sort ?? ''} items={[{ value: '', label: labels.defaultSort }, ...SORTABLE_CLIENT_KEYS.map((key) => ({ value: key, label: builtinFields.find((field) => field.key === key)?.label ?? key })), ...customFields.map((field) => ({ value: field.key, label: field.label }))]} className="mt-1 min-h-11" />
-              </div>
-              <div>
-                <label htmlFor="client-order" className="block font-medium">{labels.order}</label>
-                <Select key={search.order ?? 'asc'} id="client-order" name="order" defaultValue={search.order ?? 'asc'} items={[{ value: 'asc', label: labels.orderAsc }, { value: 'desc', label: labels.orderDesc }]} className="mt-1 min-h-11" />
-              </div>
-            </div>
+            <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['filter', draftFilters], ['limit', search.limit], ['match', draftFilters.length > 1 ? undefined : search.match]]} />
+            <FilterCondition
+              field={labels.archivedLegend}
+              operator={labels.opEquals}
+              value={<Select aria-label={labels.archivedLegend} name="archived" value={draftArchived} onValueChange={(value) => {
+                if (value === 'active' || value === 'archived' || value === 'all') setDraftArchived(value)
+              }} items={[
+                { value: 'active', label: labels.statusActive },
+                { value: 'archived', label: labels.statusArchived },
+                { value: 'all', label: labels.statusAll },
+              ]} />}
+            />
 
-          <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+
+          {draftFilters.length > 0 ? (
+            <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
+              {draftFilters.map((raw, index) => {
+                const [field, op, ...value] = raw.split(':')
+                return <li key={index}><FilterCondition
+                  field={fieldLabel(field)}
+                  operator={opLabel(op)}
+                  value={filterValueLabel({ field, op, value: value.join(':') })}
+                  removeLabel={`${labels.removeFilter}: ${fieldLabel(field)}`}
+                  onRemove={() => setDraftFilters((current) => current.filter((_, i) => i !== index))}
+                /></li>
+              })}
+            </ul>
+          ) : null}
+          {addingCondition ? <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
             <noscript><p>{labels.configureHelp}</p></noscript>
             <div>
               <label htmlFor="filter-field" className="block font-medium">
@@ -933,7 +929,9 @@ function WorkspaceClientsPage() {
                 <label htmlFor="filter-value" className="block font-medium">
                   {labels.value}
                 </label>
-                {selectedField.kind === 'yes_no' && effectiveOp === 'equals' ? (
+                {selectedField.kind === 'archive' ? (
+                  <Select id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={draftArchived} items={[{ value: 'active', label: labels.statusActive }, { value: 'archived', label: labels.statusArchived }, { value: 'all', label: labels.statusAll }]} />
+                ) : selectedField.kind === 'yes_no' && effectiveOp === 'equals' ? (
                   <Select id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? 'true'} items={[{ value: 'true', label: withFacetCount(selectedField.key, 'true', labels.yes) }, { value: 'false', label: withFacetCount(selectedField.key, 'false', labels.no) }, ...(selectedUnsetCount !== undefined ? [{ value: '', label: `${labels.notSet} (${selectedUnsetCount})` }] : [])]} />
                 ) : selectedField.kind === 'single_choice' && effectiveOp === 'equals' && selectedField.choices.length > 0 ? (
                   <Select id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? selectedField.choices[0]?.value ?? ''} items={[...selectedField.choices.map((choice) => ({ value: choice.value, label: withFacetCount(selectedField.key, choice.value, choice.label) })), ...(selectedUnsetCount !== undefined ? [{ value: '', label: `${labels.notSet} (${selectedUnsetCount})` }] : [])]} />
@@ -964,16 +962,16 @@ function WorkspaceClientsPage() {
                 />
               </div>
             ) : null}
-            <button type="submit" name="filter_action" value="add" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
-              {labels.addFilter}
-            </button>
+
             {builderError || nativeBuilderError ? (
               <p role="alert" className="text-destructive">
                 {nativeBuilderError ? labels.invalidFilter : builderError}
               </p>
             ) : null}
-          </div>
-          {filters.length > 1 ? (
+          </div> : null}
+          <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 self-start' })} onClick={() => { if (addingCondition) document.getElementById('client-add-condition')?.click(); else setAddingCondition(true) }}> {labels.addCondition}</button>
+          <button id="client-add-condition" type="submit" name="filter_action" value="add" hidden />
+          {draftFilters.length > 1 ? (
             <div>
               <label htmlFor="client-match" className="block font-medium">
                 {labels.operator}
@@ -987,16 +985,44 @@ function WorkspaceClientsPage() {
               />
             </div>
           ) : null}
-            <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
-              <a className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center" href={hrefFor(pagePath, search, { q: undefined, filter: undefined, archived: undefined, match: undefined, page: 1 })}>
-                {labels.clearFilters}
-              </a>
-              <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>
-                {labels.apply}
-              </button>
-            </div>
+            <FilterActions applyLabel={labels.apply} cancelLabel={labels.cancelFilters} onCancel={() => changeFilterOpen(false)} clearLabel={labels.clearFilters} onClear={() => { setDraftFilters([]); setDraftArchived('active'); setAddingCondition(false) }} />
           </form>
           </FilterPanel>
+            <ListViewSwitcher
+              workspaceId={workspaceId}
+              listKey="clients"
+              csrf={data.csrf}
+              initialViews={saved?.status === 'ok' ? saved.views : null}
+              columnLabels={Object.fromEntries(columnDefs.map((column) => [column.key, column.label]))}
+              currentQuery={(() => {
+                const params = buildParams(search, {})
+                params.delete('q')
+                params.delete('page')
+                params.delete('limit')
+                return params.toString()
+              })()}
+              currentQ={search.q}
+              locale={locale}
+              onColumns={setColumns}
+              onApplied={(query) => {
+                const target = query || 'all=1'
+                const params = new URLSearchParams(target)
+                const raw: Record<string, string | string[]> = {}
+                for (const key of new Set(params.keys())) {
+                  const values = params.getAll(key)
+                  raw[key] = values.length > 1 ? values : values[0]
+                }
+                const parsed = clientsSearchSchema.parse(raw)
+                // Validated-empty (incl. the `all=1` clear sentinel) must stay
+                // in the URL verbatim: typed search would serialize bare and
+                // the loader's default-view redirect would bounce it back.
+                if (Object.values(parsed).every((value) => value === undefined)) {
+                  window.location.href = `${pagePath}?${target}`
+                  return
+                }
+                void navigate({ search: parsed })
+              }}
+            />
           {!isEmptyList && context.canCreate ? (
             <a className={buttonVariants({ variant: 'default', className: 'min-h-11 sm:ml-auto' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openNewClientDialog}>
               {labels.newClient}
@@ -1077,7 +1103,6 @@ function WorkspaceClientsPage() {
                   <tr>
                     {table.getHeaderGroups()[0]?.headers.map((header) => {
                       const active = search.sort === header.column.id
-                      const direction = active ? (search.order === 'desc' ? 'descending' : 'ascending') : undefined
                       const label = String(header.column.columnDef.header ?? header.column.id)
                       return (
                         <SortHeaderCell

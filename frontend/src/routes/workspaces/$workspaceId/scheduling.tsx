@@ -1,5 +1,6 @@
 import { alertVariants } from '../../../components/ui/alert'
 import { Collapsible } from '../../../components/ui/collapsible'
+import { Dialog } from '../../../components/ui/dialog'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
@@ -54,7 +55,7 @@ const LABELS = withCommonLabels({
   unavailableBody: 'Scheduling is not available for this workspace.',
   readOnlyTitle: 'Read-only access',
   readOnlyBody: 'You can view the schedule, but you cannot make changes.',
-  save: 'Save', create: 'Create', createResource: 'Create resource', cancel: 'Cancel', edit: 'Edit', saved: 'Item saved.',
+  save: 'Save', create: 'Create', createResource: 'Create resource', cancel: 'Cancel', edit: 'Edit', saved: 'Item saved.', advanced: 'Advanced',
   name: 'Resource name', user: 'Linked workspace member (optional)', noUser: 'No linked member',
   zone: 'Workspace time zone (IANA name)',
   invalid: 'Check the resource name, linked member, or time zone and try again.',
@@ -68,9 +69,9 @@ const LABELS = withCommonLabels({
   day_4: 'Thursday', day_5: 'Friday', day_6: 'Saturday',
   invalidHours: 'Enter valid, non-overlapping ranges with the end after the start.',
   bookings: 'Schedule', history: 'Move history', move: 'Move booking', noBookings: 'No bookings yet.',
-  book: 'Book', entry: 'Catalog entry', engagement: 'Engagement', noEngagement: 'No engagement',
+  book: 'Book', entry: 'Item', engagement: 'Engagement', noEngagement: 'No engagement',
   invalidBooking: 'Enter a valid start time.',
-  noDuration: 'This catalog entry has no duration.',
+  noDuration: 'This item has no duration.',
   outsideHours: 'The booking is outside working hours.',
   overlap: 'The booking overlaps another booking.',
   done: 'Mark done', cancelled: 'Cancel booking', noShow: 'Mark no-show',
@@ -88,7 +89,7 @@ const LABELS = withCommonLabels({
   unavailableBody: 'La agenda no está disponible para este espacio de trabajo.',
   readOnlyTitle: 'Acceso de solo lectura',
   readOnlyBody: 'Puedes ver la agenda, pero no puedes hacer cambios.',
-  save: 'Guardar', create: 'Crear', createResource: 'Crear recurso', cancel: 'Cancelar', edit: 'Editar', saved: 'Elemento guardado.',
+  save: 'Guardar', create: 'Crear', createResource: 'Crear recurso', cancel: 'Cancelar', edit: 'Editar', saved: 'Elemento guardado.', advanced: 'Avanzado',
   name: 'Nombre del recurso', user: 'Miembro vinculado (opcional)', noUser: 'Sin miembro vinculado',
   zone: 'Zona horaria del espacio de trabajo (nombre IANA)',
   invalid: 'Comprueba el nombre, el miembro vinculado o la zona horaria e inténtalo de nuevo.',
@@ -102,9 +103,9 @@ const LABELS = withCommonLabels({
   day_4: 'Jueves', day_5: 'Viernes', day_6: 'Sábado',
   invalidHours: 'Introduce intervalos válidos que no se superpongan y cuyo fin sea posterior al inicio.',
   bookings: 'Agenda', history: 'Historial de cambios', move: 'Mover reserva', noBookings: 'Todavía no hay reservas.',
-  book: 'Reservar', entry: 'Elemento del catálogo', engagement: 'Gestión', noEngagement: 'Sin gestión',
+  book: 'Reservar', entry: 'Elemento', engagement: 'Gestión', noEngagement: 'Sin gestión',
   invalidBooking: 'Introduce una hora de inicio válida.',
-  noDuration: 'Este elemento del catálogo no tiene duración.',
+  noDuration: 'Este elemento no tiene duración.',
   outsideHours: 'La reserva está fuera del horario de trabajo.',
   overlap: 'La reserva se superpone con otra.',
   done: 'Marcar como realizada', cancelled: 'Cancelar reserva', noShow: 'Marcar como no asistió',
@@ -195,7 +196,8 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(search.saved ? labels.saved : null)
-  const [createResourceOverride, setCreateResourceOverride] = useState<boolean | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [bookingResource, setBookingResource] = useState<string | null>(null)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -265,7 +267,10 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const createMutation = useMutation({
     mutationFn: (vars: { workspaceId: number; csrf: string; body: CreateSchedulingResourceRequest }) =>
       createResourceFn({ data: vars }),
-    onSuccess: settleOutcome,
+    onSuccess: (outcome) => {
+      settleOutcome(outcome)
+      if (outcome.status >= 200 && outcome.status < 300) { setCreateOpen(false); createForm.reset() }
+    },
     onError: onSchedulingError,
     onMutate: onSchedulingMutate,
   })
@@ -286,7 +291,10 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const bookMutation = useMutation({
     mutationFn: (vars: { workspaceId: number; resourceId: string; csrf: string; body: BookSchedulingRequest }) =>
       bookFn({ data: vars }),
-    onSuccess: settleOutcome,
+    onSuccess: (outcome) => {
+      settleOutcome(outcome)
+      if (outcome.status >= 200 && outcome.status < 300) setBookingResource(null)
+    },
     onError: onSchedulingError,
     onMutate: onSchedulingMutate,
   })
@@ -411,7 +419,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       {notice ? (
         <p role="status" className={alertVariants({ variant: 'success', className: 'outline-none' })}><span>{notice}</span></p>
       ) : null}
-      {error ? (
+      {error && !createOpen && !bookingResource ? (
         <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
@@ -447,14 +455,10 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       ) : null}
 
       {canCreateResource ? (
-        <Collapsible
-          open={createResourceOverride ?? (resources.length === 0 || Boolean(error))}
-          onOpenChange={setCreateResourceOverride}
-          className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl"
-          trigger={labels.create}
-          triggerClassName={`${buttonVariants({ className: 'min-h-11 w-fit cursor-pointer' })} m-4`}
-        >
-          <div className="p-6 pt-0 sm:p-8 sm:pt-0">
+        <>
+          <Button className="min-h-11 w-fit" onClick={() => { setError(null); setCreateOpen(true) }}>{labels.createResource}</Button>
+          <Dialog open={createOpen} onClose={() => { setCreateOpen(false); setError(null) }} title={labels.createResource} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
+            {error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
               <createForm.AppForm>
                 <input type="hidden" name="csrf" value={csrf} />
@@ -468,7 +472,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     )}
                   </createForm.AppField>
                 </div>
-                <div>
+                <Collapsible trigger={labels.advanced} panelClassName="mt-3">
                   <createForm.AppField name="userId">
                     {(field) => (
                       <ComboboxField
@@ -478,12 +482,15 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                       />
                     )}
                   </createForm.AppField>
+                </Collapsible>
+                <div className="flex flex-wrap gap-2">
+                  <createForm.SubmitButton className="min-h-11" disabled={busy !== null}>{labels.createResource}</createForm.SubmitButton>
+                  <Button type="button" variant="secondary" disabled={busy !== null} onClick={() => { createForm.reset(); setCreateOpen(false); setError(null) }}>{labels.cancel}</Button>
                 </div>
-                <createForm.SubmitButton className="min-h-11 w-fit" disabled={busy !== null}>{labels.createResource}</createForm.SubmitButton>
               </createForm.AppForm>
             </form>
-          </div>
-        </Collapsible>
+          </Dialog>
+        </>
       ) : null}
 
       {!context?.canReadResources && canUpdateResource ? (
@@ -631,8 +638,11 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                   ) : null}
 
                   {canCreateBooking ? (
-                    <Collapsible trigger={labels.book} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })} panelClassName="mt-2">
-                      <BookEntryForm
+                    <>
+                      <Button variant="secondary" size="sm" className="min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{labels.book}</Button>
+                      <Dialog open={bookingResource === resource.id} onClose={() => { setBookingResource(null); setError(null) }} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
+                        {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
+                        {bookingResource === resource.id ? <BookEntryForm
                         action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
                         workspaceId={workspaceId}
                         csrf={csrf}
@@ -644,8 +654,10 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                         zone={zone}
                         disabled={busy !== null}
                         onBook={bookMutation.mutate}
-                      />
-                    </Collapsible>
+                        onCancel={() => { setBookingResource(null); setError(null) }}
+                      /> : null}
+                      </Dialog>
+                    </>
                   ) : null}
 
                   {context.canReadHours ? (
@@ -807,6 +819,7 @@ function BookEntryForm(props: {
   zone: string
   disabled: boolean
   onBook: (vars: { workspaceId: number; resourceId: string; csrf: string; body: BookSchedulingRequest }) => void
+  onCancel: () => void
 }) {
   const { labels } = props
   const form = useAppForm({
@@ -837,19 +850,6 @@ function BookEntryForm(props: {
             )}
           </form.AppField>
         </div>
-        {props.engagementOptions !== null ? (
-          <div>
-            <form.AppField name="engagementId">
-              {() => (
-                <ComboboxField
-                  id={`booking-new-engagement-${props.resourceId}`} name="engagement_id"
-                  label={labels.engagement} labelClassName={formLabelClass} className={FIELD_CLASS}
-                  items={props.engagementOptions ?? []}
-                />
-              )}
-            </form.AppField>
-          </div>
-        ) : null}
         <div>
           <form.AppField name="start">
             {(field) => (
@@ -860,7 +860,17 @@ function BookEntryForm(props: {
             )}
           </form.AppField>
         </div>
-        <form.SubmitButton className="min-h-11 w-fit" disabled={props.disabled}>{labels.book}</form.SubmitButton>
+        {props.engagementOptions !== null ? (
+          <Collapsible trigger={labels.advanced} panelClassName="mt-3">
+            <form.AppField name="engagementId">
+              {() => <ComboboxField id={`booking-new-engagement-${props.resourceId}`} name="engagement_id" label={labels.engagement} labelClassName={formLabelClass} className={FIELD_CLASS} items={props.engagementOptions ?? []} />}
+            </form.AppField>
+          </Collapsible>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <form.SubmitButton className="min-h-11" disabled={props.disabled}>{labels.book}</form.SubmitButton>
+          <Button type="button" variant="secondary" disabled={props.disabled} onClick={props.onCancel}>{labels.cancel}</Button>
+        </div>
       </form.AppForm>
     </form>
   )

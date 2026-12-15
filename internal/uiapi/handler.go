@@ -269,7 +269,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages", h.engagementStagesContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages", h.createEngagementStage)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/batch", h.createEngagementStageConfiguration)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/label", h.setEngagementStageLabel)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/{stageId}/rename", h.renameEngagementStage)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/reorder", h.reorderEngagementStages)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/{stageId}/archive", h.archiveEngagementStage)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/board", h.engagementBoardContext)
@@ -445,6 +447,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)
+	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/terminology", h.updateWorkspaceGeneralTerminology)
 	if h.reminderAuthority != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/reminder-authority", h.workspaceReminderAuthority)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/reminder-authority", h.updateReminderAuthority)

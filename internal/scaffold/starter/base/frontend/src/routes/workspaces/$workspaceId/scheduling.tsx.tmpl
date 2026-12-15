@@ -2,6 +2,7 @@ import { Combobox } from '../../../components/ui/combobox'
 import { Select } from '../../../components/ui/select'
 import { TimeInput } from '../../../components/ui/time-input'
 import { Collapsible } from '../../../components/ui/collapsible'
+import { Dialog } from '../../../components/ui/dialog'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../components/ui/button'
@@ -38,7 +39,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unavailableBody: 'Scheduling is not available for this workspace.',
     readOnlyTitle: 'Read-only access',
     readOnlyBody: 'You can view the schedule, but you cannot make changes.',
-    save: 'Save', create: 'Create', cancel: 'Cancel', edit: 'Edit', saved: 'Item saved.',
+    save: 'Save', create: 'Create', createResource: 'Create resource', advanced: 'Advanced', cancel: 'Cancel', edit: 'Edit', saved: 'Item saved.',
     name: 'Resource name', user: 'Linked workspace member (optional)', noUser: 'No linked member',
     zone: 'Workspace time zone (IANA name)',
     invalid: 'Check the resource name, linked member, or time zone and try again.',
@@ -52,9 +53,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     day_4: 'Thursday', day_5: 'Friday', day_6: 'Saturday',
     invalidHours: 'Enter valid, non-overlapping ranges with the end after the start.',
     bookings: 'Schedule', history: 'Move history', move: 'Move booking', noBookings: 'No bookings yet.',
-    book: 'Book', entry: 'Catalog entry', engagement: 'Engagement', noEngagement: 'No engagement',
+    book: 'Book', entry: 'Item', engagement: 'Engagement', noEngagement: 'No engagement',
     invalidBooking: 'Enter a valid start time.',
-    noDuration: 'This catalog entry has no duration.',
+    noDuration: 'This item has no duration.',
     outsideHours: 'The booking is outside working hours.',
     overlap: 'The booking overlaps another booking.',
     done: 'Mark done', cancelled: 'Cancel booking', noShow: 'Mark no-show',
@@ -74,7 +75,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unavailableBody: 'La agenda no está disponible para este espacio de trabajo.',
     readOnlyTitle: 'Acceso de solo lectura',
     readOnlyBody: 'Puedes ver la agenda, pero no puedes hacer cambios.',
-    save: 'Guardar', create: 'Crear', cancel: 'Cancelar', edit: 'Editar', saved: 'Elemento guardado.',
+    save: 'Guardar', create: 'Crear', createResource: 'Crear recurso', advanced: 'Avanzado', cancel: 'Cancelar', edit: 'Editar', saved: 'Elemento guardado.',
     name: 'Nombre del recurso', user: 'Miembro vinculado (opcional)', noUser: 'Sin miembro vinculado',
     zone: 'Zona horaria del espacio de trabajo (nombre IANA)',
     invalid: 'Comprueba el nombre, el miembro vinculado o la zona horaria e inténtalo de nuevo.',
@@ -88,9 +89,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     day_4: 'Jueves', day_5: 'Viernes', day_6: 'Sábado',
     invalidHours: 'Introduce intervalos válidos que no se superpongan y cuyo fin sea posterior al inicio.',
     bookings: 'Agenda', history: 'Historial de cambios', move: 'Mover reserva', noBookings: 'Todavía no hay reservas.',
-    book: 'Reservar', entry: 'Elemento del catálogo', engagement: 'Gestión', noEngagement: 'Sin gestión',
+    book: 'Reservar', entry: 'Elemento', engagement: 'Gestión', noEngagement: 'Sin gestión',
     invalidBooking: 'Introduce una hora de inicio válida.',
-    noDuration: 'Este elemento del catálogo no tiene duración.',
+    noDuration: 'Este elemento no tiene duración.',
     outsideHours: 'La reserva está fuera del horario de trabajo.',
     overlap: 'La reserva se superpone con otra.',
     done: 'Marcar como realizada', cancelled: 'Cancelar reserva', noShow: 'Marcar como no asistió',
@@ -138,6 +139,8 @@ function SchedulingPage() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(search.saved ? labels.saved : null)
   const [zoneDraft, setZoneDraft] = useState(data.status === 'ok' ? data.context.timeZone : '')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [bookingResource, setBookingResource] = useState<string | null>(null)
   const [createName, setCreateName] = useState('')
   const [createUser, setCreateUser] = useState('')
   const [targetId, setTargetId] = useState('')
@@ -208,13 +211,14 @@ function SchedulingPage() {
     setError(labels.failure)
   }
 
-  async function run(key: string, action: () => Promise<{ status: number; problem: { code?: string } | null }>) {
+  async function run(key: string, action: () => Promise<{ status: number; problem: { code?: string } | null }>, onSuccess?: () => void) {
     setBusy(key)
     setError(null)
     try {
       const outcome = await action()
       if (outcome.status >= 200 && outcome.status < 300) {
         setNotice(labels.saved)
+        onSuccess?.()
         void router.invalidate()
       } else {
         setNotice(null)
@@ -256,6 +260,7 @@ function SchedulingPage() {
       createWorkspaceSchedulingResource({
         data: { workspaceId, body: { name: createName, userId: createUser === '' ? null : createUser }, csrf },
       }),
+      () => { setCreateOpen(false); setCreateName(''); setCreateUser('') },
     )
   }
 
@@ -286,6 +291,7 @@ function SchedulingPage() {
           csrf,
         },
       }),
+      () => { setBookingResource(null); setBookingEntry((prev) => ({ ...prev, [resource.id]: entries[0]?.id ?? '' })); setBookingStart((prev) => ({ ...prev, [resource.id]: '' })); setBookingEngagement((prev) => ({ ...prev, [resource.id]: '' })) },
     )
   }
 
@@ -348,7 +354,7 @@ function SchedulingPage() {
       {notice ? (
         <p role="status" className="rounded-md border border-border bg-surface p-3 text-foreground outline-none"><span>{notice}</span></p>
       ) : null}
-      {error ? (
+      {error && !createOpen && !bookingResource ? (
         <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">
           <span>{error}</span>
         </div>
@@ -379,9 +385,10 @@ function SchedulingPage() {
       ) : null}
 
       {canCreateResource ? (
-        <section aria-labelledby="scheduling-create-title" className="rounded-lg border border-border bg-surface text-foreground shadow-xl max-w-xl">
-          <div className="flex flex-col gap-4 p-6">
-            <h2 id="scheduling-create-title" className="text-lg font-semibold">{labels.create}</h2>
+        <>
+          <Button className="min-h-11 w-fit" onClick={() => { setError(null); setCreateOpen(true) }}>{labels.createResource}</Button>
+          <Dialog open={createOpen} onClose={() => { setCreateOpen(false); setError(null) }} title={labels.createResource} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
+            {error ? <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">{error}</div> : null}
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onCreate}>
               <input type="hidden" name="csrf" value={csrf} />
               <div>
@@ -391,11 +398,16 @@ function SchedulingPage() {
                   value={createName} onChange={(e) => setCreateName(e.target.value)} className={fieldClass}
                 />
               </div>
-              {userSelect({ id: 'scheduling-create-user', value: createUser, onChange: setCreateUser })}
-              <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.create}</Button>
+              <Collapsible trigger={labels.advanced} panelClassName="mt-3">
+                {userSelect({ id: 'scheduling-create-user', value: createUser, onChange: setCreateUser })}
+              </Collapsible>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>{labels.createResource}</Button>
+                <Button type="button" variant="secondary" disabled={busy !== null} onClick={() => { setCreateName(''); setCreateUser(''); setCreateOpen(false); setError(null) }}>{labels.cancel}</Button>
+              </div>
             </form>
-          </div>
-        </section>
+          </Dialog>
+        </>
       ) : null}
 
       {!context?.canReadResources && canUpdateResource ? (
@@ -532,7 +544,10 @@ function SchedulingPage() {
                   ) : null}
 
                   {canCreateBooking ? (
-                    <Collapsible trigger={labels.book} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
+                    <>
+                      <Button variant="secondary" size="sm" className="min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{labels.book}</Button>
+                      <Dialog open={bookingResource === resource.id} onClose={() => { setBookingResource(null); setError(null) }} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
+                        {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">{error}</div> : null}
                       <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onBook(e, resource)}>
                         <input type="hidden" name="csrf" value={csrf} />
                         <input type="hidden" name="intent" value="book" />
@@ -547,13 +562,6 @@ function SchedulingPage() {
                             className={selectClass}
                           />
                         </div>
-                        {engagements.length > 0
-                          ? engagementSelect({
-                              id: `booking-new-engagement-${resource.id}`,
-                              value: bookingEngagement[resource.id] ?? '',
-                              onChange: (value) => setBookingEngagement((prev) => ({ ...prev, [resource.id]: value })),
-                            })
-                          : null}
                         <div>
                           <label htmlFor={`booking-new-start-${resource.id}`} className="mt-1 block font-medium">
                             {`${labels.start} (${zone})`}
@@ -565,9 +573,22 @@ function SchedulingPage() {
                             className={fieldClass}
                           />
                         </div>
-                        <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.book}</Button>
+                        {engagements.length > 0 ? (
+                          <Collapsible trigger={labels.advanced} panelClassName="mt-3">
+                            {engagementSelect({
+                              id: `booking-new-engagement-${resource.id}`,
+                              value: bookingEngagement[resource.id] ?? '',
+                              onChange: (value) => setBookingEngagement((prev) => ({ ...prev, [resource.id]: value })),
+                            })}
+                          </Collapsible>
+                        ) : null}
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="submit" className="min-h-11" disabled={busy !== null}>{labels.book}</Button>
+                          <Button type="button" variant="secondary" disabled={busy !== null} onClick={() => { setBookingResource(null); setError(null); setBookingEntry((prev) => ({ ...prev, [resource.id]: entries[0]?.id ?? '' })); setBookingStart((prev) => ({ ...prev, [resource.id]: '' })); setBookingEngagement((prev) => ({ ...prev, [resource.id]: '' })) }}>{labels.cancel}</Button>
+                        </div>
                       </form>
-                    </Collapsible>
+                      </Dialog>
+                    </>
                   ) : null}
 
                   {context.canReadHours ? (

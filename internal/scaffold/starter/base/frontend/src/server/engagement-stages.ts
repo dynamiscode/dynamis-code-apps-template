@@ -1,6 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
+  EngagementStageConfigurationResult,
   EngagementStageLabelResult,
   EngagementStageResult,
   EngagementStageValidationProblem,
@@ -79,6 +80,18 @@ export const createEngagementStage = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; name: string; kind: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<EngagementStageOutcome<EngagementStageResult>> =>
     stagePost(stagesPath(data.workspaceId), data.csrf, { name: data.name, kind: data.kind }),
+  )
+
+export const createEngagementStageConfiguration = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; stages: { name: string; kind: string }[]; csrf: string }) => input)
+  .handler(async ({ data }): Promise<EngagementStageOutcome<EngagementStageConfigurationResult>> =>
+    stagePost(`${stagesPath(data.workspaceId)}/batch`, data.csrf, { stages: data.stages }),
+  )
+
+export const renameEngagementStage = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; stageId: string; name: string; csrf: string }) => input)
+  .handler(async ({ data }): Promise<EngagementStageOutcome<EngagementStageResult>> =>
+    stagePost(`${stagesPath(data.workspaceId)}/${encodeURIComponent(data.stageId)}/rename`, data.csrf, { name: data.name }),
   )
 
 export const setEngagementStageLabel = createServerFn({ method: 'POST' })

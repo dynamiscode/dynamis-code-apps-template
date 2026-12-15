@@ -37,8 +37,8 @@ const (
 	maxNameLength      = 60
 )
 
-// State is what a view applies: the list's query (filters, match, sort and order, without the search and rows per
-// page) and the column settings.
+// State retains legacy saved data. The UI API saves and applies only filter criteria;
+// column settings remain available here so existing records can be read without migration.
 type State struct {
 	Query   string          `json:"query"`
 	Visible map[string]bool `json:"visible,omitempty"`

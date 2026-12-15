@@ -5,6 +5,9 @@ import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { createNewEngagement, handleNewEngagementPost, loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
+import { loadEngagementStages } from '../../../../server/engagement-stages'
+import { createNewClient } from '../../../../server/client-new'
+import { StageSetup } from './-stage-setup'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -18,8 +21,12 @@ const LABELS: Record<Locale, Record<string, string>> = {
     noClientMatches: 'No clients match your search.', newClient: 'New client',
     stage: 'Stage', selectStage: 'Select an open stage',
     noOpenStage: 'The workspace has no open stage.', setupStages: 'Set up stages',
+    addOpenStage: 'Add an open stage',
+    addOpenStageBody: 'Engagements need an active Open stage. Add one in Manage stages.',
+    manageStages: 'Manage stages',
     askAdmin: 'Ask a workspace administrator to set up an open stage.',
-    notes: 'Notes', optional: '(optional)',
+    notes: 'Notes', optional: '(optional)', advanced: 'Advanced',
+    clientName: 'Client name', createClient: 'Create client', clientNameRequired: 'The display name is required.',
     requirements: 'Enter a name and select a client and stage to create an engagement.',
     invalidName: 'Enter a valid name of up to 200 characters.',
     invalidClient: 'Select an available client in this workspace.',
@@ -40,8 +47,12 @@ const LABELS: Record<Locale, Record<string, string>> = {
     noClientMatches: 'Ningún cliente coincide con la búsqueda.', newClient: 'Nuevo cliente',
     stage: 'Etapa', selectStage: 'Selecciona una etapa abierta',
     noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.', setupStages: 'Configurar etapas',
+    addOpenStage: 'Añadir una etapa abierta',
+    addOpenStageBody: 'Las gestiones necesitan una etapa abierta activa. Añade una en Gestionar etapas.',
+    manageStages: 'Gestionar etapas',
     askAdmin: 'Pide a un administrador del espacio de trabajo que configure una etapa abierta.',
-    notes: 'Notas', optional: '(opcional)',
+    notes: 'Notas', optional: '(opcional)', advanced: 'Opciones avanzadas',
+    clientName: 'Nombre del cliente', createClient: 'Crear cliente', clientNameRequired: 'El nombre para mostrar es obligatorio.',
     requirements: 'Introduce un nombre y selecciona un cliente y una etapa para crear una gestión.',
     invalidName: 'Introduzca un nombre válido de hasta 200 caracteres.',
     invalidClient: 'Selecciona un cliente disponible de este espacio de trabajo.',
@@ -99,6 +110,16 @@ type FieldErrors = { name?: string; client?: string; stage?: string; notes?: str
 function NewEngagementPage() {
   const data = Route.useLoaderData()
   const params = Route.useParams()
+  return <NewEngagementContent data={data} params={params} />
+}
+
+export function NewEngagementContent({ data, params, onClose, onCreated, onBusyChange }: {
+  data: NewEngagementLoadResult
+  params: { workspaceId: string }
+  onClose?: () => void
+  onCreated?: () => void
+  onBusyChange?: (busy: boolean) => void
+}) {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -117,6 +138,7 @@ function NewEngagementPage() {
     page: initial?.page ?? 1,
     search: initial?.search ?? '',
   })
+  const [selectedClient, setSelectedClient] = useState<NewEngagementClientOption | null>(initial?.selectedClient ?? null)
   const [pickerBusy, setPickerBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -126,13 +148,40 @@ function NewEngagementPage() {
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [enhanced, setEnhanced] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [quickName, setQuickName] = useState('')
+  const [quickError, setQuickError] = useState<string | null>(null)
+  const [quickBusy, setQuickBusy] = useState(false)
+  const [stageLookup, setStageLookup] = useState<{ active: boolean; open: boolean } | null>(null)
 
+  useEffect(() => { onBusyChange?.(busy || quickBusy) }, [busy, quickBusy, onBusyChange])
   const dirty = name !== '' || clientId !== '' || stageId !== '' || notes !== ''
   const showDirtyWarning = dirty && !busy && !submitted
 
   useEffect(() => { setEnhanced(true) }, [])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (confirmDiscard) keepRef.current?.focus() }, [confirmDiscard])
+
+  useEffect(() => {
+    if (data.status !== 'ok' || data.context.stages.length > 0) return
+    const workspaceId = data.context.workspaceId
+    let active = true
+    void loadEngagementStages({ data: { workspaceId } }).then((result) => {
+      if (!active) return
+      if (result.status === 'ok') {
+        const activeStages = result.context.stages.filter((stage) => !stage.archived)
+        setStageLookup({
+          active: activeStages.length > 0,
+          open: activeStages.some((stage) => stage.kind === 'open'),
+        })
+      } else if (result.status === 'signed-out') {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/engagements/new`)}`
+      } else {
+        setStageLookup({ active: true, open: false })
+      }
+    }).catch(() => { if (active) setStageLookup({ active: true, open: false }) })
+    return () => { active = false }
+  }, [data])
 
   useEffect(() => {
     if (!showDirtyWarning) return
@@ -167,7 +216,8 @@ function NewEngagementPage() {
   }
 
   function onCancel() {
-    if (busy) return
+    if (busy || quickBusy) return
+    if (onClose) { onClose(); return }
     if (dirty) { setConfirmDiscard(true); return }
     window.location.href = backHref
   }
@@ -194,6 +244,32 @@ function NewEngagementPage() {
       setError(labels.failure)
     } finally {
       setPickerBusy(false)
+    }
+  }
+
+  async function createClient() {
+    const displayName = quickName.trim()
+    if (!displayName) { setQuickError(labels.clientNameRequired); return }
+    setQuickBusy(true)
+    setQuickError(null)
+    try {
+      const outcome = await createNewClient({ data: { workspaceId, csrf, body: { displayName, email: '', phone: '', notes: '' } } })
+      if ((outcome.status === 201 || outcome.status === 200) && outcome.result?.client.id) {
+        const client = outcome.result.client
+        setPicker((current) => ({ ...current, clients: [{ id: client.id, displayName: client.displayName }, ...current.clients], total: current.total + 1 }))
+        setSelectedClient({ id: client.id, displayName: client.displayName })
+        setClientId(client.id)
+        setFieldErrors((current) => ({ ...current, client: undefined }))
+        setQuickOpen(false)
+        setQuickName('')
+      } else {
+        if (outcome.status === 401) window.location.href = `/login?return_to=${encodeURIComponent(`${workspacePath}/engagements/new`)}`
+        setQuickError(outcome.status === 403 ? labels.forbidden : outcome.problem?.detail ?? labels.failure)
+      }
+    } catch {
+      setQuickError(labels.failure)
+    } finally {
+      setQuickBusy(false)
     }
   }
 
@@ -226,13 +302,10 @@ function NewEngagementPage() {
       if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
         navigating = true
         setSubmitted(true)
+        if (onCreated) { onCreated(); return }
         const engagement = outcome.result.engagement
-        // Canonical detail route (DCS-421); a write-only create (empty id,
-        // concealed by Go) lands on the workspace home, matching the
-        // legacy 204 result destination.
-        window.location.href = engagement.id
-          ? `${engagementsPath}/${encodeURIComponent(engagement.id)}`
-          : workspacePath
+        // Write-only creators cannot read the list, so return them home.
+        window.location.href = engagement.id ? engagementsPath : workspacePath
         return
       }
       if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
@@ -245,24 +318,76 @@ function NewEngagementPage() {
   }
 
   const stages = context?.stages ?? []
-  const noOpenStage = stages.length === 0
+  const stageLookupPending = stages.length === 0 && stageLookup === null
+  const noOpenStage = stages.length === 0 && !stageLookup?.open
+  const hasActiveStages = stages.length > 0 || Boolean(stageLookup?.active)
   const hasPrev = picker.page > 1
   const hasNext = picker.page * PAGE_LIMIT < picker.total
   // Keep a preselected client selectable even when it is not on the current picker page.
   const selectedOption =
-    context?.selectedClient && context.selectedClient.id === clientId && !picker.clients.some((c) => c.id === clientId)
-      ? context.selectedClient
+    selectedClient && selectedClient.id === clientId && !picker.clients.some((c) => c.id === clientId)
+      ? selectedClient
       : null
+
+  if (noOpenStage) {
+    const header = !onClose ? (
+      <>
+        <p><a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a></p>
+        <div><h1 className="text-2xl font-bold">{labels.create}</h1><p className="text-sm opacity-80">{labels.title}</p></div>
+      </>
+    ) : null
+    if (stageLookupPending) {
+      return (
+        <div className="flex flex-col gap-6">
+          {header}
+          <p role="status" className="text-sm text-muted-foreground">{labels.loading}</p>
+          <noscript>
+            <p>
+              <a className="text-primary underline underline-offset-4" href={`${workspacePath}/settings/engagement-stages`}>
+                {labels.manageStages}
+              </a>
+            </p>
+          </noscript>
+        </div>
+      )
+    }
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        {hasActiveStages ? (
+          <section aria-labelledby="no-open-stage-title" className="rounded-md border border-border bg-card text-card-foreground">
+            <div className="p-6 sm:p-8">
+              <h2 id="no-open-stage-title" className="text-lg font-semibold">{labels.addOpenStage}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
+              <p className="mt-3">
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${workspacePath}/settings/engagement-stages`}>
+                  {labels.manageStages}
+                </a>
+              </p>
+              {!context?.canManageFields ? <p className="mt-2 text-sm">{labels.askAdmin}</p> : null}
+            </div>
+          </section>
+        ) : (
+          <StageSetup
+            workspaceId={workspaceId}
+            locale={locale}
+            canReadStages
+            onSaved={() => undefined}
+            onCreate={() => window.location.reload()}
+          />
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
-      <p>
-        <a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a>
-      </p>
-      <div>
-        <h1 className="text-2xl font-bold">{labels.create}</h1>
-        <p className="text-sm opacity-80">{labels.title}</p>
-      </div>
+      {!onClose ? (
+        <>
+          <p><a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a></p>
+          <div><h1 className="text-2xl font-bold">{labels.create}</h1><p className="text-sm opacity-80">{labels.title}</p></div>
+        </>
+      ) : null}
 
       {error ? (
         <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-4 text-foreground outline-none">
@@ -296,26 +421,9 @@ function NewEngagementPage() {
         </div>
       ) : null}
 
-      {noOpenStage ? (
-        <section aria-labelledby="no-open-stage-title" className="rounded-md border border-border bg-surface text-foreground">
-          <div className="p-6 sm:p-8">
-            <h2 id="no-open-stage-title" className="sr-only">{labels.noOpenStage}</h2>
-            <p role="status">{labels.noOpenStage}</p>
-            {context?.canManageFields ? (
-              <p className="mt-3">
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${workspacePath}/settings/engagement-stages`}>
-                  {labels.setupStages}
-                </a>
-              </p>
-            ) : (
-              <p className="mt-3">{labels.askAdmin}</p>
-            )}
-          </div>
-        </section>
-      ) : null}
 
-      <section aria-labelledby="new-engagement-title" className="rounded-md border border-border bg-surface text-foreground">
-        <div className="p-6 sm:p-8">
+      <section aria-labelledby="new-engagement-title" className={onClose ? undefined : 'rounded-md border border-border bg-surface text-foreground'}>
+        <div className={onClose ? undefined : 'p-6 sm:p-8'}>
           <h2 id="new-engagement-title" className="sr-only">{labels.create}</h2>
           <form method="post" action={`${workspacePath}/engagements/new`} className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
             <input type="hidden" name="csrf" value={csrf} />
@@ -339,7 +447,11 @@ function NewEngagementPage() {
 
             <div>
               <label htmlFor="engagement-client" className="mt-1 block font-medium">{labels.client}</label>
-              <Select id="engagement-client" name="client" required value={clientId} disabled={busy || pickerBusy} aria-invalid={fieldErrors.client ? true : undefined} aria-describedby="engagement-create-requirements engagement-client-error" onValueChange={(next) => setClientId((typeof next === 'string' ? next : ''))} className="mt-1 min-h-11 w-full max-w-md" items={[{ value: '', label: labels.chooseClient }, ...(selectedOption ? [{ value: String(selectedOption.id), label: selectedOption.displayName }] : []), ...picker.clients.map((client) => (
+              <Select id="engagement-client" name="client" required value={clientId} disabled={busy || pickerBusy} aria-invalid={fieldErrors.client ? true : undefined} aria-describedby="engagement-create-requirements engagement-client-error" onValueChange={(next) => {
+                const id = typeof next === 'string' ? next : ''
+                setSelectedClient(picker.clients.find((client) => client.id === id) ?? (selectedClient?.id === id ? selectedClient : null))
+                setClientId(id)
+              }} className="mt-1 min-h-11 w-full max-w-md" items={[{ value: '', label: labels.chooseClient }, ...(selectedOption ? [{ value: String(selectedOption.id), label: selectedOption.displayName }] : []), ...picker.clients.map((client) => (
                   ({ value: String(client.id), label: client.displayName })
                 ))]} />
               <p id="engagement-client-error" className="mt-1 text-sm text-foreground">
@@ -382,6 +494,17 @@ function NewEngagementPage() {
                   <span id="engagement-client-search-loading" role="status" className="text-sm">{labels.loading}</span>
                 ) : null}
               </div>
+              <div className="mt-3">
+                <Button type="button" variant="outline" disabled={busy || quickBusy} aria-expanded={quickOpen} onClick={() => { setQuickOpen(!quickOpen); setQuickError(null) }}>{labels.newClient}</Button>
+                {quickOpen ? (
+                  <div className="mt-3">
+                    <label htmlFor="engagement-quick-client" className="block font-medium">{labels.clientName}</label>
+                    <Input id="engagement-quick-client" value={quickName} maxLength={200} disabled={busy || quickBusy} aria-invalid={Boolean(quickError)} aria-describedby={quickError ? 'engagement-quick-error' : undefined} onChange={(event) => setQuickName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void createClient() } }} />
+                    {quickError ? <p id="engagement-quick-error" role="alert">{quickError}</p> : null}
+                    <Button type="button" disabled={busy || quickBusy} onClick={() => void createClient()}>{quickBusy ? labels.saving : labels.createClient}</Button>
+                  </div>
+                ) : null}
+              </div>
               {hasPrev || hasNext ? (
                 <nav aria-label={labels.pages} className="mt-3 flex flex-wrap gap-2">
                   {hasPrev ? (
@@ -414,7 +537,8 @@ function NewEngagementPage() {
               ) : null}
             </div>
 
-            <div>
+            <details open={fieldErrors.notes ? true : undefined}>
+              <summary className="min-h-11 cursor-pointer font-medium">{labels.advanced}</summary>
               <label htmlFor="engagement-notes" className="mt-1 block font-medium">
                 {labels.notes} {labels.optional}
               </label>
@@ -429,14 +553,14 @@ function NewEngagementPage() {
               {fieldErrors.notes ? (
                 <p id="engagement-notes-error" className="mt-1 text-sm text-foreground">{fieldErrors.notes}</p>
               ) : null}
-            </div>
+            </details>
 
             <p id="engagement-create-requirements">{labels.requirements}</p>
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" className="min-h-11" disabled={busy} aria-busy={busy || undefined} aria-describedby="engagement-create-requirements">
+              <Button type="submit" className="min-h-11" disabled={busy || quickBusy} aria-busy={busy || undefined} aria-describedby="engagement-create-requirements">
                 {labels.create}
               </Button>
-              <Button type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" className="min-h-11" disabled={busy} onClick={onCancel}>
+              <Button type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" className="min-h-11" disabled={busy || quickBusy} onClick={onCancel}>
                 {labels.cancel}
               </Button>
               {busy ? <span role="status" aria-live="polite" className="text-sm">{labels.saving}</span> : null}

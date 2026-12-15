@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useMutation } from '@tanstack/react-query'
 import { useHydrated } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { mutateWorkspaceListView, type ListViewAction, type MutateListViewInput } from '../server/list-views'
+import { mutateWorkspaceListView, savedFilterQuery, type ListViewAction, type MutateListViewInput } from '../server/list-views'
 import type { ListViewsContext } from '../server/private-ui-types'
 import { Button, buttonVariants } from './ui/button'
 import { Input } from './ui/input'
@@ -15,8 +15,8 @@ import { cn } from '../lib/utils'
 import { createLabels, type Locale } from '../lib/locale'
 
 const LABELS = createLabels({
-    title: 'Saved views',
-    intro: 'Apply a saved view, or save the current filters as a new one.',
+    title: 'Saved filters',
+    intro: 'Apply saved filters, or save the current filters.',
     all: 'All',
     applied: 'Applied',
     apply: 'Apply',
@@ -28,40 +28,40 @@ const LABELS = createLabels({
     rename: 'Rename',
     name: 'Name',
     sharedLabel: 'Share with workspace',
-    saveView: 'Save view',
-    updateView: 'Update view to current filters',
-    deleteView: 'Delete view',
-    applyFailed: 'That saved view could not be applied.',
-    saveFailed: 'That saved view could not be saved.',
-    loading: 'Loading saved views…',
-    unavailable: 'Saved views are not available here.',
-    deleteConfirm: 'Delete this saved view?',
+    saveView: 'Save filter',
+    updateView: 'Update saved filter',
+    deleteView: 'Delete saved filter',
+    applyFailed: 'Those saved filters could not be applied.',
+    saveFailed: 'Those filters could not be saved.',
+    loading: 'Loading saved filters…',
+    unavailable: 'Saved filters are not available here.',
+    deleteConfirm: 'Delete these saved filters?',
     cancel: 'Cancel',
     columns: 'Columns',
     moveUp: 'Move up',
     moveDown: 'Move down',
   }, {
-    title: 'Vistas guardadas',
-    intro: 'Aplica una vista guardada o guarda los filtros actuales como una nueva.',
-    all: 'Todas',
-    applied: 'Aplicada',
+    title: 'Filtros guardados',
+    intro: 'Aplica filtros guardados o guarda los filtros actuales.',
+    all: 'Todos',
+    applied: 'Aplicados',
     apply: 'Aplicar',
-    default: 'Predeterminada',
-    shared: 'Compartida',
+    default: 'Predeterminado',
+    shared: 'Compartido',
     manage: 'Administrar',
-    makeDefault: 'Hacer predeterminada',
-    clearDefault: 'Quitar predeterminada',
+    makeDefault: 'Hacer predeterminado',
+    clearDefault: 'Quitar predeterminado',
     rename: 'Renombrar',
     name: 'Nombre',
     sharedLabel: 'Compartir con el espacio de trabajo',
-    saveView: 'Guardar vista',
-    updateView: 'Actualizar vista con los filtros actuales',
-    deleteView: 'Eliminar vista',
-    applyFailed: 'No se pudo aplicar esa vista guardada.',
-    saveFailed: 'No se pudo guardar esa vista guardada.',
-    loading: 'Cargando vistas guardadas…',
-    unavailable: 'Las vistas guardadas no están disponibles aquí.',
-    deleteConfirm: '¿Eliminar esta vista guardada?',
+    saveView: 'Guardar filtro',
+    updateView: 'Actualizar filtro guardado',
+    deleteView: 'Eliminar filtro guardado',
+    applyFailed: 'No se pudieron aplicar esos filtros guardados.',
+    saveFailed: 'No se pudieron guardar esos filtros.',
+    loading: 'Cargando filtros guardados…',
+    unavailable: 'Los filtros guardados no están disponibles aquí.',
+    deleteConfirm: '¿Eliminar estos filtros guardados?',
     cancel: 'Cancelar',
     columns: 'Columnas',
     moveUp: 'Subir',
@@ -81,14 +81,14 @@ type ListViewSwitcherProps = {
   /** False when the current state cannot be saved (e.g. archived scope). */
   canSave?: boolean
   locale?: Locale
-  /** Navigate to a saved query string ('' = bare list). */
+  /** Navigate to the selected filters with current sorting and search. */
   onApplied: (query: string) => void
   onColumns?: (columns: Pick<ListViewsContext, 'visible' | 'order'>) => void
 }
 
 function sameQuery(a: string, b: string): boolean {
   const norm = (value: string) => {
-    const params = new URLSearchParams(value)
+    const params = new URLSearchParams(savedFilterQuery(value))
     params.sort()
     return params.toString()
   }
@@ -243,21 +243,12 @@ export function ListViewSwitcher({
     setResultError(null)
     try {
       const result = await mutation.mutateAsync({
-        workspaceId, list: listKey, csrf, action, viewId, query: currentQuery, q: currentQ, ...extra,
+        workspaceId, list: listKey, csrf, action, viewId, query: savedFilterQuery(currentQuery), q: currentQ, ...extra,
       })
       if (result.status === 'ok') {
         setContext(result.context)
       } else if (result.status === 'applied' && result.applied) {
-        const applied = result.applied
-        setContext((previous) => {
-          if (!previous) return previous
-          const visible = { ...previous.visible }
-          for (const [key, value] of Object.entries(applied.visible ?? {})) {
-            if (Object.hasOwn(visible, key)) visible[key] = value
-          }
-          return { ...previous, visible, order: (applied.order ?? []).filter((key) => Object.hasOwn(visible, key)) }
-        })
-        onApplied(applied.query)
+        applyFilters(result.applied.query)
       } else if (result.status === 'error') {
         setResultError(result.problem?.detail ?? labels.saveFailed)
       } else {
@@ -266,6 +257,17 @@ export function ListViewSwitcher({
     } catch {
       // Thrown failures surface via mutation.isError as labels.saveFailed.
     }
+  }
+
+  function applyFilters(query: string) {
+    const params = new URLSearchParams(savedFilterQuery(query))
+    const current = new URLSearchParams(currentQuery)
+    for (const key of ['sort', 'order']) {
+      for (const value of current.getAll(key)) params.append(key, value)
+    }
+    if (currentQ) params.set('q', currentQ)
+    if (!query) params.set('all', '1')
+    onApplied(params.toString())
   }
 
   function onSwitcherKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -292,7 +294,7 @@ export function ListViewSwitcher({
     void mutate('create', undefined, { name, shared: form.get('view_shared') === '1' })
   }
 
-  const noneApplied = currentQuery === '' && !(context?.views.some((view) => sameQuery(view.query, currentQuery)) ?? false)
+  const noneApplied = savedFilterQuery(currentQuery) === '' && !(context?.views.some((view) => sameQuery(view.query, currentQuery)) ?? false)
   const appliedViewId = context?.views.find((view) => sameQuery(view.query, currentQuery))?.id
   return (
     <div className="relative inline-block saved-views-enhanced" onKeyDown={onSwitcherKeyDown}>
@@ -365,14 +367,14 @@ export function ListViewSwitcher({
               onValueChange={(next) => {
                 if (!next) return
                 if (next === ALL_VIEWS_VALUE) {
-                  onApplied('')
+                  applyFilters('')
                   return
                 }
                 const view = context.views.find((candidate) => String(candidate.id) === next)
                 if (view) void mutate('apply', view.id)
               }}
             >
-              <SegmentedControlItem value={ALL_VIEWS_VALUE} className="min-h-11 w-full justify-start" onClick={() => { if (noneApplied) onApplied('') }}>
+              <SegmentedControlItem value={ALL_VIEWS_VALUE} className="min-h-11 w-full justify-start" onClick={() => { if (noneApplied) applyFilters('') }}>
                 {labels.all}
                 {noneApplied ? <Badge variant="secondary">{labels.applied}</Badge> : null}
               </SegmentedControlItem>

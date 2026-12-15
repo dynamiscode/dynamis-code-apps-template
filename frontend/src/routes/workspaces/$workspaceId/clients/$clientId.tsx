@@ -20,6 +20,7 @@ import {
 import type { ClientDetailOutcome } from '../../../../server/client-detail'
 import type { ClientDetailValue } from '../../../../server/private-ui-types'
 import { createLabels, withCommonLabels, useLocale, type Locale, useLabels } from '../../../../lib/locale'
+import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -186,7 +187,7 @@ function ClientDetailPage() {
   )
   const data = queryData.status === 'ok' ? queryData : loaderData
   const locale = useLocale()
-  const labels = LABELS[locale]
+  const baseLabels = LABELS[locale]
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -200,6 +201,7 @@ function ClientDetailPage() {
 
 
   const context = data.status === 'ok' ? data.context : null
+  const labels = applyWorkspaceTerms(baseLabels, locale, context?.workItemLabelSingular, context?.workItemLabelPlural)
   if (!context) return null
   const workspaceId = context.workspaceId
   const clientId = context.client.id || params.clientId

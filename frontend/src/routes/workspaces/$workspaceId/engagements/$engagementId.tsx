@@ -9,6 +9,7 @@ import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/re
 import { engagementDetailOptions, handleEngagementDetailPost, mutateEngagementDetail } from '../../../../server/engagement-detail'
 import { EngagementNotesDisplay, EngagementNotesInput } from '../../../../components/engagement-notes'
 import { createLabels, useLocale, useLabels } from '../../../../lib/locale'
+import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -238,7 +239,7 @@ function EngagementDetailPage() {
   const { context, csrf } = data
   const item = context.engagement
   const es = context.locale === 'es'
-  const labels = DETAIL_LABELS[es ? 'es' : 'en']
+  const labels = applyWorkspaceTerms(DETAIL_LABELS[es ? 'es' : 'en'], es ? 'es' : 'en', context.workItemLabelSingular, context.workItemLabelPlural)
   const member = (id: number) => context.members.find((m) => m.id === id)?.email ?? labels.unassigned_or_unavailable
   const stage = (id: string) => context.stages.find((s) => s.id === id)?.name ?? labels.unavailable
   type Mutation = Parameters<typeof mutateEngagementDetail>[0]['data']['mutation']

@@ -54,15 +54,17 @@ type newEngagementClientJSON struct {
 }
 
 type newEngagementContextJSON struct {
-	WorkspaceID     int64                     `json:"workspaceId"`
-	CanManageFields bool                      `json:"canManageFields"`
-	InvalidClient   bool                      `json:"invalidClient"`
-	SelectedClient  *newEngagementClientJSON  `json:"selectedClient"`
-	Stages          []newEngagementStageJSON  `json:"stages"`
-	Clients         []newEngagementClientJSON `json:"clients"`
-	Total           int                       `json:"total"`
-	Page            int                       `json:"page"`
-	Search          string                    `json:"search"`
+	WorkspaceID           int64                     `json:"workspaceId"`
+	CanManageFields       bool                      `json:"canManageFields"`
+	InvalidClient         bool                      `json:"invalidClient"`
+	SelectedClient        *newEngagementClientJSON  `json:"selectedClient"`
+	Stages                []newEngagementStageJSON  `json:"stages"`
+	Clients               []newEngagementClientJSON `json:"clients"`
+	Total                 int                       `json:"total"`
+	Page                  int                       `json:"page"`
+	Search                string                    `json:"search"`
+	WorkItemLabelSingular string                    `json:"workItemLabelSingular,omitempty"`
+	WorkItemLabelPlural   string                    `json:"workItemLabelPlural,omitempty"`
 }
 
 type createdEngagementJSON struct {
@@ -157,16 +159,25 @@ func (h *Handler) newEngagementContext(w http.ResponseWriter, r *http.Request) {
 	for _, client := range page.Clients {
 		clients = append(clients, newEngagementClientJSON{ID: client.ID.String(), DisplayName: client.DisplayName})
 	}
+	labels := engagement.Labels{}
+	if loaded, labelErr := h.workItemLabels(r.Context(), principal, workspaceID); labelErr == nil {
+		labels = loaded
+	} else if !errors.Is(labelErr, identity.ErrForbidden) {
+		writeProblem(w, http.StatusInternalServerError, "new-engagement-failed", "Unable to load the new engagement form.", requestID(r))
+		return
+	}
 	writeJSON(w, http.StatusOK, newEngagementContextJSON{
-		WorkspaceID:     int64(workspaceID),
-		CanManageFields: principal.Permissions[identity.WorkspaceUpdate],
-		InvalidClient:   invalidClient,
-		SelectedClient:  selected,
-		Stages:          openStages,
-		Clients:         clients,
-		Total:           page.Total,
-		Page:            pageNumber,
-		Search:          search,
+		WorkItemLabelSingular: labels.Singular,
+		WorkItemLabelPlural:   labels.Plural,
+		WorkspaceID:           int64(workspaceID),
+		CanManageFields:       principal.Permissions[identity.WorkspaceUpdate],
+		InvalidClient:         invalidClient,
+		SelectedClient:        selected,
+		Stages:                openStages,
+		Clients:               clients,
+		Total:                 page.Total,
+		Page:                  pageNumber,
+		Search:                search,
 	})
 }
 

@@ -85,7 +85,7 @@ func TestPrivateUIComposition(t *testing.T) {
 	if response := request("GET", settingsPath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace settings: %d %s", response.Code, response.Body.String()) }
 	for _, list := range []struct { key, query, column string; visible bool }{
 		{key: "members", query: "role=owner", column: "created_at", visible: true},
-{{if .Clients}}		{key: "clients", query: "sort=email", column: "phone", visible: true},
+{{if .Clients}}		{key: "clients", query: "archived=all", column: "phone", visible: true},
 {{end}}{{if .Files}}		{key: "files", query: "mime=text%2Fplain", column: "size", visible: true},
 {{end}}{{if .Transactions}}		{key: "transactions", query: "direction=in", column: "note", visible: false},
 {{end}}	} {
@@ -107,11 +107,11 @@ func TestPrivateUIComposition(t *testing.T) {
 		if response := request("POST", path+"/columns", string(changed), credential, cookie, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("%s change columns: %d %s", list.key, response.Code, response.Body.String()) }
 		applied := request("POST", fmt.Sprintf("%s/%d/apply", path, views.Views[0].ID), `{}`, credential, cookie, session.CSRFSecret)
 		if applied.Code != http.StatusOK { t.Fatalf("%s apply view: %d %s", list.key, applied.Code, applied.Body.String()) }
-		var state struct { Query string `json:"query"` }
-		if err := json.Unmarshal(applied.Body.Bytes(), &state); err != nil || state.Query != list.query { t.Fatalf("%s applied query %q: %v", list.key, state.Query, err) }
+		var state struct { Query string `json:"query"`; Visible map[string]bool `json:"visible"`; Order []string `json:"order"` }
+		if err := json.Unmarshal(applied.Body.Bytes(), &state); err != nil || state.Query != list.query || state.Visible != nil || state.Order != nil { t.Fatalf("%s applied state %+v query %q: %v", list.key, state, list.query, err) }
 		restored := request("GET", path, "", credential, cookie, "")
 		var preferences struct { Visible map[string]bool `json:"visible"`; Order []string `json:"order"` }
-		if err := json.Unmarshal(restored.Body.Bytes(), &preferences); err != nil || preferences.Visible[list.column] != list.visible || len(preferences.Order) != 1 || preferences.Order[0] != list.column { t.Fatalf("%s restored columns: %+v %v", list.key, preferences, err) }
+		if err := json.Unmarshal(restored.Body.Bytes(), &preferences); err != nil || preferences.Visible[list.column] == list.visible || len(preferences.Order) != 0 { t.Fatalf("%s restored columns: %+v %v", list.key, preferences, err) }
 	}
 	for _, omitted := range []string{
 {{if not .Clients}}		"clients",
