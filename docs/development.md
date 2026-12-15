@@ -93,7 +93,7 @@ The Go browser smoke and regression checks use Playwright Go. Install its
 version-matched driver and Chromium before running them:
 
 ```sh
-go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6100.0 install chromium
+go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6201.1 install chromium
 ```
 
 On a fresh Linux host, add `--with-deps` to install browser system packages.

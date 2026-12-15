@@ -457,8 +457,7 @@ jobs:
         if: matrix.target == 'webmcp-smoke' || matrix.target == 'browser-regression'
         run: npm ci --prefix frontend
       - name: Install Playwright Go driver and Chromium
-        if: matrix.target != 'starter-webmcp-smoke'
-        run: go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6100.0 install --with-deps chromium
+        run: go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6201.1 install --with-deps chromium
       - name: Resolve Go build cache
         id: gocache
         run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
