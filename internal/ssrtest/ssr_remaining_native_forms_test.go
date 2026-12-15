@@ -24,7 +24,7 @@ import (
 // TestSSRRemainingNativeFormsNoJavaScript drives every ordinary form that the
 // final spec review found JS-only (root workspace-create, admin workspace
 // allowances, workspace deletion, client detail editors + timeline,
-// engagement-stage label/create, and public intake) with script execution
+// engagement-stage create, and public intake) with script execution
 // disabled, in both the template app and a freshly generated full app.
 // Success paths must land back on the page (PRG), validation failures must
 // show the recovery alert with the draft preserved, and bad-CSRF /
@@ -175,16 +175,19 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			bodyHas := func(text string) string {
 				return fmt.Sprintf(`document.body.innerText.includes(%s)`, jsString(text))
 			}
+			stageInputHas := func(name string) string {
+				return fmt.Sprintf(`Array.from(document.querySelectorAll('input')).some((el) => el.value === %s)`, jsString(name))
+			}
+			stageComesBefore := func(first, second string) string {
+				return fmt.Sprintf(`(() => { const values = Array.from(document.querySelectorAll('input')).map((el) => el.value); const a = values.indexOf(%s); const b = values.indexOf(%s); return a >= 0 && b >= 0 && a < b })()`, jsString(first), jsString(second))
+			}
 
-			// Engagement stages: label save, create, validation retry.
+			// Engagement stages: create, validation retry, and enhanced stage editing.
 			run(t, tab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
-			waitVisible(t, tab, "#engagement-stage-label")
-			fill(t, tab, "#engagement-stage-label", "Browser work item")
-			click(t, tab, `form:has(#engagement-stage-label) button[type="submit"]`)
-			eventually(t, tab, `document.querySelector('#engagement-stage-label')?.value === 'Browser work item'`, "label save failed")
+			waitVisible(t, tab, "#engagement-stage-name")
 			fill(t, tab, "#engagement-stage-name", "Browser stage")
 			click(t, tab, `form:has(#engagement-stage-name) button[type="submit"]`)
-			eventually(t, tab, bodyHas("Browser stage"), "stage create failed")
+			eventually(t, tab, stageInputHas("Browser stage"), "stage create failed")
 			fill(t, tab, "#engagement-stage-name", "   ")
 			click(t, tab, `form:has(#engagement-stage-name) button[type="submit"]`)
 			waitVisible(t, tab, `[role="alert"]`)
@@ -200,16 +203,18 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			waitVisible(t, tab, "#engagement-stage-name")
 			fill(t, tab, "#engagement-stage-name", "Archive Me")
 			click(t, tab, `form:has(#engagement-stage-name) button[type="submit"]`)
-			eventually(t, tab, bodyHas("Archive Me"), "archive-me create failed")
+			eventually(t, tab, stageInputHas("Archive Me"), "archive-me create failed")
 
 			etab := fixture.newTab(t, 1280, 900, "")
 			call(t, etab, network.Enable, network.EnableParams{})
 			signIn(etab, fixtureOwnerEmail)
 			run(t, etab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
-			waitVisible(t, etab, "#engagement-stage-name")
-			eventuallyWithin(t, etab, `(() => { const b = document.querySelector('button[aria-label="Move up: Archive Me"]'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "stages did not hydrate", navigationWait)
-			click(t, etab, `button[aria-label="Move up: Archive Me"]`)
-			eventually(t, etab, `document.body.innerText.indexOf('Archive Me') < document.body.innerText.indexOf('Browser stage')`, "reorder up failed")
+			waitVisible(t, etab, "input[data-stage-name]")
+			eventuallyWithin(t, etab, `(() => { const b = document.querySelector('button[aria-label="Stage actions for Archive Me"]'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "stages did not hydrate", navigationWait)
+			click(t, etab, `button[aria-label="Stage actions for Archive Me"]`)
+			waitVisible(t, etab, `[role="menuitem"]`)
+			click(t, etab, `//*[@role="menuitem" and normalize-space()="Move up"]`)
+			eventually(t, etab, stageComesBefore("Archive Me", "Browser stage"), "reorder up failed")
 			// Stale snapshot: the snapshot now lives in loader context, not a
 			// DOM input to tamper. Create a stage behind the enhanced tab's
 			// back via the no-JS tab; its next move must surface the stale
@@ -219,29 +224,37 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			waitVisible(t, tab, "#engagement-stage-name")
 			fill(t, tab, "#engagement-stage-name", "Stale Maker")
 			click(t, tab, `form:has(#engagement-stage-name) button[type="submit"]`)
-			eventually(t, tab, bodyHas("Stale Maker"), "stale-maker create failed")
-			click(t, etab, `button[aria-label="Move up: Browser stage"]`)
+			eventually(t, tab, stageInputHas("Stale Maker"), "stale-maker create failed")
+			click(t, etab, `button[aria-label="Stage actions for Browser stage"]`)
+			waitVisible(t, etab, `[role="menuitem"]`)
+			click(t, etab, `//*[@role="menuitem" and normalize-space()="Move up"]`)
 			waitVisible(t, etab, `[role="alert"]`)
-			eventually(t, etab, bodyHas("Stale Maker"), "stale retry did not carry a fresh snapshot")
-			click(t, etab, `button[aria-label="Move up: Browser stage"]`)
-			eventually(t, etab, `document.body.innerText.indexOf('Browser stage') < document.body.innerText.indexOf('Archive Me')`, "stale retry did not succeed with fresh snapshot")
+			eventually(t, etab, stageInputHas("Stale Maker"), "stale retry did not carry a fresh snapshot")
+			click(t, etab, `button[aria-label="Stage actions for Browser stage"]`)
+			waitVisible(t, etab, `[role="menuitem"]`)
+			click(t, etab, `//*[@role="menuitem" and normalize-space()="Move up"]`)
+			eventually(t, etab, stageComesBefore("Browser stage", "Archive Me"), "stale retry did not succeed with fresh snapshot")
 			// Group move with confirmation (enhanced alertdialog form).
 			run(t, etab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
-			waitVisible(t, etab, "#engagement-stage-name")
-			eventuallyWithin(t, etab, `(() => { const b = document.querySelector('button[aria-label="Move to Won: First"]'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "stages did not hydrate", navigationWait)
-			click(t, etab, `button[aria-label="Move to Won: First"]`)
+			waitVisible(t, etab, "input[data-stage-name]")
+			eventuallyWithin(t, etab, `(() => { const b = document.querySelector('button[aria-label="Stage actions for First"]'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "stages did not hydrate", navigationWait)
+			click(t, etab, `button[aria-label="Stage actions for First"]`)
+			waitVisible(t, etab, `[role="menuitem"]`)
+			click(t, etab, `//*[@role="menuitem" and normalize-space()="Move to Won"]`)
 			waitVisible(t, etab, `[role="alertdialog"]`)
 			eventually(t, etab, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, "confirm-move checkbox missing")
 			click(t, etab, `[role="alertdialog"] button[role="checkbox"]`)
 			click(t, etab, `form:has(input[name="operation"][value="reorder"]) button[type="submit"]`)
-			eventually(t, etab, `document.querySelectorAll('script').length > 0 && document.body.innerText.indexOf('First') > document.body.innerText.indexOf('Browser stage')`, "group move confirm failed")
+			eventually(t, etab, `document.querySelectorAll('script').length > 0 && (() => { const values = Array.from(document.querySelectorAll('input')).map((el) => el.value); return values.indexOf('Browser stage') >= 0 && values.indexOf('First') > values.indexOf('Browser stage') })()`, "group move confirm failed")
 			// Archive via the enhanced AlertDialog.
-			click(t, etab, `button[aria-label="Archive: Archive Me"]`)
+			click(t, etab, `button[aria-label="Stage actions for Archive Me"]`)
+			waitVisible(t, etab, `[role="menuitem"]`)
+			click(t, etab, `//*[@role="menuitem" and normalize-space()="Archive Archive Me"]`)
 			waitVisible(t, etab, `[role="alertdialog"]`)
 			eventually(t, etab, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, "archive confirm checkbox missing")
 			click(t, etab, `[role="alertdialog"] button[role="checkbox"]`)
 			click(t, etab, `//button[normalize-space()="Confirm archive"]`)
-			eventually(t, etab, fmt.Sprintf(`!document.body.innerText.includes(%s)`, jsString("Archive Me")), "archive failed")
+			eventually(t, etab, fmt.Sprintf(`!Array.from(document.querySelectorAll('input')).some((el) => el.value === %s)`, jsString("Archive Me")), "archive failed")
 
 			// Workspace deletion: schedule then cancel (never delete the fixture workspace).
 			run(t, tab, chromedp.Navigate(origin+ws+"/settings/deletion"))
