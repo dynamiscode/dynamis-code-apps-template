@@ -1,0 +1,15 @@
+import type { Meta, StoryObj } from '@storybook/tanstack-react'
+import { Switch } from '../components/ui/switch'
+
+const meta = {
+  title: 'Components/Switch',
+  component: Switch,
+  args: { 'aria-label': 'Email notifications' },
+} satisfies Meta<typeof Switch>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Default: Story = {}
+export const Checked: Story = { args: { defaultChecked: true } }
+export const Disabled: Story = { args: { defaultChecked: true, disabled: true } }
