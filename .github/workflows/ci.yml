@@ -181,9 +181,73 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: make scaffold-smoke
 
+  storybook:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [template, starter]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.target == 'starter'
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Generate starter
+        if: matrix.target == 'starter'
+        run: |
+          go run ./cmd/scaffold \
+            -output "$RUNNER_TEMP/storybook-starter" -name Ledger -module example.com/acme/ledger \
+            -repository https://github.com/acme/ledger \
+            -security-url https://github.com/acme/ledger/security/advisories/new \
+            -maintainer @acme/platform -capabilities Core,Identity,Agent,Files,Clients,Catalog,Transactions \
+            -source https://github.com/dynamiscode/dynamis-code-apps-template \
+            -version 0.1.0 -commit 0123456789abcdef0123456789abcdef01234567
+      - name: Check stories and visual baselines
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          frontend="$GITHUB_WORKSPACE/frontend"
+          if [ "$TARGET" = starter ]; then
+            frontend="$RUNNER_TEMP/storybook-starter/frontend"
+          fi
+          docker run --rm -i --platform linux/amd64 \
+            -v "$frontend:/work" -w /work \
+            mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe bash -se <<'SCRIPT'
+          set -euo pipefail
+          npm ci
+          npx playwright install --with-deps chromium
+          setsid npm run storybook > /tmp/storybook.log 2>&1 &
+          server=$!
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              cat /tmp/storybook.log
+            fi
+            kill -- "-$server" 2>/dev/null || true
+            wait "$server" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          ready=false
+          for attempt in {1..120}; do
+            if curl --fail --silent http://127.0.0.1:6006/index.json > /dev/null; then
+              ready=true
+              break
+            fi
+            kill -0 "$server"
+            sleep 1
+          done
+          test "$ready" = true
+          node .storybook/check.mjs
+          node .storybook/visual.mjs
+          SCRIPT
+
   template-smoke:
     if: always()
-    needs: [scaffold-changes, scaffold-smoke]
+    needs: [scaffold-changes, scaffold-smoke, storybook]
     runs-on: ubuntu-24.04
     steps:
       - name: Require scaffold smoke when applicable
@@ -191,8 +255,10 @@ jobs:
           CHANGES_RESULT: ${{ needs.scaffold-changes.result }}
           RUN_SMOKE: ${{ needs.scaffold-changes.outputs.run }}
           SMOKE_RESULT: ${{ needs.scaffold-smoke.result }}
+          STORYBOOK_RESULT: ${{ needs.storybook.result }}
         run: |
           test "$CHANGES_RESULT" = success
+          test "$STORYBOOK_RESULT" = success
           if [ "$RUN_SMOKE" = true ]; then
             test "$SMOKE_RESULT" = success
           else

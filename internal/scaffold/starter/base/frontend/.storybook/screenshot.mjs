@@ -1,8 +1,18 @@
 import { chromium } from 'playwright'
 
-const [id, output] = process.argv.slice(2)
-if (!id || !output || process.argv.length !== 4) {
-  console.error('Usage: npm run storybook:screenshot -- <story-id> <output.png>')
+const [id, output, ...options] = process.argv.slice(2)
+let viewport = false
+let click
+for (let i = 0; i < options.length; i++) {
+  if (options[i] === '--viewport' && !viewport) viewport = true
+  else if (options[i] === '--click' && click === undefined && options[i + 1] && !options[i + 1].startsWith('--')) click = options[++i]
+  else {
+    console.error(`Unknown or incomplete option: ${options[i]}`)
+    process.exit(1)
+  }
+}
+if (!id || !output || id.startsWith('--') || output.startsWith('--')) {
+  console.error('Usage: npm run storybook:screenshot -- <story-id> <output.png> [--viewport] [--click <button-name>]')
   process.exit(1)
 }
 
@@ -29,8 +39,11 @@ try {
   const component = page.locator('#storybook-root > *').first()
   await component.waitFor({ state: 'visible', timeout: 10000 })
   await page.evaluate(() => document.fonts.ready)
+  if (click !== undefined) await page.getByRole('button', { name: click, exact: true }).click()
+  const screenshotOptions = { path: output, animations: 'disabled', caret: 'hide' }
+  if (viewport) await page.screenshot(screenshotOptions)
+  else await component.screenshot(screenshotOptions)
   if (errors.length) throw new Error(errors.join('\n'))
-  await component.screenshot({ path: output })
 } catch (error) {
   console.error(error)
   process.exitCode = 1

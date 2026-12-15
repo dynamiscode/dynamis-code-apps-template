@@ -144,8 +144,12 @@ npx playwright install chromium
 npm run storybook
 ```
 
-Open `http://127.0.0.1:6006` and select a story. With Storybook running, use a
-second terminal in the same frontend directory to capture a story:
+Open `http://127.0.0.1:6006` and select a story. Agents can discover story
+IDs from `http://127.0.0.1:6006/index.json`: use entries whose `type` is
+`story`. Storybook runs without the application backend.
+
+With Storybook running, use a second terminal in the same frontend directory to
+capture a story:
 
 ```sh
 npm run storybook:screenshot -- components-button--primary /tmp/button.png
@@ -153,9 +157,48 @@ npm run storybook:screenshot -- components-button--primary /tmp/button.png
 
 Replace the story ID and output path as needed. The screenshot captures the
 bounding box of the first rendered story element. Sibling roots and portals
-outside that box are excluded. Inspect the screenshot before sharing it.
-Run `npm run build-storybook` to build the static preview. Both frontends use
-the same port, so run one Storybook server at a time.
+outside that box are excluded. To open a dialog and capture its portal, use a
+viewport screenshot:
+
+```sh
+npm run storybook:screenshot -- components-dialog--default /tmp/dialog.png --viewport --click 'View project details'
+```
+
+Inspect screenshots before sharing them. Run `npm run build-storybook` to build
+the static preview. Both frontends use the same port, so run one Storybook
+server at a time.
+
+With Storybook running, run the interaction and accessibility checks from the
+same frontend directory:
+
+```sh
+node .storybook/check.mjs
+```
+
+The checks cover keyboard, focus, selection, validation, and axe accessibility
+rules. Install Chromium and the frontend dependencies first, including
+`axe-core`.
+
+CI generates the starter separately and runs `npm ci` for both the template and
+the generated starter. The Linux CI matrix starts each Storybook server, waits
+for `index.json`, and runs the interaction and visual checks. Visual comparisons
+use `mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe`
+on `linux/amd64`.
+
+To check or update visual baselines, use that same container and platform.
+Run `npm ci` inside the container, start Storybook, and run the following from
+the frontend directory:
+
+```sh
+node .storybook/visual.mjs
+node .storybook/visual.mjs --update
+```
+
+The first command compares screenshots. The second updates the selective
+button, input, and dialog PNG baselines. Update only for an intended visual
+change. Inspect each changed PNG before committing it, and review the baseline
+changes alongside the component change. Do not generate baselines on macOS;
+the visual check rejects them.
 
 An isolated preview does not replace [rendered UX review](ux-review.md). Drive
 the real application with disposable data for every required journey, including
