@@ -1,5 +1,5 @@
 // Visual regression check (P19): screenshot fixed routes in headless Chrome
-// over CDP and diff against stored baselines.
+// with Playwright and diff against stored baselines.
 //
 // Baselines live OUTSIDE the repo (/tmp/ui-visual-baseline by default) so
 // PNG churn never dirties the tree; CI/teams that want tracked baselines can
@@ -23,11 +23,11 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { CdpBrowser, fixedRoutes, signIn, assertServerUp } from "./cdp-browser.mjs";
+import { launchBrowser, VIEWPORT, settle, fixedRoutes, signIn, assertServerUp } from "./browser-utils.mjs";
 
 // --- PNG codec (dependency-free: node:zlib inflate/deflate + own unfilter) ---
 // Supports 8-bit non-interlaced gray/gray+alpha/RGB/RGBA/palette, which is
-// what Chrome Page.captureScreenshot emits. Anything else fails loudly.
+// what Chrome screenshots emit. Anything else fails loudly.
 const CRC_TABLE = (() => {
   const table = new Int32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -189,11 +189,11 @@ export function diffImages(actual, baseline, pixelThreshold) {
 }
 
 // --- CLI ---
-async function captureRoute(browser, baseUrl, route) {
-  await browser.navigate(`${baseUrl}${route.path}`);
-  await browser.freezeMotion().catch(() => {});
-  await browser.settle();
-  return browser.screenshotPng();
+async function captureRoute(page, baseUrl, route) {
+  await page.goto(`${baseUrl}${route.path}`);
+  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" }).catch(() => {});
+  await settle(page);
+  return page.screenshot();
 }
 
 async function main(argv) {
@@ -212,7 +212,7 @@ async function main(argv) {
   await assertServerUp(baseUrl);
   let browser;
   try {
-    browser = await CdpBrowser.launch();
+    browser = await launchBrowser();
   } catch (error) {
     console.error(`visual-regression: ${error.message}`);
     return 2;
@@ -220,13 +220,14 @@ async function main(argv) {
 
   let failed = false;
   try {
+    const page = await browser.newPage({ viewport: VIEWPORT });
     let workspacePath = null;
     const shots = [];
-    shots.push({ route: fixedRoutes(null)[0], png: await captureRoute(browser, baseUrl, fixedRoutes(null)[0]) });
+    shots.push({ route: fixedRoutes(null)[0], png: await captureRoute(page, baseUrl, fixedRoutes(null)[0]) });
     if (email && password) {
-      workspacePath = await signIn(browser, baseUrl, email, password);
+      workspacePath = await signIn(page, baseUrl, email, password);
       for (const route of fixedRoutes(workspacePath).slice(1)) {
-        shots.push({ route, png: await captureRoute(browser, baseUrl, route) });
+        shots.push({ route, png: await captureRoute(page, baseUrl, route) });
       }
     } else {
       console.error("visual-regression: A11Y_EMAIL/A11Y_PASSWORD unset; SKIPPED authed routes (clients, settings) — login only");
@@ -268,7 +269,7 @@ async function main(argv) {
     console.error(`visual-regression: ${error.message}`);
     return 2;
   } finally {
-    browser.close();
+    await browser.close();
   }
   return failed ? 1 : 0;
 }

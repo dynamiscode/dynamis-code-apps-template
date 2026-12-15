@@ -5,7 +5,10 @@
   "scripts": {
     "dev": "PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://127.0.0.1:5173} vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
-    "start": "node .output/server/index.mjs"
+    "start": "node .output/server/index.mjs",
+    "storybook": "storybook dev --host 127.0.0.1 --port 6006 --no-open",
+    "build-storybook": "storybook build",
+    "storybook:screenshot": "node .storybook/screenshot.mjs"
   },
   "dependencies": {
     "@tanstack/react-router": "1.171.0",
@@ -24,12 +27,15 @@
     "unified": "11.0.5"
   },
   "devDependencies": {
+    "@storybook/tanstack-react": "11.0.6",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "^22.0.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "nitro": "3.0.261103-rc",
+    "playwright": "1.66.0",
+    "storybook": "11.0.6",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "vite": "8.4.2"

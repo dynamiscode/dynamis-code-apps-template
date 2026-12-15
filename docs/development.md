@@ -123,6 +123,34 @@ make scaffold-smoke
 Run `make verify` before release or merge. The scaffold smoke check also
 verifies that the core-only selection omits optional capability files.
 
+## Component previews
+
+Storybook provides isolated component states for agents and developers. Use
+synthetic data in stories and screenshots. Run these commands in `frontend/`
+or in the generated starter's `frontend/` directory after installing dependencies:
+
+```sh
+npx playwright install chromium
+npm run storybook
+```
+
+Open `http://127.0.0.1:6006` and select a story. With Storybook running, use a
+second terminal in the same frontend directory to capture a story:
+
+```sh
+npm run storybook:screenshot -- components-button--primary /tmp/button.png
+```
+
+Replace the story ID and output path as needed. The screenshot captures the
+bounding box of the first rendered story element. Sibling roots and portals
+outside that box are excluded. Inspect the screenshot before sharing it.
+Run `npm run build-storybook` to build the static preview. Both frontends use
+the same port, so run one Storybook server at a time.
+
+An isolated preview does not replace [rendered UX review](ux-review.md). Drive
+the real application with disposable data for every required journey, including
+its interactions, roles, and responsive states.
+
 ## Catalog verification ladder
 
 1. Run `go test ./internal/catalog ./internal/httpapi ./internal/uiapi ./api` for service invariants, authorization, REST, private UI API, and contract behavior.
