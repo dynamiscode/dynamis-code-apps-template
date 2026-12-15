@@ -9,53 +9,47 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 func TestSSRSettingsIdentityNative(t *testing.T) {
 	origin, _, _ := startInvitationProofApp(t, "generated")
 	fixture := newFixture(t, fixtureNone)
 	tab := fixture.newTab(t, 1280, 900, "")
-	call(t, tab, network.Enable, network.EnableParams{})
-	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+	disableJS(t, tab)
 	var mu sync.Mutex
 	var addresses []string
 	var recoveryPolicies []string
-	_ = chromedp.Listen(tab, func(event any) {
-		if request, ok := event.(*network.EventRequestWillBeSent); ok {
-			mu.Lock()
-			addresses = append(addresses, request.Request.URL)
-			mu.Unlock()
-		}
-		if response, ok := event.(*network.EventResponseReceived); ok && response.Type == network.ResourceTypeDocument && response.Response.Status == 422 {
-			for key, value := range response.Response.Headers {
-				if strings.EqualFold(key, "referrer-policy") {
-					if policy, ok := value.(string); ok {
-						mu.Lock()
-						recoveryPolicies = append(recoveryPolicies, policy)
-						mu.Unlock()
-					}
-				}
+	tab.OnRequest(func(request playwright.Request) {
+		mu.Lock()
+		addresses = append(addresses, request.URL())
+		mu.Unlock()
+	})
+	tab.OnResponse(func(response playwright.Response) {
+		if response.Request().ResourceType() == "document" && response.Status() == 422 {
+			if policy, ok := response.Headers()["referrer-policy"]; ok {
+				mu.Lock()
+				recoveryPolicies = append(recoveryPolicies, policy)
+				mu.Unlock()
 			}
 		}
 	})
-	run(t, tab, chromedp.Navigate(origin+"/login"))
+	navigate(t, tab, origin+"/login")
 	fill(t, tab, "#email", fixtureOwnerEmail)
 	fill(t, tab, "#password", fixturePassword)
 	click(t, tab, `form button[type="submit"]`)
 	eventually(t, tab, `location.pathname !== '/login'`, "sign-in did not complete")
 
 	invitations := origin + "/workspaces/1/settings/invitations"
-	run(t, tab, chromedp.Navigate(invitations))
+	navigate(t, tab, invitations)
 	fill(t, tab, "#invite-email", "native-retry@example.com")
 	click(t, tab, `form:has(#invite-email) button[type="submit"]`)
 	waitVisible(t, tab, `[role="alert"]`)
 	if got := eval[string](t, tab, `document.querySelector('input[name="email"]').value`); got != "native-retry@example.com" {
 		t.Fatalf("invitation retry email = %q", got)
 	}
-	run(t, tab, chromedp.SetValue(`select[name="role"]`, "admin"))
+	_, err := tab.SelectOption(`select[name="role"]`, playwright.SelectOptionValues{Values: &[]string{"admin"}})
+	must(t, err)
 	if got := eval[string](t, tab, `document.querySelector('select[name="role"]').value`); got != "admin" {
 		t.Fatalf("selected invitation role = %q", got)
 	}
@@ -72,9 +66,10 @@ func TestSSRSettingsIdentityNative(t *testing.T) {
 	}
 
 	tokens := origin + "/workspaces/1/settings/tokens"
-	run(t, tab, chromedp.Navigate(tokens))
+	navigate(t, tab, tokens)
 	csrf := eval[string](t, tab, `document.querySelector('form:has(#token-name) input[name="csrf"]').value`)
-	cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{URLs: []string{origin}})
+	cookies, err := tab.Context().Cookies(origin)
+	must(t, err)
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, endpoint := range []string{"invitations", "members", "tokens", "member-tokens", "provisioning"} {
 		for _, test := range []struct {
@@ -98,7 +93,7 @@ func TestSSRSettingsIdentityNative(t *testing.T) {
 					req.Header.Set("Origin", test.origin)
 				}
 				if !test.anonymous {
-					for _, cookie := range cookies.Cookies {
+					for _, cookie := range cookies {
 						req.AddCookie(&http.Cookie{Name: cookie.Name, Value: cookie.Value})
 					}
 				}
@@ -130,7 +125,7 @@ func TestSSRSettingsIdentityNative(t *testing.T) {
 	if secret == "" {
 		t.Fatal("token secret missing")
 	}
-	run(t, tab, chromedp.Navigate(tokens))
+	navigate(t, tab, tokens)
 	eventually(t, tab, `document.body.textContent.includes('native-retry-token')`, "created token missing from list")
 	if eval[bool](t, tab, `document.documentElement.outerHTML.includes(`+jsString(secret)+`)`) {
 		t.Fatal("token secret appeared in token list")

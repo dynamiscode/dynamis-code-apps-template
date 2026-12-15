@@ -4,18 +4,15 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
-	"strings"
+	"os/exec"
 	"time"
 
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 const (
@@ -33,6 +30,7 @@ var errUsage = errors.New("usage")
 var chromeCandidates = []string{
 	"/opt/google/chrome/chrome",
 	"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+	"headless_shell", "headless-shell", "chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "google-chrome-beta", "google-chrome-unstable",
 }
 
 func main() {
@@ -60,40 +58,49 @@ func main() {
 // browser is one headless Chrome tab. failed records that an audit found
 // critical or serious violations; the run keeps going so every page reports.
 type browser struct {
-	ctx    context.Context
-	failed bool
+	page    playwright.Page
+	context playwright.BrowserContext
+	failed  bool
 }
 
-// newBrowser starts headless Chrome at 1280x900 with scrollbars visible, as
-// the Selenium gate did. CHROME_PATH wins; otherwise a known install is used,
-// and chromedp's own lookup runs when none exists.
 func newBrowser() (*browser, func(), error) {
-	opts := []chromedp.ExecAllocatorOption{
-		chromedp.Flag("headless", true),
-		chromedp.NoSandbox,
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.WindowSize(1280, 900),
+	return launchBrowser(nil)
+}
+
+func launchBrowser(args []string) (*browser, func(), error) {
+	pw, err := playwright.Run()
+	if err != nil {
+		return nil, nil, fmt.Errorf("starting Playwright: %w", err)
 	}
+	opts := playwright.BrowserTypeLaunchOptions{Args: args}
 	if path := chromeExecPath(); path != "" {
-		opts = append(opts, chromedp.ExecPath(path))
+		opts.ExecutablePath = &path
 	}
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), opts...)
-	ctx, cancelCtx := chromedp.NewContext(allocCtx)
-	// The first Run on a chromedp context starts the browser and owns it, so
-	// start it here on the root context rather than under a per-action timeout.
-	if err := chromedp.Do(ctx); err != nil {
-		cancelCtx()
-		cancelAlloc()
+	chrome, err := pw.Chromium.Launch(opts)
+	if err != nil {
+		_ = pw.Stop()
 		return nil, nil, fmt.Errorf("starting Chrome: %w", err)
 	}
-	ctx, cancelTimeout := context.WithTimeout(ctx, runTimeout)
-	stop := func() {
-		cancelTimeout()
-		cancelCtx()
-		cancelAlloc()
+	ctx, err := chrome.NewContext(playwright.BrowserNewContextOptions{Viewport: &playwright.Size{Width: 1280, Height: 900}})
+	if err != nil {
+		_ = chrome.Close()
+		_ = pw.Stop()
+		return nil, nil, err
 	}
-	return &browser{ctx: ctx}, stop, nil
+	ctx.SetDefaultTimeout(float64(actionTimeout.Milliseconds()))
+	ctx.SetDefaultNavigationTimeout(float64(actionTimeout.Milliseconds()))
+	page, err := ctx.NewPage()
+	if err != nil {
+		_ = chrome.Close()
+		_ = pw.Stop()
+		return nil, nil, err
+	}
+	timer := time.AfterFunc(runTimeout, func() { _ = chrome.Close() })
+	return &browser{page: page, context: ctx}, func() {
+		timer.Stop()
+		_ = chrome.Close()
+		_ = pw.Stop()
+	}, nil
 }
 
 func chromeExecPath() string {
@@ -101,82 +108,90 @@ func chromeExecPath() string {
 		return path
 	}
 	for _, candidate := range chromeCandidates {
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
+		if path, err := exec.LookPath(candidate); err == nil {
+			return path
 		}
 	}
 	return ""
 }
 
-// do runs actions under actionTimeout so a missing element fails instead of hanging.
-func (b *browser) do(steps ...chromedp.Action[chromedp.Void]) error {
-	deadline := time.Now().Add(actionTimeout)
-	for {
-		ctx, cancel := context.WithTimeout(b.ctx, actionTimeout)
-		err := chromedp.Do(ctx, steps...)
-		cancel()
-		// A realtime refresh can replace the nodes an action resolved; resolve them again.
-		if err != nil && strings.Contains(err.Error(), "Could not find node") && time.Now().Before(deadline) {
-			time.Sleep(100 * time.Millisecond)
-			continue
-		}
-		return err
-	}
-}
-
-// cdpCall runs one DevTools protocol command on the page.
-func cdpCall[P, R any](b *browser, command cdp.Command[P, R], params P) (R, error) {
-	ctx, cancel := context.WithTimeout(b.ctx, actionTimeout)
-	defer cancel()
-	return chromedp.Run[R](ctx, func(ctx context.Context, t *chromedp.Target) (R, error) {
-		return cdp.Call(ctx, t, command, params)
-	})
-}
-
 // eval runs an expression in the page and decodes its value into T.
-func eval[T any](b *browser, expr string, opts ...chromedp.EvaluateOption) (T, error) {
-	ctx, cancel := context.WithTimeout(b.ctx, actionTimeout)
-	defer cancel()
-	return chromedp.Run(ctx, chromedp.Evaluate[T](expr, opts...))
+func eval[T any](b *browser, expr string) (T, error) {
+	var result T
+	type evaluation struct {
+		value any
+		err   error
+	}
+	done := make(chan evaluation, 1)
+	go func() {
+		value, err := b.page.Evaluate(expr)
+		done <- evaluation{value: value, err: err}
+	}()
+	var response evaluation
+	select {
+	case response = <-done:
+	case <-time.After(actionTimeout):
+		return result, fmt.Errorf("evaluation timed out after %s", actionTimeout)
+	}
+	if response.err != nil {
+		return result, response.err
+	}
+	data, err := json.Marshal(response.value)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(data, &result)
+	return result, err
 }
 
 func (b *browser) goTo(url string) error {
-	return b.do(chromedp.Navigate(url))
+	_, err := b.page.Goto(url)
+	return err
 }
 
 func (b *browser) setViewport(width, height int64) error {
-	return b.do(chromedp.EmulateViewport(width, height))
+	return b.page.SetViewportSize(int(width), int(height))
 }
 
 func (b *browser) typeText(selector, text string) error {
-	return b.do(chromedp.SendKeys(selector, text))
+	return b.page.Fill(selector, text)
+}
+
+func (b *browser) fillSignIn(email, password string) error {
+	// SDK input handlers attach during hydration, after the server renders the form.
+	if err := b.waitUntilTimeout(`(() => {
+		const input = document.querySelector('#email');
+		const form = input?.form;
+		const key = form && Object.keys(form).find((name) => name.startsWith('__reactProps$'));
+		return Boolean(input && Object.keys(input).some((name) => name.startsWith('__reactProps$'))
+			&& key && typeof form[key].onSubmit === 'function');
+	})()`, navigationTimeout); err != nil {
+		return fmt.Errorf("sign-in form did not hydrate: %w", err)
+	}
+	if err := b.typeText("#email", email); err != nil {
+		return err
+	}
+	if err := b.typeText("#password", password); err != nil {
+		return err
+	}
+	return b.click(`form:has(#email) button[type="submit"]`)
 }
 
 func (b *browser) click(selector string) error {
-	return b.do(chromedp.Click(selector))
+	return b.page.Click(selector)
 }
 
-// press sends a key to whatever element has focus, as Selenium's Actions did.
+// press sends a key to whatever element has focus.
 func (b *browser) press(key string) error {
-	return b.do(chromedp.KeyEvent(key))
-}
-
-func (b *browser) setFiles(selector string, paths ...string) error {
-	return b.do(chromedp.SetUploadFiles(selector, paths))
-}
-
-func (b *browser) deleteCookie(name, base string) error {
-	_, err := cdpCall(b, network.DeleteCookies, network.DeleteCookiesParams{Name: name, URL: base})
-	return err
-}
-
-func (b *browser) setCookie(name, value, base string) error {
-	_, err := cdpCall(b, network.SetCookie, network.SetCookieParams{Name: name, Value: value, URL: base, Path: "/"})
-	return err
+	if key == "\t" {
+		key = "Tab"
+	}
+	return b.page.Keyboard().Press(key)
 }
 
 func (b *browser) waitFor(selector string) error {
-	if err := b.do(chromedp.WaitReady(selector)); err != nil {
+	_, err := b.page.WaitForSelector(selector, playwright.PageWaitForSelectorOptions{State: playwright.WaitForSelectorStateAttached})
+	if err != nil {
 		return fmt.Errorf("waiting for %s: %w", selector, err)
 	}
 	return nil
@@ -207,21 +222,16 @@ func (b *browser) location() (string, error) {
 	return eval[string](b, "location.href")
 }
 
-// waitURL waits for the page URL to equal want exactly, like Selenium's urlIs.
-func (b *browser) waitURL(want string) error {
-	return b.waitUntil(fmt.Sprintf("location.href === %s", jsString(want)))
-}
-
 // jsString quotes s as a JavaScript string literal.
 func jsString(s string) string {
 	data, _ := json.Marshal(s)
 	return string(data)
 }
 
-// chromeOnly rejects browser names other than chrome, the only browser chromedp drives.
+// chromeOnly rejects browser names other than chrome.
 func chromeOnly(name string) error {
 	if name != "chrome" {
-		return fmt.Errorf("browser %q is not supported: chromedp drives Chromium only: %w", name, errUsage)
+		return fmt.Errorf("browser %q is not supported: Chromium only: %w", name, errUsage)
 	}
 	return nil
 }

@@ -29,9 +29,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/scaffold"
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 func startSSRWorkspaceApp(t *testing.T, app, caFile string) (string, int64) {
@@ -206,29 +204,32 @@ func TestSSRWorkspaceSettingsNative(t *testing.T) {
 					}
 					base := fmt.Sprintf("/workspaces/%d/settings/", workspace)
 					tab := fixture.newTab(t, 1280, 900, "")
-					call(t, tab, network.Enable, network.EnableParams{})
 					var mu sync.Mutex
 					var addresses []string
-					_ = chromedp.Listen(tab, func(event any) {
-						if e, ok := event.(*network.EventRequestWillBeSent); ok {
-							mu.Lock()
-							addresses = append(addresses, e.Request.URL)
-							mu.Unlock()
-						}
+					tab.OnRequest(func(req playwright.Request) {
+						mu.Lock()
+						addresses = append(addresses, req.URL())
+						mu.Unlock()
 					})
 					if mode == "no-javascript" {
-						call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+						disableJS(t, tab)
 					} else {
-						call(t, tab, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true})
-						call(t, tab, network.SetBlockedURLs, network.SetBlockedURLsParams{URLPatterns: []*network.BlockPattern{{URLPattern: origin + "/@vite/*", Block: true}, {URLPattern: origin + "/@react-refresh", Block: true}, {URLPattern: origin + "/src/*", Block: true}, {URLPattern: origin + "/node_modules/*", Block: true}}})
+						session, err := tab.Context().NewCDPSession(tab)
+						must(t, err)
+						_, err = session.Send("Network.enable", map[string]interface{}{})
+						must(t, err)
+						_, err = session.Send("Network.setCacheDisabled", map[string]interface{}{"cacheDisabled": true})
+						must(t, err)
+						_, err = session.Send("Network.setBlockedURLs", map[string]interface{}{"urlPatterns": []map[string]interface{}{{"urlPattern": origin + "/@vite/*", "block": true}, {"urlPattern": origin + "/@react-refresh", "block": true}, {"urlPattern": origin + "/src/*", "block": true}, {"urlPattern": origin + "/node_modules/*", "block": true}}})
+						must(t, err)
 					}
-					run(t, tab, chromedp.Navigate(origin+"/login"))
+					navigate(t, tab, origin+"/login")
 					waitVisible(t, tab, "#email")
 					fill(t, tab, "#email", fixtureOwnerEmail)
 					fill(t, tab, "#password", fixturePassword)
 					click(t, tab, `form:has(#email) button[type="submit"]`)
 					eventually(t, tab, `location.pathname !== '/login'`, "sign-in failed")
-					run(t, tab, chromedp.Navigate(origin+base+"email"))
+					navigate(t, tab, origin+base+"email")
 					waitVisible(t, tab, "#email-sender-address")
 					if eval[bool](t, tab, `!!document.querySelector('form form') || document.querySelector('#email-sender-address')?.closest('form')?.action === document.querySelector('nav[aria-label="Account navigation"] form')?.action`) {
 						t.Fatal("email and account navigation forms must be separate")
@@ -237,13 +238,14 @@ func TestSSRWorkspaceSettingsNative(t *testing.T) {
 						t.Fatal("email form hydrated")
 					}
 					sessionName, csrfName, secure := "session", "csrf", false
-					cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{})
+					cookies, err := tab.Context().Cookies(tab.URL())
+					must(t, err)
 					var session, csrf string
-					for _, c := range cookies.Cookies {
-						if c.Name == sessionName && c.HTTPOnly && c.Secure == secure && c.SameSite == network.CookieSameSiteLax {
+					for _, c := range cookies {
+						if c.Name == sessionName && c.HttpOnly && c.Secure == secure && c.SameSite != nil && *c.SameSite == *playwright.SameSiteAttributeLax {
 							session = c.Value
 						}
-						if c.Name == csrfName && c.HTTPOnly && c.Secure == secure && c.SameSite == network.CookieSameSiteLax {
+						if c.Name == csrfName && c.HttpOnly && c.Secure == secure && c.SameSite != nil && *c.SameSite == *playwright.SameSiteAttributeLax {
 							csrf = c.Value
 						}
 					}
@@ -287,7 +289,7 @@ func TestSSRWorkspaceSettingsNative(t *testing.T) {
 					fill(t, tab, "#email-port", port)
 					click(t, tab, `form:has(#email-sender-address) button[type="submit"]`)
 					waitVisible(t, tab, `[role="status"]`)
-					run(t, tab, chromedp.Navigate(origin+base+"ownership"))
+					navigate(t, tab, origin+base+"ownership")
 					waitVisible(t, tab, "#ownership-password")
 					if mode == "before-hydration" && eval[bool](t, tab, `Object.keys(document.querySelector('form:has(#ownership-password)')).some(key => key.startsWith('__reactProps'))`) {
 						t.Fatal("ownership form hydrated")
@@ -308,27 +310,30 @@ func TestSSRWorkspaceSettingsNative(t *testing.T) {
 					click(t, tab, `form:has(#confirm-ownership-propose) button[type="submit"]`)
 					waitVisible(t, tab, "#confirm-cancel-transfer")
 					target := fixture.newTab(t, 1280, 900, "")
-					call(t, target, network.Enable, network.EnableParams{})
-					_ = chromedp.Listen(target, func(event any) {
-						if e, ok := event.(*network.EventRequestWillBeSent); ok {
-							mu.Lock()
-							addresses = append(addresses, e.Request.URL)
-							mu.Unlock()
-						}
+					target.OnRequest(func(req playwright.Request) {
+						mu.Lock()
+						addresses = append(addresses, req.URL())
+						mu.Unlock()
 					})
 					if mode == "no-javascript" {
-						call(t, target, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+						disableJS(t, target)
 					} else {
-						call(t, target, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true})
-						call(t, target, network.SetBlockedURLs, network.SetBlockedURLsParams{URLPatterns: []*network.BlockPattern{{URLPattern: origin + "/@vite/*", Block: true}, {URLPattern: origin + "/@react-refresh", Block: true}, {URLPattern: origin + "/src/*", Block: true}, {URLPattern: origin + "/node_modules/*", Block: true}}})
+						session, err := target.Context().NewCDPSession(target)
+						must(t, err)
+						_, err = session.Send("Network.enable", map[string]interface{}{})
+						must(t, err)
+						_, err = session.Send("Network.setCacheDisabled", map[string]interface{}{"cacheDisabled": true})
+						must(t, err)
+						_, err = session.Send("Network.setBlockedURLs", map[string]interface{}{"urlPatterns": []map[string]interface{}{{"urlPattern": origin + "/@vite/*", "block": true}, {"urlPattern": origin + "/@react-refresh", "block": true}, {"urlPattern": origin + "/src/*", "block": true}, {"urlPattern": origin + "/node_modules/*", "block": true}}})
+						must(t, err)
 					}
-					run(t, target, chromedp.Navigate(origin+"/login"))
+					navigate(t, target, origin+"/login")
 					waitVisible(t, target, "#email")
 					fill(t, target, "#email", fixtureMemberEmail)
 					fill(t, target, "#password", fixturePassword)
 					click(t, target, `form:has(#email) button[type="submit"]`)
 					eventually(t, target, `location.pathname !== '/login'`, "target sign-in failed")
-					run(t, target, chromedp.Navigate(origin+base+"ownership"))
+					navigate(t, target, origin+base+"ownership")
 					waitVisible(t, target, "#ownership-password")
 					fill(t, target, "#ownership-password", "wrong-ownership-password-unique")
 					click(t, target, "#confirm-ownership-accept")
@@ -338,7 +343,7 @@ func TestSSRWorkspaceSettingsNative(t *testing.T) {
 					click(t, target, "#confirm-ownership-accept")
 					click(t, target, `form:has(#confirm-ownership-accept) button[type="submit"]`)
 					eventually(t, target, `!location.pathname.endsWith('/settings/ownership')`, "ownership acceptance did not finish")
-					run(t, target, chromedp.Navigate(origin+base+"ownership"))
+					navigate(t, target, origin+base+"ownership")
 					waitVisible(t, target, "#confirm-ownership-propose")
 					mu.Lock()
 					defer mu.Unlock()

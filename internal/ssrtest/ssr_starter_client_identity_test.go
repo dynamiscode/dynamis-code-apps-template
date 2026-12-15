@@ -10,8 +10,7 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 func TestSSRGeneratedClientIdentityWithHiddenName(t *testing.T) {
@@ -28,17 +27,15 @@ func TestSSRGeneratedClientIdentityWithHiddenName(t *testing.T) {
 	db.Close()
 
 	tab := newFixture(t, fixtureNone).newTab(t, 320, 800, "")
-	run(t, tab, chromedp.Navigate(origin+"/login"))
+	navigate(t, tab, origin+"/login")
 	waitVisible(t, tab, "#email")
 	fill(t, tab, "#email", fixtureOwnerEmail)
 	fill(t, tab, "#password", fixturePassword)
-	run(t, tab, chromedp.Click(`form:has(#email) button[type="submit"]`))
+	click(t, tab, `form:has(#email) button[type="submit"]`)
 	eventually(t, tab, `location.pathname !== '/login'`, "sign-in failed")
 	path := fmt.Sprintf("/workspaces/%d/clients", workspace)
-	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
-	navigation, cancel := context.WithTimeout(tab, 60*time.Second)
-	defer cancel()
-	if err := chromedp.Do(navigation, chromedp.Navigate(origin+path)); err != nil {
+	disableJS(t, tab)
+	if _, err := tab.Goto(origin+path, playwright.PageGotoOptions{Timeout: playwright.Float(60000)}); err != nil {
 		t.Fatalf("navigate to generated clients: %v", err)
 	}
 	click(t, tab, `details:has(form input[name="action"][value="columns"]) > summary`)

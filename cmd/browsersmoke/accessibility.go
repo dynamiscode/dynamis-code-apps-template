@@ -8,9 +8,7 @@ import (
 	"net/url"
 	"os"
 
-	"github.com/chromedp/cdproto/accessibility"
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 // axeSource is the vendored axe-core 4.14.0 build (matches package-lock.json).
@@ -91,7 +89,7 @@ func (s *a11yRun) flow() error {
 	if err := s.requireAXNodes("login", [][2]string{{"textbox", "Email"}, {"button", "Sign in"}}); err != nil {
 		return err
 	}
-	if err := s.do(chromedp.Focus("#email")); err != nil {
+	if err := s.page.Focus("#email"); err != nil {
 		return err
 	}
 	if err := s.press("\t"); err != nil {
@@ -221,9 +219,7 @@ func (s *a11yRun) flow() error {
 			return err
 		}
 	}
-	if _, err := cdpCall(s.browser, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
-		Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: "reduce"}},
-	}); err != nil {
+	if err := s.page.EmulateMedia(playwright.PageEmulateMediaOptions{ReducedMotion: playwright.ReducedMotionReduce}); err != nil {
 		return err
 	}
 	if reduced, err := eval[bool](s.browser, `matchMedia("(prefers-reduced-motion: reduce)").matches`); err != nil {
@@ -236,13 +232,7 @@ func (s *a11yRun) flow() error {
 
 // signIn fills the login form on the current page and waits for the home page.
 func (s *a11yRun) signIn() error {
-	if err := s.typeText("#email", s.email); err != nil {
-		return err
-	}
-	if err := s.typeText("#password", s.password); err != nil {
-		return err
-	}
-	if err := s.click(`button[type="submit"]`); err != nil {
+	if err := s.fillSignIn(s.email, s.password); err != nil {
 		return err
 	}
 	if err := s.waitUntilTimeout(`/^\/workspaces\/[^/]+$/.test(location.pathname)`, navigationTimeout); err != nil {
@@ -257,7 +247,7 @@ func (s *browser) audit(name string) error {
 	if _, err := eval[any](s, axeSource); err != nil {
 		return fmt.Errorf("%s: loading axe: %w", name, err)
 	}
-	results, err := eval[axeRun](s, axeRunExpr, chromedp.EvalAwaitPromise)
+	results, err := eval[axeRun](s, axeRunExpr)
 	if err != nil {
 		return fmt.Errorf("%s: running axe: %w", name, err)
 	}
@@ -314,35 +304,43 @@ func (s *a11yRun) expectMobileNoOverflow(name string) error {
 
 // requireAXNodes checks that the accessibility tree has each role with its name.
 func (s *a11yRun) requireAXNodes(prefix string, pairs [][2]string) error {
-	result, err := cdpCall(s.browser, accessibility.GetFullAXTree, accessibility.GetFullAXTreeParams{})
+	session, err := s.context.NewCDPSession(s.page)
 	if err != nil {
 		return err
 	}
-	nodes := result.Nodes
+	defer session.Detach()
+	result, err := session.Send("Accessibility.getFullAXTree", nil)
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	var tree struct {
+		Nodes []struct {
+			Role struct {
+				Value string `json:"value"`
+			} `json:"role"`
+			Name struct {
+				Value string `json:"value"`
+			} `json:"name"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal(data, &tree); err != nil {
+		return err
+	}
 	for _, pair := range pairs {
-		if !hasAXNode(nodes, pair[0], pair[1]) {
+		found := false
+		for _, node := range tree.Nodes {
+			if node.Role.Value == pair[0] && node.Name.Value == pair[1] {
+				found = true
+				break
+			}
+		}
+		if !found {
 			return fmt.Errorf("%s accessibility tree lacks %s named %s", prefix, pair[0], pair[1])
 		}
 	}
 	return nil
-}
-
-func hasAXNode(nodes []*accessibility.Node, role, name string) bool {
-	for _, node := range nodes {
-		if axText(node.Role) == role && axText(node.Name) == name {
-			return true
-		}
-	}
-	return false
-}
-
-func axText(value *accessibility.Value) string {
-	if value == nil {
-		return ""
-	}
-	var text string
-	if err := json.Unmarshal([]byte(value.Value), &text); err != nil {
-		return ""
-	}
-	return text
 }

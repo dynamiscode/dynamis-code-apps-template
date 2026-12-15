@@ -3,7 +3,6 @@
 package ssrtest
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -11,15 +10,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/cdproto/page"
-	"github.com/chromedp/chromedp"
-	"github.com/chromedp/chromedp/kb"
+	"github.com/mxschmitt/playwright-go"
 )
 
 const (
@@ -29,7 +23,6 @@ const (
 	fixtureNone        = 0
 	actionWait         = 5 * time.Second
 	navigationWait     = 15 * time.Second
-	tabLifetime        = 2 * time.Minute
 )
 
 var repoRoot, binaryDir string
@@ -58,14 +51,16 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-type browserFixture struct{ allocCtx context.Context }
+type browserFixture struct{ browser playwright.Browser }
 
 func newFixture(t *testing.T, _ int) *browserFixture {
 	t.Helper()
-	opts := []chromedp.ExecAllocatorOption{
-		chromedp.Flag("headless", true), chromedp.NoSandbox, chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck, chromedp.WindowSize(1280, 900),
+	pw, err := playwright.Run()
+	if err != nil {
+		t.Fatalf("start Playwright: %v", err)
 	}
+	t.Cleanup(func() { _ = pw.Stop() })
+	opts := playwright.BrowserTypeLaunchOptions{}
 	path := os.Getenv("CHROME_PATH")
 	if path == "" {
 		for _, candidate := range []string{"/opt/google/chrome/chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"} {
@@ -76,28 +71,33 @@ func newFixture(t *testing.T, _ int) *browserFixture {
 		}
 	}
 	if path != "" {
-		opts = append(opts, chromedp.ExecPath(path))
+		opts.ExecutablePath = &path
 	}
-	allocator, cancel := chromedp.NewExecAllocator(context.Background(), opts...)
-	t.Cleanup(cancel)
-	return &browserFixture{allocCtx: allocator}
-}
-
-func (f *browserFixture) newTab(t *testing.T, width, height int64, colorScheme string) context.Context {
-	t.Helper()
-	tab, cancel := chromedp.NewContext(f.allocCtx)
-	t.Cleanup(cancel)
-	if err := chromedp.Do(tab); err != nil {
+	browser, err := pw.Chromium.Launch(opts)
+	if err != nil {
 		t.Fatalf("start Chrome: %v", err)
 	}
-	tab, cancelTimeout := context.WithTimeout(tab, tabLifetime)
-	t.Cleanup(cancelTimeout)
-	features := []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: "reduce"}}
-	if colorScheme != "" {
-		features = append(features, &emulation.MediaFeature{Name: "prefers-color-scheme", Value: colorScheme})
+	t.Cleanup(func() { _ = browser.Close() })
+	return &browserFixture{browser: browser}
+}
+
+func (f *browserFixture) newTab(t *testing.T, width, height int64, colorScheme string) playwright.Page {
+	t.Helper()
+	opts := playwright.BrowserNewContextOptions{
+		Viewport:      &playwright.Size{Width: int(width), Height: int(height)},
+		ReducedMotion: playwright.ReducedMotionReduce,
 	}
-	run(t, tab, chromedp.EmulateViewport(width, height))
-	call(t, tab, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{Features: features})
+	if colorScheme != "" {
+		scheme := playwright.ColorScheme(colorScheme)
+		opts.ColorScheme = &scheme
+	}
+	ctx, err := f.browser.NewContext(opts)
+	must(t, err)
+	t.Cleanup(func() { _ = ctx.Close() })
+	ctx.SetDefaultTimeout(float64(actionWait.Milliseconds()))
+	ctx.SetDefaultNavigationTimeout(float64(navigationWait.Milliseconds()))
+	tab, err := ctx.NewPage()
+	must(t, err)
 	return tab
 }
 
@@ -125,66 +125,61 @@ func waitReady(url string) error {
 	return fmt.Errorf("server not ready at %s", url)
 }
 
-func run(t *testing.T, tab context.Context, steps ...chromedp.Action[chromedp.Void]) {
+func must(t *testing.T, err error) {
 	t.Helper()
-	deadline := time.Now().Add(actionWait)
-	for {
-		// Per-attempt budget is navigationWait, not actionWait: Navigate and
-		// Reload wait for the document load event, which under vite-dev cold
-		// compile (first styles.css variant + client module graph) exceeds
-		// 5s (same latency as the click() readyState gate above). The retry
-		// deadline for missing-node polls stays actionWait.
-		ctx, cancel := context.WithTimeout(tab, navigationWait)
-		err := chromedp.Do(ctx, steps...)
-		cancel()
-		if err == nil {
-			return
-		}
-		if strings.Contains(err.Error(), "Could not find node") && time.Now().Before(deadline) {
-			time.Sleep(100 * time.Millisecond)
-			continue
-		}
-		t.Fatalf("browser action: %v%s", err, pageSummary(tab))
-	}
-}
-
-func call[P, R any](t *testing.T, tab context.Context, command cdp.Command[P, R], params P) R {
-	t.Helper()
-	// navigationWait: protocol commands can stall past 5s while the tab is
-	// busy with vite-dev cold-compile work (see run()).
-	ctx, cancel := context.WithTimeout(tab, navigationWait)
-	defer cancel()
-	result, err := chromedp.Run[R](ctx, func(ctx context.Context, target *chromedp.Target) (R, error) {
-		return cdp.Call(ctx, target, command, params)
-	})
 	if err != nil {
-		t.Fatalf("protocol command: %v", err)
+		t.Fatal(err)
 	}
-	return result
 }
 
-func eval[T any](t *testing.T, tab context.Context, expr string, opts ...chromedp.EvaluateOption) T {
+func navigate(t *testing.T, tab playwright.Page, url string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(tab, actionWait)
-	defer cancel()
-	value, err := chromedp.Run(ctx, chromedp.Evaluate[T](expr, opts...))
+	_, err := tab.Goto(url)
+	if err != nil {
+		t.Fatalf("navigate: %v%s", err, pageSummary(tab))
+	}
+}
+
+func reload(t *testing.T, tab playwright.Page) {
+	t.Helper()
+	_, err := tab.Reload()
+	if err != nil {
+		t.Fatalf("reload: %v%s", err, pageSummary(tab))
+	}
+}
+
+func disableJS(t *testing.T, tab playwright.Page) {
+	t.Helper()
+	session, err := tab.Context().NewCDPSession(tab)
+	must(t, err)
+	_, err = session.Send("Emulation.setScriptExecutionDisabled", map[string]interface{}{"value": true})
+	must(t, err)
+}
+
+func eval[T any](t *testing.T, tab playwright.Page, expr string) T {
+	t.Helper()
+	value, err := tab.Evaluate(expr)
 	if err != nil {
 		t.Fatalf("evaluate %q: %v", expr, err)
 	}
-	return value
+	data, err := json.Marshal(value)
+	must(t, err)
+	var result T
+	must(t, json.Unmarshal(data, &result))
+	return result
 }
 
-func eventually(t *testing.T, tab context.Context, expr, message string) {
+func eventually(t *testing.T, tab playwright.Page, expr, message string) {
 	t.Helper()
 	eventuallyWithin(t, tab, expr, message, actionWait)
 }
 
-func eventuallyWithin(t *testing.T, tab context.Context, expr, message string, wait time.Duration) {
+func eventuallyWithin(t *testing.T, tab playwright.Page, expr, message string, wait time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(wait)
 	for {
-		ok, err := chromedp.Run(tab, chromedp.Evaluate[bool](expr))
-		if err == nil && ok {
+		value, err := tab.Evaluate(expr)
+		if err == nil && value == true {
 			return
 		}
 		if time.Now().After(deadline) {
@@ -194,48 +189,25 @@ func eventuallyWithin(t *testing.T, tab context.Context, expr, message string, w
 	}
 }
 
-func waitVisible(t *testing.T, tab context.Context, selector string) {
+func waitVisible(t *testing.T, tab playwright.Page, selector string) {
 	t.Helper()
 	expr := fmt.Sprintf(`(() => { const node = document.querySelector(%s); return !!node && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden"; })()`, jsString(selector))
 	eventuallyWithin(t, tab, expr, "element not visible: "+selector, navigationWait)
 }
 
-func fill(t *testing.T, tab context.Context, selector, value string) {
+func fill(t *testing.T, tab playwright.Page, selector, value string) {
 	t.Helper()
-	textControl := eval[bool](t, tab, fmt.Sprintf(`(() => {
-		const el = document.querySelector(%s);
-		if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && ["text", "search", "url", "tel", "email", "password"].includes(el.type))) {
-			el.focus(); el.select(); return true;
-		}
-		el.value = ""; return false;
-	})()`, jsString(selector)))
-	if textControl {
-		run(t, tab, chromedp.KeyEvent(kb.Backspace), chromedp.SendKeys(selector, value))
-		return
-	}
-	run(t, tab, chromedp.SendKeys(selector, value))
+	must(t, tab.Locator(selector).Fill(value))
 }
 
-func click(t *testing.T, tab context.Context, selector string) {
+func click(t *testing.T, tab playwright.Page, selector string) {
 	t.Helper()
 	eval[any](t, tab, `window.__bt = 1`)
-	run(t, tab, chromedp.Click(selector))
+	must(t, tab.Locator(selector).Click(playwright.LocatorClickOptions{NoWaitAfter: playwright.Bool(true)}))
 	deadline := time.Now().Add(600 * time.Millisecond)
 	for time.Now().Before(deadline) {
-		ctx, cancel := context.WithTimeout(tab, time.Second)
-		marker, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.__bt === 1`))
-		cancel()
-		if err != nil || !marker {
-			// Navigation committed (marker gone / context replaced). Do NOT
-			// gate on readyState==="complete": under vite-dev the load event
-			// waits on first-transform of the per-route styles.css variant
-			// and the client module graph, which took >5s and, in one run,
-			// >15s (pageSummary diag: readyState=loading, stylesheet pending,
-			// body already rendered) — dev-compile latency, not app
-			// readiness. Browsersmoke's click likewise waits only for the
-			// caller's own pathname/visibility predicates. Here we wait only
-			// for the new document's body to exist; callers then poll their
-			// assertions (eventually/waitVisible) as before.
+		marker, err := tab.Evaluate(`window.__bt === 1`)
+		if err != nil || marker != true {
 			eventuallyWithin(t, tab, `document.body !== null`, "navigation did not start loading", navigationWait)
 			return
 		}
@@ -243,16 +215,8 @@ func click(t *testing.T, tab context.Context, selector string) {
 	}
 }
 
-func acceptDialogs(tab context.Context) {
-	_ = chromedp.Listen(tab, func(ev any) {
-		if _, ok := ev.(*page.EventJavascriptDialogOpening); ok {
-			go func() {
-				_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
-					return cdp.Call(ctx, target, page.HandleJavaScriptDialog, page.HandleJavaScriptDialogParams{Accept: true})
-				})
-			}()
-		}
-	})
+func acceptDialogs(tab playwright.Page) {
+	tab.OnDialog(func(dialog playwright.Dialog) { _ = dialog.Accept() })
 }
 
 func jsString(s string) string {
@@ -260,17 +224,15 @@ func jsString(s string) string {
 	return string(data)
 }
 
-func pageSummary(tab context.Context) string {
-	ctx, cancel := context.WithTimeout(tab, 2*time.Second)
-	defer cancel()
-	location, _ := chromedp.Run(ctx, chromedp.Location())
-	text, _ := chromedp.Run(ctx, chromedp.Evaluate[string](`document.body ? document.body.innerText.slice(0, 600) : ""`))
-	diag, _ := chromedp.Run(ctx, chromedp.Evaluate[string](`(() => {
+func pageSummary(tab playwright.Page) string {
+	location := tab.URL()
+	text, _ := tab.Evaluate(`document.body ? document.body.innerText.slice(0, 600) : ""`)
+	diag, _ := tab.Evaluate(`(() => {
 		const pending = performance.getEntriesByType('resource').filter(e => e.responseEnd === 0).map(e => e.name + ' [dur=' + e.duration + ']');
 		const sheets = Array.from(document.styleSheets).map(s => s.href + ' rules=' + (() => { try { return s.cssRules.length; } catch (e) { return 'ERR:' + e.message; } })());
 		const links = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(l => l.rel + ' ' + l.href + ' media=' + l.media);
 		const scripts = Array.from(document.querySelectorAll('script[src]')).map(s => s.src + ' type=' + s.type);
 		return 'readyState=' + document.readyState + ' pendingResources=' + JSON.stringify(pending) + ' sheets=' + JSON.stringify(sheets) + ' links=' + JSON.stringify(links) + ' scripts=' + JSON.stringify(scripts);
-	})()`))
-	return fmt.Sprintf("\n  page: %s\n  text: %q\n  diag: %s", location, text, diag)
+	})()`)
+	return fmt.Sprintf("\n  page: %s\n  text: %q\n  diag: %v", location, text, diag)
 }

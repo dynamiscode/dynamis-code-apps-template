@@ -15,9 +15,7 @@ import (
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/scaffold"
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 // TestSSRSignInNative submits the real SSR form with scripts disabled and with
@@ -30,32 +28,35 @@ func TestSSRSignInNative(t *testing.T) {
 			for _, mode := range []string{"no-javascript", "before-hydration"} {
 				t.Run(mode, func(t *testing.T) {
 					tab := fixture.newTab(t, 1280, 900, "")
-					call(t, tab, network.Enable, network.EnableParams{})
 					var mu sync.Mutex
 					var requests []string
 					var postCount int
-					_ = chromedp.Listen(tab, func(event any) {
-						if request, ok := event.(*network.EventRequestWillBeSent); ok {
-							mu.Lock()
-							requests = append(requests, request.Request.URL)
-							if request.Type == network.ResourceTypeDocument && request.Request.Method == "POST" {
-								postCount++
-							}
-							mu.Unlock()
+					tab.OnRequest(func(request playwright.Request) {
+						mu.Lock()
+						requests = append(requests, request.URL())
+						if request.ResourceType() == "document" && request.Method() == "POST" {
+							postCount++
 						}
+						mu.Unlock()
 					})
 					if mode == "no-javascript" {
-						call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+						disableJS(t, tab)
 					} else {
-						call(t, tab, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true})
-						call(t, tab, network.SetBlockedURLs, network.SetBlockedURLsParams{URLPatterns: []*network.BlockPattern{
-							{URLPattern: origin + "/@vite/*", Block: true},
-							{URLPattern: origin + "/@react-refresh", Block: true},
-							{URLPattern: origin + "/src/*", Block: true},
-							{URLPattern: origin + "/node_modules/*", Block: true},
+						session, err := tab.Context().NewCDPSession(tab)
+						must(t, err)
+						_, err = session.Send("Network.enable", map[string]interface{}{})
+						must(t, err)
+						_, err = session.Send("Network.setCacheDisabled", map[string]interface{}{"cacheDisabled": true})
+						must(t, err)
+						_, err = session.Send("Network.setBlockedURLs", map[string]interface{}{"urlPatterns": []map[string]interface{}{
+							{"urlPattern": origin + "/@vite/*", "block": true},
+							{"urlPattern": origin + "/@react-refresh", "block": true},
+							{"urlPattern": origin + "/src/*", "block": true},
+							{"urlPattern": origin + "/node_modules/*", "block": true},
 						}})
+						must(t, err)
 					}
-					run(t, tab, chromedp.Navigate(origin+"/login"))
+					navigate(t, tab, origin+"/login")
 					waitVisible(t, tab, "#email")
 					if mode == "before-hydration" && eval[bool](t, tab, `Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))`) {
 						t.Fatal("sign-in form hydrated before submission")
@@ -75,17 +76,18 @@ func TestSSRSignInNative(t *testing.T) {
 					// Secure. Unfiltered GetCookies: an http URL filter hides
 					// Secure cookies.
 					sessionName, secure := "session", false
-					cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{})
+					cookies, err := tab.Context().Cookies()
+					must(t, err)
 					session := false
-					for _, cookie := range cookies.Cookies {
-						if cookie.Name == sessionName && cookie.Value != "" && cookie.HTTPOnly && cookie.Secure == secure && cookie.SameSite == network.CookieSameSiteLax {
+					for _, cookie := range cookies {
+						if cookie.Name == sessionName && cookie.Value != "" && cookie.HttpOnly && cookie.Secure == secure && cookie.SameSite != nil && *cookie.SameSite == *playwright.SameSiteAttributeLax {
 							session = true
 						}
 					}
 					if !session {
 						t.Fatal("successful sign-in did not set an HttpOnly SameSite=Lax session cookie")
 					}
-					run(t, tab, chromedp.Navigate(origin+"/account"))
+					navigate(t, tab, origin+"/account")
 					eventually(t, tab, `location.pathname.startsWith('/account') && document.body.textContent.includes('Profile and preferences')`, "session did not open the protected account page")
 					mu.Lock()
 					defer mu.Unlock()
