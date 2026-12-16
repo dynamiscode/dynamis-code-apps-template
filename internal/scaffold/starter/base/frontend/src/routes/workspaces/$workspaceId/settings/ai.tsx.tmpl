@@ -10,7 +10,7 @@ import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { useErrorNotice } from '../../../../lib/use-error-notice'
-import { AI_REASONING_LEVELS, effectiveMemberAccess, formatCentsAsUSD, parseUSDToCents, reconcileAIPreference, reconcileAISave, revokedMembers, type AIReconcileResult, type AIModelChoice, type AIReasoningLevel, type AIRoleGrant, type AISaveDraft } from '../../../../lib/ai-settings'
+import { AI_REASONING_LEVELS, autoAccessChanges, effectiveMemberAccess, effectiveMemberAutoAccess, formatCentsAsUSD, parseUSDToCents, reconcileAIPreference, reconcileAISave, revokedMembers, type AIReconcileResult, type AIModelChoice, type AIReasoningLevel, type AIRoleGrant, type AISaveDraft } from '../../../../lib/ai-settings'
 import {
   disableWorkspaceAISettings,
   enableWorkspaceAISettings,
@@ -82,6 +82,16 @@ const LABELS = withCommonLabels({
     revokeTitle: 'Revoke AI access?', revokeConfirm: 'Revoke access and save', revokeCancel: 'Cancel',
     revokeExplain: 'Saving this change revokes AI access for the members below. New work is blocked immediately, active runs stop, and pending approvals are canceled in the same transaction. Restoring access later does not bring back canceled approvals or stopped runs.',
     revokedMembersLabel: 'Members losing access', revocationConfirmation: 'Confirm the access revocation before saving.',
+    autoSection: 'Auto mode', autoHelp: 'Require approval is the default: every change needs explicit approval. Auto mode lets granted members run only server-classified ordinary, low-risk permitted actions without per-action confirmation. High-risk, destructive, financial, external-delivery, credential, access-policy and unclassified actions still require approval. Current role, AI access and workspace policy always apply.',
+    autoRoleGrants: 'Auto mode role grants', autoMemberGrants: 'Individual Auto mode grants',
+    autoGranted: 'Auto granted', autoNotGranted: 'No Auto',
+    autoSourceRole: 'Role Auto grant', autoSourceMember: 'Individual Auto grant', autoSourceRoleAndMember: 'Role and individual Auto grant', autoSourceNone: 'No Auto grant',
+    autoReviewTitle: 'Review Auto mode changes?', autoReviewConfirm: 'Confirm Auto mode changes and save', autoReviewCancel: 'Cancel',
+    autoReviewExplain: 'Review the members whose effective Auto mode access changes. Require approval remains the default for everyone else.',
+    autoReviewGained: 'Gains Auto mode', autoReviewLost: 'Loses Auto mode',
+    autoReviewNote: 'Saving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.',
+    autoChangedLabel: 'Auto mode access changes', autoConfirmation: 'Review and confirm the Auto mode changes before saving.',
+    autoAccess: 'Auto', autoUnavailableForMember: 'Requires AI access',
 }, {
     title: 'Asistente de IA', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de IA.',
@@ -140,6 +150,16 @@ const LABELS = withCommonLabels({
     revokeTitle: '¿Revocar el acceso a IA?', revokeConfirm: 'Revocar acceso y guardar', revokeCancel: 'Cancelar',
     revokeExplain: 'Guardar este cambio revoca el acceso a IA de los miembros indicados. El trabajo nuevo se bloquea de inmediato, las ejecuciones activas se detienen y las aprobaciones pendientes se cancelan en la misma transacción. Restaurar el acceso después no recupera aprobaciones canceladas ni ejecuciones detenidas.',
     revokedMembersLabel: 'Miembros que pierden el acceso', revocationConfirmation: 'Confirma la revocación de acceso antes de guardar.',
+    autoSection: 'Modo automático', autoHelp: 'Requiere aprobación es el valor predeterminado: cada cambio necesita aprobación explícita. El modo automático permite a los miembros autorizados ejecutar solo acciones ordinarias de bajo riesgo clasificadas por el servidor y permitidas sin confirmación por acción. Las acciones de alto riesgo, destructivas, financieras, de entrega externa, de credenciales, de política de acceso y no clasificadas siguen requiriendo aprobación. El rol actual, el acceso a IA y la política del espacio siempre se aplican.',
+    autoRoleGrants: 'Concesiones de modo automático por rol', autoMemberGrants: 'Concesiones individuales de modo automático',
+    autoGranted: 'Automático concedido', autoNotGranted: 'Sin automático',
+    autoSourceRole: 'Concesión automática por rol', autoSourceMember: 'Concesión automática individual', autoSourceRoleAndMember: 'Concesión automática por rol e individual', autoSourceNone: 'Sin concesión automática',
+    autoReviewTitle: '¿Revisar cambios del modo automático?', autoReviewConfirm: 'Confirmar cambios del modo automático y guardar', autoReviewCancel: 'Cancelar',
+    autoReviewExplain: 'Revisa los miembros cuyo acceso efectivo al modo automático cambia. Requiere aprobación sigue siendo el valor predeterminado para todos los demás.',
+    autoReviewGained: 'Obtiene modo automático', autoReviewLost: 'Pierde modo automático',
+    autoReviewNote: 'Al guardar se aplica de inmediato. Los miembros que pierden el modo automático vuelven a Requiere aprobación; las ejecuciones automáticas activas se detienen y sus aprobaciones pendientes se cancelan. Restaurar el acceso después no recupera ejecuciones detenidas ni aprobaciones canceladas.',
+    autoChangedLabel: 'Cambios de acceso al modo automático', autoConfirmation: 'Revisa y confirma los cambios del modo automático antes de guardar.',
+    autoAccess: 'Automático', autoUnavailableForMember: 'Requiere acceso a IA',
 })
 
 const STATUS_LABEL_KEYS: Record<string, string> = {
@@ -219,10 +239,14 @@ function normalizeModelChoices(settings: WorkspaceAISettings): AIModelChoice[] {
 }
 
 function normalizeRoleGrants(settings: WorkspaceAISettings): AIRoleGrant[] {
+  return normalizeGrantRows(settings.roleGrants)
+}
+
+function normalizeGrantRows(grants: Array<{ role: string; granted: boolean }> | undefined): AIRoleGrant[] {
   const roles: Array<'admin' | 'member' | 'viewer'> = ['admin', 'member', 'viewer']
   return roles.map((role) => ({
     role,
-    granted: Boolean((settings.roleGrants ?? []).find((grant) => grant.role === role)?.granted),
+    granted: Boolean((grants ?? []).find((grant) => grant.role === role)?.granted),
   }))
 }
 
@@ -235,12 +259,17 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
   const [memberGrants, setMemberGrants] = useState<Set<number>>(() => new Set(
     (initialSettings.members ?? []).filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId),
   ))
+  const [autoRoleGrants, setAutoRoleGrants] = useState<AIRoleGrant[]>(() => normalizeGrantRows(initialSettings.autoRoleGrants))
+  const [autoMemberGrants, setAutoMemberGrants] = useState<Set<number>>(() => new Set(
+    (initialSettings.members ?? []).filter((member) => member.explicitAutoGrant).map((member) => member.userId),
+  ))
   const [newModel, setNewModel] = useState('')
   const [modelError, setModelError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false)
   const [confirmRevokeOpen, setConfirmRevokeOpen] = useState(false)
+  const [confirmAutoOpen, setConfirmAutoOpen] = useState(false)
   const [pendingDraft, setPendingDraft] = useState<AISaveDraft | null>(null)
   const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
   const loginReturnTo = `/workspaces/${routeWorkspaceId}/settings/ai`
@@ -252,6 +281,8 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       setModels(nextModels)
       setRoleGrants(normalizeRoleGrants(next))
       setMemberGrants(new Set((next.members ?? []).filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId)))
+      setAutoRoleGrants(normalizeGrantRows(next.autoRoleGrants))
+      setAutoMemberGrants(new Set((next.members ?? []).filter((member) => member.explicitAutoGrant).map((member) => member.userId)))
       setNewModel('')
       setModelError(null)
       form.setFieldValue('provider', next.provider || 'openai')
@@ -272,6 +303,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       case 'ai-settings-unavailable': return labels.unavailable
       case 'ai-settings-confirmation-required': return labels.confirmationRequired
       case 'ai-settings-revocation-confirmation': return labels.revocationConfirmation
+      case 'ai-settings-auto-confirmation': return labels.autoConfirmation
       case 'ai-settings-denied': return labels.deniedSave
       default: return labels.unableSave
     }
@@ -355,8 +387,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     }
   }
 
-  async function submitSave(draft: AISaveDraft, confirmed: boolean) {
+  async function submitSave(draft: AISaveDraft, confirmedRevoke: boolean, confirmedAuto: boolean) {
     setConfirmRevokeOpen(false)
+    setConfirmAutoOpen(false)
     setPendingDraft(null)
     setBusy('save')
     const before = saved
@@ -371,13 +404,20 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
           models: draft.models,
           roleGrants: draft.roleGrants,
           memberGrants: draft.memberGrants,
-          confirmRevocation: confirmed,
+          confirmRevocation: confirmedRevoke,
+          autoRoleGrants: draft.autoRoleGrants,
+          autoMemberGrants: draft.autoMemberGrants,
+          confirmAutoChange: confirmedAuto,
         },
       })
       const ok = await handleOutcome(outcome, 'save')
       if (!ok && outcome.problem?.code === 'ai-settings-revocation-confirmation') {
         setPendingDraft(draft)
         setConfirmRevokeOpen(true)
+      }
+      if (!ok && outcome.problem?.code === 'ai-settings-auto-confirmation') {
+        setPendingDraft(draft)
+        setConfirmAutoOpen(true)
       }
     } catch {
       await reconcileAmbiguous('save', before, draft)
@@ -413,14 +453,31 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       models: models.map((option) => ({ model: option.model, reasoningLevels: [...option.reasoningLevels] })),
       roleGrants: roleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
       memberGrants: [...memberGrants].sort((a, b) => a - b),
+      autoRoleGrants: autoRoleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
+      autoMemberGrants: [...autoMemberGrants].sort((a, b) => a - b),
     }
     const revoked = revokedMembers(saved.members ?? [], roleGrants, memberGrants)
+    const autoChanges = autoAccessChanges(
+      saved.members ?? [],
+      {
+        roleGrants: normalizeGrantRows(saved.roleGrants),
+        memberGrants: new Set((saved.members ?? []).filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId)),
+        autoRoleGrants: normalizeGrantRows(saved.autoRoleGrants),
+        autoMemberGrants: new Set((saved.members ?? []).filter((member) => member.explicitAutoGrant).map((member) => member.userId)),
+      },
+      { roleGrants, memberGrants, autoRoleGrants, autoMemberGrants },
+    )
     if (revoked.length > 0) {
       setPendingDraft(draft)
       setConfirmRevokeOpen(true)
       return
     }
-    await submitSave(draft, false)
+    if (autoChanges.length > 0) {
+      setPendingDraft(draft)
+      setConfirmAutoOpen(true)
+      return
+    }
+    await submitSave(draft, false, false)
   }
 
   function addModel() {
@@ -460,6 +517,19 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
 
   function toggleMemberGrant(userId: number, checked: boolean) {
     setMemberGrants((current) => {
+      const next = new Set(current)
+      if (checked) next.add(userId)
+      else next.delete(userId)
+      return next
+    })
+  }
+
+  function toggleAutoRoleGrant(role: AIRoleGrant['role'], checked: boolean) {
+    setAutoRoleGrants((current) => current.map((grant) => (grant.role === role ? { ...grant, granted: checked } : grant)))
+  }
+
+  function toggleAutoMemberGrant(userId: number, checked: boolean) {
+    setAutoMemberGrants((current) => {
       const next = new Set(current)
       if (checked) next.add(userId)
       else next.delete(userId)
@@ -522,6 +592,16 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
   const fieldError = (key: string) => fieldErrors[key] ?? null
   const members: WorkspaceAIMemberAccess[] = saved.members ?? []
   const revokedList = revokedMembers(members, roleGrants, memberGrants)
+  const autoChanges = autoAccessChanges(
+    members,
+    {
+      roleGrants: normalizeGrantRows(saved.roleGrants),
+      memberGrants: new Set(members.filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId)),
+      autoRoleGrants: normalizeGrantRows(saved.autoRoleGrants),
+      autoMemberGrants: new Set(members.filter((member) => member.explicitAutoGrant).map((member) => member.userId)),
+    },
+    { roleGrants, memberGrants, autoRoleGrants, autoMemberGrants },
+  )
   const sourceLabel = (source: string) => {
     switch (source) {
       case 'owner': return labels.sourceOwner
@@ -529,6 +609,14 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       case 'member': return labels.sourceMember
       case 'role_and_member': return labels.sourceRoleAndMember
       default: return labels.sourceNone
+    }
+  }
+  const autoSourceLabel = (source: string) => {
+    switch (source) {
+      case 'role': return labels.autoSourceRole
+      case 'member': return labels.autoSourceMember
+      case 'role_and_member': return labels.autoSourceRoleAndMember
+      default: return labels.autoSourceNone
     }
   }
   const roleLabel = (role: string) => {
@@ -734,6 +822,65 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                 {fieldErrors.memberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.memberGrants}</p> : null}
               </section>
 
+              <section className="mt-8" aria-labelledby="ai-auto-heading">
+                <h3 id="ai-auto-heading" className="font-semibold">{labels.autoSection}</h3>
+                <p id="ai-auto-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.autoHelp}</p>
+                <fieldset className="mt-4" aria-describedby="ai-auto-help">
+                  <legend className="font-medium">{labels.autoRoleGrants}</legend>
+                  <div className="mt-2 flex flex-wrap gap-4">
+                    {autoRoleGrants.map((grant) => (
+                      <label key={grant.role} htmlFor={`ai-auto-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
+                        <Checkbox id={`ai-auto-role-${grant.role}`} checked={grant.granted} onCheckedChange={(checked) => toggleAutoRoleGrant(grant.role, checked === true)} />
+                        <span>{roleLabel(grant.role)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="mt-6">
+                  <legend className="font-medium">{labels.autoMemberGrants}</legend>
+                  {members.length === 0 ? (
+                    <p className="mt-2 text-sm opacity-80">{labels.noMembers}</p>
+                  ) : (
+                    <ul className="mt-2 flex list-none flex-col gap-3 p-0" aria-label={labels.autoMemberGrants}>
+                      {members.map((member) => {
+                        const accessPreview = effectiveMemberAccess(member, roleGrants, memberGrants)
+                        const autoPreview = effectiveMemberAutoAccess(member, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants)
+                        const currentAuto = Boolean(member.autoEffective)
+                        const currentAutoSource = member.autoSource ?? 'none'
+                        return (
+                          <li key={member.userId} className="rounded-md border border-border bg-surface p-3">
+                            <label htmlFor={`ai-auto-member-${member.userId}`} className="flex min-h-11 items-center gap-2 break-words font-medium">
+                              <Checkbox
+                                id={`ai-auto-member-${member.userId}`}
+                                checked={autoMemberGrants.has(member.userId)}
+                                onCheckedChange={(checked) => toggleAutoMemberGrant(member.userId, checked === true)}
+                              />
+                              <span className="break-all">{member.displayName || member.email}</span>
+                            </label>
+                            <p className="break-all text-sm opacity-80">{member.email} · {roleLabel(member.role)}</p>
+                            <div className="mt-1 min-w-0 text-sm">
+                              <p>
+                                <span className="opacity-80">{labels.currentAccess}: </span>
+                                <strong>{currentAuto ? labels.autoGranted : labels.autoNotGranted}</strong>
+                                <span className="opacity-80"> — {autoSourceLabel(currentAutoSource)}</span>
+                              </p>
+                              <p className="mt-1">
+                                <span className="opacity-80">{labels.afterSaving}: </span>
+                                <strong>{autoPreview.effective ? labels.autoGranted : labels.autoNotGranted}</strong>
+                                <span className="opacity-80"> — {autoSourceLabel(autoPreview.source)}</span>
+                              </p>
+                              {!accessPreview.effective ? <p className="mt-1 text-xs opacity-80">{labels.autoUnavailableForMember}</p> : null}
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </fieldset>
+                {fieldErrors.autoRoleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.autoRoleGrants}</p> : null}
+                {fieldErrors.autoMemberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.autoMemberGrants}</p> : null}
+              </section>
+
               <section className="mt-8" aria-labelledby="ai-spending-heading">
                 <h3 id="ai-spending-heading" className="font-semibold">{labels.spendingSection}</h3>
                 <p id="ai-budget-help" className="mt-1 max-w-xl text-sm opacity-80">{labels.budgetHelp}</p>
@@ -802,7 +949,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
               {members.map((member) => (
                 <li key={member.userId} className="break-all">
                   <span className="font-medium">{member.displayName || member.email}</span>
-                  {`: ${member.effective ? labels.accessGranted : labels.accessRevoked} — ${sourceLabel(member.source)}`}
+                  {`: ${member.effective ? labels.accessGranted : labels.accessRevoked} — ${sourceLabel(member.source)} · ${labels.autoAccess}: ${member.autoEffective ? labels.autoGranted : labels.autoNotGranted} — ${autoSourceLabel(member.autoSource ?? 'none')}`}
                 </li>
               ))}
             </ul>
@@ -855,8 +1002,37 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         ) : null}
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmRevokeOpen(false); setPendingDraft(null) }}>{labels.revokeCancel}</Button>
-          <Button type="button" variant="destructive" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void submitSave(pendingDraft, true) }}>
+          <Button type="button" variant="destructive" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void submitSave(pendingDraft, true, false) }}>
             {busy === 'save' ? labels.saving : labels.revokeConfirm}
+          </Button>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={confirmAutoOpen}
+        onClose={() => { setConfirmAutoOpen(false); setPendingDraft(null) }}
+        title={labels.autoReviewTitle}
+        closeLabel={labels.closeDialog}
+        size="md"
+      >
+        <p className="break-words">{labels.autoReviewExplain}</p>
+        {autoChanges.length > 0 ? (
+          <>
+            <h3 className="mt-3 font-semibold">{labels.autoChangedLabel}</h3>
+            <ul className="mt-1 list-disc pl-5">
+              {autoChanges.map((change) => (
+                <li key={change.member.userId} className="break-all">
+                  {change.member.displayName || change.member.email} ({change.member.email}) — {change.direction === 'granted' ? labels.autoReviewGained : labels.autoReviewLost} ({autoSourceLabel(change.afterSource)})
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        <p className="mt-3 break-words text-sm opacity-80">{labels.autoReviewNote}</p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmAutoOpen(false); setPendingDraft(null) }}>{labels.autoReviewCancel}</Button>
+          <Button type="button" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void submitSave(pendingDraft, revokedList.length > 0, true) }}>
+            {busy === 'save' ? labels.saving : labels.autoReviewConfirm}
           </Button>
         </div>
       </Dialog>

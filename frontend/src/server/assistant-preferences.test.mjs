@@ -41,7 +41,7 @@ mock.module('./private-ui', () => ({
 mock.module('./middleware', () => ({ sessionMiddleware: {} }))
 mock.module('./session', () => ({ clearSessionCookies: () => undefined }))
 
-const { loadAssistantPreferences, saveAssistantPreferences, setAssistantConversationModel } = await import('./assistant.ts')
+const { loadAssistantPreferences, saveAssistantPreferences, setAssistantConversationModel, setAssistantConversationMode, sendAssistantMessage } = await import('./assistant.ts')
 
 beforeEach(() => {
   calls.length = 0
@@ -99,5 +99,51 @@ describe('assistant preferences BFF', () => {
     expect(rejected.status).toBe(409)
     expect(rejected.view).toBeNull()
     expect(rejected.problem?.code).toBe('assistant-model-locked')
+  })
+})
+
+describe('assistant Auto mode BFF', () => {
+  test('changes one conversation mode through the scoped endpoint with CSRF', async () => {
+    mutationResult = {
+      conversation: { id: 'c1', title: 'Work', mode: 'auto', model: 'gpt-b', reasoningLevel: 'high', modelState: 'available', createdAt: 't', updatedAt: 't', lastActivityAt: 't', deletionState: 'active' },
+      messages: [], toolCalls: [], approvals: [], lastEventId: 0, stopDoesNotUndo: true,
+    }
+    const result = await setAssistantConversationMode({
+      data: { workspaceId: 1, conversationId: 'c1', csrf: 'csrf-token', mode: 'auto' },
+      context: { csrfCookie: 'csrf-token', session: 'session-secret', origin: 'https://app.example' },
+    })
+    expect(result.view?.conversation.mode).toBe('auto')
+    expect(calls[0]).toMatchObject({
+      path: '/_internal/ui/v1/workspaces/1/assistant/conversations/c1/mode',
+      method: 'POST',
+      csrf: 'csrf-token',
+      body: { mode: 'auto' },
+    })
+    mutationProblem = { code: 'assistant-mode-not-granted' }
+    const rejected = await setAssistantConversationMode({
+      data: { workspaceId: 1, conversationId: 'c1', csrf: 'csrf-token', mode: 'auto' },
+      context: {},
+    })
+    expect(rejected.status).toBe(409)
+    expect(rejected.view).toBeNull()
+    expect(rejected.problem?.code).toBe('assistant-mode-not-granted')
+  })
+
+  test('new conversation sends the selected mode with the first message', async () => {
+    mutationResult = {
+      conversation: { id: 'c2', title: 'New', mode: 'auto', model: 'gpt-b', reasoningLevel: 'high', modelState: 'available', createdAt: 't', updatedAt: 't', lastActivityAt: 't', deletionState: 'active' },
+      messages: [], toolCalls: [], approvals: [], lastEventId: 0, stopDoesNotUndo: true,
+    }
+    const result = await sendAssistantMessage({
+      data: { workspaceId: 1, conversationId: 'new', csrf: 'csrf-token', content: 'Run it', clientRequestId: 'req-1', model: 'gpt-b', reasoningLevel: 'high', mode: 'auto' },
+      context: { csrfCookie: 'csrf-token', session: 'session-secret', origin: 'https://app.example' },
+    })
+    expect(result.view?.conversation.mode).toBe('auto')
+    expect(calls[0]).toMatchObject({
+      path: '/_internal/ui/v1/workspaces/1/assistant/conversations/new/messages',
+      method: 'POST',
+      csrf: 'csrf-token',
+      body: { content: 'Run it', clientRequestId: 'req-1', model: 'gpt-b', reasoningLevel: 'high', mode: 'auto' },
+    })
   })
 })

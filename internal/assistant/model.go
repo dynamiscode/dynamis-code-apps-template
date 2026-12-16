@@ -69,6 +69,7 @@ const (
 
 	ApprovalDecisionApprove = "approve"
 	ApprovalDecisionReject  = "reject"
+	ApprovalDecisionAuto    = "auto"
 
 	DispatchStateNone      = "none"
 	DispatchStatePrepared  = "prepared"
@@ -120,6 +121,7 @@ var (
 	ErrModelUnavailable       = errors.New("the selected model is not approved or is unavailable")
 	ErrApprovalNotPending     = errors.New("the approval is no longer pending")
 	ErrRunModelLocked         = errors.New("the conversation model cannot change while a run is active")
+	ErrModeLocked             = errors.New("the conversation mode cannot change while a run is active")
 	ErrToolCallNotFound       = errors.New("tool call not found")
 	ErrReferenceUnavailable   = errors.New("a referenced record or list is not available")
 	ErrApprovalNotFound       = errors.New("approval not found")
@@ -207,6 +209,7 @@ const (
 	PolicyReasonAccessRevoked = "access_revoked"
 	PolicyReasonAIDisabled    = "ai_disabled"
 	PolicyReasonModelChanged  = "model_changed"
+	PolicyReasonAutoRevoked   = "auto_revoked"
 )
 
 type InvalidError struct {
@@ -242,6 +245,8 @@ type Context struct {
 	ModelState         string                    `json:"modelState"`
 	Models             []workspaceai.ModelOption `json:"models"`
 	Mode               string                    `json:"mode"`
+	AutoAllowed        bool                      `json:"autoAllowed"`
+	AutoReason         string                    `json:"autoReason,omitempty"`
 	Status             workspaceai.Status        `json:"status"`
 	ActivationGateOpen bool                      `json:"activationGateOpen"`
 	Reason             string                    `json:"reason,omitempty"`
@@ -251,6 +256,7 @@ type ConversationSummary struct {
 	ID             string `json:"id"`
 	Title          string `json:"title"`
 	Mode           string `json:"mode"`
+	ModeReason     string `json:"modeReason,omitempty"`
 	Model          string `json:"model"`
 	ReasoningLevel string `json:"reasoningLevel"`
 	ModelState     string `json:"modelState"`
@@ -396,6 +402,9 @@ type Approval struct {
 	Operation           string          `json:"operation"`
 	ToolName            string          `json:"toolName"`
 	Title               string          `json:"title"`
+	Mode                string          `json:"mode"`
+	RiskClass           string          `json:"riskClass"`
+	RiskCategory        string          `json:"riskCategory,omitempty"`
 	Arguments           json.RawMessage `json:"arguments"`
 	TargetType          string          `json:"targetType,omitempty"`
 	TargetKey           int64           `json:"targetKey,omitempty"`
@@ -437,6 +446,7 @@ type SendInput struct {
 	ClientRequestID string           `json:"clientRequestId,omitempty"`
 	Model           string           `json:"model,omitempty"`
 	ReasoningLevel  string           `json:"reasoningLevel,omitempty"`
+	Mode            string           `json:"mode,omitempty"`
 	References      []ReferenceInput `json:"references,omitempty"`
 }
 
@@ -444,6 +454,11 @@ type CreateConversationInput struct {
 	Title          string `json:"title,omitempty"`
 	Model          string `json:"model,omitempty"`
 	ReasoningLevel string `json:"reasoningLevel,omitempty"`
+	Mode           string `json:"mode,omitempty"`
+}
+
+type ConversationModeInput struct {
+	Mode string `json:"mode"`
 }
 
 type ConversationSelectionInput struct {

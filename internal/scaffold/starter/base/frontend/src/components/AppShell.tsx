@@ -210,9 +210,6 @@ type AssistantWorkspaceState = {
 const emptyAssistantState: AssistantWorkspaceState = {
   open: false, conversationId: null, drafts: {}, references: {}, focusReferenceKey: null,
 }
-// Keeps per-workspace assistant state across AppShell remounts during shell reloads.
-// In-memory only: never persisted to browser storage.
-let assistantWorkspaceStore: Record<string, AssistantWorkspaceState> = {}
 
 export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf: string | null; children: ReactNode }) {
   const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
@@ -300,14 +297,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   // itself) is open, replacing the old `dialog[open]` check, which never
   // matched SDK Dialogs. `when` preserves the off-while-open short-circuit.
   // Delta: SDK preventDefaults '/' even when no search field exists.
-  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, AssistantWorkspaceState>>(() => assistantWorkspaceStore)
-  const updateAssistantState = useCallback((updater: (previous: Record<string, AssistantWorkspaceState>) => Record<string, AssistantWorkspaceState>) => {
-    setAssistantByWorkspace((previous) => {
-      const next = updater(previous)
-      assistantWorkspaceStore = next
-      return next
-    })
-  }, [])
+  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, AssistantWorkspaceState>>({})
   const assistantToggleRef = useRef<HTMLButtonElement>(null)
   const assistantWorkspaceKey = current ? String(current.id) : ''
   const assistantState = assistantWorkspaceKey
@@ -315,14 +305,14 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     : emptyAssistantState
   const updateAssistant = useCallback((patch: Partial<AssistantWorkspaceState>) => {
     if (!assistantWorkspaceKey) return
-    updateAssistantState((previous) => {
+    setAssistantByWorkspace((previous) => {
       const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
       return { ...previous, [assistantWorkspaceKey]: { ...existing, ...patch } }
     })
-  }, [assistantWorkspaceKey, updateAssistantState])
+  }, [assistantWorkspaceKey])
   const updateAssistantDraft = useCallback((conversationId: string | null, draft: string) => {
     if (!assistantWorkspaceKey) return
-    updateAssistantState((previous) => {
+    setAssistantByWorkspace((previous) => {
       const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
       return {
         ...previous,
@@ -332,10 +322,10 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         },
       }
     })
-  }, [assistantWorkspaceKey, updateAssistantState])
+  }, [assistantWorkspaceKey])
   const updateAssistantReferences = useCallback((conversationId: string | null, references: AssistantReferenceDraft[]) => {
     if (!assistantWorkspaceKey) return
-    updateAssistantState((previous) => {
+    setAssistantByWorkspace((previous) => {
       const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
       return {
         ...previous,
@@ -345,7 +335,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         },
       }
     })
-  }, [assistantWorkspaceKey, updateAssistantState])
+  }, [assistantWorkspaceKey])
   const openWithReference = useCallback((reference: AssistantReferenceInput, label: string, summary?: string) => {
     if (!assistantWorkspaceKey) return
     const key = newAssistantReferenceKey()
@@ -356,7 +346,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     }
     const conversationId = assistantState.conversationId
     const referenceSlot = assistantDraftKey(conversationId)
-    updateAssistantState((previous) => {
+    setAssistantByWorkspace((previous) => {
       const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
       const current = existing.references[referenceSlot] ?? []
       return {
@@ -371,7 +361,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         },
       }
     })
-  }, [assistantWorkspaceKey, assistantState.conversationId, updateAssistantState])
+  }, [assistantWorkspaceKey, assistantState.conversationId])
   const closeAssistant = useCallback(() => {
     updateAssistant({ open: false })
     assistantToggleRef.current?.focus()
@@ -467,7 +457,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                   value: String(workspace.id),
                   label: <span><strong>{workspace.name}</strong>{' '}<span className="opacity-70">{workspace.role}</span></span>,
                   current: workspace.id === current.id,
-                  render: <Link to="/workspaces/$workspaceId" params={{ workspaceId: String(workspace.id) }} search={{ workspaceId: String(workspace.id) }} />,
+                  render: <Link to="/workspaces/$workspaceId" params={{ workspaceId: String(workspace.id) }} />,
                 })),
               }]}
             />
@@ -585,6 +575,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         </div>
         {current && features.has('ai') ? (
           <AssistantPanel
+            key={assistantWorkspaceKey}
             workspaceId={Number(current.id)}
             csrf={csrf}
             open={assistantState.open}

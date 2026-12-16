@@ -1,0 +1,555 @@
+{
+  "ticket": "DCS-493",
+  "title": "Grant and use Auto mode",
+  "branch": "dcs-493-auto-mode",
+  "testedRevision": "bd4192d",
+  "implementationRevision": "e7e56f0d",
+  "mergedIntegrationRevision": "368ff743",
+  "testedAt": "2026-12-16T08:16:37.522Z",
+  "environment": {
+    "kind": "disposable local stack",
+    "database": "SQLite /tmp/dcs493-drive/data/app.db seeded with synthetic users, role grants, one client and one transaction",
+    "backend": "Go server on http://127.0.0.1:19880 with AI_ACTIVATION_VERIFIED=true for this disposable run only",
+    "frontend": "built TanStack Start server on http://127.0.0.1:19890",
+    "worker": "deterministic local fake worker on http://127.0.0.1:19900 calling the real Go backend worker protocol; fake provider key sk-fake-dcs493-synthetic-key and model gpt-approved; no real provider or network calls",
+    "accounts": {
+      "owner": "dcs493-owner@example.invalid",
+      "eligibleMember": "dcs493-member1@example.invalid (Auto Member, individual Auto grant then revoked)",
+      "ineligibleMember": "dcs493-member2@example.invalid (No Auto Member, AI access via Member role)"
+    },
+    "viewports": {
+      "desktop": {
+        "width": 1280,
+        "height": 900
+      },
+      "narrow": {
+        "width": 390,
+        "height": 844
+      }
+    }
+  },
+  "browser": {
+    "engine": "Playwright Chromium (Google Chrome executable)",
+    "pageErrors": [],
+    "assertions": {
+      "ownerAutoReviewDialog": {
+        "title": "Review Auto mode changes?",
+        "affected": "Auto Member (dcs493-member1@example.invalid) — Gains Auto mode (Individual Auto grant)",
+        "focusInsideDialog": true,
+        "keyboardConfirmed": true
+      },
+      "ownerAutoGrantKeyboardToggle": true,
+      "eligibleMemberModeControl": {
+        "accessibleName": "Mode",
+        "autoOptionDisabled": false,
+        "selectedViaKeyboardArrowDown": true,
+        "selectedMode": "auto",
+        "explanationAfterSelection": "Auto mode: ordinary allowed changes may run automatically. High-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply."
+      },
+      "ordinaryActionAutoRun": {
+        "outcomeObserved": true,
+        "cardOutcome": "Ran automatically — completed",
+        "backendClientVersion": 2,
+        "databaseDisplayName": "Synthetic Client Auto Updated 1"
+      },
+      "highRiskActionRequiresApproval": {
+        "pendingRiskLabel": true,
+        "approveAgainViaKeyboard": true,
+        "approveAccessibleName": "Approve: Update transaction — Transaction Synthetic description (out 1200 USD on 2026-12-16)",
+        "backendApproval": {
+          "id": 2,
+          "run_id": 2,
+          "tool_name": "transactions_update_v1",
+          "risk_class": "high_risk",
+          "risk_category": "financial",
+          "status": "completed",
+          "decision": "approve",
+          "error_code": "",
+          "outcome_state": "known"
+        },
+        "backendTransaction": {
+          "id": 1,
+          "description": "Synthetic high risk change 1",
+          "revision": 2
+        }
+      },
+      "revocationReturnsSafeMode": {
+        "modeAfter": "require_approval",
+        "explanation": "Auto mode was revoked for this conversation. It returned to Require approval.",
+        "canceledApprovalObserved": true,
+        "backendConversation": {
+          "id": 1,
+          "mode": "require_approval",
+          "mode_reason": "auto_revoked"
+        },
+        "canceledApproval": {
+          "id": 3,
+          "run_id": 3,
+          "tool_name": "transactions_update_v1",
+          "risk_class": "high_risk",
+          "risk_category": "financial",
+          "status": "canceled",
+          "decision": "",
+          "error_code": "auto_revoked",
+          "outcome_state": "known"
+        },
+        "pausedRun": {
+          "id": 3,
+          "conversation_id": 1,
+          "mode": "auto",
+          "status": "stopped"
+        }
+      },
+      "deniedIneligibleSelection": {
+        "clientAutoOptionDisabled": true,
+        "explanation": "Auto mode is not granted for your account. Require approval stays active.",
+        "forcedRequestWasDisabled": true,
+        "serverDeniedError": "This mode is not granted.",
+        "modeAfterDenial": "require_approval"
+      },
+      "narrowAndSpanish": {
+        "revokedNarrowOverflow": {
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "panelScrollWidth": 390
+        },
+        "ineligibleSpanishNarrowOverflow": {
+          "innerWidth": 390,
+          "docScrollWidth": 390,
+          "bodyScrollWidth": 390,
+          "panelScrollWidth": 390
+        },
+        "spanishExplanation": "El modo automático no está concedido para tu cuenta. Requiere aprobación sigue activo.",
+        "spanishModeLabels": [
+          "Requiere aprobación",
+          "Automático"
+        ],
+        "spanishModeAccessibleName": "Modo",
+        "spanishPanelAccessibleName": "Preguntar a IA",
+        "fullSpanishRequiereAprobacionVisibleAfterFix": true
+      }
+    }
+  },
+  "screenshots": [
+    "01-owner-auto-review-dialog.png",
+    "02-owner-auto-granted.png",
+    "03-member-auto-ordinary-completed.png",
+    "04-member-auto-highrisk-pending.png",
+    "05-member-auto-highrisk-approved.png",
+    "06-owner-auto-revocation-review.png",
+    "07-member-auto-revoked-safe-mode.png",
+    "08-member-auto-revoked-narrow.png",
+    "09-member-ineligible-require-approval.png",
+    "10-member-ineligible-denied.png",
+    "11-member-ineligible-spanish-narrow.png"
+  ],
+  "stepLog": [
+    {
+      "name": "owner-configured-ai",
+      "at": "2026-12-16T08:16:21.530Z",
+      "statusText": "AI status\n\nEnabled — Your saved preference is enabled and installation verification is open.\n\nSaved preference\nEnabled\nInstallation activation\nOpen"
+    },
+    {
+      "name": "owner-auto-checkbox-keyboard",
+      "at": "2026-12-16T08:16:21.570Z",
+      "autoHelp": "Require approval is the default: every change needs explicit approval. Auto mode lets granted members run only server-classified ordinary, low-risk permitted actions without per-action confirmation. High-risk, destructive, financial, external-delivery, credential, access-policy and unclassified actions still require approval. Current role, AI access and workspace policy always apply."
+    },
+    {
+      "name": "owner-auto-review-dialog",
+      "at": "2026-12-16T08:16:21.644Z",
+      "reviewText": "Review Auto mode changes?\n\nReview the members whose effective Auto mode access changes. Require approval remains the default for everyone else.\n\nAuto mode access changes\nAuto Member (dcs493-member1@example.invalid) — Gains Auto mode (Individual Auto grant)\n\nSaving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.\n\nCancel\nConfirm Auto mode changes and save",
+      "focusInDialog": true
+    },
+    {
+      "name": "01-owner-auto-review-dialog.png",
+      "at": "2026-12-16T08:16:21.760Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/01-owner-auto-review-dialog.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/ai"
+    },
+    {
+      "name": "02-owner-auto-granted.png",
+      "at": "2026-12-16T08:16:22.050Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/02-owner-auto-granted.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/ai"
+    },
+    {
+      "name": "owner-auto-granted",
+      "at": "2026-12-16T08:16:22.052Z",
+      "summary": "Auto mode\n\nRequire approval is the default: every change needs explicit approval. Auto mode lets granted members run only server-classified ordinary, low-risk permitted actions without per-action confirmation. High-risk, destructive, financial, external-delivery, credential, access-policy and unclassified actions still require approval. Current role, AI access and workspace policy always apply.\n\nAuto mode role grants\nAdmin\nMember\nViewer\nIndividual Auto mode grants\nAuto Member\n\ndcs493-member1@example.invalid · Member\n\nCurrent: Auto granted — Individual Auto grant\n\nAfter saving: Auto granted — Individual Auto grant\n\nNo Auto Member\n\ndcs493-member2@example.invalid · Member\n\nCurrent: No Auto — No Auto grant\n\nAfter saving: No Auto — No Auto grant\n\ndcs493-owner@example.invalid\n\ndcs493-owner@example.invalid · Owner\n\nCurrent: No Auto — No Auto grant\n\nAfter saving: No Auto — No Auto grant"
+    },
+    {
+      "name": "member-auto-controls",
+      "at": "2026-12-16T08:16:22.678Z",
+      "autoOptionDisabled": false,
+      "modeAccessibleName": "Mode",
+      "help": "Require approval asks before every change. Auto runs server-classified ordinary allowed changes without confirmation; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply."
+    },
+    {
+      "name": "member-selected-auto",
+      "at": "2026-12-16T08:16:23.096Z",
+      "selectedMode": "auto",
+      "help": "Auto mode: ordinary allowed changes may run automatically. High-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply."
+    },
+    {
+      "name": "member-auto-ordinary-completed",
+      "at": "2026-12-16T08:16:23.930Z",
+      "hasAutoNote": true,
+      "excerpt": "Ask AI\nMode\nRequire approval\nAuto\nClose\n\nAuto mode: ordinary allowed changes may run automatically. High-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nComplete\n\nYou\n\nRun the ordinary permitted client update.\n\nAssistant\n\nUpdated client Synthetic Client Auto Updated 1. Auto mode applied this permitted ordinary change.\n\nProposed changes\nUpdate client\nRan automatically — completed\nTarget\nClient Synthetic Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan automatically in Auto mode by server classification; your permissions and workspace policy were rechecked.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Client Auto Updated 1\",\n  \"expectedVersion\": 1\n}\nTool activity\nUpdate client\nCompleted\nDetails\n\nUpdated client Synthetic Client Auto Updated 1.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "03-member-auto-ordinary-completed.png",
+      "at": "2026-12-16T08:16:23.992Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/03-member-auto-ordinary-completed.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "member-auto-highrisk-pending",
+      "at": "2026-12-16T08:16:24.087Z",
+      "highRiskPending": "Proposed changes\nUpdate client\nRan automatically — completed\nTarget\nClient Synthetic Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan automatically in Auto mode by server classification; your permissions and workspace policy were rechecked.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Client Auto Updated 1\",\n  \"expectedVersion\": 1\n}\nUpdate transaction\nWaiting for your decision\nTarget\nTransaction Synthetic description (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic description. No other fields change. The entry must still be at revision 1.\nState check\nTransaction revision 1.\n\nHigh-risk action (financial) — approval required even in Auto mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 1,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 1\"\n}\nApprove\nReject"
+    },
+    {
+      "name": "04-member-auto-highrisk-pending.png",
+      "at": "2026-12-16T08:16:24.157Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/04-member-auto-highrisk-pending.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "member-auto-highrisk-approved",
+      "at": "2026-12-16T08:16:24.674Z",
+      "approveName": "Approve: Update transaction — Transaction Synthetic description (out 1200 USD on 2026-12-16)",
+      "highRiskApproved": "Proposed changes\nUpdate client\nRan automatically — completed\nTarget\nClient Synthetic Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan automatically in Auto mode by server classification; your permissions and workspace policy were rechecked.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Client Auto Updated 1\",\n  \"expectedVersion\": 1\n}\nUpdate transaction\nCompleted\nTarget\nTransaction Synthetic description (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic description. No other fields change. The entry must still be at revision 1.\nState check\nTransaction revision 1.\n\nHigh-risk action (financial) — approval required even in Auto mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 1,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 1\"\n}"
+    },
+    {
+      "name": "05-member-auto-highrisk-approved.png",
+      "at": "2026-12-16T08:16:24.750Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/05-member-auto-highrisk-approved.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "member-auto-second-highrisk-pending",
+      "at": "2026-12-16T08:16:25.164Z",
+      "approvalText": "Proposed changes\nUpdate client\nRan automatically — completed\nTarget\nClient Synthetic Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan automatically in Auto mode by server classification; your permissions and workspace policy were rechecked.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Client Auto Updated 1\",\n  \"expectedVersion\": 1\n}\nUpdate transaction\nCompleted\nTarget\nTransaction Synthetic description (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic description. No other fields change. The entry must still be at revision 1.\nState check\nTransaction revision 1.\n\nHigh-risk action (financial) — approval required even in Auto mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 1,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 1\"\n}\nUpdate transaction\nWaiting for your decision\nTarget\nTransaction Synthetic high risk change 1 (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic high risk change 1. No other fields change. The entry must still be at revision 2.\nState check\nTransaction revision 2.\n\nHigh-risk action (financial) — approval required even in Auto mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 2,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 2\"\n}\nApprove\nReject"
+    },
+    {
+      "name": "owner-auto-revocation-review",
+      "at": "2026-12-16T08:16:25.306Z",
+      "revokeReviewText": "Review Auto mode changes?\n\nReview the members whose effective Auto mode access changes. Require approval remains the default for everyone else.\n\nAuto mode access changes\nAuto Member (dcs493-member1@example.invalid) — Loses Auto mode (No Auto grant)\n\nSaving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.\n\nCancel\nConfirm Auto mode changes and save"
+    },
+    {
+      "name": "06-owner-auto-revocation-review.png",
+      "at": "2026-12-16T08:16:25.370Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/06-owner-auto-revocation-review.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/ai"
+    },
+    {
+      "name": "owner-auto-revoked",
+      "at": "2026-12-16T08:16:25.609Z",
+      "autoSection": "Auto mode\n\nRequire approval is the default: every change needs explicit approval. Auto mode lets granted members run only server-classified ordinary, low-risk permitted actions without per-action confirmation. High-risk, destructive, financial, external-delivery, credential, access-policy and unclassified actions still require approval. Current role, AI access and workspace policy always apply.\n\nAuto mode role grants\nAdmin\nMember\nViewer\nIndividual Auto mode grants\nAuto Member\n\ndcs493-member1@example.invalid · Member\n\nCurrent: No Auto — No Auto grant\n\nAfter saving: No Auto — No Auto grant\n\nNo Auto Member\n\ndcs493-member2@example.invalid · Member\n\nCurrent: No Auto — No Auto grant\n\nAfter saving: No Auto — No Auto grant\n\ndcs493-owner@example.invalid\n\ndcs493-owner@example.invalid · Owner\n\nCurrent: No Auto — No Auto grant\n\nAfter saving: No Auto — No Auto grant"
+    },
+    {
+      "name": "member-auto-revoked-safe-mode",
+      "at": "2026-12-16T08:16:25.798Z",
+      "mode": "require_approval",
+      "explanation": "Auto mode was revoked for this conversation. It returned to Require approval.",
+      "panelExcerpt": "Ask AI\nMode\nRequire approval\nAuto\nClose\n\nAuto mode was revoked for this conversation. It returned to Require approval.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nStopped\n\nApproval recorded. The change outcome is shown on the card.\n\nYou\n\nRun the ordinary permitted client update.\n\nAssistant\n\nUpdated client Synthetic Client Auto Updated 1. Auto mode applied this permitted ordinary change.\n\nYou\n\nRun the high-risk transaction update.\n\nAssistant\n\nYou\n\nRun another high-risk transaction update while Auto is active.\n\nAssistant\n\nProposed changes\nUpdate client\nRan automatically — completed\nTarget\nClient Synthetic Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan automatically in Auto mode by server classification; your permissions and workspace policy were rechecked.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Client Auto Updated 1\",\n  \"expectedVersion\": 1\n}\nUpdate transaction\nCompleted\nTarget\nTransaction Synthetic description (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic description. No other fields change. The entry must still be at revision 1.\nState check\nTransaction revision 1.\n\nHigh-risk action (financial) — approval required even in Auto mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 1,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 1\"\n}\nUpdate transaction\nCanceled\nTarget\nTransaction Synthetic high risk change 1 (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic high risk change 1. No other fields change. The entry must still be at revision 2.\nState check\nTransaction revision 2.\n\nHigh-risk action (financial) — approval required even in Auto mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 2,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 2\"\n}\n\nThis approval cannot run. Ask again, or sign in again if your access changed.\n\nTool activity\nUpdate client\nCompleted\nDetails\n\nUpdated client Synthetic Client Auto Updated 1.\n\nUpdate transaction\nCompleted\nDetails\n\nUpdated transaction Synthetic high risk change 1.\n\nUpdate transaction\nFailed\nDetails\n\nThe proposed change was canceled before execution.\n\nMessa"
+    },
+    {
+      "name": "07-member-auto-revoked-safe-mode.png",
+      "at": "2026-12-16T08:16:25.856Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/07-member-auto-revoked-safe-mode.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "member-revoked-narrow-layout",
+      "at": "2026-12-16T08:16:26.443Z",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "overflow": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "panelScrollWidth": 390
+      }
+    },
+    {
+      "name": "08-member-auto-revoked-narrow.png",
+      "at": "2026-12-16T08:16:26.497Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/08-member-auto-revoked-narrow.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "member-ineligible-controls",
+      "at": "2026-12-16T08:16:27.165Z",
+      "autoDisabled": true,
+      "mode": "require_approval",
+      "help": "Auto mode is not granted for your account. Require approval stays active."
+    },
+    {
+      "name": "09-member-ineligible-require-approval.png",
+      "at": "2026-12-16T08:16:27.222Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/09-member-ineligible-require-approval.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "member-ineligible-denied-server",
+      "at": "2026-12-16T08:16:27.802Z",
+      "forced": {
+        "wasDisabled": true
+      },
+      "modeAfter": "require_approval",
+      "deniedText": "Ask AI\nMode\nRequire approval\nAuto\nClose\n\nAuto mode is not granted for your account. Require approval stays active.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nComplete\n\nThis mode is not granted.\n\nYou\n\nhello\n\nAssistant\n\nScripted synthetic assistant response.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "10-member-ineligible-denied.png",
+      "at": "2026-12-16T08:16:27.850Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/10-member-ineligible-denied.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "member-ineligible-spanish-narrow",
+      "at": "2026-12-16T08:16:28.217Z",
+      "help": "El modo automático no está concedido para tu cuenta. Requiere aprobación sigue activo.",
+      "modeLabels": [
+        "Requiere aprobación",
+        "Automático"
+      ],
+      "modeAccessible": "Modo",
+      "autoDisabled": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "overflow": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "panelScrollWidth": 390
+      },
+      "panelAria": "Preguntar a IA"
+    },
+    {
+      "name": "11-member-ineligible-spanish-narrow.png",
+      "at": "2026-12-16T08:16:28.239Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-493-auto-mode/ux-evidence/dcs-493/11-member-ineligible-spanish-narrow.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "complete",
+      "at": "2026-12-16T08:16:28.240Z",
+      "results": 28,
+      "errors": []
+    }
+  ],
+  "databaseVerification": {
+    "clients": [
+      {
+        "display_name": "Synthetic Client Auto Updated 1",
+        "version": 2
+      }
+    ],
+    "transactions": [
+      {
+        "id": 1,
+        "description": "Synthetic high risk change 1",
+        "revision": 2
+      }
+    ],
+    "conversations": [
+      {
+        "id": 1,
+        "mode": "require_approval",
+        "mode_reason": "auto_revoked"
+      },
+      {
+        "id": 2,
+        "mode": "require_approval",
+        "mode_reason": ""
+      }
+    ],
+    "runs": [
+      {
+        "id": 1,
+        "conversation_id": 1,
+        "mode": "auto",
+        "status": "completed"
+      },
+      {
+        "id": 2,
+        "conversation_id": 1,
+        "mode": "auto",
+        "status": "completed"
+      },
+      {
+        "id": 3,
+        "conversation_id": 1,
+        "mode": "auto",
+        "status": "stopped"
+      },
+      {
+        "id": 4,
+        "conversation_id": 2,
+        "mode": "require_approval",
+        "status": "completed"
+      }
+    ],
+    "approvals": [
+      {
+        "id": 1,
+        "run_id": 1,
+        "tool_name": "clients_update_v1",
+        "risk_class": "ordinary",
+        "risk_category": "",
+        "status": "completed",
+        "decision": "auto",
+        "error_code": "",
+        "outcome_state": "known"
+      },
+      {
+        "id": 2,
+        "run_id": 2,
+        "tool_name": "transactions_update_v1",
+        "risk_class": "high_risk",
+        "risk_category": "financial",
+        "status": "completed",
+        "decision": "approve",
+        "error_code": "",
+        "outcome_state": "known"
+      },
+      {
+        "id": 3,
+        "run_id": 3,
+        "tool_name": "transactions_update_v1",
+        "risk_class": "high_risk",
+        "risk_category": "financial",
+        "status": "canceled",
+        "decision": "",
+        "error_code": "auto_revoked",
+        "outcome_state": "known"
+      }
+    ],
+    "auditEvents": [
+      {
+        "event_type": "workspace_ai.updated",
+        "action": "workspace_ai.update",
+        "outcome": "success",
+        "actor_user_id": 1
+      },
+      {
+        "event_type": "workspace_ai.preference_updated",
+        "action": "workspace_ai.enable",
+        "outcome": "success",
+        "actor_user_id": 1
+      },
+      {
+        "event_type": "workspace_ai.updated",
+        "action": "workspace_ai.update",
+        "outcome": "success",
+        "actor_user_id": 1
+      },
+      {
+        "event_type": "assistant.run.started",
+        "action": "assistant.run.start",
+        "outcome": "success",
+        "actor_user_id": 2
+      },
+      {
+        "event_type": "assistant.approval.auto_approved",
+        "action": "clients_update_v1",
+        "outcome": "pending",
+        "actor_user_id": 2
+      },
+      {
+        "event_type": "assistant.approval.executed",
+        "action": "clients_update_v1",
+        "outcome": "success",
+        "actor_user_id": 2
+      },
+      {
+        "event_type": "assistant.run.completed",
+        "action": "assistant.run.complete",
+        "outcome": "success",
+        "actor_user_id": 2
+      },
+      {
+        "event_type": "assistant.run.started",
+        "action": "assistant.run.start",
+        "outcome": "success",
+        "actor_user_id": 2
+      },
+      {
+        "event_type": "assistant.approval.proposed",
+        "action": "transactions_update_v1",
+        "outcome": "pending",
+        "actor_user_id": 2
+      },
+      {
+        "event_type": "assistant.approval.decided",
+        "action": "assistant.approval.approve",
+        "outcome": "pending",
+        "actor_user_id": 2
+      },
+      {
+        "event_type": "assistant.approval.executed",
+        "action": "transactions_update_v1",
+        "outcome": "success",
+        "actor_user_id": 2
+      },
+      {
+        "event_type": "assistant.run.started",
+        "action": "assistant.run.start",
+        "outcome": "success",
+        "actor_user_id": 2
+      },
+      {
+        "event_type": "assistant.approval.proposed",
+        "action": "transactions_update_v1",
+        "outcome": "pending",
+        "actor_user_id": 2
+      },
+      {
+        "event_type": "assistant.approval.canceled",
+        "action": "transactions_update_v1",
+        "outcome": "denied",
+        "actor_user_id": null
+      },
+      {
+        "event_type": "assistant.run.paused",
+        "action": "assistant.run.pause",
+        "outcome": "stopped",
+        "actor_user_id": null
+      },
+      {
+        "event_type": "assistant.conversation.mode_fallback",
+        "action": "assistant.conversation.mode.fallback",
+        "outcome": "stopped",
+        "actor_user_id": null
+      },
+      {
+        "event_type": "workspace_ai.updated",
+        "action": "workspace_ai.update",
+        "outcome": "success",
+        "actor_user_id": 1
+      },
+      {
+        "event_type": "assistant.run.started",
+        "action": "assistant.run.start",
+        "outcome": "success",
+        "actor_user_id": 3
+      },
+      {
+        "event_type": "assistant.run.completed",
+        "action": "assistant.run.complete",
+        "outcome": "success",
+        "actor_user_id": 3
+      }
+    ]
+  },
+  "gaps": [
+    "The deployed tool catalog in this build exposes an ordinary write action and a high-risk financial write action; no real catalog action is unclassified. Unclassified-action approval gating is covered by focused Go tests, while the browser journey exercises the high-risk financial approval pause and completion.",
+    "Browser validation used a disposable local stack, fake provider credential/model and deterministic fake worker; no real OpenAI call, provider credential, deployment or production-readiness claim is made.",
+    "Viewports exercised are desktop 1280x900 and narrow 390x844."
+  ]
+}
