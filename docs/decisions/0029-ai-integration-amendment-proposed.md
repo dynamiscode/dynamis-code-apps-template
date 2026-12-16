@@ -31,7 +31,7 @@ Tools call named workspace-scoped Go use cases under the same authorization, mas
 
 Require approval is the default and requires explicit approval for every change. Auto requires an owner grant and retains approval for server-defined high-risk actions. Unrestricted requires both Auto and Unrestricted grants, explicit per-conversation activation, and a warning; switching conversations restores Require approval. All modes retain current user permissions and owner policy.
 
-Existing mandatory human approvals, including destructive MCP operations, remain binding in every mode. The owner requests a separate security policy amendment to consider exceptions for specifically allowed actions in Unrestricted mode. No bypass is authorized until that amendment is approved and implemented. Security-owner approval is also required for high-risk classifications and the amendment's non-delegable actions, account-security and privilege boundaries, action controls, audit, and recovery.
+Existing mandatory human approvals, including destructive MCP operations, remain binding in every mode until an approved change is implemented. [ADR 0030](0030-ai-unrestricted-action-exceptions.md) permits narrowly scoped assistant exceptions after its security and recovery gates are satisfied. It does not change the MCP confirmation contract. Security-owner approval is required for the eligible action catalog and its non-delegable actions, account-security and privilege boundaries, action controls, audit, and recovery.
 
 Bind approval to the actor, workspace, operation, exact arguments, and meaningful preconditions. Pending approvals wait for a human decision and never execute on expiry. At dispatch recheck authorization, grants, restrictions, arguments, and relevant state. Cancel pending approvals when access or permission is lost; restored access does not resurrect them. A changed effect requires renewed approval.
 
@@ -65,7 +65,7 @@ AI is a JavaScript enhancement. With JavaScript disabled, existing routes retain
 
 Architecture approval is not evidence that implementation or deployment is ready. Before enabling a provider or releasing the feature:
 
-- Obtain security-owner approval for high-risk action classifications. Keep existing mandatory approval rules until any separate policy amendment is approved and implemented.
+- Obtain security-owner approval for high-risk action classifications. Keep existing mandatory approval rules until the controls in ADR 0030 are implemented and verified.
 - Review provider agreement, account settings, region, retention, eligible features, data classification, privacy notice, and credential lifecycle. Verify the approved model and pricing catalog.
 - Establish configuration-specific evidence for application database and Temporal versions, atomicity, isolation, durability, recovery, idempotency, event ordering, encryption, backups, retention, deletion, and ambiguous failures. Verify deployment topology, workflow versioning, stream recovery, and restoration without reviving deleted data. Block dependent features where evidence or a conservative approved approach is unavailable.
 - Verify authorization and revocation, cross-workspace isolation, filtered discovery, approval binding, audit redaction, concurrent budget reservations, cancellation, recovery, and ambiguous side effects. Use deterministic fake providers for routine tests and controlled provider integration only after account review.
