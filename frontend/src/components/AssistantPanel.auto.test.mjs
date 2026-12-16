@@ -13,6 +13,7 @@ const read = () => window.__fixture
 export const loadAssistantContext = async () => ({ status: 'ok', context: read().context, csrf: 'csrf' })
 export const loadAssistantConversation = async () => ({ status: 'ok', view: read().view, csrf: 'csrf' })
 export const loadAssistantToolDetail = async () => ({ status: 'ok', detail: { callId: 'c', toolName: 't', title: 'T', status: 'completed', summary: '', arguments: {}, createdAt: 't', updatedAt: 't' } })
+export const resolveAssistantReferences = async () => ({ status: 'ok', references: [], csrf: 'csrf' })
 export const decideAssistantApproval = async () => ({ status: 200, view: read().view, conversation: null, problem: null })
 export const resumeAssistantRun = async () => ({ status: 200, view: read().view, conversation: null, problem: null })
 export const stopAssistantRun = async () => ({ status: 200, view: read().view, conversation: null, problem: null })
@@ -68,8 +69,9 @@ import { AssistantPanel } from ${JSON.stringify(`/@fs${component}`)}
 function App() {
   const [conversationId, setConversationId] = useState(window.__fixture.initialConversationId ?? null)
   const [draft, setDraft] = useState('')
+  const [references, setReferences] = useState([])
   return React.createElement('div', { style: { display: 'flex', minHeight: '100vh' } },
-    React.createElement(AssistantPanel, { workspaceId: 1, csrf: 'csrf', open: true, conversationId, draft, onConversationChange: setConversationId, onDraftChange: setDraft, onClose: () => {} }))
+    React.createElement(AssistantPanel, { workspaceId: 1, csrf: 'csrf', open: true, conversationId, draft, references, onConversationChange: setConversationId, onDraftChange: setDraft, onReferencesChange: setReferences, onClose: () => {} }))
 }
 createRoot(document.getElementById('root')).render(React.createElement(App))`
       },
