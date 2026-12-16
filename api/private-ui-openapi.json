@@ -9981,7 +9981,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Bounded newest-first audit history for an audit:read holder; actor emails only when the caller can read members",
+            "description": "Bounded newest-first audit history for an audit:read holder, including sanitized AI action and approval outcome metadata without conversation content; actor emails only when the caller can read members",
             "content": {
               "application/json": {
                 "schema": {
@@ -24993,7 +24993,12 @@
           "targetLabel",
           "categoryName",
           "categoryPreviousName",
-          "categoryNewName"
+          "categoryNewName",
+          "aiAction",
+          "operation",
+          "approvalDecision",
+          "actionMode",
+          "exceptionUsed"
         ],
         "properties": {
           "createdAt": {
@@ -25031,6 +25036,26 @@
           },
           "categoryNewName": {
             "type": "string"
+          },
+          "aiAction": {
+            "type": "boolean",
+            "description": "True for assistant.* events; AI fields are projected from allowlisted, sanitized metadata."
+          },
+          "operation": {
+            "type": "string",
+            "description": "Sanitized AI operation or tool identifier; empty for non-AI events or missing legacy metadata."
+          },
+          "approvalDecision": {
+            "type": "string",
+            "description": "Sanitized approval decision: approved, rejected, auto, pending, canceled, superseded, or empty."
+          },
+          "actionMode": {
+            "type": "string",
+            "description": "Sanitized assistant mode: require_approval, auto, unrestricted, or empty."
+          },
+          "exceptionUsed": {
+            "type": "boolean",
+            "description": "True only when sanitized metadata records an assistant action exception use."
           }
         }
       },

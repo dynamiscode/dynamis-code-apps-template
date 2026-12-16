@@ -5470,6 +5470,16 @@ export interface components {
             categoryName: string;
             categoryPreviousName: string;
             categoryNewName: string;
+            /** @description True for assistant.* events; AI fields are projected from allowlisted, sanitized metadata. */
+            aiAction: boolean;
+            /** @description Sanitized AI operation or tool identifier; empty for non-AI events or missing legacy metadata. */
+            operation: string;
+            /** @description Sanitized approval decision: approved, rejected, auto, pending, canceled, superseded, or empty. */
+            approvalDecision: string;
+            /** @description Sanitized assistant mode: require_approval, auto, unrestricted, or empty. */
+            actionMode: string;
+            /** @description True only when sanitized metadata records an assistant action exception use. */
+            exceptionUsed: boolean;
         };
         AuditHistoryContext: {
             workspaceId: number;
@@ -11842,7 +11852,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Bounded newest-first audit history for an audit:read holder; actor emails only when the caller can read members */
+            /** @description Bounded newest-first audit history for an audit:read holder, including sanitized AI action and approval outcome metadata without conversation content; actor emails only when the caller can read members */
             200: {
                 headers: {
                     [name: string]: unknown;

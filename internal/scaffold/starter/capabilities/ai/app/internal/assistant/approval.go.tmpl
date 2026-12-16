@@ -179,8 +179,8 @@ func approvalAuditMetadata(row approvalRow, extra map[string]any) string {
 	metadata := map[string]any{
 		"conversationId": row.ConversationID, "runId": row.RunID, "approvalId": row.ID,
 		"callId": row.CallID, "operation": row.Operation, "toolName": row.ToolName,
-		"targetType": row.TargetType, "targetKey": row.TargetKey, "operationId": row.OperationID,
-		"mode": row.Mode, "riskClass": row.RiskClass, "riskCategory": row.RiskCategory,
+		"targetType": row.TargetType, "targetKey": row.TargetKey, "targetSummary": row.TargetSummary,
+		"operationId": row.OperationID, "mode": row.Mode, "riskClass": row.RiskClass, "riskCategory": row.RiskCategory,
 	}
 	for key, value := range extra {
 		metadata[key] = value

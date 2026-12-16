@@ -556,7 +556,8 @@ func (s *Service) PerformOperation(ctx context.Context, req DelegationRequest, i
 		WorkspaceID: req.WorkspaceID, TargetType: "ai_run", TargetKey: run.ID,
 		Action: operation, Outcome: map[bool]string{true: "success", false: "unknown"}[state == OperationStateRecorded],
 		Metadata: auditMetadata(map[string]any{
-			"conversationId": req.ConversationID, "runId": req.RunID, "operationId": operationID, "operation": operation, "state": state,
+			"conversationId": req.ConversationID, "runId": req.RunID, "operationId": operationID, "operation": operation,
+			"toolName": operation, "mode": run.Mode, "state": state,
 		}),
 		CreatedAt: now,
 	}); err != nil {
