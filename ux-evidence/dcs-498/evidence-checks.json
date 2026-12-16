@@ -1,47 +1,54 @@
 {
-  "testedRevision": "working tree based on 368ff743 on branch dcs-498-retention-recovery (code and evidence committed together)",
-  "branch": "dcs-498-retention-recovery",
-  "environment": "disposable local SQLite seed, fake Go server on 127.0.0.1:19080, fake worker on 127.0.0.1:19091, frontend SSR on 127.0.0.1:19090 plus isolated proxy frontends for unavailable/error states",
+  "testedRevision": "4cbe5d57293fc66764e45aa98659b529d193ec6e",
+  "mergedRevision": "4cbe5d57293fc66764e45aa98659b529d193ec6e",
+  "branch": "dcs-483-ai-assistant",
+  "testedAt": "2026-12-16T09:47:53.784Z",
+  "environment": "disposable local SQLite seed, synthetic owner and conversations, built merged TanStack Start SSR, Go backend behind a local test proxy, and deterministic fake worker on 127.0.0.1",
   "checks": [
     {
-      "name": "signed in with synthetic account",
+      "name": "signed in with synthetic owner",
       "ok": true,
-      "detail": "http://127.0.0.1:19090/workspaces/1"
+      "detail": "http://127.0.0.1:49986/workspaces/1"
     },
     {
       "name": "history explains fixed 90-day inactivity retention and pending approval rule",
       "ok": true,
-      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help O Account: owner@example.com OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthet"
+      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help D Account: dcs498-owner@example.invalid OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthetic Workspace Conversations A"
     },
     {
-      "name": "seeded deletion-pending row hides original conversation title",
+      "name": "seeded deletion-pending row hides original conversation title and content",
       "ok": true,
-      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help O Account: owner@example.com OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthetic Workspace Conversations ASK AI Conversations Private conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Search conversations Search "
+      "detail": "{\"id1\":\"anz5\",\"id2\":\"hcra\",\"id3Pending\":\"qh7s\",\"id4\":\"qr7s\"}"
     },
     {
       "name": "initial pending status and active run status render truthfully",
       "ok": true,
-      "detail": "pending=1"
+      "detail": "contains Deletion pending and Generating…"
     },
     {
-      "name": "inactive delete confirmation explains immediate loss, 90-day rule and pending approvals",
+      "name": "keyboard opens actions menu and Escape restores trigger focus",
       "ok": true,
-      "detail": "Delete conversation Delete \"Quarterly planning notes\"? It becomes inaccessible immediately and cannot be undone. Conversations expire after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Removing conversation content from the active database may wait until any active run is canceled or reconciled; until then the conversation stays Deletion pending. Deleting a conversation does not immediately erase encrypted backups, provider logs, or legal-hold c"
+      "detail": "ui-sdk-_R_52j8mdj6_-trigger"
+    },
+    {
+      "name": "inactive delete confirmation explains 90-day rule and pending approvals",
+      "ok": true,
+      "detail": "Delete conversation Delete \"Quarterly planning notes\"? It becomes inaccessible immediately and cannot be undone. Conversations expire after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Remo"
     },
     {
       "name": "inactive delete confirmation explains active database removal may wait",
       "ok": true,
-      "detail": "Delete conversation Delete \"Quarterly planning notes\"? It becomes inaccessible immediately and cannot be undone. Conversations expire after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Removing conversation content from the active database may wait until any active run is canceled or reconciled; until then the conversation stays Deletion pending. Deleting a conversation does not immediately erase encrypted backups, provider logs, or legal-hold c"
+      "detail": "active database wait and Deletion pending copy present"
     },
     {
-      "name": "delete confirmation never promises immediate backup/provider log deletion",
+      "name": "delete confirmation never promises immediate backup/provider-log deletion",
       "ok": true,
-      "detail": "Delete conversation Delete \"Quarterly planning notes\"? It becomes inaccessible immediately and cannot be undone. Conversations expire after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Removing conversation content from the active database may wait until any active run is canceled or reconciled; until then the conversation stays Deletion pending. Deleting a conversation does not immediately erase encrypted backups, provider logs, or legal-hold c"
+      "detail": "storage limitation copy present"
     },
     {
       "name": "delete confirmation moves keyboard focus into dialog",
       "ok": true,
-      "detail": "BUTTON:"
+      "detail": "BUTTON:Close"
     },
     {
       "name": "dismissing delete dialog restores useful focus",
@@ -51,52 +58,37 @@
     {
       "name": "active delete confirmation explains cancellation first and deletion pending",
       "ok": true,
-      "detail": "Delete conversation Delete \"Follow up with Acme\"? It becomes inaccessible immediately and cannot be undone. Conversations expire after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Active work is canceled first. Removing conversation content from the active database waits until cancellation is confirmed or reconciled; until then the conversation stays Deletion pending. Deleting a conversation does not immediately erase encrypted backups, provider"
+      "detail": "Delete conversation Delete \"Follow up with Acme\"? It becomes inaccessible immediately and cannot be undone. Conversations expire after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Active work is canceled first. Removing conversation content from the active database wai"
     },
     {
       "name": "failed cancellation leaves conversation deletion pending without disclosing title",
       "ok": true,
-      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help O Account: owner@example.com OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthetic Workspace Conversations ASK AI Conversations Private conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Search conversations Search "
+      "detail": "{\"pendingRow\":{\"deletion_state\":\"deletion_pending\",\"title\":\"Follow up with Acme\"},\"pendingTombstone\":{\"state\":\"pending\",\"deletion_id\":\"23638d4bf84835b473fe0b81d17ddfae\",\"reason\":\"user_requested\"},\"pendingRun\":{\"status\":\"stopped\",\"error_code\":\"deleted_by_user\",\"cancel_required\":1,\"cancel_confirmed_at\":null},\"pendingMessages\":2,\"pendingMenuVisible\":1}"
     },
     {
       "name": "pending notice is announced and focused",
       "ok": true,
-      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help O Account: owner@example.com OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthetic Workspace Conversations ASK AI Conversations Private conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Search conversations Search "
-    },
-    {
-      "name": "pending result focuses live status region",
-      "ok": true,
-      "detail": "conversation-status"
+      "detail": "Deletion pending. The conversation is inaccessible and stays listed for retry until cancellation and unresolved outcomes are reconciled."
     },
     {
       "name": "pending retry dialog says conversation remains inaccessible and pending reconciliation",
       "ok": true,
-      "detail": "Delete conversation Deletion for this conversation is still pending reconciliation. The conversation remains inaccessible. Retry to finish removing it once cancellation and unresolved outcomes are confirmed. Removing conversation content from the active database may wait until any active run is canceled or reconciled; until then the conversation stays Deletion pending. Deleting a conversation does not immediately erase encrypted backups, provider logs, or legal-hold copies. Those follow the depl"
+      "detail": "Delete conversation Deletion for this conversation is still pending reconciliation. The conversation remains inaccessible. Retry to finish removing it once cancellation and unresolved outcomes are confirmed. Removing conversation content from the active database may wait until an"
     },
     {
       "name": "retry finalizes deletion without revival and announces success",
       "ok": true,
-      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help O Account: owner@example.com OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthetic Workspace Conversations ASK AI Conversations Private conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Search conversations Search "
+      "detail": "{\"retryState\":{\"deletion_state\":\"deleted\",\"title\":\"\"},\"retryTomb\":{\"state\":\"deleted\"},\"retryCounts\":{\"messages\":0,\"runs\":0},\"retryFocus\":\"conversation-open-anz5\"}"
     },
     {
       "name": "success result restores focus to a useful control",
       "ok": true,
-      "detail": "conversation-open-hcra"
+      "detail": "conversation-open-anz5"
     },
     {
       "name": "inactive delete completes and announces success",
       "ok": true,
-      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help O Account: owner@example.com OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthetic Workspace Conversations ASK AI Conversations Private conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Search conversations Search "
-    },
-    {
-      "name": "keyboard opens actions menu and Escape restores trigger focus",
-      "ok": true,
-      "detail": "Conversation actions: Conversation pending deletion (qr7s)"
-    },
-    {
-      "name": "browser storage contains no private conversation data or session secret",
-      "ok": true,
-      "detail": "[[\"tsr-scroll-restoration-v1_3\",\"{\\\"muqy2\\\":{},\\\"01o9mi\\\":{}}\"]]"
+      "detail": "{\"inactiveState\":{\"deletion_state\":\"deleted\",\"title\":\"\"},\"inactiveTomb\":{\"state\":\"deleted\"},\"inactiveMessages\":0,\"inactiveFocus\":\"conversation-open-qr7s\"}"
     },
     {
       "name": "narrow conversation history avoids page-level horizontal overflow",
@@ -109,138 +101,55 @@
       "detail": "{\"left\":0,\"right\":390,\"width\":390,\"inner\":390}"
     },
     {
-      "name": "remaining synthetic conversation available for error state",
-      "ok": true,
-      "detail": ""
-    },
-    {
       "name": "delete failure keeps dialog open with safe actionable error",
       "ok": true,
-      "detail": "Delete conversation Delete \"Onboarding checklist\"? It becomes inaccessible immediately and cannot be undone. Conversations expire after 90 days without user or assistant activity; a pending approval alone does not reset that clock. Removing conversation content from the active database may wait until any active run is canceled or reconciled; until then the conversation stays Deletion pending. Deleting a conversation does not immediately erase encrypted backups, provider logs, or legal-hold copie"
+      "detail": "Delete conversation Delete \"Onboarding checklist\"? It becomes inaccessible immediately and cannot be undone. Conversations expire after 90 days without user or assistant activity; a pending approval alone does not reset "
     },
     {
       "name": "delete error focuses the alert",
       "ok": true,
-      "detail": "{\"role\":\"alert\",\"text\":\"Unable to delete the conversation. It was kept and you can try again.\"}"
+      "detail": "{\"role\":\"alert\",\"text\":\"Unable to delete the conversation. It was kept and you can try again.\",\"focused\":true}"
     },
     {
-      "name": "session cookie prepared for state frontends",
+      "name": "failed delete keeps conversation active and available",
       "ok": true,
-      "detail": "session,csrf"
+      "detail": "{\"deletion_state\":\"active\"}"
     },
     {
       "name": "unavailable conversation history shows safe unavailable state without content",
       "ok": true,
-      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help O Account: owner@example.com OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthetic Workspace Conversations Conversations are not available Conversations are not available for this workspace right now."
+      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help D Account: dcs498-owner@example.invalid OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthetic Workspace Conversations Co"
     },
     {
       "name": "conversation history error shows safe error state without content",
       "ok": true,
-      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help O Account: owner@example.com OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthetic Workspace Conversations Unable to load this page Check your connection and try again. Try again"
+      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help D Account: dcs498-owner@example.invalid OVERVIEW Home WORK Clients Engagements Files BUSINESS Catalog Transactions Scheduling CONFIGURE Settings Synthetic Worksp"
     },
     {
-      "name": "conversation history error state is announced accessibly",
+      "name": "browser storage contains no private conversation data or session secret",
       "ok": true,
-      "detail": "alerts=2 focus=BODY"
+      "detail": "{\"localKeys\":[],\"sessionKeys\":[\"tsr-scroll-restoration-v1_3\"],\"cookieNames\":[]}"
+    },
+    {
+      "name": "deletion preserves independent audit including AI audit",
+      "ok": true,
+      "detail": "{\"auditBefore\":9,\"seededAuditType\":\"assistant.approval.executed\",\"deletionAudits\":[{\"event_type\":\"assistant.conversation.deleted\",\"outcome\":\"pending\",\"action\":\"assistant.conversation.delete\"},{\"event_type\":\"assistant.conversation.deleted\",\"outcome\":\"success\",\"action\":\"assistant.conversation.delete\"},{\"event_type\":\"assistant.conversation.deleted\",\"outcome\":\"success\",\"action\":\"assistant.conversation.delete\"}]}"
+    },
+    {
+      "name": "audit history renders preserved AI action and deletion outcomes without sensitive content",
+      "ok": true,
+      "detail": "Skip to content Dynamis Code Synthetic Workspace Ask AI Theme Language ⌘K Help D Account: dcs498-owner@example.invalid Back to workspace Settings WORKSPACE General Currencies Engagement stages Client fields Intake PEOPLE & ACCESS Members Invitations Roles MONEY Transaction settings COMMUNICATIONS Email INTEGRATIONS & ACCESS AI assistant Webhooks Provisioning API tokens Member tokens DATA & AUDIT Workspace export Audi"
     }
   ],
-  "shots": [
-    {
-      "file": "01-conversations-desktop.png",
-      "viewport": "1280x900",
-      "role": "workspace owner author",
-      "state": "populated",
-      "action": "Opened conversation history with synthetic inactive, active and deletion-pending conversations",
-      "outcome": "Saw 90-day inactivity explanation, hidden pending title, Deletion pending status and active Connecting status"
-    },
-    {
-      "file": "02-delete-confirm-inactive-desktop.png",
-      "viewport": "1280x900",
-      "role": "workspace owner author",
-      "state": "inactive confirmation",
-      "action": "Opened Delete confirmation for inactive conversation",
-      "outcome": "Saw 90-day rule, pending approval non-reset, active DB wait and backup/provider/legal-hold limits"
-    },
-    {
-      "file": "03-delete-confirm-active-desktop.png",
-      "viewport": "1280x900",
-      "role": "workspace owner author",
-      "state": "active-run confirmation",
-      "action": "Opened Delete confirmation for conversation with active run",
-      "outcome": "Saw cancellation-first, deletion-pending and retention copy before confirming"
-    },
-    {
-      "file": "04-active-deletion-pending-desktop.png",
-      "viewport": "1280x900",
-      "role": "workspace owner author",
-      "state": "deletion_pending / active cancellation unavailable",
-      "action": "Confirmed active delete while synthetic worker cancellation failed",
-      "outcome": "Conversation became inaccessible; row shows Deletion pending with retry, title hidden and status focused"
-    },
-    {
-      "file": "05-retry-pending-dialog-desktop.png",
-      "viewport": "1280x900",
-      "role": "workspace owner author",
-      "state": "deletion_pending retry",
-      "action": "Opened retry confirmation after worker cancellation became available",
-      "outcome": "Saw pending reconciliation copy, retry action and storage retention limits"
-    },
-    {
-      "file": "06-active-deleted-success-desktop.png",
-      "viewport": "1280x900",
-      "role": "workspace owner author",
-      "state": "success after reconciliation",
-      "action": "Retried deletion after cancellation became available",
-      "outcome": "Conversation removed; success notice announced; no title or content revived"
-    },
-    {
-      "file": "07-inactive-deleted-desktop.png",
-      "viewport": "1280x900",
-      "role": "workspace owner author",
-      "state": "success",
-      "action": "Confirmed deletion of inactive conversation",
-      "outcome": "Conversation removed immediately and success status announced"
-    },
-    {
-      "file": "08-conversations-narrow.png",
-      "viewport": "390x844",
-      "role": "workspace owner author",
-      "state": "populated narrow",
-      "action": "Reloaded conversation history at narrow viewport",
-      "outcome": "List reflowed with internal table scroll and no page overflow; pending row still shows safe status"
-    },
-    {
-      "file": "09-delete-confirm-narrow.png",
-      "viewport": "390x844",
-      "role": "workspace owner author",
-      "state": "confirmation narrow",
-      "action": "Opened delete confirmation at narrow viewport",
-      "outcome": "Dialog and 90-day/backup/provider copy fit inside viewport without overflow"
-    },
-    {
-      "file": "10-delete-error-desktop.png",
-      "viewport": "1280x900",
-      "role": "workspace owner author",
-      "state": "error",
-      "action": "Confirmed delete while backend was unavailable",
-      "outcome": "Dialog stayed open with safe error, retained conversation and focused alert"
-    },
-    {
-      "file": "11-conversations-unavailable-desktop.png",
-      "viewport": "1280x900",
-      "role": "workspace owner author",
-      "state": "unavailable",
-      "action": "Loaded conversation history with private API returning not-found for the conversations resource",
-      "outcome": "Unavailable state shown safely with no private conversation title or content"
-    },
-    {
-      "file": "12-conversations-error-desktop.png",
-      "viewport": "1280x900",
-      "role": "workspace owner author",
-      "state": "error",
-      "action": "Loaded conversation history with private API returning internal error for the conversations resource",
-      "outcome": "Safe route error shown with announcement and retry, no private conversation data"
-    }
+  "workerCancelRequests": [
+    "POST /runs/1/cancel",
+    "POST /runs/1/cancel"
   ],
-  "failures": []
+  "browser": {
+    "consoleErrors": [
+      "Failed to load resource: the server responded with a status of 500 ()",
+      "Error: Synthetic conversations load failure\n    at http://127.0.0.1:49986/workspaces/1/conversations:1:25330\n    at http://127.0.0.1:49986/workspaces/1/conversations:86:11"
+    ],
+    "pageErrors": []
+  }
 }

@@ -1,0 +1,79 @@
+{
+  "testedRevision": "4cbe5d57293fc66764e45aa98659b529d193ec6e",
+  "workspaceId": 1,
+  "conversationsBefore": 4,
+  "after": {
+    "conversation1": {
+      "id": 1,
+      "title": "",
+      "deletion_state": "deleted"
+    },
+    "conversation2": {
+      "id": 2,
+      "title": "",
+      "deletion_state": "deleted"
+    },
+    "conversation3": {
+      "id": 3,
+      "title": "Secret old project notes",
+      "deletion_state": "deletion_pending"
+    },
+    "conversation4": {
+      "id": 4,
+      "title": "Onboarding checklist",
+      "deletion_state": "active"
+    },
+    "tombstones": [
+      {
+        "workspace_id": 1,
+        "conversation_id": 1,
+        "deletion_id": "e3d347c28fa0c1e357df4f03d19a740a",
+        "reason": "user_requested",
+        "state": "deleted"
+      },
+      {
+        "workspace_id": 1,
+        "conversation_id": 2,
+        "deletion_id": "23638d4bf84835b473fe0b81d17ddfae",
+        "reason": "user_requested",
+        "state": "deleted"
+      },
+      {
+        "workspace_id": 1,
+        "conversation_id": 3,
+        "deletion_id": "drive-deletion-3",
+        "reason": "user_requested",
+        "state": "pending"
+      }
+    ],
+    "deletedContentCounts": {
+      "messages": 0,
+      "runs": 0
+    },
+    "audit": {
+      "total": 9,
+      "assistantDeleteEvents": [
+        {
+          "event_type": "assistant.conversation.deleted",
+          "action": "assistant.conversation.delete",
+          "outcome": "pending"
+        },
+        {
+          "event_type": "assistant.conversation.deleted",
+          "action": "assistant.conversation.delete",
+          "outcome": "success"
+        },
+        {
+          "event_type": "assistant.conversation.deleted",
+          "action": "assistant.conversation.delete",
+          "outcome": "success"
+        }
+      ],
+      "seededAiEvent": {
+        "event_type": "assistant.approval.executed",
+        "action": "clients_update_v1",
+        "outcome": "success"
+      }
+    }
+  }
+}
