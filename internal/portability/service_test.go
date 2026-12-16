@@ -155,6 +155,15 @@ func runExportContract(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 			t.Fatal(err)
 		}
 	}
+	var privateConversationID int64
+	if err := db.QueryRowContext(ctx, database.Rebind(driver, `
+		INSERT INTO ai_conversations (workspace_id, author_user_id, title, mode, model, created_at, updated_at, last_activity_at)
+		VALUES (?, ?, ?, 'require_approval', 'gpt-approved', ?, ?, ?) RETURNING id
+	`), workspaceID, userID, "PRIVATE_CONVERSATION_SENTINEL", now, now, now).Scan(&privateConversationID); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO ai_messages (workspace_id, conversation_id, author_user_id, role, content, status, created_at, updated_at)
+		VALUES (?, ?, ?, 'user', ?, 'complete', ?, ?)`, workspaceID, privateConversationID, userID, "PRIVATE_MESSAGE_SENTINEL", now, now)
 	encoded, err := service.Export(ctx, actor, workspaceID,
 		identity.AuditContext{RequestID: "export-request", SourceAddress: "127.0.0.1"})
 	if err != nil {
@@ -205,6 +214,21 @@ func runExportContract(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	}
 	if !strings.Contains(string(encoded), `"clientTimelineEntries"`) {
 		t.Fatal("export must disclose excluded client timeline entries")
+	}
+	for _, excluded := range []string{"privateAssistantConversations", "assistantConversationContent", "assistantDelegations"} {
+		found := false
+		for _, item := range result.Excluded {
+			if item == excluded {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("export does not disclose exclusion %q: %v", excluded, result.Excluded)
+		}
+	}
+	if strings.Contains(string(encoded), "PRIVATE_CONVERSATION_SENTINEL") || strings.Contains(string(encoded), "PRIVATE_MESSAGE_SENTINEL") {
+		t.Fatal("export leaked private assistant conversation content")
 	}
 	if strings.Contains(string(encoded), token.Secret) || strings.Contains(string(encoded), "secret_hash") {
 		t.Fatal("export contains credential material")

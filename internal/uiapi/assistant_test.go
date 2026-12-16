@@ -303,6 +303,13 @@ func TestAssistantConversationManagementEndpoints(t *testing.T) {
 	if resp := f.request(http.MethodDelete, renamePath, "service-secret", f.secret, f.csrf, "", ""); resp.Code != http.StatusNotFound {
 		t.Fatalf("missing delete = %d: %s", resp.Code, resp.Body.String())
 	}
+	f.fake.err = assistant.ErrRecoveryRequired
+	if resp := f.request(http.MethodDelete, renamePath, "service-secret", f.secret, f.csrf, "", ""); resp.Code != http.StatusServiceUnavailable || !strings.Contains(resp.Body.String(), "assistant-recovery-required") {
+		t.Fatalf("recovery-gated delete = %d: %s", resp.Code, resp.Body.String())
+	}
+	if resp := f.request(http.MethodGet, base+"/conversations/"+f.convID, "service-secret", f.secret, "", "", ""); resp.Code != http.StatusServiceUnavailable || !strings.Contains(resp.Body.String(), "assistant-recovery-required") {
+		t.Fatalf("recovery-gated get = %d: %s", resp.Code, resp.Body.String())
+	}
 }
 
 func TestAssistantEndpointsRequireSessionCSRFAndExposeNoSecrets(t *testing.T) {

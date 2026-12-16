@@ -80,7 +80,23 @@ const (
 	DeletionStatePending = "deletion_pending"
 	DeletionStateDeleted = "deleted"
 
+	TombstoneStatePending = "pending"
+	TombstoneStateDeleted = "deleted"
+
+	DeletionReasonUser       = "user_requested"
+	DeletionReasonInactivity = "inactivity_expiry"
+	DeletionReasonMembership = "membership_removed"
+	DeletionReasonWorkspace  = "workspace_deleted"
+	DeletionReasonRestore    = "restore_replay"
+
+	RecoveryReasonRestore = "restore_replay_required"
+
 	DelegationMaxLifetime = 15 * time.Minute
+
+	// ConversationInactivityRetention is the fixed conversation retention
+	// window; it is not owner-configurable. Pending approval alone never
+	// updates last_activity_at.
+	ConversationInactivityRetention = 90 * 24 * time.Hour
 )
 
 var (
@@ -110,6 +126,9 @@ var (
 	ErrToolCallNotFound         = errors.New("tool call not found")
 	ErrReferenceUnavailable     = errors.New("a referenced record or list is not available")
 	ErrApprovalNotFound         = errors.New("approval not found")
+	ErrRecoveryRequired         = errors.New("assistant restore deletion replay is required")
+	ErrRecoveryToken            = errors.New("assistant restore replay token is invalid")
+	ErrTombstoneConflict        = errors.New("conversation tombstone conflicts with an existing deletion identity")
 )
 
 const (
@@ -277,6 +296,53 @@ type ConversationDeletion struct {
 	DeletionState          string `json:"deletionState"`
 	ActiveRunID            string `json:"activeRunId,omitempty"`
 	ReconciliationRequired bool   `json:"reconciliationRequired"`
+}
+
+// Tombstone is the durable workspace+conversation deletion identity kept
+// after content removal and replayed before data is served after a restore.
+type Tombstone struct {
+	WorkspaceID    identity.WorkspaceID `json:"workspaceId"`
+	ConversationID int64                `json:"conversationId"`
+	DeletionID     string               `json:"deletionId"`
+	Reason         string               `json:"reason"`
+	State          string               `json:"state"`
+	RequestedAt    string               `json:"requestedAt"`
+	CompletedAt    *string              `json:"completedAt,omitempty"`
+}
+
+// TombstoneExport is the portable deletion journal format used by the
+// restore-time replay command. It contains no conversation content.
+type TombstoneExport struct {
+	FormatVersion string      `json:"formatVersion"`
+	ExportedAt    string      `json:"exportedAt"`
+	Tombstones    []Tombstone `json:"tombstones"`
+}
+
+// RecoveryState reports whether restore replay is proven and whether any
+// deletion is still pending reconciliation.
+type RecoveryState struct {
+	RestoreReplayRequired bool    `json:"restoreReplayRequired"`
+	ReplayProven          bool    `json:"replayProven"`
+	Unresolved            bool    `json:"unresolved"`
+	PendingDeletions      int     `json:"pendingDeletions"`
+	Tombstones            int     `json:"tombstones"`
+	LastReplayedAt        *string `json:"lastReplayedAt,omitempty"`
+}
+
+// ReplayResult summarizes one tombstone replay pass.
+type ReplayResult struct {
+	Applied      int  `json:"applied"`
+	Deleted      int  `json:"deleted"`
+	Pending      int  `json:"pending"`
+	ReplayProven bool `json:"replayProven"`
+}
+
+// RetentionResult summarizes one expiry and deletion reconciliation pass.
+type RetentionResult struct {
+	Expired    int `json:"expired"`
+	Reconciled int `json:"reconciled"`
+	Deleted    int `json:"deleted"`
+	Pending    int `json:"pending"`
 }
 
 type Message struct {

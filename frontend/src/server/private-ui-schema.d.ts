@@ -3536,6 +3536,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description List the calling author's private conversations, including deletion-pending entries with content hidden for retry. Conversations expire after 90 days of inactivity; deletion does not erase encrypted backups or provider logs immediately. */
         get: operations["listAssistantConversations"];
         put?: never;
         post: operations["createAssistantConversation"];
@@ -3552,10 +3553,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Read the calling author's active private conversation; deletion-pending and deleted conversations are inaccessible. Unresolved restore replay keeps private conversations unavailable with 503 assistant-recovery-required. */
         get: operations["getAssistantConversation"];
         put?: never;
         post?: never;
-        /** @description Request deletion of one of the calling author's private conversations. Active runs are canceled first; unresolved cancellation or unknown outcomes stay deletion_pending and retry finalizes after reconciliation. */
+        /** @description Request deletion of one of the calling author's private conversations. Deletion becomes inaccessible immediately, cancels pending approvals, requests active-run cancellation, and records a durable workspace+conversation tombstone before removing content. Active database content is removed only after a known terminal/canceled state and known billable outcome; otherwise the conversation stays deletion_pending and retry/reconciliation uses the same deletion identity without revival. Conversations also expire after 90 days without user or assistant activity; pending approval alone does not reset the clock. Deletion does not immediately erase encrypted backups, provider logs, or legal-hold copies. */
         delete: operations["deleteAssistantConversation"];
         options?: never;
         head?: never;
@@ -6613,6 +6615,7 @@ export interface components {
             /** @enum {string} */
             status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
             activationGateOpen: boolean;
+            /** @description restore_replay_required keeps private conversations unavailable until restore deletion tombstone replay is proven. */
             reason?: string;
             reasoningLevel: string;
             /** @enum {string} */
@@ -6632,7 +6635,10 @@ export interface components {
             activeStatus?: "connecting" | "generating" | "reconnecting";
             /** @enum {string} */
             runStatus?: "connecting" | "generating" | "reconnecting" | "stopped" | "failed" | "outcome_unknown" | "completed";
-            /** @enum {string} */
+            /**
+             * @description deletion_pending hides title/model and blocks access while cancellation or unknown outcomes reconcile; deleted content is removed from the active database but not immediately from backups or provider logs.
+             * @enum {string}
+             */
             deletionState: "active" | "deletion_pending" | "deleted";
             createdAt: string;
             updatedAt: string;
@@ -14829,6 +14835,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listAssistantConversations: {
@@ -14863,6 +14870,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createAssistantConversation: {
@@ -14899,6 +14907,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getAssistantConversation: {
@@ -14929,6 +14938,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     deleteAssistantConversation: {
@@ -14962,6 +14972,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     renameAssistantConversation: {
@@ -14999,6 +15010,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     sendAssistantMessage: {
@@ -15036,6 +15048,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     stopAssistantRun: {
@@ -15073,6 +15086,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     resumeAssistantRun: {
@@ -15110,6 +15124,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getAssistantToolDetail: {
@@ -15139,6 +15154,7 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     streamAssistantConversation: {
@@ -15173,6 +15189,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listAssistantApprovals: {
@@ -15201,6 +15218,7 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     decideAssistantApproval: {
@@ -15239,6 +15257,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getAssistantPreferences: {
@@ -15268,6 +15287,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     saveAssistantPreferences: {
@@ -15304,6 +15324,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     setAssistantConversationModel: {
@@ -15341,6 +15362,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     setAssistantConversationMode: {
@@ -15412,6 +15434,7 @@ export interface operations {
             403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
 }

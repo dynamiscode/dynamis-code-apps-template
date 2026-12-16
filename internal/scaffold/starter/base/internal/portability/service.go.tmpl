@@ -196,6 +196,10 @@ func (s *Service) Export(
 			"invitations", "oidcTransactions", "idempotencyRecords", "realtimeReplay",
 			"notifications", "notificationPreferences", "clientTimelineEntries",
 			"webhooks", "webhookDeliveries", "backgroundJobs",
+			"privateAssistantConversations", "assistantConversationContent",
+			"assistantRunEvents", "assistantApprovals", "assistantToolActivity",
+			"assistantDelegations", "assistantProviderCredentials",
+			"assistantDeletionTombstones",
 		},
 	}
 	var createdAt string

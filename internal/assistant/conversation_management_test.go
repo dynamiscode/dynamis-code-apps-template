@@ -221,8 +221,12 @@ func TestDeleteActiveWaitsForCancellationAndShowsPendingUntilReconciled(t *testi
 		t.Fatalf("pending conversation rename err = %v", err)
 	}
 	list, err := f.service.ListConversations(ctx, f.owner, f.boot.WorkspaceID, ListConversationsInput{})
-	if err != nil || list.Total != 1 || list.Conversations[0].DeletionState != DeletionStatePending || list.Conversations[0].Title != "Active work" {
+	if err != nil || list.Total != 1 || list.Conversations[0].DeletionState != DeletionStatePending || list.Conversations[0].Title != "" || list.Conversations[0].Model != "" || list.Conversations[0].ReasoningLevel != "" {
 		t.Fatalf("pending list = %+v, %v", list, err)
+	}
+	searched, err := f.service.ListConversations(ctx, f.owner, f.boot.WorkspaceID, ListConversationsInput{Search: "Active work"})
+	if err != nil || searched.Total != 0 || len(searched.Conversations) != 0 {
+		t.Fatalf("pending search disclosed title = %+v, %v", searched, err)
 	}
 	var status, errorCode string
 	var runs int

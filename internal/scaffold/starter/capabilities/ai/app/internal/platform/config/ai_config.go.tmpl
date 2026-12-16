@@ -17,6 +17,8 @@ type AIConfig struct {
 	TemporalAddress         string
 	TemporalNamespace       string
 	TemporalTaskQueue       string
+	RestoreReplayRequired   bool
+	RestoreReplayToken      string
 }
 
 func LoadAIFrom(lookup LookupEnv) (AIConfig, error) {
@@ -39,6 +41,17 @@ func LoadAIFrom(lookup LookupEnv) (AIConfig, error) {
 	if workerURL != "" && credential == "" {
 		return AIConfig{}, fmt.Errorf("ASSISTANT_WORKER_URL requires ASSISTANT_WORKER_SERVICE_CREDENTIAL")
 	}
+	restoreRequired, err := boolValue(lookup, "AI_RESTORE_REPLAY_REQUIRED", false)
+	if err != nil {
+		return AIConfig{}, err
+	}
+	restoreToken := strings.TrimSpace(valueOrDefault(lookup, "AI_RESTORE_REPLAY_TOKEN", ""))
+	if strings.ContainsAny(restoreToken, "\r\n") || len(restoreToken) > 256 {
+		return AIConfig{}, fmt.Errorf("AI_RESTORE_REPLAY_TOKEN is invalid")
+	}
+	if restoreRequired && restoreToken == "" {
+		return AIConfig{}, fmt.Errorf("AI_RESTORE_REPLAY_REQUIRED requires AI_RESTORE_REPLAY_TOKEN")
+	}
 	namespace := strings.TrimSpace(valueOrDefault(lookup, "TEMPORAL_NAMESPACE", "default"))
 	taskQueue := strings.TrimSpace(valueOrDefault(lookup, "TEMPORAL_TASK_QUEUE", "assistant-runs"))
 	if namespace == "" {
@@ -54,5 +67,7 @@ func LoadAIFrom(lookup LookupEnv) (AIConfig, error) {
 		TemporalAddress:         strings.TrimSpace(valueOrDefault(lookup, "TEMPORAL_ADDRESS", "")),
 		TemporalNamespace:       namespace,
 		TemporalTaskQueue:       taskQueue,
+		RestoreReplayRequired:   restoreRequired,
+		RestoreReplayToken:      restoreToken,
 	}, nil
 }

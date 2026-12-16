@@ -42,15 +42,43 @@ type Service struct {
 	webauthn        *webauthnlib.WebAuthn
 	singleWorkspace atomic.Bool
 	// oauthClientLimit bounds MCP OAuth client registrations (see mcp_oauth.go).
-	oauthClientLimit  int
-	presetConnections ManagedPresetConnections
-	membershipRevoked func(context.Context, *sql.Tx, WorkspaceID, UserID, time.Time) error
+	oauthClientLimit        int
+	presetConnections       ManagedPresetConnections
+	membershipRevoked       func(context.Context, *sql.Tx, WorkspaceID, UserID, time.Time) error
+	membershipRevokedEffect func(context.Context, WorkspaceID, UserID)
+	workspaceDeleted        func(context.Context, *sql.Tx, WorkspaceID, time.Time) error
+	workspaceCleanupCheck   func(context.Context, *sql.Tx, WorkspaceID, time.Time) error
+	workspaceDeletedEffect  func(context.Context, WorkspaceID)
 }
 
 // SetMembershipRevokedHook registers an in-transaction callback for dependent
 // capabilities that must revoke pending user work when membership is removed.
 func (s *Service) SetMembershipRevokedHook(hook func(context.Context, *sql.Tx, WorkspaceID, UserID, time.Time) error) {
 	s.membershipRevoked = hook
+}
+
+// SetMembershipRevokedEffect registers the post-commit callback used to request
+// remote cancellation and reconcile dependent deletion work.
+func (s *Service) SetMembershipRevokedEffect(effect func(context.Context, WorkspaceID, UserID)) {
+	s.membershipRevokedEffect = effect
+}
+
+// SetWorkspaceDeletedHook registers the in-transaction callback for dependent
+// capabilities that must record deletion requests when a workspace is deleted.
+func (s *Service) SetWorkspaceDeletedHook(hook func(context.Context, *sql.Tx, WorkspaceID, time.Time) error) {
+	s.workspaceDeleted = hook
+}
+
+// SetWorkspaceCleanupCheck registers the in-transaction check that blocks
+// irreversible workspace cleanup while dependent deletion work is unresolved.
+func (s *Service) SetWorkspaceCleanupCheck(check func(context.Context, *sql.Tx, WorkspaceID, time.Time) error) {
+	s.workspaceCleanupCheck = check
+}
+
+// SetWorkspaceDeletedEffect registers the post-commit callback used to request
+// cancellation and reconcile dependent deletion work after workspace deletion.
+func (s *Service) SetWorkspaceDeletedEffect(effect func(context.Context, WorkspaceID)) {
+	s.workspaceDeletedEffect = effect
 }
 
 func NewService(db *sql.DB, driver config.DatabaseDriver) (*Service, error) {
@@ -1051,6 +1079,9 @@ func (s *Service) RemoveMember(
 	}
 	if err := tx.Commit(); err != nil {
 		return err
+	}
+	if s.membershipRevokedEffect != nil {
+		s.membershipRevokedEffect(ctx, actor.WorkspaceID, userID)
 	}
 	notificationErr := s.notifyMembershipRemoval(ctx, actor.WorkspaceID, ownerID, userID, self)
 	if notificationErr != nil && !self && !currentActor.Permissions[MembersRead] {

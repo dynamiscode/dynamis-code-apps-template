@@ -487,18 +487,19 @@ func TestUnrestrictedRevocationDemotionMembershipAndAIDisable(t *testing.T) {
 		if err := f.auth.RemoveMember(ctx, f.owner, identity.MemberID(memberRowID), identity.AuditContext{}); err != nil {
 			t.Fatalf("remove member: %v", err)
 		}
-		var mode, modeReason, approvalStatus, approvalReason string
+		var mode, modeReason string
 		if err := f.db.QueryRow(`SELECT mode, mode_reason FROM ai_conversations WHERE id = ? AND workspace_id = ?`, convKey, f.boot.WorkspaceID).Scan(&mode, &modeReason); err != nil {
 			t.Fatal(err)
 		}
 		if mode != ModeRequireApproval || modeReason != PolicyReasonAccessRevoked {
 			t.Fatalf("conversation after membership removal = %q/%q", mode, modeReason)
 		}
-		if err := f.db.QueryRow(`SELECT status, error_code FROM ai_approvals WHERE conversation_id = ? AND workspace_id = ?`, convKey, f.boot.WorkspaceID).Scan(&approvalStatus, &approvalReason); err != nil {
+		var pendingApprovals int
+		if err := f.db.QueryRow(`SELECT COUNT(*) FROM ai_approvals WHERE conversation_id = ? AND workspace_id = ? AND status = ?`, convKey, f.boot.WorkspaceID, ApprovalStatusPending).Scan(&pendingApprovals); err != nil {
 			t.Fatal(err)
 		}
-		if approvalStatus != ApprovalStatusCanceled || approvalReason != "membership_removed" || atomic.LoadInt32(&executes) != 0 {
-			t.Fatalf("approval after membership removal = %q/%q executes=%d", approvalStatus, approvalReason, executes)
+		if pendingApprovals != 0 || atomic.LoadInt32(&executes) != 0 {
+			t.Fatalf("pending approvals after membership removal = %d executes=%d", pendingApprovals, executes)
 		}
 	})
 	t.Run("AI disable stops Unrestricted work and cancels pending approval", func(t *testing.T) {

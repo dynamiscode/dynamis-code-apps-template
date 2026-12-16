@@ -172,6 +172,9 @@ type verifiedContext struct {
 }
 
 func (s *Service) precheckDelegation(ctx context.Context, req DelegationRequest) (verifiedContext, error) {
+	if err := s.recoveryBlocked(ctx); err != nil {
+		return verifiedContext{}, err
+	}
 	if strings.TrimSpace(req.Secret) == "" || req.WorkspaceID <= 0 || req.ConversationID <= 0 || req.RunID <= 0 || strings.TrimSpace(req.Operation) == "" {
 		return verifiedContext{}, ErrDelegationInvalid
 	}
@@ -305,6 +308,9 @@ func (s *Service) policyStoppedCode(ctx context.Context, row delegationRow) (str
 // operation transaction, including session revocation/expiry, membership/role,
 // AI enablement, run state, and model identity.
 func (s *Service) verifyDelegationTx(ctx context.Context, tx *sql.Tx, req DelegationRequest, expectedRole identity.Role, now time.Time) (delegationRow, runRow, error) {
+	if err := s.recoveryBlockedTx(ctx, tx); err != nil {
+		return delegationRow{}, runRow{}, err
+	}
 	row, err := s.lookupDelegation(ctx, tx, req.Secret)
 	if err != nil {
 		return delegationRow{}, runRow{}, err

@@ -34,6 +34,7 @@ import {
 } from '../../../lib/table-classes'
 import { pageCount as pageCountFor, usePageRecovery } from '../../../lib/table-helpers'
 import { cn } from '../../../lib/utils'
+import { assistantDeletionDialogCopy, assistantRetentionCopy } from '../../../lib/assistant-retention'
 import { focusRingClass } from '../../../components/ui/class-names'
 import {
   assistantConversationsOptions,
@@ -79,7 +80,6 @@ const LABELS = withCommonLabels({
   outcomeUnknown: 'Outcome unknown',
   completed: 'Complete',
   deleting: 'Deletion pending',
-  deletionPendingHint: 'Waiting to confirm cancellation before removal.',
   renameTitle: 'Rename conversation',
   renameLabel: 'Conversation title',
   renameHelp: 'Use 1 to 80 characters.',
@@ -89,15 +89,10 @@ const LABELS = withCommonLabels({
   renaming: 'Saving…',
   renamed: 'Conversation renamed.',
   deleteTitle: 'Delete conversation',
-  deleteBody: 'Delete "{title}"? This removes it from your conversation history and cannot be undone.',
-  deleteActiveRun: 'An active run will be canceled first, and the conversation stays deletion pending until cancellation is confirmed.',
-  deleteInactiveRun: 'If a run becomes active, it will be canceled before deletion completes.',
-  deletePendingBody: 'Deletion for "{title}" is still pending reconciliation. Retry to finish removing it once cancellation is confirmed.',
   deleteConfirm: 'Delete conversation',
   deleteRetry: 'Retry deletion',
   deletingBusy: 'Deleting…',
   deleteFailed: 'Unable to delete the conversation. It was kept and you can try again.',
-  deletePendingNotice: 'Deletion pending. The conversation stays visible until cancellation is confirmed.',
   deletedNotice: 'Conversation deleted.',
   cancel: 'Cancel',
   close: 'Close',
@@ -143,7 +138,6 @@ const LABELS = withCommonLabels({
   outcomeUnknown: 'Resultado desconocido',
   completed: 'Completada',
   deleting: 'Eliminación pendiente',
-  deletionPendingHint: 'Esperando confirmar la cancelación antes de eliminar.',
   renameTitle: 'Renombrar conversación',
   renameLabel: 'Título de la conversación',
   renameHelp: 'Usa de 1 a 80 caracteres.',
@@ -153,15 +147,10 @@ const LABELS = withCommonLabels({
   renaming: 'Guardando…',
   renamed: 'Conversación renombrada.',
   deleteTitle: 'Eliminar conversación',
-  deleteBody: '¿Eliminar "{title}"? Se quitará de tu historial de conversaciones y no se puede deshacer.',
-  deleteActiveRun: 'Una ejecución activa se cancelará primero y la conversación quedará con eliminación pendiente hasta confirmar la cancelación.',
-  deleteInactiveRun: 'Si una ejecución está activa, se cancelará antes de completar la eliminación.',
-  deletePendingBody: 'La eliminación de "{title}" sigue pendiente de reconciliación. Reintenta para terminar de quitarla cuando se confirme la cancelación.',
   deleteConfirm: 'Eliminar conversación',
   deleteRetry: 'Reintentar eliminación',
   deletingBusy: 'Eliminando…',
   deleteFailed: 'No se pudo eliminar la conversación. Se conservó y puedes intentarlo de nuevo.',
-  deletePendingNotice: 'Eliminación pendiente. La conversación sigue visible hasta que se confirme la cancelación.',
   deletedNotice: 'Conversación eliminada.',
   cancel: 'Cancelar',
   close: 'Cerrar',
@@ -256,6 +245,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   const queryClient = useQueryClient()
   const locale = useLocale()
   const labels = LABELS[locale]
+  const retention = assistantRetentionCopy(locale)
   const pagePath = `/workspaces/${workspaceId}/conversations`
   const [searchText, setSearchText] = useState(search.q ?? '')
   const [renameTarget, setRenameTarget] = useState<AssistantConversationSummary | null>(null)
@@ -338,6 +328,14 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   const pageCount = pageCountFor(total, limit)
   const returnHref = hrefFor(pagePath, search, {})
   const csrf = data.csrf
+  const deleteCopy = deleteTarget
+    ? assistantDeletionDialogCopy(
+        locale,
+        deleteTarget.title || labels.newConversation,
+        deleteTarget.deletionState === 'deletion_pending',
+        isActiveConversation(deleteTarget),
+      )
+    : null
 
   async function refreshList() {
     await queryClient.invalidateQueries({ queryKey: ['assistant-conversations', { workspaceId }] })
@@ -426,10 +424,10 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
       }
       setDeleteTarget(null)
       await refreshList()
-      if (outcome.deletion.deletionState === 'deletion_pending') {
-        setNotice(labels.deletePendingNotice)
-        setFocusRequest('conversation-status')
-      } else {
+      	if (outcome.deletion.deletionState === 'deletion_pending') {
+      		setNotice(retention.deletePendingNotice)
+      		setFocusRequest('conversation-status')
+      	} else {
         setNotice(labels.deletedNotice)
         const next = conversations.find((item) => item.id !== target.id && item.deletionState !== 'deletion_pending')
         setFocusRequest(next ? `conversation-open-${next.id}` : 'conversation-search')
@@ -448,15 +446,16 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
       accessorFn: (conversation) => conversation.title,
       cell: ({ row }) => {
         const conversation = row.original
-        const title = conversation.title || labels.newConversation
+        const pendingDeletion = conversation.deletionState === 'deletion_pending'
+        const title = pendingDeletion ? retention.pendingTitle : conversation.title || labels.newConversation
         return (
           <div className="min-w-0">
             <p className="break-words font-medium">{title}</p>
             <p className="mt-1 text-sm text-muted-foreground sm:hidden">
               {formatDateTimeMedium(locale, conversation.lastActivityAt)}
             </p>
-            {conversation.deletionState === 'deletion_pending' ? (
-              <p className="mt-1 break-words text-sm text-muted-foreground">{labels.deletionPendingHint}</p>
+            {pendingDeletion ? (
+              <p className="mt-1 break-words text-sm text-muted-foreground">{retention.pendingHint}</p>
             ) : null}
           </div>
         )
@@ -490,8 +489,9 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
       header: labels.actions,
       cell: ({ row }) => {
         const conversation = row.original
-        const title = conversation.title || labels.newConversation
         const pending = conversation.deletionState === 'deletion_pending'
+        const title = pending ? retention.pendingTitle : conversation.title || labels.newConversation
+        const accessibleTitle = pending ? `${title} (${conversation.id})` : title
         return (
           <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
             {pending ? null : (
@@ -507,7 +507,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
               </Link>
             )}
             <Menu
-              triggerLabel={labels.menuLabel.replace('{title}', title)}
+              triggerLabel={labels.menuLabel.replace('{title}', accessibleTitle)}
               trigger={<MoreHorizontal size={16} aria-hidden="true" />}
               items={[
                 {
@@ -550,7 +550,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
 
   return (
     <div className={pageStackClass}>
-      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
+      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={`${labels.description} ${retention.descriptionSuffix}`} />
 
       <div className={cn(toolbarRowClass, 'flex flex-wrap items-end gap-3')}>
         <form method="get" action={pagePath} className="flex flex-wrap items-end gap-2">
@@ -697,16 +697,11 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         aria-modal="true"
         role="alertdialog"
       >
-        {deleteTarget ? (
+        {deleteTarget && deleteCopy ? (
           <div className="flex flex-col gap-4">
-            <p className="text-sm">
-              {deleteTarget.deletionState === 'deletion_pending'
-                ? labels.deletePendingBody.replace('{title}', deleteTarget.title || labels.newConversation)
-                : labels.deleteBody.replace('{title}', deleteTarget.title || labels.newConversation)}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {isActiveConversation(deleteTarget) ? labels.deleteActiveRun : labels.deleteInactiveRun}
-            </p>
+            <p className="text-sm">{deleteCopy.body}</p>
+            <p className="text-sm text-muted-foreground">{deleteCopy.behavior}</p>
+            <p className="text-xs text-muted-foreground">{deleteCopy.storageNote}</p>
             {deleteError ? (
               <Alert ref={deleteErrorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
                 <span>{deleteError}</span>

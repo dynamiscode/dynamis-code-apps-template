@@ -69,9 +69,15 @@ type fixture struct {
 	boot       identity.BootstrapResult
 	session    identity.Session
 	now        time.Time
+	secrets    secretbox.Keyring
 }
 
 func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	return newFixtureWithOptions(t)
+}
+
+func newFixtureWithOptions(t *testing.T, extra ...Option) *fixture {
 	t.Helper()
 	ctx := context.Background()
 	cfg, err := config.LoadSharedFrom(func(string) (string, bool) { return "", false })
@@ -126,9 +132,11 @@ func newFixture(t *testing.T) *fixture {
 	now := time.Now().UTC()
 	f := &fixture{
 		settings: settings, db: db, auth: auth, dispatcher: dispatcher,
-		owner: owner, boot: boot, session: session.Session, now: now,
+		owner: owner, boot: boot, session: session.Session, now: now, secrets: secrets,
 	}
-	f.service = NewService(db, config.SQLite, auth, settings, WithDispatcher(dispatcher), WithClock(func() time.Time { return f.now }))
+	options := []Option{WithDispatcher(dispatcher), WithClock(func() time.Time { return f.now })}
+	options = append(options, extra...)
+	f.service = NewService(db, config.SQLite, auth, settings, options...)
 	settings.SetPolicyEffects(f.service)
 	return f
 }

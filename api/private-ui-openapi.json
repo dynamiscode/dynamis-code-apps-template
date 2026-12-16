@@ -16778,6 +16778,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
           }
         }
       }
@@ -16864,8 +16867,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "description": "List the calling author's private conversations, including deletion-pending entries with content hidden for retry. Conversations expire after 90 days of inactivity; deletion does not erase encrypted backups or provider logs immediately."
       },
       "post": {
         "operationId": "createAssistantConversation",
@@ -16941,6 +16948,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
@@ -17031,12 +17041,15 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
           }
         }
       },
       "delete": {
         "operationId": "deleteAssistantConversation",
-        "description": "Request deletion of one of the calling author's private conversations. Active runs are canceled first; unresolved cancellation or unknown outcomes stay deletion_pending and retry finalizes after reconciliation.",
+        "description": "Request deletion of one of the calling author's private conversations. Deletion becomes inaccessible immediately, cancels pending approvals, requests active-run cancellation, and records a durable workspace+conversation tombstone before removing content. Active database content is removed only after a known terminal/canceled state and known billable outcome; otherwise the conversation stays deletion_pending and retry/reconciliation uses the same deletion identity without revival. Conversations also expire after 90 days without user or assistant activity; pending approval alone does not reset the clock. Deletion does not immediately erase encrypted backups, provider logs, or legal-hold copies.",
         "security": [
           {
             "ServiceCredential": [],
@@ -17108,6 +17121,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
           }
         }
       },
@@ -17168,8 +17184,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "description": "Read the calling author's active private conversation; deletion-pending and deleted conversations are inaccessible. Unresolved restore replay keeps private conversations unavailable with 503 assistant-recovery-required."
       }
     },
     "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages": {
@@ -17256,6 +17276,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
@@ -17346,6 +17369,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
           }
         }
       }
@@ -17435,6 +17461,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
           }
         }
       }
@@ -17499,6 +17528,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
@@ -17580,6 +17612,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
           }
         }
       }
@@ -17636,6 +17671,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
@@ -17734,6 +17772,9 @@
           },
           "500": {
             "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
           }
         }
       }
@@ -17790,6 +17831,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
@@ -17871,6 +17915,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
@@ -17962,6 +18009,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
@@ -18128,6 +18178,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
@@ -29703,7 +29756,8 @@
             "type": "boolean"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "restore_replay_required keeps private conversations unavailable until restore deletion tombstone replay is proven."
           },
           "reasoningLevel": {
             "type": "string"
@@ -29789,7 +29843,8 @@
               "active",
               "deletion_pending",
               "deleted"
-            ]
+            ],
+            "description": "deletion_pending hides title/model and blocks access while cancellation or unknown outcomes reconcile; deleted content is removed from the active database but not immediately from backups or provider logs."
           },
           "createdAt": {
             "type": "string"
