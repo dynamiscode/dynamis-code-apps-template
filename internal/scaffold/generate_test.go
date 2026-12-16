@@ -404,6 +404,8 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 			{CapabilityAI, "internal/platform/config/ai_config.go", false},
 			{CapabilityAI, "internal/assistant/provider/fake.go", false},
 			{CapabilityAI, "internal/assistant/worker/workflow.go", false},
+			{CapabilityAI, "internal/assistant/verify/verify.go", false},
+			{CapabilityAI, "cmd/assistant-verify/main.go", false},
 			{CapabilityFiles, "internal/httpapi/files", false},
 			{CapabilityClients, "internal/httpapi/clients", false},
 			{CapabilityCatalog, "internal/httpapi/catalog", false},

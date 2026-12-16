@@ -122,6 +122,14 @@ trigger; this slice leaves bounded metadata hooks and adds no worker.
 
 Membership removal, account deletion and workspace deletion trigger the AI conversation lifecycle hooks in the same serializable identity transaction: pending approvals are canceled, active runs are stopped and delegations revoked, tombstones are recorded, and affected private conversations immediately become inaccessible. Content removal waits for known terminal/canceled and billable/outcome state; partial cancellation, unavailable Temporal/app state or ambiguous external outcomes remain `deletion_pending` and are reconciled by the background worker or `cmd/assistant-maintenance`. Workspace cleanup refuses to delete retained workspace rows while AI deletion tombstones or content remain unresolved. Restoring a workspace never revives deleted private conversations.
 
+The operator-run verification harness in [AI deployment verification](ai-deployment-verification.md)
+prepares a non-secret checklist for application and Temporal encrypted backup,
+restore, retention, deletion, tombstone replay, and no-revival evidence. It
+does not execute backups or restores, does not accept release evidence, and
+keeps AI disabled for real users until DCS-504 evidence is accepted. Deletion
+from the active database does not immediately erase encrypted backups, provider
+logs, or legal-hold copies.
+
 Account deletion is available after local-password reauthentication and is
 refused for users who still own a workspace. Ownership transfer is required
 first; deletion then cascades account credentials, memberships, external
