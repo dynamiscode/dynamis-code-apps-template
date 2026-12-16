@@ -139,12 +139,24 @@ cat > "$repo/bin/git" <<'EOF'
 commit=4c58ed48f3318aa378dfd43362fcd3044c8f42ea
 path=internal/platform/database/migrations
 blob=180440452d6560b7a80f6ba318f243c633b0d973
+removed=$path/000051_public_intake_encrypted_token.sql
+renamed=$path/000055_public_intake_encrypted_token.sql
+case "$scenario" in
+	access-*)
+		commit=ef74b05135b7dc9faaa0eeb4380a52e5f0798622
+		blob=dffb4fb42bf2dee7c864d11807db6694eac82e80
+		removed=$path/template_20200101000149_76e57e45-a0e9-42d1-b591-b1da66a82c18_ai_access_model_choices.sql
+		renamed=$path/template_20200101000150_76e57e45-a0e9-42d1-b591-b1da66a82c18_ai_access_model_choices.sql
+		;;
+esac
 original=2f1f2cc0be0d44576b02b3ad31eed3e65044799e
 converted=81b81a1346ff732ad2e3051a71bea4e793762e57
 case "$1" in
 	merge-base) echo base ;;
 	rev-list)
 		case "$scenario" in
+			access-other-commit) echo other ;;
+			access-*) echo "$commit" ;;
 			conversion-*) echo conversion ;;
 			after-*) printf 'conversion\nlater\n' ;;
 			other-commit) echo other ;;
@@ -156,15 +168,15 @@ case "$1" in
 				case "$scenario:$*" in
 					after-delete:*later*) echo "$path/template_deleted.sql" ;;
 					after-*:*) : ;;
-					other-deletion:*) echo "$path/000050_other.sql" ;;
-					*) echo "$path/000051_public_intake_encrypted_token.sql" ;;
+					other-deletion:*|access-other-deletion:*) echo "$path/000050_other.sql" ;;
+					*) echo "$removed" ;;
 				esac ;;
 			*--diff-filter=M*)
 				case "$scenario:$*" in after-modify:*later*) echo "$path/template_changed.sql" ;; esac ;;
 			*--diff-filter=A*)
 				case "$scenario:$*" in after-numeric:*later*) echo "$path/000001_first.sql" ;; esac ;;
 		esac ;;
-	cat-file) [ "$scenario" = base-present ] || [ "$scenario" = after-numeric ] ;;
+	cat-file) [ "$scenario" = base-present ] || [ "$scenario" = after-numeric ] || [ "$scenario" = access-base-present ] ;;
 	rev-parse)
 		case "$scenario:$2" in
 			conversion-wrong-original:conversion^:$path) echo changed ;;
@@ -172,6 +184,7 @@ case "$1" in
 			conversion-*:conversion^:$path|after-*:conversion^:$path) echo "$original" ;;
 			conversion-*:conversion:$path|after-*:conversion:$path) echo "$converted" ;;
 			old-hash:*^:*|new-hash:*:*/000055_*) echo changed ;;
+			access-wrong-old:*^:$removed|access-wrong-new:*:$renamed) echo changed ;;
 			*) echo "$blob" ;;
 		esac ;;
 	*) exit 2 ;;
@@ -182,6 +195,13 @@ PATH="$repo/bin:$PATH" scenario=allowed sh "$script" base head
 for scenario in base-present old-hash new-hash other-deletion other-commit; do
 	if PATH="$repo/bin:$PATH" scenario="$scenario" sh "$script" base head >/dev/null 2>&1; then
 		echo "expected migration exception to reject $scenario" >&2
+		exit 1
+	fi
+done
+PATH="$repo/bin:$PATH" scenario=access-allowed sh "$script" base head
+for scenario in access-base-present access-wrong-old access-wrong-new access-other-deletion access-other-commit; do
+	if PATH="$repo/bin:$PATH" scenario="$scenario" sh "$script" base head >/dev/null 2>&1; then
+		echo "expected access migration exception to reject $scenario" >&2
 		exit 1
 	fi
 done

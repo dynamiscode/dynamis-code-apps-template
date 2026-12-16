@@ -18,18 +18,18 @@ func TestAssistantAuditRecordsRequiredMetadataWithoutSensitiveContent(t *testing
 	tool := testWriteTool("records_update_v1", identity.WorkspaceExport, &state, &executes)
 	f.service.RegisterTools(tool)
 	const (
-		promptSecret     = "PROMPT-BODY-DCS497-SECRET"
-		argumentSecret   = "ARGUMENT-BODY-DCS497-SECRET"
-		completionSecret = "COMPLETION-BODY-DCS497-SECRET"
+		promptBody     = "PROMPT-BODY-DCS497"
+		argumentBody   = "ARGUMENT-BODY-DCS497"
+		completionBody = "COMPLETION-BODY-DCS497"
 	)
 	view, err := f.service.SendMessage(ctx, f.owner, f.session, f.boot.WorkspaceID, 0,
-		SendInput{Content: promptSecret, ClientRequestID: "audit-497-1"}, identity.AuditContext{RequestID: "audit-497-start"})
+		SendInput{Content: promptBody, ClientRequestID: "audit-497-1"}, identity.AuditContext{RequestID: "audit-497-start"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := f.dispatcher.last()
 	begin, err := f.service.WorkerBeginTool(ctx, delegationRequest(req, OperationRunTool), "call-1", tool.Name,
-		json.RawMessage(`{"recordId":"r1","version":1,"value":"`+argumentSecret+`"}`))
+		json.RawMessage(`{"recordId":"r1","version":1,"value":"`+argumentBody+`"}`))
 	if err != nil || begin.Status != ToolStatusAwaitingApproval {
 		t.Fatalf("begin = %+v, %v", begin, err)
 	}
@@ -53,7 +53,7 @@ func TestAssistantAuditRecordsRequiredMetadataWithoutSensitiveContent(t *testing
 		workspacetools.Result{Summary: "Found clients."}, nil)
 	f.service.RegisterTools(readTool)
 	if _, err := f.service.SendMessage(ctx, f.owner, f.session, f.boot.WorkspaceID, 0,
-		SendInput{Content: "SECOND-PROMPT-SECRET", ClientRequestID: "audit-497-2"}, identity.AuditContext{RequestID: "audit-497-second"}); err != nil {
+		SendInput{Content: "SECOND-PROMPT-BODY-DCS497", ClientRequestID: "audit-497-2"}, identity.AuditContext{RequestID: "audit-497-second"}); err != nil {
 		t.Fatal(err)
 	}
 	secondReq := f.dispatcher.last()
@@ -66,7 +66,7 @@ func TestAssistantAuditRecordsRequiredMetadataWithoutSensitiveContent(t *testing
 		t.Fatalf("execute read = %+v, %v", executedRead, err)
 	}
 	settleRunBudget(t, f, secondReq)
-	if err := f.service.WorkerComplete(ctx, delegationRequest(secondReq, OperationRunComplete), completionSecret); err != nil {
+	if err := f.service.WorkerComplete(ctx, delegationRequest(secondReq, OperationRunComplete), completionBody); err != nil {
 		t.Fatal(err)
 	}
 
@@ -83,10 +83,10 @@ func TestAssistantAuditRecordsRequiredMetadataWithoutSensitiveContent(t *testing
 			t.Fatal(err)
 		}
 		rawMetadata = append(rawMetadata, metadata)
-		for _, secret := range []string{promptSecret, "SECOND-PROMPT-SECRET", argumentSecret, completionSecret} {
-			if strings.Contains(metadata, secret) {
+		for _, marker := range []string{promptBody, "SECOND-PROMPT-BODY-DCS497", argumentBody, completionBody} {
+			if strings.Contains(metadata, marker) {
 				rows.Close()
-				t.Fatalf("audit metadata for %s leaked sensitive content %q", eventType, secret)
+				t.Fatalf("audit metadata for %s leaked sensitive content %q", eventType, marker)
 			}
 		}
 		decoded := map[string]any{}
@@ -181,9 +181,9 @@ func TestAssistantAuditRecordsRequiredMetadataWithoutSensitiveContent(t *testing
 		for _, entry := range history {
 			rendered += entry.EventType + entry.Action + entry.Operation + entry.TargetLabel + entry.Outcome
 		}
-		for _, secret := range []string{promptSecret, "SECOND-PROMPT-SECRET", argumentSecret, completionSecret} {
-			if strings.Contains(rendered, secret) {
-				t.Fatalf("projected history leaked %q", secret)
+		for _, marker := range []string{promptBody, "SECOND-PROMPT-BODY-DCS497", argumentBody, completionBody} {
+			if strings.Contains(rendered, marker) {
+				t.Fatalf("projected history leaked %q", marker)
 			}
 		}
 	}

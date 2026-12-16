@@ -34,6 +34,15 @@ for commit in $(git rev-list --reverse "$base..$head"); do
 		[ "$(git rev-parse "$commit:$path/000055_public_intake_encrypted_token.sql")" = 180440452d6560b7a80f6ba318f243c633b0d973 ]; then
 		deleted=
 	fi
+	# This branch-only migration was renumbered during the AI integration merge
+	# after its number collided. It was applied only to disposable databases.
+	if [ "$commit" = ef74b05135b7dc9faaa0eeb4380a52e5f0798622 ] &&
+		[ "$deleted" = "$path/template_20200101000149_76e57e45-a0e9-42d1-b591-b1da66a82c18_ai_access_model_choices.sql" ] &&
+		! git cat-file -e "$base:$deleted" 2>/dev/null &&
+		[ "$(git rev-parse "$commit^:$deleted")" = dffb4fb42bf2dee7c864d11807db6694eac82e80 ] &&
+		[ "$(git rev-parse "$commit:$path/template_20200101000150_76e57e45-a0e9-42d1-b591-b1da66a82c18_ai_access_model_choices.sql")" = dffb4fb42bf2dee7c864d11807db6694eac82e80 ]; then
+		deleted=
+	fi
 	if [ -n "$deleted" ]; then
 		printf 'Migration removed or renamed in commit %s:\n%s\n' "$commit" "$deleted" >&2
 		exit 1

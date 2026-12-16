@@ -20,3 +20,9 @@ description = "The password strength meter label is UI text, not a credential"
 paths = ["^internal/i18n/locales/en\\.json$", "^internal/scaffold/starter/base/internal/i18n/locales/en\\.json$"]
 regexTarget = "line"
 regexes = ['''^  "ui\.strength": "Password strength",$''']
+
+[[allowlists]]
+description = "Go checksum lines in the starter dependency manifest are module hashes, not credentials"
+paths = ["^internal/scaffold/starter/base/go\\.sum\\.tmpl$"]
+regexTarget = "line"
+regexes = ['''^[^[:space:]]+ v[0-9][^[:space:]]* h1:[A-Za-z0-9+/=]+$''']
