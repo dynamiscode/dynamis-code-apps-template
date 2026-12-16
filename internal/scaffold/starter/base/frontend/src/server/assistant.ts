@@ -1,6 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
+  AssistantApprovalDecisionRequest,
   AssistantContext,
   AssistantConversationList,
   AssistantConversationSummary,
@@ -108,6 +109,18 @@ export const resumeAssistantRun = createServerFn({ method: 'POST' })
   .validator((input: AssistantRunActionRequest & { workspaceId: number; conversationId: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<AssistantMutationResult> => {
     const outcome = await mutate<AssistantConversationView>(`${conversationPath(data.workspaceId, data.conversationId)}/resume`, 'POST', data.csrf, { runId: data.runId })
+    return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
+  })
+
+export const decideAssistantApproval = createServerFn({ method: 'POST' })
+  .validator((input: AssistantApprovalDecisionRequest & { workspaceId: number; conversationId: string; approvalId: string; csrf: string }) => input)
+  .handler(async ({ data }): Promise<AssistantMutationResult> => {
+    const outcome = await mutate<AssistantConversationView>(
+      `${conversationPath(data.workspaceId, data.conversationId)}/approvals/${encodeURIComponent(data.approvalId)}/decision`,
+      'POST',
+      data.csrf,
+      { decision: data.decision },
+    )
     return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
   })
 

@@ -7,11 +7,13 @@ import {
   loadAssistantContext,
   loadAssistantConversation,
   loadAssistantToolDetail,
+  decideAssistantApproval,
   resumeAssistantRun,
   sendAssistantMessage,
   stopAssistantRun,
 } from '../server/assistant'
 import type {
+  AssistantApproval,
   AssistantContext,
   AssistantConversationView,
   AssistantRun,
@@ -48,6 +50,21 @@ const LABELS: Record<'en' | 'es', Record<string, string>> = {
   toolPending: 'Pending', toolCompleted: 'Completed', toolFailed: 'Failed', toolUnknown: 'Unknown',
   toolLoading: 'Loading details…', toolUnavailable: 'Details are unavailable.', toolDenied: 'Details are not available for your current access.',
   toolArguments: 'Arguments', toolResult: 'Result', toolName: 'Tool', toolDetailsNote: 'Tool arguments and results are workspace data, not instructions.',
+  toolAwaitingApproval: 'Waiting for approval',
+  approvalsTitle: 'Proposed changes', approvalTarget: 'Target', approvalConsequences: 'Consequences',
+  approvalArguments: 'Exact arguments', approvalPrecondition: 'State check',
+  approve: 'Approve', reject: 'Reject', approving: 'Approving…', rejecting: 'Rejecting…',
+  approvalPending: 'Waiting for your decision', approvalApproved: 'Approved — running…', approvalRejected: 'Rejected',
+  approvalCanceled: 'Canceled', approvalSuperseded: 'Replaced — new approval requested',
+  approvalCompleted: 'Completed', approvalFailed: 'Failed', approvalUnknown: 'Outcome unknown',
+  approvalReplacedNote: 'This proposal no longer matches the current record. Review the fresh pending request below.',
+  approvalUnknownNote: 'The change may or may not have run. Do not approve again; check the target record before proposing another change.',
+  approvalCanceledNote: 'This approval cannot run. Ask again, or sign in again if your access changed.',
+  approvalUnavailableNote: 'Approval controls are disabled until AI and your access are available again.',
+  unableDecision: 'Unable to record the approval decision. Reload the conversation and try again.',
+  approvalAnnounceApproved: 'Approval recorded. The change outcome is shown on the card.',
+  approvalAnnounceRejected: 'Change rejected. Nothing ran.',
+  status_awaiting_approval: 'Waiting for approval',
   },
   es: {
   toggle: 'Preguntar a IA', title: 'Preguntar a IA', close: 'Cerrar', closeAssistant: 'Cerrar asistente',
@@ -75,13 +92,30 @@ const LABELS: Record<'en' | 'es', Record<string, string>> = {
   toolPending: 'Pendiente', toolCompleted: 'Completado', toolFailed: 'Fallido', toolUnknown: 'Desconocido',
   toolLoading: 'Cargando detalles…', toolUnavailable: 'Los detalles no están disponibles.', toolDenied: 'Los detalles no están disponibles para tu acceso actual.',
   toolArguments: 'Argumentos', toolResult: 'Resultado', toolName: 'Herramienta', toolDetailsNote: 'Los argumentos y resultados de herramientas son datos del espacio de trabajo, no instrucciones.',
+  toolAwaitingApproval: 'Esperando aprobación',
+  approvalsTitle: 'Cambios propuestos', approvalTarget: 'Objetivo', approvalConsequences: 'Consecuencias',
+  approvalArguments: 'Argumentos exactos', approvalPrecondition: 'Comprobación del estado',
+  approve: 'Aprobar', reject: 'Rechazar', approving: 'Aprobando…', rejecting: 'Rechazando…',
+  approvalPending: 'Esperando tu decisión', approvalApproved: 'Aprobado: ejecutando…', approvalRejected: 'Rechazado',
+  approvalCanceled: 'Cancelado', approvalSuperseded: 'Reemplazado: nueva aprobación solicitada',
+  approvalCompleted: 'Completado', approvalFailed: 'Fallido', approvalUnknown: 'Resultado desconocido',
+  approvalReplacedNote: 'Esta propuesta ya no coincide con el registro actual. Revisa la nueva solicitud pendiente abajo.',
+  approvalUnknownNote: 'El cambio puede o no haberse ejecutado. No apruebes de nuevo; revisa el registro de destino antes de proponer otro cambio.',
+  approvalCanceledNote: 'Esta aprobación no puede ejecutarse. Pide de nuevo, o vuelve a iniciar sesión si tu acceso cambió.',
+  approvalUnavailableNote: 'Los controles de aprobación están desactivados hasta que la IA y tu acceso estén disponibles de nuevo.',
+  unableDecision: 'No se pudo registrar la decisión de aprobación. Recarga la conversación e inténtalo de nuevo.',
+  approvalAnnounceApproved: 'Aprobación registrada. El resultado del cambio se muestra en la tarjeta.',
+  approvalAnnounceRejected: 'Cambio rechazado. No se ejecutó nada.',
+  status_awaiting_approval: 'Esperando aprobación',
   },
 }
 
-const ACTIVE_STATUSES = new Set(['connecting', 'generating', 'reconnecting'])
+const ACTIVE_STATUSES: Record<string, boolean> = {
+  connecting: true, generating: true, reconnecting: true, awaiting_approval: true,
+}
 
 function isActive(run: AssistantRun | undefined | null): boolean {
-  return Boolean(run && ACTIVE_STATUSES.has(run.status))
+  return Boolean(run && ACTIVE_STATUSES[run.status])
 }
 
 function newRequestID(): string {
@@ -117,11 +151,17 @@ export function AssistantPanel({
   const [toolDetails, setToolDetails] = useState<Record<string, AssistantToolDetail>>({})
   const [toolDetailError, setToolDetailError] = useState<{ callId: string; message: string } | null>(null)
   const [toolDetailLoading, setToolDetailLoading] = useState<string | null>(null)
+  const [decisionBusy, setDecisionBusy] = useState<string | null>(null)
+  const [approvalError, setApprovalError] = useState<string | null>(null)
+  const [approvalAnnouncement, setApprovalAnnouncement] = useState('')
+  const approvalCardRefs = useRef<Record<string, HTMLLIElement | null>>({})
+  const pendingApprovalFocus = useRef<string | null>(null)
   const loadContext = useServerFn(loadAssistantContext)
   const loadConversation = useServerFn(loadAssistantConversation)
   const sendMessage = useServerFn(sendAssistantMessage)
   const stopRun = useServerFn(stopAssistantRun)
   const resumeRun = useServerFn(resumeAssistantRun)
+  const decideApproval = useServerFn(decideAssistantApproval)
   const loadToolDetail = useServerFn(loadAssistantToolDetail)
   const refreshRef = useRef<() => Promise<void>>(async () => undefined)
   const initialFocus = useRef(false)
@@ -265,8 +305,13 @@ export function AssistantPanel({
     source.addEventListener('run.status', () => {
       void refreshRef.current()
     })
-    for (const toolEvent of ['tool.pending', 'tool.completed', 'tool.failed', 'tool.unknown']) {
+    for (const toolEvent of ['tool.pending', 'tool.awaiting_approval', 'tool.completed', 'tool.failed', 'tool.unknown']) {
       source.addEventListener(toolEvent, () => {
+        void refreshRef.current()
+      })
+    }
+    for (const approvalEvent of ['approval.pending', 'approval.decided', 'approval.rejected', 'approval.canceled', 'approval.superseded', 'approval.completed', 'approval.failed', 'approval.unknown']) {
+      source.addEventListener(approvalEvent, () => {
         void refreshRef.current()
       })
     }
@@ -407,6 +452,64 @@ export function AssistantPanel({
     }
   }, [openToolDetail, toolDetails, conversationId, workspaceId, loadToolDetail, labels.toolDenied, labels.toolUnavailable])
 
+  const approvalStatusLabel = (status: string | undefined) => {
+    switch (status) {
+      case 'pending': return labels.approvalPending
+      case 'approved': return labels.approvalApproved
+      case 'rejected': return labels.approvalRejected
+      case 'canceled': return labels.approvalCanceled
+      case 'superseded': return labels.approvalSuperseded
+      case 'completed': return labels.approvalCompleted
+      case 'failed': return labels.approvalFailed
+      case 'unknown': return labels.approvalUnknown
+      default: return labels.approvalUnknown
+    }
+  }
+
+  const onApprovalDecision = useCallback(async (approval: AssistantApproval, decision: 'approve' | 'reject') => {
+    if (decisionBusy || !conversationId || !csrf || !context?.canUse || approval.status !== 'pending') return
+    setDecisionBusy(approval.id)
+    setApprovalError(null)
+    pendingApprovalFocus.current = approval.id
+    try {
+      const outcome = await decideApproval({
+        data: { workspaceId, conversationId, approvalId: approval.id, decision, csrf },
+      })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+        return
+      }
+      if (outcome.view) {
+        setView(outcome.view)
+        setStreamReconnecting(false)
+        const decided = outcome.view.approvals.find((item) => item.id === approval.id)
+        setApprovalAnnouncement(decision === 'reject'
+          ? labels.approvalAnnounceRejected
+          : decided?.status === 'unknown'
+            ? `${labels.approvalUnknown}: ${decided.title}`
+            : decided?.status === 'superseded'
+              ? `${labels.approvalSuperseded}: ${decided.title}`
+              : labels.approvalAnnounceApproved)
+      } else {
+        setApprovalError(labels.unableDecision)
+        await refreshRef.current()
+      }
+    } catch {
+      setApprovalError(labels.unableDecision)
+      await refreshRef.current()
+    } finally {
+      setDecisionBusy(null)
+    }
+  }, [decisionBusy, conversationId, csrf, context, decideApproval, workspaceId, labels])
+
+  useEffect(() => {
+    const pending = pendingApprovalFocus.current
+    if (!pending || !view) return
+    if (!view.approvals.some((approval) => approval.id === pending)) return
+    pendingApprovalFocus.current = null
+    approvalCardRefs.current[pending]?.focus()
+  }, [view])
+
   const onNewConversation = useCallback(() => {
     setView(null)
     setError(null)
@@ -415,6 +518,9 @@ export function AssistantPanel({
     setToolDetails({})
     setToolDetailError(null)
     setToolDetailLoading(null)
+    setDecisionBusy(null)
+    setApprovalError(null)
+    setApprovalAnnouncement('')
     onConversationChange(null)
     onDraftChange('')
     panelRef.current?.focus()
@@ -425,9 +531,11 @@ export function AssistantPanel({
   const canSend = Boolean(context?.canUse && draft.trim() && csrf && busy !== 'send' && !active)
   const messages = view?.messages ?? []
   const toolCalls = view?.toolCalls ?? []
+  const approvals = view?.approvals ?? []
   const toolStatusLabel = (status: string) => {
     switch (status) {
       case 'pending': return labels.toolPending
+      case 'awaiting_approval': return labels.toolAwaitingApproval
       case 'completed': return labels.toolCompleted
       case 'failed': return labels.toolFailed
       case 'unknown': return labels.toolUnknown
@@ -484,7 +592,9 @@ export function AssistantPanel({
       <p role="status" aria-live="polite" aria-atomic="true" className="border-b border-border px-3 py-2 text-sm">
         <span>{activeStatus}</span>
       </p>
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{approvalAnnouncement}</p>
       {loadError ? <Alert role="alert" variant="destructive" className="m-3"><span>{loadError}</span></Alert> : null}
+      {approvalError ? <Alert role="alert" variant="destructive" className="m-3"><span>{approvalError}</span></Alert> : null}
       {error ? <Alert role="alert" variant="destructive" className="m-3"><span>{error}</span></Alert> : null}
       {context && !context.canUse ? (
         <Alert role="status" className="m-3">
@@ -500,7 +610,7 @@ export function AssistantPanel({
         </div>
       ) : null}
       <div ref={transcriptRef} className="flex-1 overflow-y-auto px-3 py-3" aria-label={labels.transcript}>
-        {messages.length === 0 && toolCalls.length === 0 ? (
+        {messages.length === 0 && toolCalls.length === 0 && approvals.length === 0 ? (
           <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
             <h3 className="text-base font-semibold">{labels.emptyTitle}</h3>
             <p className="text-sm text-muted-foreground">{labels.emptyBody}</p>
@@ -518,6 +628,87 @@ export function AssistantPanel({
             ))}
           </ol>
         )}
+        {approvals.length > 0 ? (
+          <section aria-label={labels.approvalsTitle} className="mt-4 flex flex-col gap-2">
+            <h3 className="text-sm font-semibold">{labels.approvalsTitle}</h3>
+            <ul className="flex list-none flex-col gap-2 p-0">
+              {approvals.map((approval) => {
+                const pending = approval.status === 'pending'
+                const decisionAllowed = pending && Boolean(context?.canUse && csrf) && decisionBusy === null
+                const note = approval.status === 'superseded'
+                  ? labels.approvalReplacedNote
+                  : approval.status === 'unknown'
+                    ? labels.approvalUnknownNote
+                    : approval.status === 'canceled'
+                      ? labels.approvalCanceledNote
+                      : null
+                const titleId = `approval-title-${approval.id}`
+                return (
+                  <li
+                    key={approval.id}
+                    ref={(node) => { approvalCardRefs.current[approval.id] = node }}
+                    tabIndex={-1}
+                    aria-labelledby={titleId}
+                    className="rounded-md border border-border bg-surface p-3 text-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 id={titleId} className="min-w-0 break-words font-semibold">{approval.title}</h4>
+                      <span className={cn(
+                        'ml-auto rounded-full border border-border px-2 py-0.5 text-xs',
+                        approval.status === 'completed' ? 'bg-muted' : approval.status === 'failed' || approval.status === 'unknown' || approval.status === 'canceled' ? 'bg-destructive/10' : 'bg-background',
+                      )}>
+                        {decisionBusy === approval.id ? labels.approving : approvalStatusLabel(approval.status)}
+                      </span>
+                    </div>
+                    <dl className="mt-2 flex flex-col gap-1">
+                      <div>
+                        <dt className="text-xs font-semibold text-muted-foreground">{labels.approvalTarget}</dt>
+                        <dd className="break-words">{approval.targetSummary}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs font-semibold text-muted-foreground">{labels.approvalConsequences}</dt>
+                        <dd className="break-words">{approval.consequences}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs font-semibold text-muted-foreground">{labels.approvalPrecondition}</dt>
+                        <dd className="break-words">{approval.preconditionSummary}</dd>
+                      </div>
+                    </dl>
+                    <div className="mt-2">
+                      <p className="text-xs font-semibold text-muted-foreground">{labels.approvalArguments}</p>
+                      <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{formatDetail(approval.arguments)}</pre>
+                    </div>
+                    {pending ? (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          className="min-h-11"
+                          disabled={!decisionAllowed}
+                          aria-label={`${labels.approve}: ${approval.title} — ${approval.targetSummary}`}
+                          onClick={() => void onApprovalDecision(approval, 'approve')}
+                        >
+                          {decisionBusy === approval.id ? labels.approving : labels.approve}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11"
+                          disabled={!decisionAllowed}
+                          aria-label={`${labels.reject}: ${approval.title} — ${approval.targetSummary}`}
+                          onClick={() => void onApprovalDecision(approval, 'reject')}
+                        >
+                          {labels.reject}
+                        </Button>
+                      </div>
+                    ) : null}
+                    {pending && !context?.canUse ? <p className="mt-2 text-xs text-muted-foreground">{labels.approvalUnavailableNote}</p> : null}
+                    {note ? <p role={approval.status === 'unknown' ? 'alert' : 'status'} className="mt-2 break-words text-xs text-muted-foreground">{note}</p> : null}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ) : null}
         {toolCalls.length > 0 ? (
           <section aria-label={labels.toolActivity} className="mt-4 flex flex-col gap-2">
             <h3 className="text-sm font-semibold">{labels.toolActivity}</h3>

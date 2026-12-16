@@ -19,13 +19,14 @@ const (
 	ModeAuto            = "auto"
 	ModeUnrestricted    = "unrestricted"
 
-	RunStatusConnecting     = "connecting"
-	RunStatusGenerating     = "generating"
-	RunStatusReconnecting   = "reconnecting"
-	RunStatusStopped        = "stopped"
-	RunStatusFailed         = "failed"
-	RunStatusOutcomeUnknown = "outcome_unknown"
-	RunStatusCompleted      = "completed"
+	RunStatusConnecting       = "connecting"
+	RunStatusGenerating       = "generating"
+	RunStatusReconnecting     = "reconnecting"
+	RunStatusAwaitingApproval = "awaiting_approval"
+	RunStatusStopped          = "stopped"
+	RunStatusFailed           = "failed"
+	RunStatusOutcomeUnknown   = "outcome_unknown"
+	RunStatusCompleted        = "completed"
 
 	DispatchPending    = "pending"
 	DispatchDispatched = "dispatched"
@@ -50,10 +51,29 @@ const (
 	OperationRunTool            = "run.tool"
 	OperationProviderCredential = "provider.credential"
 
-	ToolStatusPending   = "pending"
-	ToolStatusCompleted = "completed"
-	ToolStatusFailed    = "failed"
-	ToolStatusUnknown   = "unknown"
+	ToolStatusPending          = "pending"
+	ToolStatusAwaitingApproval = "awaiting_approval"
+	ToolStatusCompleted        = "completed"
+	ToolStatusFailed           = "failed"
+	ToolStatusUnknown          = "unknown"
+
+	ApprovalStatusPending     = "pending"
+	ApprovalStatusApproved    = "approved"
+	ApprovalStatusRejected    = "rejected"
+	ApprovalStatusCanceled    = "canceled"
+	ApprovalStatusSuperseded  = "superseded"
+	ApprovalStatusDispatching = "dispatching"
+	ApprovalStatusCompleted   = "completed"
+	ApprovalStatusFailed      = "failed"
+	ApprovalStatusUnknown     = "unknown"
+
+	ApprovalDecisionApprove = "approve"
+	ApprovalDecisionReject  = "reject"
+
+	DispatchStateNone      = "none"
+	DispatchStatePrepared  = "prepared"
+	DispatchStateExecuting = "dispatching"
+	DispatchStateRecorded  = "recorded"
 
 	DelegationMaxLifetime = 15 * time.Minute
 )
@@ -76,6 +96,7 @@ var (
 	ErrModeNotGranted         = errors.New("assistant action mode is not granted")
 	ErrProviderOutcomeUnknown = errors.New("provider outcome is unknown")
 	ErrToolCallNotFound       = errors.New("tool call not found")
+	ErrApprovalNotFound       = errors.New("approval not found")
 )
 
 type InvalidError struct {
@@ -181,10 +202,34 @@ type ToolCallResult struct {
 	Output    json.RawMessage `json:"output,omitempty"`
 }
 
+type Approval struct {
+	ID                  string          `json:"id"`
+	Operation           string          `json:"operation"`
+	ToolName            string          `json:"toolName"`
+	Title               string          `json:"title"`
+	Arguments           json.RawMessage `json:"arguments"`
+	TargetType          string          `json:"targetType,omitempty"`
+	TargetKey           int64           `json:"targetKey,omitempty"`
+	TargetSummary       string          `json:"targetSummary"`
+	Consequences        string          `json:"consequences"`
+	PreconditionSummary string          `json:"preconditionSummary"`
+	Status              string          `json:"status"`
+	Decision            string          `json:"decision,omitempty"`
+	Outcome             string          `json:"outcome,omitempty"`
+	OutcomeState        string          `json:"outcomeState"`
+	ErrorCode           string          `json:"errorCode,omitempty"`
+	OperationID         string          `json:"operationId"`
+	CreatedAt           string          `json:"createdAt"`
+	UpdatedAt           string          `json:"updatedAt"`
+	DecidedAt           *string         `json:"decidedAt,omitempty"`
+	FinishedAt          *string         `json:"finishedAt,omitempty"`
+}
+
 type ConversationView struct {
 	Conversation    ConversationSummary `json:"conversation"`
 	Messages        []Message           `json:"messages"`
 	ToolCalls       []ToolCallView      `json:"toolCalls"`
+	Approvals       []Approval          `json:"approvals"`
 	Run             *Run                `json:"run,omitempty"`
 	LastEventID     int64               `json:"lastEventId"`
 	StopDoesNotUndo bool                `json:"stopDoesNotUndo"`
@@ -260,6 +305,7 @@ type OperationResult struct {
 func ConversationIDString(key int64) string { return id.EncodeKey(id.TypeAIConversation, key) }
 func RunIDString(key int64) string          { return id.EncodeKey(id.TypeAIRun, key) }
 func MessageIDString(key int64) string      { return id.EncodeKey(id.TypeAIMessage, key) }
+func ApprovalIDString(key int64) string     { return id.EncodeKey(id.TypeAIApproval, key) }
 
 func ParseConversationID(raw string) (int64, error) {
 	key, err := id.DecodeKey(id.TypeAIConversation, raw)
@@ -273,6 +319,14 @@ func ParseRunID(raw string) (int64, error) {
 	key, err := id.DecodeKey(id.TypeAIRun, raw)
 	if err != nil {
 		return 0, ErrRunNotFound
+	}
+	return key, nil
+}
+
+func ParseApprovalID(raw string) (int64, error) {
+	key, err := id.DecodeKey(id.TypeAIApproval, raw)
+	if err != nil {
+		return 0, ErrApprovalNotFound
 	}
 	return key, nil
 }

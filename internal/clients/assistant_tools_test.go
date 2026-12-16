@@ -22,13 +22,32 @@ func TestAssistantToolsCallAuthorizedClientUseCases(t *testing.T) {
 	tools := f.service.AssistantTools()
 	byName := map[string]workspacetools.Tool{}
 	for _, tool := range tools {
-		if !tool.ReadOnly() {
-			t.Fatalf("tool %s is not read-only", tool.Name)
+		if !tool.ReadOnly() && !tool.Writable() {
+			t.Fatalf("tool %s is neither a read tool nor a supported write tool", tool.Name)
 		}
 		if len(tool.Title) == 0 || len(tool.Description) == 0 {
 			t.Fatalf("tool %s lacks member-facing metadata", tool.Name)
 		}
 		byName[tool.Name] = tool
+	}
+	updateTool, ok := byName["clients_update_v1"]
+	if !ok || !updateTool.Writable() {
+		t.Fatal("missing supported write tool clients_update_v1")
+	}
+	proposal, err := updateTool.Propose(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"clientId":"`+client.ID.String()+`","expectedVersion":1,"displayName":"Acme Ltd"}`))
+	if err != nil || proposal.PreconditionHash == "" || !strings.Contains(proposal.TargetSummary, "Acme") {
+		t.Fatalf("update proposal = %+v, %v", proposal, err)
+	}
+	updated, err := updateTool.Execute(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"clientId":"`+client.ID.String()+`","expectedVersion":1,"displayName":"Acme Ltd"}`))
+	if err != nil || !strings.Contains(updated.Summary, "Acme Ltd") {
+		t.Fatalf("update execute = %+v, %v", updated, err)
+	}
+	staleProposal, err := updateTool.Propose(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"clientId":"`+client.ID.String()+`","expectedVersion":1,"displayName":"Stale"}`))
+	if err != nil || staleProposal.PreconditionHash == proposal.PreconditionHash {
+		t.Fatalf("stale proposal was not bound to new version: old=%q new=%q err=%v", proposal.PreconditionHash, staleProposal.PreconditionHash, err)
+	}
+	if _, err := updateTool.Execute(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"clientId":"`+client.ID.String()+`","expectedVersion":1,"displayName":"Stale"}`)); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
+		t.Fatalf("stale update execute err = %v", err)
 	}
 	for _, name := range []string{"clients_list_v1", "clients_get_v1", "client_fields_list_v1", "clients_timeline_list_v1"} {
 		if _, ok := byName[name]; !ok {
@@ -47,7 +66,7 @@ func TestAssistantToolsCallAuthorizedClientUseCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	encoded, _ := json.Marshal(result.Output)
-	if !strings.Contains(string(encoded), `"displayName":"Acme"`) || !strings.Contains(result.Summary, "Found 1") {
+	if !strings.Contains(string(encoded), `"displayName":"Acme Ltd"`) || !strings.Contains(result.Summary, "Found 1") {
 		t.Fatalf("list result = %s summary=%q", encoded, result.Summary)
 	}
 	getResult, err := byName["clients_get_v1"].Execute(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"clientId":"`+client.ID.String()+`"}`))

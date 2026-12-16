@@ -17,12 +17,16 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
 
-const RiskRead = "read"
+const (
+	RiskRead  = "read"
+	RiskWrite = "write"
+)
 
 var (
-	ErrInvalidArguments = errors.New("tool arguments are invalid")
-	ErrOutcomeUnknown   = errors.New("tool outcome is unknown")
-	ErrNotFound         = errors.New("tool record not found")
+	ErrInvalidArguments   = errors.New("tool arguments are invalid")
+	ErrOutcomeUnknown     = errors.New("tool outcome is unknown")
+	ErrNotFound           = errors.New("tool record not found")
+	ErrPreconditionFailed = errors.New("record precondition no longer matches")
 )
 
 // Result is the bounded output of one tool call plus a member-readable summary.
@@ -33,8 +37,24 @@ type Result struct {
 	TargetKey  int64  `json:"-"`
 }
 
+// Proposal describes the exact effect and current record preconditions for one
+// proposed write. The server computes and renders it; the model cannot change
+// the approval binding.
+type Proposal struct {
+	TargetType          string
+	TargetKey           int64
+	TargetSummary       string
+	Consequences        string
+	PreconditionHash    string
+	PreconditionSummary string
+	// Arguments carries the exact canonical arguments for this proposal when
+	// the server normalizes record preconditions such as expectedVersion.
+	Arguments json.RawMessage
+}
+
 // Tool describes one named workspace use case exposed to the assistant.
-// Execute must only read authorized workspace data through an existing service.
+// Execute must call an existing authorized workspace service, never SQL, shell,
+// or unrestricted network access.
 type Tool struct {
 	Name        string
 	Title       string
@@ -43,10 +63,17 @@ type Tool struct {
 	Risk        string
 	Schema      json.RawMessage
 	Execute     func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, arguments json.RawMessage) (Result, error)
+	Propose     func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, arguments json.RawMessage) (Proposal, error)
 }
 
-// ReadOnly reports whether a tool may be exposed as a read tool.
+// ReadOnly reports whether a tool may be executed as a read tool.
 func (t Tool) ReadOnly() bool { return t.Risk == RiskRead }
+
+// Writable reports whether a tool is a supported write action that requires a
+// server-side proposal and explicit human approval before execution.
+func (t Tool) Writable() bool {
+	return t.Risk == RiskWrite && t.Execute != nil && t.Propose != nil && t.Name != "" && len(t.Schema) > 0
+}
 
 // ValidateArguments checks complete JSON arguments against the tool schema.
 // Partial or truncated JSON, wrong types, missing required fields, unknown

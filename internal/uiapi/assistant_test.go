@@ -25,6 +25,10 @@ type fakeAssistant struct {
 	sendConversation int64
 	stopCalled       bool
 	resumeCalled     bool
+	approvals        []assistant.Approval
+	decideCalled     bool
+	decideApprovalID int64
+	decideDecision   string
 	verifyReq        assistant.DelegationRequest
 	renewal          assistant.Renewal
 	workerContext    assistant.WorkerRunContext
@@ -66,6 +70,15 @@ func (f *fakeAssistant) StopRun(_ context.Context, _ identity.Principal, _ ident
 }
 func (f *fakeAssistant) ResumeRun(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, _, _ int64, _ identity.AuditContext) (assistant.ConversationView, error) {
 	f.resumeCalled = true
+	return f.view, f.err
+}
+func (f *fakeAssistant) ListApprovals(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, _ int64) ([]assistant.Approval, error) {
+	return f.approvals, f.err
+}
+func (f *fakeAssistant) DecideApproval(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, _ int64, approvalID int64, decision string, _ identity.AuditContext) (assistant.ConversationView, error) {
+	f.decideCalled = true
+	f.decideApprovalID = approvalID
+	f.decideDecision = decision
 	return f.view, f.err
 }
 func (f *fakeAssistant) EventsAfter(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, _, after int64) ([]assistant.RunEvent, error) {
@@ -304,6 +317,35 @@ func TestAssistantWorkerEndpointsRequireWorkerCredentialAndRejectActorIDs(t *tes
 	}
 	if resp := f.request(http.MethodPost, "/worker/runs/3/operations", "worker-secret", "", "", "delegation", `{"workspaceId":1,"conversationId":2,"runId":3,"operationId":"op-1","operation":"thing.create","arguments":{"a":1},"outcome":"done"}`); resp.Code != http.StatusOK {
 		t.Fatalf("worker operation = %d: %s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestAssistantApprovalEndpointsRequireSessionCSRFAndBindDecision(t *testing.T) {
+	f := newAssistantHTTPFixture(t, true)
+	approvalKey := int64(1)
+	approvalID := assistant.ApprovalIDString(approvalKey)
+	f.fake.approvals = []assistant.Approval{{
+		ID: approvalID, Operation: "clients_update_v1", ToolName: "clients_update_v1", Title: "Update client",
+		Arguments:     json.RawMessage(`{"clientId":"client","expectedVersion":1,"displayName":"New"}`),
+		TargetSummary: "Client Acme", Consequences: "Updates displayName", PreconditionSummary: "Version 1.",
+		Status: assistant.ApprovalStatusPending, OutcomeState: assistant.OutcomeKnown, OperationID: "op-1",
+		CreatedAt: "2026-12-16T00:00:00Z", UpdatedAt: "2026-12-16T00:00:00Z",
+	}}
+	base := fmt.Sprintf("/workspaces/%d/assistant/conversations/%s/approvals", f.workspaceID, f.convID)
+	if resp := f.request(http.MethodGet, base, "service-secret", "", "", "", ""); resp.Code != http.StatusUnauthorized {
+		t.Fatalf("approvals without session = %d", resp.Code)
+	}
+	list := f.request(http.MethodGet, base, "service-secret", f.secret, "", "", "")
+	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), `"targetSummary":"Client Acme"`) || strings.Contains(list.Body.String(), "expectedVersion") == false {
+		t.Fatalf("approval list = %d: %s", list.Code, list.Body.String())
+	}
+	decisionPath := base + "/" + approvalID + "/decision"
+	if resp := f.request(http.MethodPost, decisionPath, "service-secret", f.secret, "", "", `{"decision":"approve"}`); resp.Code != http.StatusForbidden {
+		t.Fatalf("decision without CSRF = %d", resp.Code)
+	}
+	ok := f.request(http.MethodPost, decisionPath, "service-secret", f.secret, f.csrf, "", `{"decision":"approve"}`)
+	if ok.Code != http.StatusOK || !f.fake.decideCalled || f.fake.decideApprovalID != approvalKey || f.fake.decideDecision != "approve" {
+		t.Fatalf("decision = %d: %s called=%v id=%d decision=%q", ok.Code, ok.Body.String(), f.fake.decideCalled, f.fake.decideApprovalID, f.fake.decideDecision)
 	}
 }
 
