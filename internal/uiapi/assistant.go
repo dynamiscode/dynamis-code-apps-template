@@ -37,6 +37,9 @@ type assistantService interface {
 	WorkerComplete(context.Context, assistant.DelegationRequest, string) error
 	WorkerFail(context.Context, assistant.DelegationRequest, string, bool) error
 	WorkerRecordOperation(context.Context, assistant.DelegationRequest, assistant.OperationInput, string, bool) (assistant.OperationResult, error)
+	WorkerBeginTool(context.Context, assistant.DelegationRequest, string, string, json.RawMessage) (assistant.ToolCallResult, error)
+	WorkerExecuteTool(context.Context, assistant.DelegationRequest, string) (assistant.ToolCallResult, error)
+	ToolDetails(context.Context, identity.Principal, identity.WorkspaceID, int64, string) (assistant.ToolCallDetail, error)
 }
 
 // WithAssistant enables the durable assistant conversation operations and the
@@ -504,6 +507,32 @@ func (h *Handler) streamAssistantConversation(w http.ResponseWriter, r *http.Req
 	}
 }
 
+func (h *Handler) assistantToolDetail(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	conversationID, ok := parseAssistantConversationID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	callID := strings.TrimSpace(r.PathValue("callId"))
+	detail, err := h.assistant.ToolDetails(r.Context(), principal, workspaceID, conversationID, callID)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
 func sessionSecretValue(r *http.Request) string {
 	if cookie, err := r.Cookie("session"); err == nil {
 		return cookie.Value
@@ -693,6 +722,56 @@ func (h *Handler) workerOperation(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+type workerToolBeginRequest struct {
+	WorkspaceID    int64           `json:"workspaceId"`
+	ConversationID int64           `json:"conversationId"`
+	RunID          int64           `json:"runId"`
+	CallID         string          `json:"callId"`
+	ToolName       string          `json:"toolName"`
+	Arguments      json.RawMessage `json:"arguments"`
+	UserID         *int64          `json:"userId"`
+	ActorUserID    *int64          `json:"actorUserId"`
+	ActorID        *int64          `json:"actorId"`
+}
+
+func (h *Handler) workerToolBegin(w http.ResponseWriter, r *http.Request) {
+	var input workerToolBeginRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	result, err := h.assistant.WorkerBeginTool(r.Context(), req, input.CallID, input.ToolName, input.Arguments)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+type workerToolExecuteRequest struct {
+	WorkspaceID    int64  `json:"workspaceId"`
+	ConversationID int64  `json:"conversationId"`
+	RunID          int64  `json:"runId"`
+	CallID         string `json:"callId"`
+	UserID         *int64 `json:"userId"`
+	ActorUserID    *int64 `json:"actorUserId"`
+	ActorID        *int64 `json:"actorId"`
+}
+
+func (h *Handler) workerToolExecute(w http.ResponseWriter, r *http.Request) {
+	var input workerToolExecuteRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	result, err := h.assistant.WorkerExecuteTool(r.Context(), req, input.CallID)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
 func writeAssistantError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *assistant.InvalidError
 	switch {
@@ -706,7 +785,7 @@ func writeAssistantError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
 	case errors.Is(err, identity.ErrForbidden):
 		writeProblem(w, http.StatusForbidden, "assistant-denied", "The assistant is not available for this workspace.", requestID(r))
-	case errors.Is(err, assistant.ErrConversationNotFound), errors.Is(err, assistant.ErrRunNotFound):
+	case errors.Is(err, assistant.ErrConversationNotFound), errors.Is(err, assistant.ErrRunNotFound), errors.Is(err, assistant.ErrToolCallNotFound):
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 	case errors.Is(err, assistant.ErrRunActive):
 		writeProblem(w, http.StatusConflict, "assistant-run-active", "A response is already in progress for this conversation.", requestID(r))

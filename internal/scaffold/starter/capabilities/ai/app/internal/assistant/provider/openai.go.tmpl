@@ -108,6 +108,26 @@ func (o *OpenAI) Stream(ctx context.Context, request Request, emit func(Event) e
 func responsesInput(messages []Message) []map[string]any {
 	input := make([]map[string]any, 0, len(messages))
 	for _, message := range messages {
+		if message.Role == "tool" {
+			input = append(input, map[string]any{
+				"type": "function_call_output", "call_id": message.ToolCallID, "output": message.Content,
+			})
+			continue
+		}
+		if message.Role == "assistant" && len(message.ToolCalls) > 0 {
+			if message.Content != "" {
+				content := map[string]any{"type": "output_text", "text": message.Content}
+				input = append(input, map[string]any{
+					"role": "assistant", "content": []map[string]any{content},
+				})
+			}
+			for _, call := range message.ToolCalls {
+				input = append(input, map[string]any{
+					"type": "function_call", "call_id": call.CallID, "name": call.Name, "arguments": call.Arguments,
+				})
+			}
+			continue
+		}
 		role := message.Role
 		contentType := "input_text"
 		if role == "assistant" {

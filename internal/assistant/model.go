@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/assistant/provider"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/workspaceai"
@@ -46,7 +47,13 @@ const (
 	OperationRunFail            = "run.fail"
 	OperationRunRenew           = "run.renew"
 	OperationRunOperation       = "run.operation"
+	OperationRunTool            = "run.tool"
 	OperationProviderCredential = "provider.credential"
+
+	ToolStatusPending   = "pending"
+	ToolStatusCompleted = "completed"
+	ToolStatusFailed    = "failed"
+	ToolStatusUnknown   = "unknown"
 
 	DelegationMaxLifetime = 15 * time.Minute
 )
@@ -73,6 +80,7 @@ var (
 	ErrModelUnavailable       = errors.New("the selected model is not approved or is unavailable")
 	ErrApprovalNotPending     = errors.New("the approval is no longer pending")
 	ErrRunModelLocked         = errors.New("the conversation model cannot change while a run is active")
+	ErrToolCallNotFound       = errors.New("tool call not found")
 )
 
 const (
@@ -165,9 +173,45 @@ type Run struct {
 	FinishedAt          *string `json:"finishedAt,omitempty"`
 }
 
+type ToolCallView struct {
+	CallID     string  `json:"callId"`
+	ToolName   string  `json:"toolName"`
+	Title      string  `json:"title"`
+	Status     string  `json:"status"`
+	Summary    string  `json:"summary"`
+	ErrorCode  string  `json:"errorCode,omitempty"`
+	CreatedAt  string  `json:"createdAt"`
+	UpdatedAt  string  `json:"updatedAt"`
+	FinishedAt *string `json:"finishedAt,omitempty"`
+}
+
+type ToolCallDetail struct {
+	CallID     string          `json:"callId"`
+	ToolName   string          `json:"toolName"`
+	Title      string          `json:"title"`
+	Status     string          `json:"status"`
+	Summary    string          `json:"summary"`
+	ErrorCode  string          `json:"errorCode,omitempty"`
+	Arguments  json.RawMessage `json:"arguments"`
+	Detail     json.RawMessage `json:"detail,omitempty"`
+	CreatedAt  string          `json:"createdAt"`
+	UpdatedAt  string          `json:"updatedAt"`
+	FinishedAt *string         `json:"finishedAt,omitempty"`
+}
+
+type ToolCallResult struct {
+	CallID    string          `json:"callId"`
+	ToolName  string          `json:"toolName"`
+	Status    string          `json:"status"`
+	Summary   string          `json:"summary"`
+	ErrorCode string          `json:"errorCode,omitempty"`
+	Output    json.RawMessage `json:"output,omitempty"`
+}
+
 type ConversationView struct {
 	Conversation    ConversationSummary `json:"conversation"`
 	Messages        []Message           `json:"messages"`
+	ToolCalls       []ToolCallView      `json:"toolCalls"`
 	Run             *Run                `json:"run,omitempty"`
 	LastEventID     int64               `json:"lastEventId"`
 	StopDoesNotUndo bool                `json:"stopDoesNotUndo"`
@@ -235,13 +279,16 @@ type Approval struct {
 }
 
 type WorkerRunContext struct {
-	WorkspaceID    int64     `json:"workspaceId"`
-	ConversationID string    `json:"conversationId"`
-	RunID          string    `json:"runId"`
-	Model          string    `json:"model"`
-	ReasoningLevel string    `json:"reasoningLevel"`
-	Messages       []Message `json:"messages"`
-	Mode           string    `json:"mode"`
+	WorkspaceID    int64              `json:"workspaceId"`
+	ConversationID string             `json:"conversationId"`
+	RunID          string             `json:"runId"`
+	Model          string             `json:"model"`
+	ReasoningLevel string             `json:"reasoningLevel"`
+	Messages       []Message          `json:"messages"`
+	Mode           string             `json:"mode"`
+	Policy         string             `json:"policy,omitempty"`
+	Guidance       []string           `json:"guidance,omitempty"`
+	Tools          []provider.ToolDef `json:"tools,omitempty"`
 }
 
 type DelegationRequest struct {

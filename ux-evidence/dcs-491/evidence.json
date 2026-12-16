@@ -1,0 +1,50 @@
+{
+  "base": "http://127.0.0.1:18990",
+  "shots": [
+    "01-assistant-empty-desktop.png",
+    "02-tool-pending-desktop.png",
+    "03-tool-completed-desktop.png",
+    "04-tool-details-desktop.png",
+    "05-tool-failed-desktop.png",
+    "06-tool-unknown-desktop.png",
+    "07-skills-desktop.png",
+    "08-skills-saved-desktop.png",
+    "09-skills-keyboard-focus-desktop.png",
+    "10-skills-stale-error-desktop.png",
+    "11-ai-settings-denied-desktop.png",
+    "12-tool-pending-narrow.png",
+    "13-tool-details-narrow.png",
+    "14-long-content-narrow.png",
+    "15-skills-narrow.png"
+  ],
+  "checks": {
+    "setupValues": {
+      "key": "sk-fake-test-key",
+      "model": "gpt-approved",
+      "workspaceBudget": "50",
+      "userBudget": "10"
+    },
+    "clientCreated": true,
+    "completedOutcome": "I checked the authorized clients list. Found 1 matching client(s) (1 total).",
+    "detailHasArguments": true,
+    "failedOutcome": "Tool is not available for this member.",
+    "unknownToolVisible": true,
+    "overviewDisabledBeforeSave": true,
+    "overviewSaved": true,
+    "keyboardToggleDirty": true,
+    "staleErrorVisible": true,
+    "deniedCopy": "Workspace not available\n\nThis workspace is not available with your current permissions.",
+    "narrowPanelOverflow": {
+      "scrollWidth": 390,
+      "innerWidth": 390
+    },
+    "narrowLongOverflow": {
+      "scrollWidth": 390,
+      "innerWidth": 390
+    },
+    "narrowSkillsOverflow": {
+      "scrollWidth": 390,
+      "innerWidth": 390
+    }
+  }
+}

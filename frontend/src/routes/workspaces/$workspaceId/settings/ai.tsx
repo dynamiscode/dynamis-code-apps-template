@@ -15,9 +15,11 @@ import {
   disableWorkspaceAISettings,
   enableWorkspaceAISettings,
   saveWorkspaceAISettings,
+  updateWorkspaceAISkills,
   workspaceAISettingsOptions,
+  workspaceAISkillsOptions,
 } from '../../../../server/ai-settings'
-import type { WorkspaceAIMemberAccess, WorkspaceAISettings } from '../../../../server/private-ui-types'
+import type { WorkspaceAIMemberAccess, WorkspaceAISettings, WorkspaceAISkills } from '../../../../server/private-ui-types'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -46,6 +48,7 @@ const LABELS = withCommonLabels({
     invalidBudget: 'Enter a USD amount with up to two decimals.',
     reviewSection: 'Review and enable', providerLabel: 'Provider', modelLabel: 'Model', limitsLabel: 'Limits', notSet: 'Not set',
     retentionNotice: 'Data sent to OpenAI is subject to the provider account and retention terms. Setting store: false does not guarantee zero retention; OpenAI may retain abuse-monitoring data for up to 30 days. Review provider terms, data handling, region, and retention before activation.',
+    skillsSection: 'Assistant skills', skillsIntro: 'Platform-maintained skills provide guidance for future assistant calls. You can enable or disable each skill. Skills never grant permissions, approve actions, or change workspace policy.', skillsFutureNote: 'Changes are saved only when you choose Save skills, and apply to future assistant calls. Existing conversations and past tool activity are unchanged. Managing skills does not give you access to any member conversation.', skillEnabled: 'Enabled', skillDisabled: 'Disabled', saveSkills: 'Save skills', savingSkills: 'Saving…', skillsSaved: 'Skill settings saved. Future assistant calls use the updated guidance.', skillsStale: 'Skill settings changed while you were saving. Review the current skills and try again.', skillsDenied: 'Only the workspace owner can manage skills.', skillsUnableSave: 'Unable to save skill settings.', skillsUnavailable: 'Unable to load platform-maintained skills.',
     save: 'Save configuration', saving: 'Saving…', saved: 'AI settings saved.',
     enable: 'Enable AI', enabling: 'Enabling…', enabledSaved: 'Enable preference saved. AI remains blocked until installation verification is complete.', enabledActive: 'AI enabled.',
     disable: 'Disable AI', disabling: 'Disabling…', disabledSaved: 'AI disabled. New requests cannot proceed and pending approvals cannot proceed.',
@@ -103,6 +106,7 @@ const LABELS = withCommonLabels({
     invalidBudget: 'Escribe un importe en USD con hasta dos decimales.',
     reviewSection: 'Revisar y activar', providerLabel: 'Proveedor', modelLabel: 'Modelo', limitsLabel: 'Límites', notSet: 'Sin definir',
     retentionNotice: 'Los datos enviados a OpenAI están sujetos a la cuenta del proveedor y a sus condiciones de retención. Configurar store: false no garantiza retención cero; OpenAI puede retener datos de supervisión de abuso hasta 30 días. Revisa las condiciones del proveedor, el tratamiento de datos, la región y la retención antes de activar.',
+    skillsSection: 'Habilidades del asistente', skillsIntro: 'Las habilidades mantenidas por la plataforma orientan las futuras llamadas del asistente. Puedes activar o desactivar cada habilidad. Las habilidades nunca conceden permisos, aprueban acciones ni cambian la política del espacio.', skillsFutureNote: 'Los cambios solo se guardan cuando eliges Guardar habilidades y se aplican a futuras llamadas del asistente. Las conversaciones existentes y la actividad pasada no cambian. Gestionar habilidades no te da acceso a ninguna conversación de miembros.', skillEnabled: 'Activada', skillDisabled: 'Desactivada', saveSkills: 'Guardar habilidades', savingSkills: 'Guardando…', skillsSaved: 'Configuración de habilidades guardada. Las futuras llamadas del asistente usan la orientación actualizada.', skillsStale: 'La configuración de habilidades cambió mientras guardabas. Revisa las habilidades actuales e inténtalo de nuevo.', skillsDenied: 'Solo el propietario del espacio puede gestionar las habilidades.', skillsUnableSave: 'No se pudo guardar la configuración de habilidades.', skillsUnavailable: 'No se pudieron cargar las habilidades mantenidas por la plataforma.',
     save: 'Guardar configuración', saving: 'Guardando…', saved: 'Configuración de IA guardada.',
     enable: 'Activar IA', enabling: 'Activando…', enabledSaved: 'Preferencia de activación guardada. La IA sigue bloqueada hasta que termine la verificación de la instalación.', enabledActive: 'IA activada.',
     disable: 'Desactivar IA', disabling: 'Desactivando…', disabledSaved: 'IA desactivada. Las nuevas solicitudes no pueden continuar y las aprobaciones pendientes no pueden continuar.',
@@ -161,6 +165,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/ai')({
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
+    await context.queryClient.ensureQueryData(workspaceAISkillsOptions({ workspaceId }))
     return context.queryClient.query(workspaceAISettingsOptions({ workspaceId }))
   },
   pendingComponent: RoutePending,
@@ -193,7 +198,15 @@ function WorkspaceAISettingsContent({ routeWorkspaceId }: { routeWorkspaceId: nu
   if (data.status !== 'ok') {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <WorkspaceAISettingsEditor routeWorkspaceId={routeWorkspaceId} initialSettings={data.settings} csrf={data.csrf ?? ''} />
+  const { data: skillsData } = useSuspenseQuery(workspaceAISkillsOptions({ workspaceId: routeWorkspaceId }))
+  return (
+    <WorkspaceAISettingsEditor
+      routeWorkspaceId={routeWorkspaceId}
+      initialSettings={data.settings}
+      initialSkills={skillsData.status === 'ok' ? skillsData.skills : null}
+      csrf={data.csrf ?? ''}
+    />
+  )
 }
 
 function normalizeModelChoices(settings: WorkspaceAISettings): AIModelChoice[] {
@@ -213,7 +226,7 @@ function normalizeRoleGrants(settings: WorkspaceAISettings): AIRoleGrant[] {
   }))
 }
 
-function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; csrf: string }) {
+function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialSkills, csrf }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; initialSkills: WorkspaceAISkills | null; csrf: string }) {
   const labels = useLabels(LABELS)
   const queryClient = useQueryClient()
   const [saved, setSaved] = useState<WorkspaceAISettings>(initialSettings)
@@ -814,6 +827,12 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: 
         ) : null}
       </section>
 
+      {initialSkills ? (
+        <WorkspaceAISkillsEditor routeWorkspaceId={routeWorkspaceId} initialSkills={initialSkills} csrf={csrf} />
+      ) : (
+        <Alert role="status" className="min-w-0"><span>{labels.skillsUnavailable}</span></Alert>
+      )}
+
       <Dialog
         open={confirmRevokeOpen}
         onClose={() => { setConfirmRevokeOpen(false); setPendingDraft(null) }}
@@ -858,5 +877,119 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: 
         </div>
       </Dialog>
     </div>
+  )
+}
+
+
+function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { routeWorkspaceId: number; initialSkills: WorkspaceAISkills; csrf: string }) {
+  const labels = useLabels(LABELS)
+  const queryClient = useQueryClient()
+  const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
+  const [saved, setSaved] = useState(initialSkills)
+  const [selections, setSelections] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(initialSkills.skills.map((skill) => [skill.id, skill.enabled])),
+  )
+  const [busy, setBusy] = useState(false)
+  const loginReturnTo = `/workspaces/${routeWorkspaceId}/settings/ai`
+  const dirty = saved.skills.some((skill) => (selections[skill.id] ?? skill.enabled) !== skill.enabled)
+
+  function applySaved(next: WorkspaceAISkills) {
+    setSaved(next)
+    setSelections(Object.fromEntries(next.skills.map((skill) => [skill.id, skill.enabled])))
+    void queryClient.invalidateQueries({ queryKey: ['workspace-ai-skills', { workspaceId: routeWorkspaceId }] })
+  }
+
+  function problemText(code: string | undefined) {
+    switch (code) {
+      case 'ai-skills-stale': return labels.skillsStale
+      case 'ai-settings-denied': return labels.skillsDenied
+      case 'ai-settings-invalid': return labels.invalid
+      default: return labels.skillsUnableSave
+    }
+  }
+
+  async function onSaveSkills() {
+    if (busy || !csrf) return
+    clear()
+    setBusy(true)
+    try {
+      const outcome = await updateWorkspaceAISkills({
+        data: {
+          workspaceId: routeWorkspaceId,
+          csrf,
+          revision: saved.revision,
+          skills: saved.skills.map((skill) => ({ id: skill.id, enabled: selections[skill.id] ?? skill.enabled })),
+        },
+      })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(loginReturnTo)}`
+        return
+      }
+      if (outcome.problem || !outcome.skills) {
+        setError(problemText(outcome.problem?.code))
+        if (outcome.problem?.code === 'ai-skills-stale') {
+          try {
+            const fresh = await queryClient.fetchQuery(workspaceAISkillsOptions({ workspaceId: routeWorkspaceId }))
+            if (fresh.status === 'ok') applySaved(fresh.skills)
+          } catch {
+            // Keep the owner's unsaved selections when the refresh also fails.
+          }
+        }
+        return
+      }
+      applySaved(outcome.skills)
+      setNotice(labels.skillsSaved)
+    } catch {
+      setError(labels.skillsUnableSave)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-skills-heading">
+      <h2 id="ai-skills-heading" className={headingSectionClass}>{labels.skillsSection}</h2>
+      <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.skillsIntro}</p>
+      {error ? (
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-3 outline-none">
+          <span>{error}</span>
+        </Alert>
+      ) : null}
+      {notice && !error ? (
+        <Alert variant="success" ref={noticeRef} tabIndex={-1} role="status" className="mt-3 outline-none">
+          <span>{notice}</span>
+        </Alert>
+      ) : null}
+      <ul className="mt-4 flex list-none flex-col gap-2 p-0">
+        {saved.skills.map((skill) => {
+          const checked = selections[skill.id] ?? skill.enabled
+          return (
+            <li key={skill.id}>
+              <label htmlFor={`ai-skill-${skill.id}`} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-border bg-surface p-3">
+                <Checkbox
+                  id={`ai-skill-${skill.id}`}
+                  name={`skill-${skill.id}`}
+                  checked={checked}
+                  disabled={busy}
+                  onChange={(event) => setSelections((current) => ({ ...current, [skill.id]: event.target.checked }))}
+                  className="mt-1"
+                />
+                <span className="min-w-0">
+                  <span className="block break-words font-medium">{skill.name}</span>
+                  <span className="mt-1 block break-words text-sm opacity-80">{skill.purpose}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">{checked ? labels.skillEnabled : labels.skillDisabled}</span>
+                </span>
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="mt-3 max-w-3xl text-sm opacity-80">{labels.skillsFutureNote}</p>
+      <div className="mt-4">
+        <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!dirty || busy || !csrf} onClick={() => void onSaveSkills()}>
+          {busy ? labels.savingSkills : labels.saveSkills}
+        </Button>
+      </div>
+    </section>
   )
 }

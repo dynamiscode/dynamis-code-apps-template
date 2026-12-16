@@ -19,6 +19,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/workspaceai"
+	"example.com/dynamis-code/apps-template/internal/workspacetools"
 )
 
 const (
@@ -54,6 +55,7 @@ type Service struct {
 	auth       *identity.Service
 	settings   *workspaceai.Service
 	dispatcher Dispatcher
+	tools      []workspacetools.Tool
 	now        func() time.Time
 }
 
@@ -431,6 +433,9 @@ func (s *Service) StopRun(ctx context.Context, actor identity.Principal, workspa
 	if err := s.revokeDelegationsTx(ctx, tx, runKey, now); err != nil {
 		return ConversationView{}, err
 	}
+	if err := s.resolvePendingToolsTx(ctx, tx, workspaceID, conversationKey, runKey, "run_stopped", "The run stopped before this tool reported a result.", now); err != nil {
+		return ConversationView{}, err
+	}
 	if err := s.insertEventTx(ctx, tx, workspaceID, conversationKey, runKey, "run.status", map[string]any{"status": RunStatusStopped, "reason": "stopped_by_user", "undo": false}, now); err != nil {
 		return ConversationView{}, err
 	}
@@ -708,6 +713,11 @@ func (s *Service) view(ctx context.Context, queryer interface {
 	if err := messageRows.Close(); err != nil {
 		return ConversationView{}, err
 	}
+	toolCalls, err := s.loadToolCalls(ctx, queryer, workspaceID, conversationKey)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	view.ToolCalls = toolCalls
 	var run Run
 	var runKey int64
 	var finishedAt sql.NullString

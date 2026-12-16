@@ -46,7 +46,7 @@ type OperationApply func(ctx context.Context, tx *sql.Tx, principal identity.Pri
 func DefaultAllowedOperations() []string {
 	return []string{
 		OperationRunContext, OperationRunEmit, OperationRunComplete, OperationRunFail,
-		OperationRunRenew, OperationRunOperation, OperationProviderCredential,
+		OperationRunRenew, OperationRunOperation, OperationRunTool, OperationProviderCredential,
 	}
 }
 
@@ -606,10 +606,21 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 	if err := rows.Err(); err != nil {
 		return WorkerRunContext{}, err
 	}
-	_ = verified
+	if err := rows.Close(); err != nil {
+		return WorkerRunContext{}, err
+	}
+	tools, err := s.discoveredTools(ctx, verified.principal, req.WorkspaceID)
+	if err != nil {
+		return WorkerRunContext{}, mapRuntimeError(err)
+	}
+	skills, err := s.settings.EnabledSkills(ctx, req.WorkspaceID)
+	if err != nil {
+		return WorkerRunContext{}, err
+	}
 	return WorkerRunContext{
 		WorkspaceID: int64(req.WorkspaceID), ConversationID: ConversationIDString(req.ConversationID),
 		RunID: RunIDString(req.RunID), Model: model, ReasoningLevel: reasoning, Messages: messages, Mode: mode,
+		Policy: AssistantPolicy, Guidance: skillGuidance(skills), Tools: providerToolDefs(tools),
 	}, nil
 }
 
@@ -684,6 +695,9 @@ func (s *Service) WorkerComplete(ctx context.Context, req DelegationRequest, fin
 		if err := s.revokeDelegationsTx(ctx, tx, run.ID, now); err != nil {
 			return err
 		}
+		if err := s.resolvePendingToolsTx(ctx, tx, req.WorkspaceID, req.ConversationID, run.ID, "run_completed", "The run completed before this tool reported a result.", now); err != nil {
+			return err
+		}
 		if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, run.ID, "run.status", map[string]any{"status": RunStatusCompleted}, now); err != nil {
 			return err
 		}
@@ -728,6 +742,9 @@ func (s *Service) WorkerFail(ctx context.Context, req DelegationRequest, code st
 			return err
 		}
 		if err := s.revokeDelegationsTx(ctx, tx, run.ID, now); err != nil {
+			return err
+		}
+		if err := s.resolvePendingToolsTx(ctx, tx, req.WorkspaceID, req.ConversationID, run.ID, code, "The run ended before this tool reported a result.", now); err != nil {
 			return err
 		}
 		if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, run.ID, "run.status", map[string]any{
@@ -809,6 +826,9 @@ func (s *Service) pauseAuthority(ctx context.Context, workspaceID identity.Works
 		UPDATE ai_action_approvals SET state = ?, cancel_reason = ?, decided_at = ?
 		WHERE workspace_id = ? AND run_id = ? AND state = ?
 	`, ApprovalStateCanceled, reason, stamp(now), workspaceID, runKey, ApprovalStatePending); err != nil {
+		return
+	}
+	if err := s.resolvePendingToolsTx(ctx, tx, workspaceID, conversationKey, runKey, reason, "The run paused before this tool reported a result.", now); err != nil {
 		return
 	}
 	if err := s.insertEventTx(ctx, tx, workspaceID, conversationKey, runKey, "run.status", map[string]any{

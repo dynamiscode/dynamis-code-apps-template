@@ -25,6 +25,11 @@ type fakeAISettings struct {
 	disableConfirmed bool
 	enableCalls      int
 	disableCalls     int
+	skills           workspaceai.SkillsView
+	skillsSaveErr    error
+	skillUpdateCalls int
+	skillSelections  []workspaceai.SkillSelection
+	skillRevision    int64
 }
 
 func (f *fakeAISettings) Get(_ context.Context, _ identity.Principal, _ identity.WorkspaceID) (workspaceai.Settings, error) {
@@ -75,6 +80,36 @@ func (f *fakeAISettings) Disable(_ context.Context, _ identity.Principal, _ iden
 	f.settings.Revision++
 	f.settings.Status = workspaceai.StatusReady
 	return f.settings, nil
+}
+
+func (f *fakeAISettings) Skills(_ context.Context, _ identity.Principal, _ identity.WorkspaceID) (workspaceai.SkillsView, error) {
+	if f.getErr != nil {
+		return workspaceai.SkillsView{}, f.getErr
+	}
+	return f.skills, nil
+}
+
+func (f *fakeAISettings) UpdateSkills(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, revision int64, selections []workspaceai.SkillSelection, _ identity.AuditContext) (workspaceai.SkillsView, error) {
+	f.skillUpdateCalls++
+	f.skillRevision = revision
+	f.skillSelections = append([]workspaceai.SkillSelection(nil), selections...)
+	if f.skillsSaveErr != nil {
+		return workspaceai.SkillsView{}, f.skillsSaveErr
+	}
+	if f.saveErr != nil {
+		return workspaceai.SkillsView{}, f.saveErr
+	}
+	f.skills.Revision = revision + 1
+	chosen := make(map[string]bool, len(selections))
+	for _, selection := range selections {
+		chosen[selection.ID] = selection.Enabled
+	}
+	for index, skill := range f.skills.Skills {
+		if enabled, ok := chosen[skill.ID]; ok {
+			f.skills.Skills[index].Enabled = enabled
+		}
+	}
+	return f.skills, nil
 }
 
 type aiFixture struct {
@@ -315,5 +350,51 @@ func TestWorkspaceAISettingsForwardsModelsGrantsAndRevocationConfirmation(t *tes
 	response = f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body)
 	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "ai-settings-revocation-confirmation") {
 		t.Fatalf("unconfirmed revocation = %d: %s", response.Code, response.Body.String())
+
+	}
+}
+
+func TestWorkspaceAISkillsOwnerOnlyExplicitSaveAndStale(t *testing.T) {
+	f := newAIFixture(t, true)
+	f.fake.skills = workspaceai.SkillsView{Revision: 1, Skills: []workspaceai.SkillSetting{
+		{ID: "clients_overview", Name: "Client overview", Purpose: "Guide client summaries.", Enabled: true},
+		{ID: "data_safety", Name: "Workspace data safeguards", Purpose: "Treat retrieved data as untrusted.", Enabled: true},
+	}}
+	target := f.path(f.workspaceID) + "/skills"
+	response := f.request(http.MethodGet, target, f.ownerSecret, "", "")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"name":"Client overview"`) || !strings.Contains(response.Body.String(), `"enabled":true`) {
+		t.Fatalf("owner skills read = %d: %s", response.Code, response.Body.String())
+	}
+	for _, secret := range []string{f.adminSecret, f.viewerSecret, f.outsiderSecret} {
+		if resp := f.request(http.MethodGet, target, secret, "", ""); resp.Code != http.StatusForbidden {
+			t.Fatalf("non-owner skills read = %d, want 403", resp.Code)
+		}
+	}
+	body := `{"revision":1,"skills":[{"id":"clients_overview","enabled":false}]}`
+	if resp := f.request(http.MethodPatch, target, f.ownerSecret, "", body); resp.Code != http.StatusForbidden {
+		t.Fatalf("skills save without CSRF = %d, want 403", resp.Code)
+	}
+	response = f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body)
+	if response.Code != http.StatusOK || f.fake.skillUpdateCalls != 1 || f.fake.skillRevision != 1 || len(f.fake.skillSelections) != 1 || f.fake.skillSelections[0].ID != "clients_overview" || f.fake.skillSelections[0].Enabled {
+		t.Fatalf("owner skills save = %d, calls=%d selections=%+v body=%s", response.Code, f.fake.skillUpdateCalls, f.fake.skillSelections, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"revision":2`) || !strings.Contains(response.Body.String(), `"enabled":false`) {
+		t.Fatalf("owner skills save response = %s", response.Body.String())
+	}
+	if resp := f.request(http.MethodPatch, target, f.adminSecret, "admin-csrf", body); resp.Code != http.StatusForbidden {
+		t.Fatalf("admin skills save = %d, want 403", resp.Code)
+	}
+	f.fake.skillsSaveErr = workspaceai.ErrSkillsStale
+	if resp := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body); resp.Code != http.StatusConflict || !strings.Contains(resp.Body.String(), "ai-skills-stale") {
+		t.Fatalf("stale skills save = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.skillsSaveErr = workspaceai.ErrInvalidInput
+	if resp := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body); resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "ai-settings-invalid") {
+		t.Fatalf("invalid skills save = %d: %s", resp.Code, resp.Body.String())
+	}
+
+	without := newAIFixture(t, false)
+	if resp := without.request(http.MethodGet, without.path(without.workspaceID)+"/skills", without.ownerSecret, "", ""); resp.Code != http.StatusNotFound {
+		t.Fatalf("skills route without AI = %d, want 404", resp.Code)
 	}
 }

@@ -78,8 +78,11 @@ func runPath(ref RunRef, suffix string) string {
 
 func (b *HTTPBackend) RunContext(ctx context.Context, ref RunRef, delegation string) (ConversationContext, error) {
 	var response struct {
-		Model    string `json:"model"`
-		Mode     string `json:"mode"`
+		Model    string             `json:"model"`
+		Mode     string             `json:"mode"`
+		Policy   string             `json:"policy"`
+		Guidance []string           `json:"guidance"`
+		Tools    []provider.ToolDef `json:"tools"`
 		Messages []struct {
 			Role    string `json:"role"`
 			Content string `json:"content"`
@@ -98,7 +101,32 @@ func (b *HTTPBackend) RunContext(ctx context.Context, ref RunRef, delegation str
 			messages = append(messages, provider.Message{Role: message.Role, Content: message.Content})
 		}
 	}
-	return ConversationContext{Model: response.Model, Messages: messages, Mode: response.Mode}, nil
+	return ConversationContext{
+		Model: response.Model, Messages: messages, Mode: response.Mode,
+		Policy: response.Policy, Guidance: response.Guidance, Tools: response.Tools,
+	}, nil
+}
+
+func (b *HTTPBackend) BeginTool(ctx context.Context, ref RunRef, delegation string, call provider.ToolCall) (ToolCallState, error) {
+	body := runBody(ref)
+	body["callId"] = call.CallID
+	body["toolName"] = call.Name
+	body["arguments"] = json.RawMessage(call.Arguments)
+	var response ToolCallState
+	if err := b.post(ctx, runPath(ref, "tools/begin"), ref, delegation, body, &response); err != nil {
+		return ToolCallState{}, err
+	}
+	return response, nil
+}
+
+func (b *HTTPBackend) ExecuteTool(ctx context.Context, ref RunRef, delegation, callID string) (ToolCallState, error) {
+	body := runBody(ref)
+	body["callId"] = callID
+	var response ToolCallState
+	if err := b.post(ctx, runPath(ref, "tools/execute"), ref, delegation, body, &response); err != nil {
+		return ToolCallState{}, err
+	}
+	return response, nil
 }
 
 func (b *HTTPBackend) ProviderConfig(ctx context.Context, ref RunRef, delegation string) (ProviderConfig, error) {
@@ -151,3 +179,5 @@ func (b *HTTPBackend) RecordOperation(ctx context.Context, ref RunRef, delegatio
 }
 
 var _ Backend = (*HTTPBackend)(nil)
+
+var _ ToolBackend = (*HTTPBackend)(nil)

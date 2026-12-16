@@ -1,0 +1,168 @@
+package transactions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"example.com/dynamis-code/apps-template/internal/clients"
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/workspacetools"
+)
+
+// AssistantTools returns the read-only transactions use cases available to the
+// optional AI capability. Each tool calls this package's workspace-scoped
+// service, which owns authorization, masking, and feature checks; it never
+// reads the database directly. The catalog is independent of MCP.
+func (s *Service) AssistantTools() []workspacetools.Tool {
+	return []workspacetools.Tool{
+		{
+			Name: "transactions_list_v1", Title: "List transactions",
+			Description: "List one bounded page of authorized workspace transaction entries, optionally filtered by client, direction, dates, or payment method.",
+			Permission:  identity.Permission("transactions:read"), Risk: workspacetools.RiskRead,
+			Schema: workspacetools.ObjectSchema(map[string]any{
+				"page":          map[string]any{"type": "integer", "minimum": 1, "maximum": 1000000},
+				"limit":         map[string]any{"type": "integer", "minimum": 1, "maximum": 20},
+				"clientId":      map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+				"categoryId":    map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+				"direction":     map[string]any{"type": "string", "enum": []any{"in", "out"}},
+				"from":          map[string]any{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+				"to":            map[string]any{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+				"paymentMethod": map[string]any{"type": "string", "maxLength": 64},
+				"search":        map[string]any{"type": "string", "maxLength": 200},
+			}),
+			Execute: s.assistantListTransactions,
+		},
+		{
+			Name: "transactions_totals_v1", Title: "Transaction totals",
+			Description: "Calculate authorized workspace transaction totals for this month, last month, or a custom date range.",
+			Permission:  identity.Permission("transaction_totals:read"), Risk: workspacetools.RiskRead,
+			Schema: workspacetools.ObjectSchema(map[string]any{
+				"period": map[string]any{"type": "string", "enum": []any{"this_month", "last_month", "custom"}},
+				"start":  map[string]any{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+				"end":    map[string]any{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+			}),
+			Execute: s.assistantTotals,
+		},
+		{
+			Name: "transactions_methods_v1", Title: "List payment methods",
+			Description: "List the workspace's authorized payment methods and their enabled state.",
+			Permission:  identity.Permission("payment_methods:read"), Risk: workspacetools.RiskRead,
+			Schema:  workspacetools.ObjectSchema(nil),
+			Execute: s.assistantMethods,
+		},
+		{
+			Name: "transactions_categories_v1", Title: "List expense categories",
+			Description: "List the workspace's authorized expense categories and their archived state.",
+			Permission:  identity.Permission("expense_categories:read"), Risk: workspacetools.RiskRead,
+			Schema:  workspacetools.ObjectSchema(nil),
+			Execute: s.assistantCategories,
+		},
+	}
+}
+
+func (s *Service) assistantListTransactions(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
+	var args struct {
+		Page          int    `json:"page"`
+		Limit         int    `json:"limit"`
+		ClientID      string `json:"clientId"`
+		CategoryID    string `json:"categoryId"`
+		Direction     string `json:"direction"`
+		From          string `json:"from"`
+		To            string `json:"to"`
+		PaymentMethod string `json:"paymentMethod"`
+		Search        string `json:"search"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+	}
+	page, limit := args.Page, args.Limit
+	if page == 0 {
+		page = 1
+	}
+	if limit == 0 {
+		limit = 20
+	}
+	var categoryID CategoryID
+	if strings.TrimSpace(args.CategoryID) != "" {
+		parsed, err := ParseCategoryID(args.CategoryID)
+		if err != nil {
+			return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+		}
+		categoryID = parsed
+	}
+	entries, total, err := s.ListPage(ctx, actor, workspaceID, ListFilter{
+		Page: page, Limit: limit,
+		ClientID:      clients.ParseClientIDOrZero(args.ClientID),
+		CategoryID:    categoryID,
+		Direction:     args.Direction,
+		From:          args.From,
+		To:            args.To,
+		PaymentMethod: args.PaymentMethod,
+		Search:        strings.TrimSpace(args.Search),
+	})
+	if err != nil {
+		return workspacetools.Result{}, assistantToolError(err)
+	}
+	return workspacetools.Result{
+		Output:  map[string]any{"entries": entries, "total": total, "page": page},
+		Summary: fmt.Sprintf("Listed %d of %d transaction entr(y/ies).", len(entries), total),
+	}, nil
+}
+
+func (s *Service) assistantTotals(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
+	var args struct {
+		Period string `json:"period"`
+		Start  string `json:"start"`
+		End    string `json:"end"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+	}
+	totals, err := s.Totals(ctx, actor, workspaceID, args.Period, args.Start, args.End)
+	if err != nil {
+		return workspacetools.Result{}, assistantToolError(err)
+	}
+	return workspacetools.Result{
+		Output:  totals,
+		Summary: fmt.Sprintf("Calculated totals for %d curr(ency/ies).", len(totals.Currencies)),
+	}, nil
+}
+
+func (s *Service) assistantMethods(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, _ json.RawMessage) (workspacetools.Result, error) {
+	methods, err := s.ListMethods(ctx, actor, workspaceID)
+	if err != nil {
+		return workspacetools.Result{}, assistantToolError(err)
+	}
+	return workspacetools.Result{
+		Output:  map[string]any{"methods": methods},
+		Summary: fmt.Sprintf("Listed %d payment method(s).", len(methods)),
+	}, nil
+}
+
+func (s *Service) assistantCategories(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, _ json.RawMessage) (workspacetools.Result, error) {
+	categories, err := s.Categories(ctx, actor, workspaceID)
+	if err != nil {
+		return workspacetools.Result{}, assistantToolError(err)
+	}
+	return workspacetools.Result{
+		Output:  map[string]any{"categories": categories},
+		Summary: fmt.Sprintf("Listed %d expense categor(y/ies).", len(categories)),
+	}, nil
+}
+
+func assistantToolError(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, identity.ErrForbidden):
+		return identity.ErrForbidden
+	case errors.Is(err, ErrInvalidInput):
+		return fmt.Errorf("%w: %v", workspacetools.ErrInvalidArguments, err)
+	default:
+		return err
+	}
+}

@@ -16606,6 +16606,128 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/ai/skills": {
+      "get": {
+        "operationId": "getWorkspaceAISkills",
+        "description": "Owner-only platform-maintained skill catalog with names, purposes, enabled state, and revision; exposes no conversation content",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-only skill settings with names, purposes, enabled state, and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISkills"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWorkspaceAISkills",
+        "description": "Explicit owner save of platform-maintained skill enablement with a revision check; skills provide guidance only and cannot grant authority",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceAISkillsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved owner skill settings; changes apply to future assistant calls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISkills"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/assistant": {
       "get": {
         "operationId": "getAssistantContext",
@@ -17113,6 +17235,71 @@
             "$ref": "#/components/responses/Problem"
           },
           "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/tools/{callId}": {
+      "get": {
+        "operationId": "getAssistantToolDetail",
+        "description": "Authorized on-demand arguments and result details for one tool call in the caller's private conversation; rechecks current author access and tool permission and never returns credentials",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized tool call details with redacted credential-like keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantToolDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
             "$ref": "#/components/responses/Problem"
           },
           "500": {
@@ -19441,6 +19628,101 @@
           },
           "confirmed": {
             "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAISkill": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "purpose",
+          "enabled"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAISkills": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "canManage",
+          "revision",
+          "skills"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAISkill"
+            }
+          }
+        }
+      },
+      "UpdateWorkspaceAISkillsRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "skills"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "enabled"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                }
+              }
+            }
           }
         }
       },
@@ -28993,12 +29275,116 @@
           }
         }
       },
+      "AssistantToolCall": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "callId",
+          "toolName",
+          "title",
+          "status",
+          "summary",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "callId": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "failed",
+              "unknown"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantToolDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "callId",
+          "toolName",
+          "title",
+          "status",
+          "summary",
+          "arguments",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "callId": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "failed",
+              "unknown"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "arguments": {
+            "type": "object"
+          },
+          "detail": {
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string"
+          }
+        }
+      },
       "AssistantConversationView": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "conversation",
           "messages",
+          "toolCalls",
           "lastEventId",
           "stopDoesNotUndo"
         ],
@@ -29010,6 +29396,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AssistantMessage"
+            }
+          },
+          "toolCalls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantToolCall"
             }
           },
           "run": {

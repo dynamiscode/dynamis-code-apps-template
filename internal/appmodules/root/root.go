@@ -87,6 +87,8 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	if err != nil {
 		return fmt.Errorf("compose AI: %w", err)
 	}
+	aiServices.Assistant.RegisterTools(clientServices.Clients.AssistantTools()...)
+	aiServices.Assistant.RegisterTools(transactionServices.Transactions.AssistantTools()...)
 	agentServices, err := agent.Compose(shared, coreServices, cfg.AgentConfig)
 	if err != nil {
 		return err

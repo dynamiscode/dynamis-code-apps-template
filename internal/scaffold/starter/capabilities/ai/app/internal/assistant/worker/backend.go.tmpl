@@ -22,6 +22,27 @@ type ConversationContext struct {
 	Model    string
 	Messages []provider.Message
 	Mode     string
+	Policy   string
+	Guidance []string
+	Tools    []provider.ToolDef
+}
+
+// ToolCallState is the safe, serializable result of beginning or executing one
+// tool call. It never carries provider credentials or delegated secrets.
+type ToolCallState struct {
+	CallID    string          `json:"callId"`
+	ToolName  string          `json:"toolName"`
+	Status    string          `json:"status"`
+	Summary   string          `json:"summary"`
+	ErrorCode string          `json:"errorCode,omitempty"`
+	Output    json.RawMessage `json:"output,omitempty"`
+}
+
+// ToolBackend is the optional tool extension implemented by HTTPBackend. It
+// stays separate from Backend so simple test backends without tools still work.
+type ToolBackend interface {
+	BeginTool(ctx context.Context, ref RunRef, delegation string, call provider.ToolCall) (ToolCallState, error)
+	ExecuteTool(ctx context.Context, ref RunRef, delegation, callID string) (ToolCallState, error)
 }
 
 type ProviderConfig struct {
