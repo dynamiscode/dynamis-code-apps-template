@@ -672,13 +672,17 @@ function WorkspaceMembersPage() {
             <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['limit', search.limit], ['all', '1']]} />
             {filterFields.map((field, index) => (
               <FilterCondition key={field} field={
-                <label className="flex flex-col gap-1">{locale === 'es' ? 'Campo' : 'Field'}
-                  <select className="min-h-11 rounded border border-input bg-background px-2" value={field} onChange={(event) => {
-                    const next = (['email', 'role'] as const).find((item) => item === event.target.value)
-                    if (next) setFilterFields(filterFields.map((item, i) => i === index ? next : item))
-                  }}>
-                    {(['email', 'role'] as const).map((item) => <option key={item} value={item} disabled={item !== field && filterFields.includes(item)}>{item === 'email' ? labels.email : labels.role}</option>)}
-                  </select>
+                <label htmlFor={`member-filter-field-${index}`} className="flex flex-col gap-1">{locale === 'es' ? 'Campo' : 'Field'}
+                  <Select
+                    id={`member-filter-field-${index}`}
+                    className="min-h-11"
+                    value={field}
+                    onValueChange={(next) => {
+                      const selected = (['email', 'role'] as const).find((item) => item === next)
+                      if (selected) setFilterFields(filterFields.map((item, i) => i === index ? selected : item))
+                    }}
+                    items={(['email', 'role'] as const).map((item) => ({ value: item, label: item === 'email' ? labels.email : labels.role, disabled: item !== field && filterFields.includes(item) }))}
+                  />
                 </label>
                 } operator={<span className="min-h-11 content-center">{field === 'email' ? (locale === 'es' ? 'contiene' : 'contains') : (locale === 'es' ? 'es' : 'is')}</span>} value={
                 <label className="flex flex-col gap-1">{locale === 'es' ? 'Valor' : 'Value'}

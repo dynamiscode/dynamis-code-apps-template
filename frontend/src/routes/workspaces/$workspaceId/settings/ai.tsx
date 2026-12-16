@@ -2,7 +2,8 @@ import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Dialog } from '../../../../components/ui/dialog'
-import { FIELD_CLASS, NativeSelectField, PasswordField, busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { Select } from '../../../../components/ui/select'
+import { FIELD_CLASS, SelectField, PasswordField, busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
@@ -932,9 +933,16 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                 <p className="mt-1 max-w-xl text-sm opacity-80">{saved.apiKeySet ? labels.apiKeySaved : labels.apiKeyNotSaved}</p>
                 <form.AppField name="provider">
                   {() => (
-                    <NativeSelectField id="ai-provider" name="provider" label={labels.provider} help={labels.providerHelp} helpId="ai-provider-help" error={fieldError('provider')} className={FIELD_CLASS}>
-                      <option value="openai">{labels.providerOpenAI}</option>
-                    </NativeSelectField>
+                    <SelectField
+                      id="ai-provider"
+                      name="provider"
+                      label={labels.provider}
+                      help={labels.providerHelp}
+                      helpId="ai-provider-help"
+                      error={fieldError('provider')}
+                      className={FIELD_CLASS}
+                      items={[{ value: 'openai', label: labels.providerOpenAI }]}
+                    />
                   )}
                 </form.AppField>
                 <form.AppField name="apiKey">
@@ -1045,10 +1053,19 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                 {modelError ? <p role="alert" className="mt-2 text-sm text-destructive">{modelError}</p> : null}
                 <form.AppField name="model">
                   {() => (
-                    <NativeSelectField id="ai-model" name="model" label={labels.defaultModel} help={labels.defaultModelHelp} helpId="ai-model-help" error={fieldError('model')} className={FIELD_CLASS}>
-                      <option value="">{labels.selectDefaultModel}</option>
-                      {models.map((option) => <option key={option.model} value={option.model}>{option.model}</option>)}
-                    </NativeSelectField>
+                    <SelectField
+                      id="ai-model"
+                      name="model"
+                      label={labels.defaultModel}
+                      help={labels.defaultModelHelp}
+                      helpId="ai-model-help"
+                      error={fieldError('model')}
+                      className={FIELD_CLASS}
+                      items={[
+                        { value: '', label: labels.selectDefaultModel },
+                        ...models.map((option) => ({ value: option.model, label: option.model })),
+                      ]}
+                    />
                   )}
                 </form.AppField>
                 {fieldErrors.models ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.models}</p> : null}
@@ -1873,33 +1890,31 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1">
           <label htmlFor="ai-exception-grant-member" className="block text-sm font-medium">{labels.exceptionsMember}</label>
-          <select
+          <Select
             id="ai-exception-grant-member"
             value={selectedMember}
             disabled={busy || saved.members.length === 0}
-            onChange={(event) => setSelectedMember(event.target.value)}
-            className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
-          >
-            <option value="">{saved.members.length === 0 ? labels.exceptionsMembersEmpty : labels.exceptionsSelectMember}</option>
-            {saved.members.map((member) => (
-              <option key={member.userId} value={String(member.userId)}>{member.displayName || member.email} ({member.email})</option>
-            ))}
-          </select>
+            onValueChange={(next) => setSelectedMember(typeof next === 'string' ? next : '')}
+            className="mt-1 min-h-11 w-full"
+            items={[
+              { value: '', label: saved.members.length === 0 ? labels.exceptionsMembersEmpty : labels.exceptionsSelectMember },
+              ...saved.members.map((member) => ({ value: String(member.userId), label: `${member.displayName || member.email} (${member.email})` })),
+            ]}
+          />
         </div>
         <div className="min-w-0 flex-1">
           <label htmlFor="ai-exception-grant-action" className="block text-sm font-medium">{labels.exceptionsAction}</label>
-          <select
+          <Select
             id="ai-exception-grant-action"
             value={selectedAction}
             disabled={busy || availableGrantActions.length === 0}
-            onChange={(event) => setSelectedAction(event.target.value)}
-            className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
-          >
-            <option value="">{availableGrantActions.length === 0 ? labels.exceptionsChooseActionFirst : labels.exceptionsSelectAction}</option>
-            {availableGrantActions.map((action) => (
-              <option key={action.action} value={action.action}>{action.title}</option>
-            ))}
-          </select>
+            onValueChange={(next) => setSelectedAction(typeof next === 'string' ? next : '')}
+            className="mt-1 min-h-11 w-full"
+            items={[
+              { value: '', label: availableGrantActions.length === 0 ? labels.exceptionsChooseActionFirst : labels.exceptionsSelectAction },
+              ...availableGrantActions.map((action) => ({ value: action.action, label: action.title })),
+            ]}
+          />
         </div>
         <Button type="button" variant="outline" className="min-h-11" disabled={busy || availableGrantActions.length === 0 || !selectedMember} onClick={addGrant}>
           {labels.exceptionsAddGrant}

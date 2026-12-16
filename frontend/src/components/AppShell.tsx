@@ -557,7 +557,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         </div>
       </header>
 
-      <div className="flex items-start">
+      <div className={cn('flex items-start', current && features.has('ai') && assistantState.open && 'lg:mr-96')}>
         <aside
           id="app-sidebar"
           className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-64 max-w-[85vw] overflow-y-auto bg-background pt-14 shadow-lg lg:sticky lg:top-(--topbar-h) lg:pt-3 lg:z-0 lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:shadow-none')}

@@ -10,6 +10,7 @@ import { Button, buttonVariants } from '../../../components/ui/button'
 import { Dialog } from '../../../components/ui/dialog'
 import { Input } from '../../../components/ui/input'
 import { Menu } from '../../../components/ui/menu'
+import { Select } from '../../../components/ui/select'
 import { PageHeader } from '../../../components/PageHeader'
 import { EmptyState } from '../../../lib/empty-state'
 import {
@@ -261,6 +262,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   const renameErrorRef = useRef<HTMLDivElement>(null)
   const deleteErrorRef = useRef<HTMLDivElement>(null)
   const statusRef = useRef<HTMLDivElement>(null)
+  const limitFormRef = useRef<HTMLFormElement>(null)
   const renameConversationFn = useServerFn(renameAssistantConversation)
   const deleteConversationFn = useServerFn(deleteAssistantConversation)
 
@@ -622,19 +624,17 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
               navLabel={labels.title}
               navClassName="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3"
             >
-              <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
+              <form ref={limitFormRef} method="get" action={pagePath} className="ml-auto flex items-end gap-2">
                 <div>
                   <label htmlFor="conversation-limit" className="block text-sm font-medium">{labels.pageSize}</label>
-                  <select
+                  <Select
                     id="conversation-limit"
                     name="limit"
                     defaultValue={String(limit)}
-                    className={cn('mt-1 min-h-11 rounded-md border border-input bg-background px-2 py-1 text-sm', focusRingClass)}
-                  >
-                    {[10, 20, 50, 100].map((size) => (
-                      <option key={size} value={String(size)}>{size}</option>
-                    ))}
-                  </select>
+                    className="mt-1 min-h-11 w-auto"
+                    items={[10, 20, 50, 100].map((size) => ({ value: String(size), label: String(size) }))}
+                    onValueChange={() => { window.setTimeout(() => limitFormRef.current?.requestSubmit(), 0) }}
+                  />
                 </div>
                 <HiddenInputs fields={[['q', search.q]]} />
                 <button type="submit" className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11')}>{labels.apply}</button>

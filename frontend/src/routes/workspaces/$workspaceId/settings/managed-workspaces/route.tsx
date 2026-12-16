@@ -4,6 +4,7 @@ import { parseRouteId } from '../../../../../lib/route-id'
 import { createLabels, useLabels } from '../../../../../lib/locale'
 import { cn } from '../../../../../lib/utils'
 import { managedWorkspacesOptions } from '../../../../../server/managed-workspaces'
+import { Select } from '../../../../../components/ui/select'
 
 const LABELS = createLabels({
   back: 'Back to managed workspaces',
@@ -106,17 +107,18 @@ function ManagedWorkspacesLayout() {
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="managed-target-select" className="text-sm font-semibold">{labels.targetLabel}</label>
             {targets.length > 0 ? (
-              <select
+              <Select
                 id="managed-target-select"
-                className="max-w-full rounded-md border border-border bg-background px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="max-w-full"
                 value={targetId}
-                onChange={(event) => switchTarget(event.currentTarget.value)}
-              >
-                {targets.map((workspace) => (
-                  <option key={workspace.id} value={String(workspace.id)}>{workspace.name}</option>
-                ))}
-                {!currentTarget ? <option value={targetId}>{`#${targetId}`}</option> : null}
-              </select>
+                onValueChange={(next) => {
+                  if (typeof next === 'string' && next) switchTarget(next)
+                }}
+                items={[
+                  ...targets.map((workspace) => ({ value: String(workspace.id), label: workspace.name })),
+                  ...(!currentTarget ? [{ value: targetId, label: `#${targetId}` }] : []),
+                ]}
+              />
             ) : (
               <span className="text-sm">{currentTarget?.name ?? `#${targetId}`}</span>
             )}

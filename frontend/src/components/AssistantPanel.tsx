@@ -4,6 +4,7 @@ import { useServerFn } from '@tanstack/react-start'
 import { Button, buttonVariants } from './ui/button'
 import { Alert } from './ui/alert'
 import { Dialog } from './ui/dialog'
+import { Select } from './ui/select'
 import { createLabels, useLabels } from '../lib/locale'
 import { cn } from '../lib/utils'
 import { focusRingClass } from './ui/class-names'
@@ -1123,26 +1124,29 @@ export function AssistantPanel({
         }
       }}
       className={cn(
-        'fixed inset-0 z-50 flex flex-col bg-background text-foreground outline-none',
-        'lg:static lg:z-20 lg:max-h-dvh lg:w-96 lg:shrink-0 lg:self-start lg:border-l lg:border-border',
+        'fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-foreground outline-none',
+        'lg:left-auto lg:top-(--topbar-h) lg:right-0 lg:bottom-0 lg:z-20 lg:w-96 lg:border-l lg:border-border',
       )}
     >
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <h2 className="mr-auto text-base font-semibold">{labels.title}</h2>
         <div className="flex min-w-0 items-center gap-2">
           <label htmlFor="assistant-mode-select" className="text-xs font-medium">{labels.mode}</label>
-          <select
+          <Select
             id="assistant-mode-select"
             value={effectiveMode}
             disabled={!context?.canUse || modeBusy || busy !== null || active}
             aria-describedby="assistant-mode-help"
-            onChange={(event) => void onModeSelect(event.target.value as 'require_approval' | 'auto' | 'unrestricted')}
-            className={cn('min-h-11 min-w-0 max-w-56 rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none', focusRingClass)}
-          >
-            <option value="require_approval">{labels.modeRequireApproval}</option>
-            <option value="auto" disabled={!autoAllowed}>{labels.modeAuto}</option>
-            <option value="unrestricted" disabled={!unrestrictedAllowed || !view || !conversationId}>{labels.modeUnrestricted}</option>
-          </select>
+            onValueChange={(next) => {
+              if (typeof next === 'string') void onModeSelect(next as 'require_approval' | 'auto' | 'unrestricted')
+            }}
+            items={[
+              { value: 'require_approval', label: labels.modeRequireApproval },
+              { value: 'auto', label: labels.modeAuto, disabled: !autoAllowed },
+              { value: 'unrestricted', label: labels.modeUnrestricted, disabled: !unrestrictedAllowed || !view || !conversationId },
+            ]}
+            className="min-h-11 min-w-0 w-auto max-w-56 text-sm"
+          />
         </div>
         <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={onClose} aria-label={labels.closeAssistant}>
           {labels.close}
@@ -1168,34 +1172,36 @@ export function AssistantPanel({
         <div className="flex flex-wrap items-end gap-3 border-b border-border px-3 py-2 text-sm">
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor="assistant-model-select" className="text-xs font-medium">{labels.model}</label>
-            <select
+            <Select
               id="assistant-model-select"
               value={selectValue}
               disabled={selectionBusy || busy !== null || active}
-              onChange={(event) => onModelSelect(event.target.value)}
-              className={cn('min-h-11 min-w-0 max-w-52 rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none', focusRingClass)}
-            >
-              <option value="">{labels.selectModel}</option>
-              {allowedModels.map((option) => (
-                <option key={option.model} value={option.model}>{option.model}</option>
-              ))}
-            </select>
+              onValueChange={(next) => {
+                if (typeof next === 'string') onModelSelect(next)
+              }}
+              items={[
+                { value: '', label: labels.selectModel },
+                ...allowedModels.map((option) => ({ value: option.model, label: option.model })),
+              ]}
+              className="min-h-11 min-w-0 w-auto max-w-52 text-sm"
+            />
           </div>
           {selectedOption && selectedLevels.length > 0 ? (
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor="assistant-reasoning-select" className="text-xs font-medium">{labels.reasoning}</label>
-              <select
+              <Select
                 id="assistant-reasoning-select"
                 value={selectedLevels.includes(selectionReasoning) ? selectionReasoning : ''}
                 disabled={selectionBusy || busy !== null || active}
-              onChange={(event) => onReasoningSelect(event.target.value)}
-              className={cn('min-h-11 min-w-0 max-w-56 rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none', focusRingClass)}
-              >
-                <option value="">{labels.selectReasoning}</option>
-                {selectedLevels.map((level) => (
-                  <option key={level} value={level}>{reasoningLabel(level)}</option>
-                ))}
-              </select>
+                onValueChange={(next) => {
+                  if (typeof next === 'string') onReasoningSelect(next)
+                }}
+                items={[
+                  { value: '', label: labels.selectReasoning },
+                  ...selectedLevels.map((level) => ({ value: level, label: reasoningLabel(level) })),
+                ]}
+                className="min-h-11 min-w-0 w-auto max-w-56 text-sm"
+              />
             </div>
           ) : selectedOption ? (
             <span className="pb-2 text-xs text-muted-foreground">{labels.standardReasoning}</span>

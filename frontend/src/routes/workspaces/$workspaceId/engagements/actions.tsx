@@ -2,6 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../../components/FilterCondition'
 import { Combobox } from '../../../../components/ui/combobox'
+import { Select } from '../../../../components/ui/select'
 import { Panel } from '../../../../components/ui/panel'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -335,11 +336,18 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           <FilterCondition
             field={<div><span className="block font-medium">{labels.field}</span><span className="flex min-h-11 items-center">{labels.actionStatus}</span></div>}
             operator={<div><span className="block font-medium">{labels.operator}</span><span className="flex min-h-11 items-center">{labels.is}</span></div>}
-            value={<label className="min-w-0 font-medium">{labels.value}
-              <select name="filter" aria-label={`${labels.actionStatus}: ${labels.value}`} value={filterDraft} onChange={(event) => setFilterDraft(FILTERS.find((f) => f === event.target.value) ?? '')} className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3">
-                {FILTERS.map((f) => <option key={f || 'urgent'} value={f}>{labels[FILTER_LABEL[f]]}</option>)}
-              </select>
-            </label>}
+            value={<div className="min-w-0 font-medium">
+              <label htmlFor="engagement-actions-filter" className="block">{labels.value}</label>
+              <Select
+                id="engagement-actions-filter"
+                name="filter"
+                aria-label={`${labels.actionStatus}: ${labels.value}`}
+                value={filterDraft}
+                onValueChange={(next) => setFilterDraft(FILTERS.find((f) => f === next) ?? '')}
+                className="mt-1 min-h-11 w-full"
+                items={FILTERS.map((f) => ({ value: f, label: labels[FILTER_LABEL[f]] }))}
+              />
+            </div>}
           />
           <FilterCondition
             field={<div><span className="block font-medium">{labels.field}</span><span className="flex min-h-11 items-center">{labels.owner}</span></div>}

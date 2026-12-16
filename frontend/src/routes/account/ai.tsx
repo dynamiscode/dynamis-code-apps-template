@@ -3,6 +3,7 @@ import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
+import { Select } from '../../components/ui/select'
 import { PageHeader } from '../../components/PageHeader'
 import { panelVariants } from '../../components/ui/panel'
 import { AI_REASONING_LEVELS } from '../../lib/ai-settings'
@@ -84,16 +85,17 @@ function AccountAIPreferencesPage() {
           <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-prefs-workspace-heading">
             <div className="max-w-md">
               <label htmlFor="ai-prefs-workspace" className="block font-medium">{labels.workspace}</label>
-              <select
+              <Select
                 id="ai-prefs-workspace"
                 value={workspaceId === null ? '' : String(workspaceId)}
-                onChange={(event) => setWorkspaceId(Number(event.target.value))}
-                className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
-              >
-                {workspaces.map((workspace) => (
-                  <option key={workspace.id} value={String(workspace.id)}>{workspace.name}</option>
-                ))}
-              </select>
+                onValueChange={(next) => {
+                  if (typeof next !== 'string') return
+                  const id = Number(next)
+                  if (Number.isInteger(id) && id > 0) setWorkspaceId(id)
+                }}
+                className="mt-1 min-h-11 w-full"
+                items={workspaces.map((workspace) => ({ value: String(workspace.id), label: workspace.name }))}
+              />
             </div>
           </section>
           {workspaceId !== null ? <AIPreferencesEditor workspaceId={workspaceId} workspaceName={workspaces.find((workspace) => workspace.id === workspaceId)?.name ?? ''} /> : null}
@@ -241,33 +243,34 @@ function AIPreferencesEditor({ workspaceId, workspaceName }: { workspaceId: numb
         >
           <div>
             <label htmlFor="ai-pref-model" className="block font-medium">{labels.model}</label>
-            <select
+            <Select
               id="ai-pref-model"
               value={selectedModel}
-              onChange={(event) => onModelChange(event.target.value)}
+              onValueChange={(next) => {
+                if (typeof next === 'string') onModelChange(next)
+              }}
               aria-describedby="ai-pref-workspace-help"
-              className="mt-1 min-h-11 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
-            >
-              <option value="">{labels.selectModel}</option>
-              {approvedModels.map((option) => (
-                <option key={option.model} value={option.model}>{option.model}</option>
-              ))}
-            </select>
+              className="mt-1 min-h-11 w-full max-w-md"
+              items={[
+                { value: '', label: labels.selectModel },
+                ...approvedModels.map((option) => ({ value: option.model, label: option.model })),
+              ]}
+            />
             <p id="ai-pref-workspace-help" className="mt-1 text-sm opacity-80">{labels.workspaceHelp}</p>
           </div>
           {selectedModel && reasoningLevels.length > 0 ? (
             <div>
               <label htmlFor="ai-pref-reasoning" className="block font-medium">{labels.reasoning}</label>
-              <select
+              <Select
                 id="ai-pref-reasoning"
                 value={selectedReasoning}
-                onChange={(event) => setSelectedReasoning(event.target.value)}
-                className="mt-1 min-h-11 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
-              >
-                {AI_REASONING_LEVELS.filter((level) => reasoningLevels.includes(level)).map((level) => (
-                  <option key={level} value={level}>{level === 'low' ? labels.reasoningLow : level === 'medium' ? labels.reasoningMedium : labels.reasoningHigh}</option>
-                ))}
-              </select>
+                onValueChange={(next) => setSelectedReasoning(typeof next === 'string' ? next : '')}
+                className="mt-1 min-h-11 w-full max-w-md"
+                items={AI_REASONING_LEVELS.filter((level) => reasoningLevels.includes(level)).map((level) => ({
+                  value: level,
+                  label: level === 'low' ? labels.reasoningLow : level === 'medium' ? labels.reasoningMedium : labels.reasoningHigh,
+                }))}
+              />
             </div>
           ) : selectedModel ? (
             <p className="text-sm opacity-80">{labels.standardReasoning}</p>
