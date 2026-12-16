@@ -1,4 +1,4 @@
-import type { Problem } from './private-ui-types'
+import type { MutationOutcome, Problem } from './private-ui-types'
 
 const env = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env
 const baseURL = env?.GO_UI_API_URL
@@ -157,6 +157,38 @@ export async function readProblem(response: Response): Promise<Problem | undefin
   return (await response.json()) as Problem
 }
 
+// Advisory peek (FORM-08): network/parse failures and non-OK responses
+// degrade to available so the client never blocks on a peek failure;
+// submit-time validation stays authoritative. Config errors (missing
+// credential/origin/session setup) rethrow so deployment mistakes surface
+// instead of silently degrading. The 401 hook is a callback: importing
+// clearSessionCookies here would cycle via session.ts.
+export async function peekAvailable(
+  fetchResponse: () => Promise<Response>,
+  onUnauthorized?: () => void,
+): Promise<{ available: boolean }> {
+  try {
+    const response = await fetchResponse()
+    if (response.status === 401) onUnauthorized?.()
+    if (!response.ok) return { available: true }
+    const result = (await response.json().catch(() => null)) as { available?: boolean } | null
+    return { available: result?.available !== false }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (/credential|origin|PRIVATE_UI|session|configuration/i.test(message)) throw error
+    return { available: true }
+  }
+}
+
+// 401-clear (DC-V15): runs the clear callback on a 401 response and
+// reports whether it fired, so callers can branch on it. Callback
+// (not a direct clearSessionCookies import), as in peekAvailable above.
+export function clearSessionOn401(response: { status: number } | null | undefined, clear: () => void): boolean {
+  if (response?.status !== 401) return false
+  clear()
+  return true
+}
+
 // Session+CSRF cookie-pair planting (DC-V18): the exact options every
 // sign-in completion site used — path '/', secure per PUBLIC_ORIGIN
 // scheme, httpOnly, sameSite lax, expiring at the Go-issued expiry.
@@ -197,4 +229,223 @@ export function plantSessionCookies(ctx: PlantSessionCookieSetter | Headers, inp
   }
   if (!input.csrfOnly && input.sessionSecret) plant(sessionCookieName, input.sessionSecret)
   if (input.csrfSecret) plant(csrfCookieName, input.csrfSecret)
+}
+
+// GET loader skeleton (DC-V2): 401 clears via callback and reports
+// signed-out; per-endpoint denied statuses (and files' 404 -> not-found)
+// map to bare discriminants; any other non-OK throws problem detail.
+// The opt-in mapStatus covers endpoints whose non-OK mapping diverges
+// (404 -> unavailable, 400 -> invalid, 409/code variants): it runs for
+// non-OK responses after the 401 branch, receives the parsed problem,
+// and returns its discriminant (bare string, or a status object when
+// the variant carries extra fields) or null to fall through to the
+// default denied/not-found table and then the problem-detail throw.
+// parseError (3rd mapper arg) lets a mapper rethrow on malformed
+// bodies only for the statuses whose discriminant derives from
+// problem.code; status-only statuses still map with
+// problem=undefined.
+export type PrivateLoadResult<T, M extends boolean = false, X extends { status: string } = never> =
+  | { status: 'ok'; data: T }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | (M extends true ? { status: 'not-found' } : never)
+  | X
+
+// X is explicit at call sites: TS does not infer it from the callback return.
+export type PrivateStatusMapper<X extends { status: string }> = (
+  status: number,
+  problem: Problem | undefined,
+  parseError: unknown,
+) => X | X['status'] | null
+
+export async function loadPrivateGet<T, M extends boolean = false, X extends { status: string } = never>(
+  fetchResponse: () => Promise<Response>,
+  options: {
+    onUnauthorized: () => void
+    deniedStatuses?: readonly number[]
+    mapNotFound?: M
+    mapStatus?: PrivateStatusMapper<X>
+    errorMessage: string
+  },
+): Promise<PrivateLoadResult<T, M, X>> {
+  const response = await fetchResponse()
+  if (response.status === 401) {
+    options.onUnauthorized()
+    return { status: 'signed-out' }
+  }
+  if (!response.ok && options.mapStatus) {
+    // Guarded so a mapped status still maps when the problem body is
+    // malformed (status-only maps never read it before); an unmapped
+    // fallthrough rethrows the parse error, as the throw branch did.
+    let problem: Problem | undefined
+    let parseError: unknown
+    try {
+      problem = await readProblem(response)
+    } catch (error) {
+      parseError = error
+    }
+    const mapped = options.mapStatus(response.status, problem, parseError)
+    if (mapped !== null) {
+      return (typeof mapped === 'string' ? { status: mapped } : mapped) as PrivateLoadResult<T, M, X>
+    }
+    if (options.deniedStatuses?.includes(response.status)) return { status: 'denied' }
+    if (options.mapNotFound && response.status === 404)
+      return { status: 'not-found' } as PrivateLoadResult<T, M, X>
+    if (parseError !== undefined) throw parseError
+    throw new Error(problem?.detail ?? options.errorMessage)
+  }
+  if (options.deniedStatuses?.includes(response.status)) return { status: 'denied' }
+  if (options.mapNotFound && response.status === 404) return { status: 'not-found' } as PrivateLoadResult<T, M, X>
+  if (!response.ok) {
+    const problem = await readProblem(response)
+    throw new Error(problem?.detail ?? options.errorMessage)
+  }
+  return { status: 'ok', data: (await response.json()) as T }
+}
+
+// POST mutation outcome (DC-V3): 401 clears via callback but still returns
+// the outcome; non-OK returns the problem, OK returns the JSON result.
+export type PrivateMutationOutcome<T> = MutationOutcome<T>
+
+export async function privateMutation<T>(
+  fetchResponse: () => Promise<Response>,
+  options: { onUnauthorized: () => void },
+): Promise<PrivateMutationOutcome<T>> {
+  const response = await fetchResponse()
+  if (response.status === 401) options.onUnauthorized()
+  if (!response.ok)
+    return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
+  return { status: response.status, result: (await response.json()) as T, problem: null }
+}
+
+// Token peek (DC-V7): unauthenticated POST check for credential-token
+// pages. The token travels only in the JSON body; origin falls back to
+// the configured public origin because the document request running the
+// loader may carry no Origin. Pure reads only (SELECT in Go): side-
+// effecting continuations keep their own fetch. Non-OK throws the
+// problem detail; OK returns the raw status JSON unchanged.
+export async function loadTokenPeek<T>(input: {
+  path: string
+  token: string
+  origin?: string
+  requestId?: string
+  optionalSession?: string
+  errorMessage: string
+}): Promise<T> {
+  const response = await privateUIFetch({
+    path: input.path,
+    method: 'POST',
+    unauthenticated: true,
+    optionalSession: input.optionalSession,
+    origin: input.origin ?? publicOrigin,
+    requestId: input.requestId,
+    body: JSON.stringify({ token: input.token }),
+  })
+  if (!response.ok) {
+    const problem = await readProblem(response)
+    throw new Error(problem?.detail ?? input.errorMessage)
+  }
+  return (await response.json()) as T
+}
+
+// Endpoint adapters (DC-V4): context-carrying wrappers around privateUIFetch
+// + loadPrivateGet/privateMutation. The sessionMiddleware context, a
+// raw-cookie context, and native-handler locals all share this shape, so
+// callers build it once and name only path/method/csrf/body per endpoint.
+// Bodies are JSON values (objects/arrays stringified here, strings passed
+// through); raw/multipart bodies keep using privateUIFetch directly.
+export type PrivateUIContext = {
+  session: string | undefined
+  origin: string | undefined
+  requestId: string | undefined
+}
+
+// JSON values: the typed branches exclude null, FormData, URLSearchParams
+// and Blob, which would otherwise silently stringify to "{}"/"null".
+// The trailing `object` branch exists only for legacy callers typed as
+// bare `object`/`Record<string, unknown>`; fetchAuthed rejects those
+// class bodies (and null) at runtime. Raw/multipart bodies keep using
+// privateUIFetch directly.
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue | undefined }
+
+export type AuthedFetchInput = {
+  path: string
+  method: PrivateUIRequest['method']
+  csrf?: string
+  body?: string | { [key: string]: JsonValue | undefined } | JsonValue[] | Record<string, unknown> | object
+  signal?: AbortSignal
+}
+
+export function fetchAuthed(context: PrivateUIContext, input: AuthedFetchInput): Promise<Response> {
+  if (input.body !== undefined && typeof input.body === 'object') {
+    if (
+      input.body === null ||
+      (typeof FormData !== 'undefined' && input.body instanceof FormData) ||
+      (typeof Blob !== 'undefined' && input.body instanceof Blob) ||
+      input.body instanceof URLSearchParams
+    ) {
+      throw new TypeError('fetchAuthed body must be a JSON value, not null/FormData/URLSearchParams/Blob')
+    }
+  }
+  return privateUIFetch({
+    path: input.path,
+    method: input.method,
+    session: context.session,
+    origin: context.origin,
+    requestId: context.requestId,
+    csrf: input.csrf,
+    signal: input.signal,
+    body:
+      input.body === undefined || typeof input.body === 'string'
+        ? input.body
+        : JSON.stringify(input.body),
+  })
+}
+
+export async function loadAuthedGet<T, M extends boolean = false, X extends { status: string } = never>(
+  context: PrivateUIContext,
+  input: {
+    path: string
+    deniedStatuses?: readonly number[]
+    mapNotFound?: M
+    mapStatus?: PrivateStatusMapper<X>
+    errorMessage: string
+  },
+  options: { onUnauthorized: () => void },
+): Promise<PrivateLoadResult<T, M, X>> {
+  return loadPrivateGet<T, M, X>(() => fetchAuthed(context, { path: input.path, method: 'GET' }), {
+    onUnauthorized: options.onUnauthorized,
+    deniedStatuses: input.deniedStatuses,
+    mapNotFound: input.mapNotFound,
+    mapStatus: input.mapStatus,
+    errorMessage: input.errorMessage,
+  })
+}
+
+export async function mutateAuthed<T>(
+  context: PrivateUIContext,
+  input: {
+    path: string
+    method?: Exclude<PrivateUIRequest['method'], 'GET'>
+    csrf: string
+    body?: string | { [key: string]: JsonValue | undefined } | JsonValue[] | Record<string, unknown> | object
+  },
+  options: { onUnauthorized: () => void },
+): Promise<PrivateMutationOutcome<T>> {
+  return privateMutation<T>(
+    () =>
+      fetchAuthed(context, {
+        path: input.path,
+        method: input.method ?? 'POST',
+        csrf: input.csrf,
+        body: input.body,
+      }),
+    options,
+  )
 }

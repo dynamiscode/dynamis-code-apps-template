@@ -1,130 +1,135 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
 import type {
   DisableWorkspaceAISettingsRequest,
   EnableWorkspaceAISettingsRequest,
+  PostSelectView,
   Problem,
   SaveWorkspaceAISettingsRequest,
   UpdateWorkspaceAISkillsRequest,
   WorkspaceAISettings,
   WorkspaceAISkills,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceAISettingsLoadResult =
-  | { status: 'ok'; settings: WorkspaceAISettings; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceAISettingsLoadResult = PostSelectView<{ settings: WorkspaceAISettings; csrf: string | null }>
 
 const settingsPath = (workspaceId: number) => `/_internal/ui/v1/workspaces/${workspaceId}/settings/ai`
+const skillsPath = (workspaceId: number) => `${settingsPath(workspaceId)}/skills`
 
-export const loadWorkspaceAISettings = createServerFn({ method: 'GET' })
+export const loadWorkspaceAISettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceAISettingsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: settingsPath(data.workspaceId),
-      method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load workspace AI settings')
-    }
-    return { status: 'ok', settings: (await response.json()) as WorkspaceAISettings, csrf: cookies[csrfCookieName] ?? null }
+  .handler(async ({ data, context }): Promise<WorkspaceAISettingsLoadResult> => {
+    const result = await loadAuthedGet<WorkspaceAISettings>(
+      context,
+      {
+        path: settingsPath(data.workspaceId),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load workspace AI settings',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', settings: result.data, csrf: context.csrfCookie }
   })
+
+export type WorkspaceAISettingsView = PostSelectView<{ settings: WorkspaceAISettings; csrf: string | null }>
+
+export function workspaceAISettingsOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['workspace-ai-settings', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceAISettings({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceAISettingsView =>
+      result.status === 'ok'
+        ? { status: 'ok', settings: result.settings, csrf: result.csrf }
+        : result,
+  })
+}
 
 export type WorkspaceAIMutationResult = { status: number; settings: WorkspaceAISettings | null; problem: Problem | null }
 
-async function mutateAI(workspaceId: number, path: string, method: 'PATCH' | 'POST', csrf: string, body: object): Promise<WorkspaceAIMutationResult> {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const response = await privateUIFetch({
-    path,
-    method,
-    session: getCookies()[sessionCookieName],
-    csrf,
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok) return { status: response.status, settings: null, problem: (await readProblem(response)) ?? null }
-  return { status: response.status, settings: (await response.json()) as WorkspaceAISettings, problem: null }
-}
-
-export const saveWorkspaceAISettings = createServerFn({ method: 'POST' })
+export const saveWorkspaceAISettings = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: SaveWorkspaceAISettingsRequest & { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceAIMutationResult> => {
+  .handler(async ({ data, context }): Promise<WorkspaceAIMutationResult> => {
     const { workspaceId, csrf, ...body } = data
-    return mutateAI(workspaceId, settingsPath(workspaceId), 'PATCH', csrf, body)
+    const outcome = await mutateAuthed<WorkspaceAISettings>(
+      context,
+      { path: settingsPath(workspaceId), method: 'PATCH', csrf, body },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, settings: outcome.result, problem: outcome.problem }
   })
 
-export const enableWorkspaceAISettings = createServerFn({ method: 'POST' })
+export const enableWorkspaceAISettings = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: EnableWorkspaceAISettingsRequest & { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceAIMutationResult> => {
-    return mutateAI(data.workspaceId, `${settingsPath(data.workspaceId)}/enable`, 'POST', data.csrf, { revision: data.revision })
+  .handler(async ({ data, context }): Promise<WorkspaceAIMutationResult> => {
+    const { workspaceId, csrf, revision } = data
+    const outcome = await mutateAuthed<WorkspaceAISettings>(
+      context,
+      { path: `${settingsPath(workspaceId)}/enable`, method: 'POST', csrf, body: { revision } },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, settings: outcome.result, problem: outcome.problem }
   })
 
-export const disableWorkspaceAISettings = createServerFn({ method: 'POST' })
+export const disableWorkspaceAISettings = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: DisableWorkspaceAISettingsRequest & { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceAIMutationResult> => {
-    return mutateAI(data.workspaceId, `${settingsPath(data.workspaceId)}/disable`, 'POST', data.csrf, { revision: data.revision, confirmed: data.confirmed })
+  .handler(async ({ data, context }): Promise<WorkspaceAIMutationResult> => {
+    const { workspaceId, csrf, revision, confirmed } = data
+    const outcome = await mutateAuthed<WorkspaceAISettings>(
+      context,
+      { path: `${settingsPath(workspaceId)}/disable`, method: 'POST', csrf, body: { revision, confirmed } },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, settings: outcome.result, problem: outcome.problem }
   })
 
 
-export type WorkspaceAISkillsLoadResult =
-  | { status: 'ok'; skills: WorkspaceAISkills; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
+export type WorkspaceAISkillsLoadResult = PostSelectView<{ skills: WorkspaceAISkills; csrf: string | null }>
 
-export const loadWorkspaceAISkills = createServerFn({ method: 'GET' })
+export const loadWorkspaceAISkills = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceAISkillsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: `${settingsPath(data.workspaceId)}/skills`,
-      method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) {
-      clearSessionCookies()
-      return { status: 'signed-out' }
-    }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) {
-      const problem = await readProblem(response)
-      throw new Error(problem?.detail ?? 'Unable to load workspace AI skills')
-    }
-    return { status: 'ok', skills: (await response.json()) as WorkspaceAISkills, csrf: cookies[csrfCookieName] ?? null }
+  .handler(async ({ data, context }): Promise<WorkspaceAISkillsLoadResult> => {
+    const result = await loadAuthedGet<WorkspaceAISkills>(
+      context,
+      {
+        path: skillsPath(data.workspaceId),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load workspace AI skills',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', skills: result.data, csrf: context.csrfCookie }
   })
+
+export type WorkspaceAISkillsView = PostSelectView<{ skills: WorkspaceAISkills; csrf: string | null }>
+
+export function workspaceAISkillsOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['workspace-ai-skills', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceAISkills({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceAISkillsView =>
+      result.status === 'ok'
+        ? { status: 'ok', skills: result.skills, csrf: result.csrf }
+        : result,
+  })
+}
 
 export type WorkspaceAISkillsMutationResult = { status: number; skills: WorkspaceAISkills | null; problem: Problem | null }
 
-export const updateWorkspaceAISkills = createServerFn({ method: 'POST' })
+export const updateWorkspaceAISkills = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: UpdateWorkspaceAISkillsRequest & { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceAISkillsMutationResult> => {
+  .handler(async ({ data, context }): Promise<WorkspaceAISkillsMutationResult> => {
     const { workspaceId, csrf, ...body } = data
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `${settingsPath(workspaceId)}/skills`,
-      method: 'PATCH',
-      session: getCookies()[sessionCookieName],
-      csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify(body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, skills: null, problem: (await readProblem(response)) ?? null }
-    return { status: response.status, skills: (await response.json()) as WorkspaceAISkills, problem: null }
+    const outcome = await mutateAuthed<WorkspaceAISkills>(
+      context,
+      { path: skillsPath(workspaceId), method: 'PATCH', csrf, body },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, skills: outcome.result, problem: outcome.problem }
   })
