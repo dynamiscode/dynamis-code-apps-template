@@ -329,6 +329,37 @@ conformance test fails if the link changes.
    a development environment: checks inherit environment variables and can use
    external services. CI remains authoritative for its additional jobs.
 
+## Diagnose CI failures
+
+For the current branch's pull request, run one scoped diagnostic before
+opening a browser:
+
+```sh
+node scripts/diagnose-pr-checks.mjs
+```
+
+Use `--json` for structured output and follow the reported action. The
+diagnostic classifies failures conservatively:
+
+- `ux_review`: run `node scripts/check-current-pr-ux-review.mjs --local --json`
+  and correct the reported record or evidence gap. See
+  [browser UX review](ux-review.md).
+- `setup`: inspect workflow configuration and the reported setup failure.
+- `external`: inspect the reported external check or service.
+- `unknown`: inspect the reported check and its logs before choosing a fix.
+  Code and test failures remain `unknown` when metadata cannot establish their
+  cause.
+
+The command exits with 0 when observed checks succeed, 1 when checks are pending
+or failed, and 2 when metadata is unavailable, stale, or invalid. Resolve
+access or metadata problems and rerun against the current PR head. A successful
+diagnostic reports observed checks only. It does not establish that all required
+checks passed or that a rendered experience is usable. Use the PR watcher in
+[pull requests and merge guidance](#pull-requests-and-merge-guidance) to verify
+current required checks. A browser is not needed merely to identify a CI
+failure; meaningful browser journeys and visual changes still require
+[rendered UX review](ux-review.md).
+
 ## Checks
 
 For a failed GitHub Actions job, inspect its job log for the first actionable

@@ -25,7 +25,8 @@ and checks every intervening commit. Eligible added or modified paths are Go
 `*_test.go` files, JavaScript test files under `scripts/`, GitHub workflow
 files, `.githooks/pre-push`, `Makefile`, `docs/*.md` (direct children only),
 `scripts/scaffold-smoke.sh`, `scripts/webmcp-smoke.sh`,
-`scripts/check-pr-ux-review.mjs`, `scripts/ui-sdk-verify.mjs`, and Go files in
+`scripts/check-pr-ux-review.mjs`, `scripts/check-current-pr-ux-review.mjs`,
+`scripts/diagnose-pr-checks.mjs`, `scripts/ui-sdk-verify.mjs`, and Go files in
 these backend packages:
 
 `internal/{catalog,clients,currency,engagement,files,identity,intake,jobs,portability,scheduling,transactions}/`
@@ -56,6 +57,24 @@ CI accessibility job failed because the record was incomplete, rerun that job
 after correcting the record; the lightweight check does not replace it. The
 accessibility job fetches the current PR record and fails if its head changed
 since the workflow run began.
+
+After pushing and before requesting review, check the current PR record locally:
+
+```sh
+node scripts/check-current-pr-ux-review.mjs --local
+```
+
+Use `--json` for a structured result with `ok`, `code`, and `action`. A
+`REVIEW_BLOCKED` result includes a `subcode` identifying the record problem,
+and may include a `field` or `state`. Follow its case-specific action. The
+command reads the checked-out branch and HEAD and uses authenticated `gh pr view`.
+If it reports a stale head, reconcile the local commit with the intended PR head
+and repeat the check. If Git or PR metadata is unavailable or invalid, restore
+access or correct the metadata and run it again. If review is blocked, follow
+the reported action and correct the record or complete the missing review.
+The check does not inspect screenshot links or prove that a rendered journey
+works or is usable. A passing local preflight does not replace the browser
+review or the current PR's required checks.
 
 1. **Inventory.** List affected journeys, entry and return paths, roles, and
    relevant states. Identify task, success, failure and realistic data, including
@@ -125,13 +144,14 @@ The verification procedure's `/tmp/verify-evidence/` directory is staging, not
 durable storage. Inspect every screenshot and log for credentials, personal
 data, session values, and other sensitive content before publishing.
 
-For GitHub pull requests, open `gh pr view <number> --web`, attach inspected
-synthetic-data screenshots to a PR comment, and record the journey, action,
-outcome, viewport, and revision in that comment. Link each attachment or its
-comment from the review record and confirm a reviewer can open it. Attachments
-may be accessible to anyone with their link; do not upload sensitive evidence.
-If PR attachments are unavailable, use another approved, reviewer-accessible
-artifact store. Do not substitute local paths or ephemeral runner artifacts.
+For GitHub pull requests, attach inspected synthetic-data screenshots to a PR
+comment and record the journey, action, outcome, viewport, and revision in that
+comment. Use `gh pr view <number> --web` when the web interface is needed to
+attach evidence. Link each attachment or its comment from the review record and
+confirm a reviewer can open it. Attachments may be accessible to anyone with
+their link; do not upload sensitive evidence. If PR attachments are unavailable,
+use another approved, reviewer-accessible artifact store. Do not substitute local
+paths or ephemeral runner artifacts.
 
 If the app, browser, or required state cannot be exercised, mark review
 **blocked**, explain the gap, and do not claim the UI work complete. Automated
