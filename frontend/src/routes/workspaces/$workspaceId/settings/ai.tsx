@@ -24,7 +24,7 @@ import {
 import type { WorkspaceAIExceptions, WorkspaceAIMemberAccess, WorkspaceAISettings, WorkspaceAISkills } from '../../../../server/private-ui-types'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const LABELS = withCommonLabels({
     title: 'AI assistant', subtitle: 'Workspace setup',
@@ -155,8 +155,8 @@ const LABELS = withCommonLabels({
     exceptionsReviewConfirm: 'Confirm and save exceptions',
     exceptionsReviewCancel: 'Cancel',
     exceptionsConfirmation: 'Review and confirm the approval exception changes before saving.',
-    exceptionsStaleError: 'Approval exception settings changed while you were saving. Review the current settings and try again.',
-    exceptionsCatalogStaleError: 'The approval exception catalog changed. Reload and review the actions again.',
+    exceptionsStaleError: 'Approval exception settings changed while you were saving. Your unsaved selections are kept; reload the settings to review the current state.',
+    exceptionsCatalogStaleError: 'The approval exception catalog changed. Your unsaved selections are kept; reload the settings and review the actions again.',
     exceptionsNotApproved: 'The selected action is not approved for activation.',
     exceptionsNotEnabled: 'Enable the selected action for this workspace before granting it to a member.',
     exceptionsInvalid: 'Choose a valid current member and an enabled action.',
@@ -297,8 +297,8 @@ const LABELS = withCommonLabels({
     exceptionsReviewConfirm: 'Confirmar y guardar excepciones',
     exceptionsReviewCancel: 'Cancelar',
     exceptionsConfirmation: 'Revisa y confirma los cambios de excepciones de aprobación antes de guardar.',
-    exceptionsStaleError: 'La configuración de excepciones de aprobación cambió mientras guardabas. Revisa la configuración actual e inténtalo de nuevo.',
-    exceptionsCatalogStaleError: 'El catálogo de excepciones de aprobación cambió. Recarga y revisa las acciones de nuevo.',
+    exceptionsStaleError: 'La configuración de excepciones de aprobación cambió mientras guardabas. Tus selecciones sin guardar se conservan; recarga la configuración para revisar el estado actual.',
+    exceptionsCatalogStaleError: 'El catálogo de excepciones de aprobación cambió. Tus selecciones sin guardar se conservan; recarga la configuración y revisa las acciones de nuevo.',
     exceptionsNotApproved: 'La acción seleccionada no está aprobada para activación.',
     exceptionsNotEnabled: 'Activa la acción seleccionada para este espacio antes de concederla a un miembro.',
     exceptionsInvalid: 'Elige un miembro actual válido y una acción activada.',
@@ -1664,9 +1664,8 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
   )
 }
 
-function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialExceptions, csrf }: { routeWorkspaceId: number; initialExceptions: WorkspaceAIExceptions; csrf: string }) {
+export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialExceptions, csrf }: { routeWorkspaceId: number; initialExceptions: WorkspaceAIExceptions; csrf: string }) {
   const labels = useLabels(LABELS)
-  const queryClient = useQueryClient()
   const [saved, setSaved] = useState(initialExceptions)
   const [enabled, setEnabled] = useState<Set<string>>(() => new Set(initialExceptions.actions.filter((action) => action.enabled).map((action) => action.action)))
   const [grants, setGrants] = useState<Array<{ userId: number; action: string }>>(() => initialExceptions.grants.filter((grant) => grant.active).map((grant) => ({ userId: grant.userId, action: grant.action })))
@@ -1675,6 +1674,13 @@ function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialExceptions, csrf
   const [busy, setBusy] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
+  useEffect(() => {
+    if (!error) return
+    // The review dialog restores focus to its trigger as it closes; move focus
+    // back to the reported error after that close settles.
+    const frame = requestAnimationFrame(() => errorRef.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [error, errorRef])
 
   const actionTitle = (action: string) => saved.actions.find((item) => item.action === action)?.title ?? action
   const memberName = (userId: number) => {
@@ -1765,14 +1771,6 @@ function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialExceptions, csrf
       if (outcome.problem || !outcome.exceptions) {
         setConfirmOpen(false)
         setError(problemText(outcome.problem?.code))
-        if (outcome.problem?.code === 'ai-exceptions-stale' || outcome.problem?.code === 'ai-exceptions-catalog-stale') {
-          try {
-            const fresh = await queryClient.fetchQuery(workspaceAIExceptionsOptions({ workspaceId: routeWorkspaceId }))
-            if (fresh.status === 'ok') applySaved(fresh.exceptions)
-          } catch {
-            // Keep the owner's unsaved changes when the refresh also fails.
-          }
-        }
         return
       }
       setConfirmOpen(false)

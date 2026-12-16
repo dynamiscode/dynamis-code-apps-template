@@ -99,6 +99,8 @@ func activateUnrestrictedConversation(t *testing.T, f *fixture, actor identity.P
 func unrestrictedWriteTool(name string, classification workspacetools.ActionClassification, state *string, executes *int32) workspacetools.Tool {
 	return testWriteTool(name, identity.WorkspaceRead, state, executes, func(tool *workspacetools.Tool) {
 		tool.Classification = classification
+		tool.AuditAction = "record.update"
+		tool.Recovery = "Restore the previous value from audit history."
 	})
 }
 
@@ -282,6 +284,11 @@ func TestUnrestrictedAutomaticOrdinaryAndApprovalGatedActions(t *testing.T) {
 	destructive := unrestrictedWriteTool("destructive_update_v1", workspacetools.HighRiskAction(workspacetools.ActionCategoryDestructive), &state, &destructiveExecutes)
 	unclassified := testWriteTool("unclassified_update_v1", identity.WorkspaceRead, &state, &unclassifiedExecutes)
 	f.service.RegisterTools(ordinary, highRisk, destructive, unclassified)
+	f.settings.SetUnrestrictedCatalog(func() []workspacetools.Tool {
+		return []workspacetools.Tool{ordinary, highRisk, destructive, unclassified}
+	})
+	f.settings.SetUnrestrictedCatalogFixture(true)
+	enableExceptionForMember(t, f, member, ordinary.Name, true)
 	args := json.RawMessage(`{"recordId":"r1","version":1,"value":"new"}`)
 
 	if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, convKey, SendInput{Content: "Ordinary", ClientRequestID: "unrestricted-ordinary"}, identity.AuditContext{}); err != nil {
@@ -572,6 +579,9 @@ func TestUnrestrictedUnknownOutcomeAndAuditRollback(t *testing.T) {
 			return workspacetools.Result{}, workspacetools.ErrOutcomeUnknown
 		}
 		f.service.RegisterTools(tool)
+		f.settings.SetUnrestrictedCatalog(func() []workspacetools.Tool { return []workspacetools.Tool{tool} })
+		f.settings.SetUnrestrictedCatalogFixture(true)
+		enableExceptionForMember(t, f, member, tool.Name, true)
 		if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, convKey, SendInput{Content: "Unknown", ClientRequestID: "unrestricted-unknown"}, identity.AuditContext{}); err != nil {
 			t.Fatal(err)
 		}
@@ -603,6 +613,9 @@ func TestUnrestrictedUnknownOutcomeAndAuditRollback(t *testing.T) {
 		var executes int32
 		tool := unrestrictedWriteTool("ordinary_update_v1", workspacetools.OrdinaryAction(), &state, &executes)
 		f.service.RegisterTools(tool)
+		f.settings.SetUnrestrictedCatalog(func() []workspacetools.Tool { return []workspacetools.Tool{tool} })
+		f.settings.SetUnrestrictedCatalogFixture(true)
+		enableExceptionForMember(t, f, member, tool.Name, true)
 		if _, err := f.service.SendMessage(ctx, member, memberSession, f.boot.WorkspaceID, convKey, SendInput{Content: "Audit", ClientRequestID: "unrestricted-audit"}, identity.AuditContext{}); err != nil {
 			t.Fatal(err)
 		}

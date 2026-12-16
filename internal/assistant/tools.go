@@ -387,12 +387,20 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 		}
 		classification := tool.Classify()
 		exception := exceptionUse{}
-		autoAllowed := (run.Mode == ModeAuto || run.Mode == ModeUnrestricted) && classification.Class == workspacetools.ActionClassOrdinary
+		autoAllowed := run.Mode == ModeAuto && classification.Class == workspacetools.ActionClassOrdinary
 		awaitSummary := "Waiting for your approval."
-		if run.Mode == ModeUnrestricted && !autoAllowed && tool.ExceptionCandidate && classification.Class == workspacetools.ActionClassHighRisk {
-			decision, decisionErr := s.settings.ExceptionForTx(ctx, tx, req.WorkspaceID, verified.delegation.UserID, verified.principal.Role, toolName)
-			if decisionErr != nil {
-				return ToolCallResult{}, decisionErr
+		if run.Mode == ModeUnrestricted {
+			// Unrestricted mode skips confirmation only for a security-approved,
+			// workspace-enabled, named-member-granted exception. Every other write,
+			// including ordinary, high-risk, unclassified and non-delegable actions,
+			// requires exact human approval.
+			decision := workspaceai.ExceptionDecision{Reason: "not_cataloged"}
+			if tool.ExceptionCatalogEligible() {
+				var decisionErr error
+				decision, decisionErr = s.settings.ExceptionForTx(ctx, tx, req.WorkspaceID, verified.delegation.UserID, verified.principal.Role, toolName)
+				if decisionErr != nil {
+					return ToolCallResult{}, decisionErr
+				}
 			}
 			if decision.Allowed {
 				autoAllowed = true

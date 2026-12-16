@@ -1586,7 +1586,7 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	if reason := automaticModeStopReason(row.Mode, runMode, conversationMode, auto, unrestricted); reason != "" {
 		return s.cancelAutomaticBeforeExecution(ctx, req, row, reason, "The selected action mode is no longer available. The action was canceled before execution.", authMethod, audit)
 	}
-	if row.ExceptionUsed != 0 {
+	if row.ExceptionUsed != 0 || row.Mode == ModeUnrestricted {
 		decision, decisionErr := s.settings.ExceptionFor(ctx, req.WorkspaceID, row.AuthorUserID, fresh.Role, row.ToolName)
 		if decisionErr != nil {
 			return ToolCallResult{}, decisionErr
@@ -1649,7 +1649,7 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 		tx.Rollback()
 		return s.cancelAutomaticBeforeExecution(ctx, req, row, reason, "The selected action mode is no longer available. The action was canceled before execution.", authMethod, audit)
 	}
-	if row.ExceptionUsed != 0 {
+	if row.ExceptionUsed != 0 || row.Mode == ModeUnrestricted {
 		decision, decisionErr := s.settings.ExceptionForTx(ctx, tx, req.WorkspaceID, row.AuthorUserID, principal.Role, row.ToolName)
 		if decisionErr != nil {
 			return ToolCallResult{}, decisionErr
