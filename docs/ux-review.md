@@ -58,7 +58,7 @@ after correcting the record; the lightweight check does not replace it. The
 accessibility job fetches the current PR record and fails if its head changed
 since the workflow run began.
 
- ## Validate and update the PR record
+## Validate and update the PR record
 
 Before pushing, save the proposed complete PR body to a local file. For an
 existing PR, start from its latest body and coordinate with other editors so
