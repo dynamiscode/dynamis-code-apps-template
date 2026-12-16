@@ -1,9 +1,13 @@
 import { Alert } from '../../../../components/ui/alert'
+import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
 import { Checkbox } from '../../../../components/ui/checkbox'
+import { Collapsible } from '../../../../components/ui/collapsible'
 import { Dialog } from '../../../../components/ui/dialog'
+import { Input } from '../../../../components/ui/input'
 import { Select } from '../../../../components/ui/select'
-import { FIELD_CLASS, SelectField, PasswordField, busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../components/ui/tabs'
+import { FIELD_CLASS, PasswordField, busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
@@ -24,8 +28,10 @@ import {
 } from '../../../../server/ai-settings'
 import type { WorkspaceAIExceptions, WorkspaceAIMemberAccess, WorkspaceAISettings, WorkspaceAISkills } from '../../../../server/private-ui-types'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useSelector } from '@tanstack/react-form'
+import { createFileRoute, Link, useBlocker, useNavigate } from '@tanstack/react-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
 
 const LABELS = withCommonLabels({
     title: 'AI assistant', subtitle: 'Workspace setup',
@@ -313,6 +319,78 @@ const LABELS = withCommonLabels({
     exceptionsChooseActionFirst: 'Activa una acción aprobada antes de añadir concesiones a miembros.',
 })
 
+const EXTRA_EN = {
+    cancel: 'Cancel',
+    tabsLabel: 'AI settings sections',
+    tabOverview: 'Overview', tabConnection: 'Connection & models', tabAccess: 'Access & modes', tabBudget: 'Budget & usage', tabSkills: 'Skills', tabExceptions: 'Exceptions',
+    overviewTitle: 'Overview', setupChecklist: 'Setup checklist', setupProviderKey: 'Save a provider API key', setupModels: 'Add at least one allowed model',
+    setupDefaultModel: 'Choose a default model', setupBudgets: 'Set workspace and user monthly budgets', setupComplete: 'Core configuration is complete.',
+    goToTab: 'Go to', overviewUnsaved: 'You have unsaved configuration changes.', saveChanges: 'Save changes', saveAndEnable: 'Save and enable',
+    completeSetup: 'Complete setup', manageAccess: 'Manage access', discardChanges: 'Discard changes', unsavedBadge: 'Unsaved changes',
+    discardTitle: 'Discard changes?', discardBody: 'Discard the unsaved configuration changes on this page?', discardConfirm: 'Discard changes', discardCancel: 'Keep editing',
+    leaveTitle: 'Leave with unsaved changes?', leaveBody: 'Your configuration changes are not saved. Leaving will discard them.', leaveStay: 'Stay on this page', leaveConfirm: 'Discard and leave',
+    apiKeySavedShort: 'Saved', apiKeyReplace: 'Replace key', apiKeyCancelReplace: 'Cancel replace', providerStatic: 'OpenAI is the approved provider.',
+    modelsTableLabel: 'Allowed models', modelColumn: 'Model', inputLimitColumn: 'Max input', inputPriceColumn: 'Input / 1M', outputPriceColumn: 'Output / 1M',
+    defaultColumn: 'Default', actionsColumn: 'Actions', defaultBadge: 'Default', makeDefault: 'Make default', editModel: 'Edit',
+    addModelTitle: 'Add model', editModelTitle: 'Edit model', saveModel: 'Save model', removeModelTitle: 'Remove model?',
+    removeModelExplain: 'Removing this model stops active runs that use it. Conversations will require model reselection.', removeModelConfirm: 'Remove model',
+    modelReasoningHelp: 'Choose supported reasoning levels.', modelPricingHelp: 'Enter max input tokens and USD prices per million tokens. Zero keeps pricing incomplete and fails closed.',
+    defaultModelRequired: 'Choose a default model from the table.',
+    accessTableLabel: 'AI access and modes', principalColumn: 'Principal', aiAccessColumn: 'AI access', autoColumn: 'Auto', unrestrictedColumn: 'Unrestricted',
+    searchMembers: 'Search members', noMemberMatches: 'No members match your search.', includedVia: 'Included via', effectiveLabel: 'Effective',
+    howModesWork: 'How modes work', autoModesHelp: 'Auto lets granted members run server-classified ordinary actions without approval. Unrestricted requires Auto and a separate grant, activates per conversation, and skips approval only for separately enabled and granted exceptions.',
+    advancedRequestLimits: 'Advanced request limits', budgetHint: 'Enter USD with up to two decimals, or 0 to leave unset. Caps reset at 00:00 UTC on the first day of each month.',
+    heldUnknownLabel: 'Held / unknown', usageDetails: 'Usage details', searchMemberUsage: 'Search usage', noUsageMatches: 'No members match your search.',
+    usageCardActual: 'Actual spend', usageCardRemaining: 'Remaining', usageCardReset: 'Resets',
+    skillColumn: 'Skill', skillPurposeColumn: 'Guidance', skillStatusColumn: 'Enabled',
+    eligibleActionsTitle: 'Eligible actions', pendingActionsGroup: 'Pending security review', actionColumn: 'Action', riskColumn: 'Risk', enabledColumn: 'Enabled',
+    statusColumn: 'Status', detailsLabel: 'Details', grantDialogTitle: 'Add member grant', grantDialogAdd: 'Add grant', grantDialogCancel: 'Cancel',
+    grantDialogMember: 'Member', grantDialogAction: 'Action', revokeGrantTitle: 'Revoke member grant?', revokeGrantBody: 'This removes the grant for this member. Save exceptions to apply it.',
+    revokeGrantConfirm: 'Revoke grant', revokeGrantCancel: 'Cancel',
+    autoDialogLead: 'Auto mode changes take effect on save. Members who lose Auto return to Require approval; active Auto runs stop and pending approvals are canceled.',
+    unrestrictedDialogLead: 'Unrestricted changes take effect on save. It still requires Auto and per-conversation activation; any non-granted change still asks for approval.',
+    revokeDialogLead: 'Saving revokes AI access for these members. Active runs stop and pending approvals are canceled.',
+    exceptionsDialogLead: 'Review these exact exception changes. Saving applies them immediately; deferred automatic actions for revoked grants or disabled actions are canceled and cannot revive.',
+} as const
+
+const EXTRA_ES: Partial<Record<keyof typeof EXTRA_EN, string>> = {
+    cancel: 'Cancelar',
+    tabsLabel: 'Secciones de configuración de IA', tabOverview: 'Resumen', tabConnection: 'Conexión y modelos', tabAccess: 'Acceso y modos', tabBudget: 'Presupuesto y uso', tabSkills: 'Habilidades', tabExceptions: 'Excepciones',
+    overviewTitle: 'Resumen', setupChecklist: 'Lista de configuración', setupProviderKey: 'Guarda una clave de API del proveedor', setupModels: 'Añade al menos un modelo permitido',
+    setupDefaultModel: 'Elige un modelo predeterminado', setupBudgets: 'Define presupuestos mensuales del espacio y por usuario', setupComplete: 'La configuración principal está completa.',
+    goToTab: 'Ir a', overviewUnsaved: 'Tienes cambios de configuración sin guardar.', saveChanges: 'Guardar cambios', saveAndEnable: 'Guardar y activar',
+    completeSetup: 'Completar configuración', manageAccess: 'Gestionar acceso', discardChanges: 'Descartar cambios', unsavedBadge: 'Cambios sin guardar',
+    discardTitle: '¿Descartar cambios?', discardBody: '¿Descartar los cambios de configuración sin guardar de esta página?', discardConfirm: 'Descartar cambios', discardCancel: 'Seguir editando',
+    leaveTitle: '¿Salir con cambios sin guardar?', leaveBody: 'Los cambios de configuración no están guardados. Salir los descartará.', leaveStay: 'Quedarme en esta página', leaveConfirm: 'Descartar y salir',
+    apiKeySavedShort: 'Guardada', apiKeyReplace: 'Sustituir clave', apiKeyCancelReplace: 'Cancelar sustitución', providerStatic: 'OpenAI es el proveedor aprobado.',
+    modelsTableLabel: 'Modelos permitidos', modelColumn: 'Modelo', inputLimitColumn: 'Entrada máx.', inputPriceColumn: 'Entrada / 1M', outputPriceColumn: 'Salida / 1M',
+    defaultColumn: 'Predeterminado', actionsColumn: 'Acciones', defaultBadge: 'Predeterminado', makeDefault: 'Hacer predeterminado', editModel: 'Editar',
+    addModelTitle: 'Añadir modelo', editModelTitle: 'Editar modelo', saveModel: 'Guardar modelo', removeModelTitle: '¿Quitar modelo?',
+    removeModelExplain: 'Quitar este modelo detiene las ejecuciones activas que lo usan. Las conversaciones requerirán elegir otro modelo.', removeModelConfirm: 'Quitar modelo',
+    modelReasoningHelp: 'Elige los niveles de razonamiento compatibles.', modelPricingHelp: 'Introduce el máximo de tokens de entrada y precios en USD por millón de tokens. Cero deja los precios incompletos y bloquea el uso.',
+    defaultModelRequired: 'Elige un modelo predeterminado en la tabla.',
+    accessTableLabel: 'Acceso a IA y modos', principalColumn: 'Principal', aiAccessColumn: 'Acceso a IA', autoColumn: 'Automático', unrestrictedColumn: 'Sin restricciones',
+    searchMembers: 'Buscar miembros', noMemberMatches: 'Ningún miembro coincide con la búsqueda.', includedVia: 'Incluido por', effectiveLabel: 'Efectivo',
+    howModesWork: 'Cómo funcionan los modos', autoModesHelp: 'Automático permite a miembros autorizados ejecutar acciones ordinarias clasificadas por el servidor sin aprobación. Sin restricciones requiere Automático y una concesión separada, se activa por conversación y omite la aprobación solo para excepciones habilitadas y concedidas por separado.',
+    advancedRequestLimits: 'Límites de solicitudes avanzados', budgetHint: 'Introduce USD con hasta dos decimales, o 0 para dejarlo sin definir. Los límites se reinician a las 00:00 UTC del primer día de cada mes.',
+    heldUnknownLabel: 'Retenido / desconocido', usageDetails: 'Detalle de uso', searchMemberUsage: 'Buscar uso', noUsageMatches: 'Ningún miembro coincide con la búsqueda.',
+    usageCardActual: 'Gasto real', usageCardRemaining: 'Restante', usageCardReset: 'Se reinicia',
+    skillColumn: 'Habilidad', skillPurposeColumn: 'Orientación', skillStatusColumn: 'Activada',
+    eligibleActionsTitle: 'Acciones elegibles', pendingActionsGroup: 'Pendiente de revisión de seguridad', actionColumn: 'Acción', riskColumn: 'Riesgo', enabledColumn: 'Activada',
+    statusColumn: 'Estado', detailsLabel: 'Detalles', grantDialogTitle: 'Añadir concesión a miembro', grantDialogAdd: 'Añadir concesión', grantDialogCancel: 'Cancelar',
+    grantDialogMember: 'Miembro', grantDialogAction: 'Acción', revokeGrantTitle: '¿Revocar concesión a miembro?', revokeGrantBody: 'Esto elimina la concesión de este miembro. Guarda las excepciones para aplicarlo.',
+    revokeGrantConfirm: 'Revocar concesión', revokeGrantCancel: 'Cancelar',
+    autoDialogLead: 'Los cambios de modo automático se aplican al guardar. Quienes pierdan Automático vuelven a Requiere aprobación; sus ejecuciones automáticas activas se detienen y las aprobaciones pendientes se cancelan.',
+    unrestrictedDialogLead: 'Los cambios sin restricciones se aplican al guardar. Sigue requiriendo Automático y activación por conversación; cualquier cambio no concedido seguirá pidiendo aprobación.',
+    revokeDialogLead: 'Al guardar se revoca el acceso a IA a estos miembros. Las ejecuciones activas se detienen y las aprobaciones pendientes se cancelan.',
+    exceptionsDialogLead: 'Revisa estos cambios exactos de excepciones. Al guardar se aplican de inmediato; las acciones automáticas diferidas de concesiones revocadas o acciones desactivadas se cancelan y no pueden revivir.',
+}
+
+const ALL_LABELS = {
+  en: { ...LABELS.en, ...EXTRA_EN },
+  es: { ...LABELS.en, ...LABELS.es, ...EXTRA_EN, ...EXTRA_ES },
+} as Record<'en' | 'es', typeof LABELS.en & typeof EXTRA_EN & Record<string, string>>
+
 const STATUS_LABEL_KEYS: Record<string, string> = {
   disabled: 'statusDisabled',
   configuration_incomplete: 'statusConfigurationIncomplete',
@@ -331,8 +409,16 @@ const STATUS_EXPLAIN_KEYS: Record<string, string> = {
   enabled: 'statusEnabledExplain',
 }
 
+const AI_SETTINGS_TABS = ['overview', 'connection', 'access', 'budget', 'skills', 'exceptions'] as const
+type AISettingsTab = (typeof AI_SETTINGS_TABS)[number]
+const aiSettingsSearchSchema = z.object({
+  tab: z.enum(AI_SETTINGS_TABS).optional().catch(undefined).prefault(undefined),
+})
+type AISettingsSearch = z.infer<typeof aiSettingsSearchSchema>
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ai')({
   head: () => ({ meta: [{ title: 'AI settings' }] }),
+  validateSearch: aiSettingsSearchSchema,
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
@@ -346,17 +432,23 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/ai')({
 
 function WorkspaceAISettingsPage() {
   const { workspaceId: workspaceIdParam } = Route.useParams()
+  const search = Route.useSearch()
+  const navigate = useNavigate()
   const routeWorkspaceId = Number(workspaceIdParam)
-  const labels = useLabels(LABELS)
+  const labels = useLabels(ALL_LABELS)
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <WorkspaceAISettingsContent routeWorkspaceId={routeWorkspaceId} />
+  const activeTab: AISettingsTab = search.tab ?? 'overview'
+  const selectTab = (tab: AISettingsTab) => {
+    void navigate({ to: '/workspaces/$workspaceId/settings/ai', params: { workspaceId: workspaceIdParam }, search: (prev: Partial<AISettingsSearch>) => ({ ...prev, tab: tab === 'overview' ? undefined : tab }) })
+  }
+  return <WorkspaceAISettingsContent routeWorkspaceId={routeWorkspaceId} activeTab={activeTab} onTabChange={selectTab} />
 }
 
-function WorkspaceAISettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+function WorkspaceAISettingsContent({ routeWorkspaceId, activeTab, onTabChange }: { routeWorkspaceId: number; activeTab: AISettingsTab; onTabChange: (tab: AISettingsTab) => void }) {
   const { data } = useSuspenseQuery(workspaceAISettingsOptions({ workspaceId: routeWorkspaceId }))
-  const labels = useLabels(LABELS)
+  const labels = useLabels(ALL_LABELS)
   if (data.status === 'signed-out') {
     return (
       <main>
@@ -379,6 +471,8 @@ function WorkspaceAISettingsContent({ routeWorkspaceId }: { routeWorkspaceId: nu
       initialSkills={skillsData.status === 'ok' ? skillsData.skills : null}
       initialExceptions={exceptionsData.status === 'ok' ? exceptionsData.exceptions : null}
       csrf={data.csrf ?? ''}
+      activeTab={activeTab}
+      onTabChange={onTabChange}
     />
   )
 }
@@ -407,8 +501,37 @@ function normalizeGrantRows(grants: Array<{ role: string; granted: boolean }> | 
   }))
 }
 
-function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialSkills, initialExceptions, csrf }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; initialSkills: WorkspaceAISkills | null; initialExceptions: WorkspaceAIExceptions | null; csrf: string }) {
-  const labels = useLabels(LABELS)
+const FIELD_ERROR_TABS: Record<string, AISettingsTab> = {
+  apiKey: 'connection', provider: 'connection', model: 'connection', models: 'connection',
+  workspaceMonthlyBudgetCents: 'budget', userMonthlyBudgetCents: 'budget', userRequestsPerMinute: 'budget', workspaceRequestsPerMinute: 'budget', maxOutputTokens: 'budget',
+  roleGrants: 'access', memberGrants: 'access', autoRoleGrants: 'access', autoMemberGrants: 'access', unrestrictedRoleGrants: 'access', unrestrictedMemberGrants: 'access',
+}
+const FIELD_ERROR_IDS: Record<string, string> = {
+  apiKey: 'ai-api-key', model: 'ai-add-model', models: 'ai-add-model',
+  workspaceMonthlyBudgetCents: 'ai-workspace-budget', userMonthlyBudgetCents: 'ai-user-budget',
+  userRequestsPerMinute: 'ai-user-rate', workspaceRequestsPerMinute: 'ai-workspace-rate', maxOutputTokens: 'ai-max-output',
+}
+
+const RESPONSIVE_TABLE = 'block w-full text-left text-sm md:table'
+const RESPONSIVE_THEAD = 'hidden md:table-header-group'
+const RESPONSIVE_TBODY = 'block md:table-row-group'
+const RESPONSIVE_ROW = 'mb-3 block rounded-lg border border-border bg-surface p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0'
+const RESPONSIVE_CELL = 'block py-1 md:table-cell md:px-3 md:py-3 md:align-top'
+const RESPONSIVE_HEAD_CELL = 'block text-xs font-medium text-muted-foreground md:table-cell md:px-3 md:py-3 md:font-semibold'
+const RESPONSIVE_ROW_HEADER = 'block font-medium md:table-cell md:px-3 md:py-3 md:align-top'
+const MOBILE_LABEL = 'block text-xs font-medium text-muted-foreground md:hidden'
+
+function equivalentSet(values: Set<number>, expected: number[]) {
+  if (values.size !== expected.length) return false
+  return expected.every((value) => values.has(value))
+}
+
+function equivalentRoleGrants(left: AIRoleGrant[], right: AIRoleGrant[]) {
+  return left.length === right.length && left.every((grant, index) => grant.role === right[index]?.role && grant.granted === right[index]?.granted)
+}
+
+function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialSkills, initialExceptions, csrf, activeTab, onTabChange }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; initialSkills: WorkspaceAISkills | null; initialExceptions: WorkspaceAIExceptions | null; csrf: string; activeTab: AISettingsTab; onTabChange: (tab: AISettingsTab) => void }) {
+  const labels = useLabels(ALL_LABELS)
   const queryClient = useQueryClient()
   const [saved, setSaved] = useState<WorkspaceAISettings>(initialSettings)
   const [models, setModels] = useState<AIModelChoice[]>(() => normalizeModelChoices(initialSettings))
@@ -424,41 +547,51 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
   const [unrestrictedMemberGrants, setUnrestrictedMemberGrants] = useState<Set<number>>(() => new Set(
     (initialSettings.members ?? []).filter((member) => member.explicitUnrestrictedGrant).map((member) => member.userId),
   ))
-  const [newModel, setNewModel] = useState('')
   const [modelError, setModelError] = useState<string | null>(null)
+  const [modelDialogOpen, setModelDialogOpen] = useState(false)
+  const [editingModel, setEditingModel] = useState<string | null>(null)
+  const [modelDraft, setModelDraft] = useState({ model: '', maxInputTokens: '', inputPrice: '', outputPrice: '', reasoningLevels: [] as AIReasoningLevel[] })
+  const [modelDialogError, setModelDialogError] = useState<string | null>(null)
+  const [removeModelTarget, setRemoveModelTarget] = useState<string | null>(null)
+  const [apiKeyEditing, setApiKeyEditing] = useState(false)
+  const [accessSearch, setAccessSearch] = useState('')
+  const [usageSearch, setUsageSearch] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false)
   const [confirmRevokeOpen, setConfirmRevokeOpen] = useState(false)
   const [confirmAutoOpen, setConfirmAutoOpen] = useState(false)
   const [confirmUnrestrictedOpen, setConfirmUnrestrictedOpen] = useState(false)
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false)
   const [pendingDraft, setPendingDraft] = useState<AISaveDraft | null>(null)
   const [pendingFlags, setPendingFlags] = useState({ revoke: false, auto: false, unrestricted: false })
+  const [pendingEnableAfter, setPendingEnableAfter] = useState(false)
   const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
   const loginReturnTo = `/workspaces/${routeWorkspaceId}/settings/ai`
 
+  function resetFormTo(next: WorkspaceAISettings) {
+    setModels(normalizeModelChoices(next))
+    setRoleGrants(normalizeRoleGrants(next))
+    setMemberGrants(new Set((next.members ?? []).filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId)))
+    setAutoRoleGrants(normalizeGrantRows(next.autoRoleGrants))
+    setAutoMemberGrants(new Set((next.members ?? []).filter((member) => member.explicitAutoGrant).map((member) => member.userId)))
+    setUnrestrictedRoleGrants(normalizeGrantRows(next.unrestrictedRoleGrants))
+    setUnrestrictedMemberGrants(new Set((next.members ?? []).filter((member) => member.explicitUnrestrictedGrant).map((member) => member.userId)))
+    setModelError(null)
+    setApiKeyEditing(false)
+    form.setFieldValue('provider', next.provider || 'openai')
+    form.setFieldValue('model', next.model || '')
+    form.setFieldValue('workspaceBudget', formatCentsAsUSD(next.workspaceMonthlyBudgetCents))
+    form.setFieldValue('userBudget', formatCentsAsUSD(next.userMonthlyBudgetCents))
+    form.setFieldValue('userRate', String(next.userRequestsPerMinute ?? 20))
+    form.setFieldValue('workspaceRate', String(next.workspaceRequestsPerMinute ?? 100))
+    form.setFieldValue('maxOutput', String(next.maxOutputTokens ?? 4096))
+    form.setFieldValue('apiKey', '')
+  }
+
   function applySettings(next: WorkspaceAISettings, resetForm: boolean) {
     setSaved(next)
-    if (resetForm) {
-      const nextModels = normalizeModelChoices(next)
-      setModels(nextModels)
-      setRoleGrants(normalizeRoleGrants(next))
-      setMemberGrants(new Set((next.members ?? []).filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId)))
-      setAutoRoleGrants(normalizeGrantRows(next.autoRoleGrants))
-      setAutoMemberGrants(new Set((next.members ?? []).filter((member) => member.explicitAutoGrant).map((member) => member.userId)))
-      setUnrestrictedRoleGrants(normalizeGrantRows(next.unrestrictedRoleGrants))
-      setUnrestrictedMemberGrants(new Set((next.members ?? []).filter((member) => member.explicitUnrestrictedGrant).map((member) => member.userId)))
-      setNewModel('')
-      setModelError(null)
-      form.setFieldValue('provider', next.provider || 'openai')
-      form.setFieldValue('model', next.model || '')
-      form.setFieldValue('workspaceBudget', formatCentsAsUSD(next.workspaceMonthlyBudgetCents))
-      form.setFieldValue('userBudget', formatCentsAsUSD(next.userMonthlyBudgetCents))
-      form.setFieldValue('userRate', String(next.userRequestsPerMinute ?? 20))
-      form.setFieldValue('workspaceRate', String(next.workspaceRequestsPerMinute ?? 100))
-      form.setFieldValue('maxOutput', String(next.maxOutputTokens ?? 4096))
-      form.setFieldValue('apiKey', '')
-    }
+    if (resetForm) resetFormTo(next)
     void queryClient.invalidateQueries({ queryKey: ['workspace-ai-settings', { workspaceId: routeWorkspaceId }] })
   }
 
@@ -487,6 +620,16 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     }
   }
 
+  function jumpToFieldErrors(fields: Record<string, string>) {
+    const firstKey = Object.keys(fields).find((key) => key in FIELD_ERROR_TABS)
+    if (!firstKey) return
+    if (firstKey === 'apiKey') setApiKeyEditing(true)
+    onTabChange(FIELD_ERROR_TABS[firstKey])
+    const targetId = FIELD_ERROR_IDS[firstKey]
+    if (!targetId) return
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(targetId)?.focus()))
+  }
+
   async function handleOutcome(
     outcome: { status: number; settings: WorkspaceAISettings | null; problem: { code?: string; fields?: Record<string, string> } | null },
     action: 'save' | 'enable' | 'disable',
@@ -511,7 +654,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       return true
     }
     setNotice(null)
-    setFieldErrors(outcome.problem?.fields ?? {})
+    const nextFields = outcome.problem?.fields ?? {}
+    setFieldErrors(nextFields)
+    jumpToFieldErrors(nextFields)
     setError(problemText(outcome.problem))
     if (outcome.problem?.code === 'ai-settings-stale') await refreshSaved()
     return false
@@ -556,7 +701,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     }
   }
 
-  async function continueSave(draft: AISaveDraft, confirmed: { revoke: boolean; auto: boolean; unrestricted: boolean }) {
+  async function continueSave(draft: AISaveDraft, confirmed: { revoke: boolean; auto: boolean; unrestricted: boolean }, enableAfter = false) {
     const next = revokedList.length > 0 && !confirmed.revoke
       ? 'revoke'
       : autoChanges.length > 0 && !confirmed.auto
@@ -564,24 +709,40 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         : unrestrictedChanges.length > 0 && !confirmed.unrestricted
           ? 'unrestricted'
           : null
+    setPendingEnableAfter(enableAfter)
     if (next !== null) {
       setPendingDraft(draft)
       setPendingFlags(confirmed)
       setConfirmRevokeOpen(next === 'revoke')
       setConfirmAutoOpen(next === 'auto')
       setConfirmUnrestrictedOpen(next === 'unrestricted')
-      return
+      return false
     }
-    await submitSave(draft, confirmed)
+    return submitSave(draft, confirmed, enableAfter)
   }
 
-  async function submitSave(draft: AISaveDraft, confirmed: { revoke: boolean; auto: boolean; unrestricted: boolean }) {
+  async function enableSettings(previous: WorkspaceAISettings) {
+    clear()
+    setFieldErrors({})
+    setBusy('enable')
+    try {
+      const outcome = await enableWorkspaceAISettings({ data: { workspaceId: routeWorkspaceId, csrf, revision: previous.revision } })
+      await handleOutcome(outcome, 'enable')
+    } catch {
+      await reconcileAmbiguous('enable', previous)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function submitSave(draft: AISaveDraft, confirmed: { revoke: boolean; auto: boolean; unrestricted: boolean }, enableAfter = false): Promise<boolean> {
     setConfirmRevokeOpen(false)
     setConfirmAutoOpen(false)
     setConfirmUnrestrictedOpen(false)
     setPendingDraft(null)
     setBusy('save')
     const before = saved
+    let ok = false
     try {
       const outcome = await saveWorkspaceAISettings({
         data: {
@@ -605,7 +766,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
           confirmUnrestrictedChange: confirmed.unrestricted,
         },
       })
-      const ok = await handleOutcome(outcome, 'save')
+      ok = await handleOutcome(outcome, 'save')
       if (!ok && outcome.problem?.code === 'ai-settings-revocation-confirmation') {
         setPendingDraft(draft)
         setPendingFlags({ ...confirmed, revoke: false })
@@ -621,17 +782,19 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         setPendingFlags({ ...confirmed, unrestricted: false })
         setConfirmUnrestrictedOpen(true)
       }
+      if (ok && enableAfter && outcome.settings) await enableSettings(outcome.settings)
     } catch {
-      await reconcileAmbiguous('save', before, draft)
+      const result = await reconcileAmbiguous('save', before, draft)
+      ok = result === 'saved'
+      if (ok) setPendingEnableAfter(false)
     } finally {
       setBusy(null)
+      setPendingEnableAfter(false)
     }
+    return ok
   }
 
-  async function onSave(value: { provider: string; model: string; workspaceBudget: string; userBudget: string; userRate: string; workspaceRate: string; maxOutput: string; apiKey: string }) {
-    clear()
-    setFieldErrors({})
-    setModelError(null)
+  function buildDraft(value: { model: string; workspaceBudget: string; userBudget: string; userRate: string; workspaceRate: string; maxOutput: string; apiKey: string }) {
     const workspaceCents = parseUSDToCents(value.workspaceBudget)
     const userCents = parseUSDToCents(value.userBudget)
     const userRate = parseLimitInteger(value.userRate, 1, 20)
@@ -644,83 +807,139 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     if (workspaceRate === null) errors.workspaceRequestsPerMinute = labels.invalidLimit
     if (maxOutput === null) errors.maxOutputTokens = labels.invalidLimit
     if (workspaceCents === null || userCents === null || userRate === null || workspaceRate === null || maxOutput === null) {
-      setFieldErrors(errors)
-      setError(labels.invalid)
-      return
+      return { draft: null, errors }
     }
     if (models.length > 50) {
+      errors.models = labels.modelIdentifierInvalid
       setModelError(labels.modelIdentifierInvalid)
-      return
+      return { draft: null, errors }
     }
-    const draft: AISaveDraft = {
-      provider: value.provider || 'openai',
-      model: value.model,
-      workspaceMonthlyBudgetCents: workspaceCents,
-      userMonthlyBudgetCents: userCents,
-      userRequestsPerMinute: userRate,
-      workspaceRequestsPerMinute: workspaceRate,
-      maxOutputTokens: maxOutput,
-      apiKey: value.apiKey,
-      models: models.map((option) => ({ model: option.model, reasoningLevels: [...option.reasoningLevels], maxInputTokens: option.maxInputTokens, inputPriceMicrosPerMillion: option.inputPriceMicrosPerMillion, outputPriceMicrosPerMillion: option.outputPriceMicrosPerMillion })),
-      roleGrants: roleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
-      memberGrants: [...memberGrants].sort((a, b) => a - b),
-      autoRoleGrants: autoRoleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
-      autoMemberGrants: [...autoMemberGrants].sort((a, b) => a - b),
-      unrestrictedRoleGrants: unrestrictedRoleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
-      unrestrictedMemberGrants: [...unrestrictedMemberGrants].sort((a, b) => a - b),
+    return {
+      draft: {
+        provider: 'openai',
+        model: value.model,
+        workspaceMonthlyBudgetCents: workspaceCents,
+        userMonthlyBudgetCents: userCents,
+        userRequestsPerMinute: userRate,
+        workspaceRequestsPerMinute: workspaceRate,
+        maxOutputTokens: maxOutput,
+        apiKey: value.apiKey,
+        models: models.map((option) => ({ model: option.model, reasoningLevels: [...option.reasoningLevels], maxInputTokens: option.maxInputTokens, inputPriceMicrosPerMillion: option.inputPriceMicrosPerMillion, outputPriceMicrosPerMillion: option.outputPriceMicrosPerMillion })),
+        roleGrants: roleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
+        memberGrants: [...memberGrants].sort((a, b) => a - b),
+        autoRoleGrants: autoRoleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
+        autoMemberGrants: [...autoMemberGrants].sort((a, b) => a - b),
+        unrestrictedRoleGrants: unrestrictedRoleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
+        unrestrictedMemberGrants: [...unrestrictedMemberGrants].sort((a, b) => a - b),
+      } satisfies AISaveDraft,
+      errors: {},
+    }
+  }
+
+  function applyDraftFailure(errors: Record<string, string>) {
+    setFieldErrors(errors)
+    jumpToFieldErrors(errors)
+    setError(labels.invalid)
+  }
+
+  async function onSave(value: { model: string; workspaceBudget: string; userBudget: string; userRate: string; workspaceRate: string; maxOutput: string; apiKey: string }) {
+    clear()
+    setFieldErrors({})
+    setModelError(null)
+    const { draft, errors } = buildDraft(value)
+    if (!draft) {
+      applyDraftFailure(errors)
+      return
     }
     await continueSave(draft, { revoke: false, auto: false, unrestricted: false })
   }
 
-  function addModel() {
+  async function onSaveAndEnable() {
+    if (busy !== null) return
+    clear()
+    setFieldErrors({})
     setModelError(null)
-    const candidate = newModel.trim()
-    if (!candidate || candidate.length > 100 || /\s/.test(candidate) || models.some((option) => option.model === candidate)) {
-      setModelError(labels.modelIdentifierInvalid)
+    const { draft, errors } = buildDraft(form.state.values)
+    if (!draft) {
+      applyDraftFailure(errors)
       return
     }
-    setModels((current) => [...current, { model: candidate, reasoningLevels: [...AI_REASONING_LEVELS], maxInputTokens: 0, inputPriceMicrosPerMillion: 0, outputPriceMicrosPerMillion: 0 }])
-    if (!form.state.values.model) form.setFieldValue('model', candidate)
-    setNewModel('')
+    await continueSave(draft, { revoke: false, auto: false, unrestricted: false }, true)
   }
 
-  function removeModel(model: string) {
+  function openAddModel() {
+    setEditingModel(null)
+    setModelDraft({ model: '', maxInputTokens: '', inputPrice: '', outputPrice: '', reasoningLevels: [...AI_REASONING_LEVELS] })
+    setModelDialogError(null)
+    setModelDialogOpen(true)
+  }
+
+  function openEditModel(option: AIModelChoice) {
+    setEditingModel(option.model)
+    setModelDraft({
+      model: option.model,
+      maxInputTokens: option.maxInputTokens > 0 ? String(option.maxInputTokens) : '',
+      inputPrice: formatUSDPerMillionFromMicros(option.inputPriceMicrosPerMillion),
+      outputPrice: formatUSDPerMillionFromMicros(option.outputPriceMicrosPerMillion),
+      reasoningLevels: [...option.reasoningLevels],
+    })
+    setModelDialogError(null)
+    setModelDialogOpen(true)
+  }
+
+  function saveModelDialog() {
+    setModelDialogError(null)
+    const candidate = modelDraft.model.trim()
+    if (!editingModel && (!candidate || candidate.length > 100 || /\s/.test(candidate) || models.some((option) => option.model === candidate))) {
+      setModelDialogError(labels.modelIdentifierInvalid)
+      return
+    }
+    if (!editingModel && models.length >= 50) {
+      setModelDialogError(labels.modelIdentifierInvalid)
+      return
+    }
+    let maxInput: number | null = null
+    if (modelDraft.maxInputTokens.trim() === '') maxInput = 0
+    else if (/^\d+$/.test(modelDraft.maxInputTokens.trim())) {
+      const parsed = Number(modelDraft.maxInputTokens.trim())
+      maxInput = Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 10_000_000 ? parsed : null
+    }
+    let input = parseUSDPerMillionToMicros(modelDraft.inputPrice)
+    let output = parseUSDPerMillionToMicros(modelDraft.outputPrice)
+    if (input !== null && input > 100_000_000_000) input = null
+    if (output !== null && output > 100_000_000_000) output = null
+    if (maxInput === null || input === null || output === null) {
+      setModelDialogError(labels.invalidLimit)
+      return
+    }
+    const nextOption: AIModelChoice = {
+      model: editingModel ?? candidate,
+      maxInputTokens: maxInput,
+      inputPriceMicrosPerMillion: input,
+      outputPriceMicrosPerMillion: output,
+      reasoningLevels: AI_REASONING_LEVELS.filter((level) => modelDraft.reasoningLevels.includes(level)),
+    }
+    if (editingModel) {
+      setModels((current) => current.map((option) => option.model === editingModel ? nextOption : option))
+    } else {
+      setModels((current) => [...current, nextOption])
+      if (!form.state.values.model) form.setFieldValue('model', candidate)
+    }
+    setModelError(null)
+    setModelDialogOpen(false)
+    setEditingModel(null)
+  }
+
+  function confirmRemoveModel() {
+    const model = removeModelTarget
+    if (!model) return
+    setRemoveModelTarget(null)
     setModelError(null)
     setModels((current) => {
       const next = current.filter((option) => option.model !== model)
       if (form.state.values.model === model) form.setFieldValue('model', next[0]?.model ?? '')
       return next
     })
-  }
-
-  function updateModelBilling(model: string, field: 'maxInputTokens' | 'inputPriceMicrosPerMillion' | 'outputPriceMicrosPerMillion', raw: string) {
-    setModelError(null)
-    let next: number | null = null
-    if (field === 'maxInputTokens') {
-      if (raw.trim() === '') next = 0
-      else if (/^\d+$/.test(raw.trim())) {
-        const parsed = Number(raw.trim())
-        next = Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 10_000_000 ? parsed : null
-      }
-    } else {
-      next = parseUSDPerMillionToMicros(raw)
-      if (next !== null && next > 100_000_000_000) next = null
-    }
-    if (next === null) {
-      setModelError(labels.invalidLimit)
-      return
-    }
-    setModels((current) => current.map((option) => (option.model === model ? { ...option, [field]: next } : option)))
-  }
-
-  function toggleReasoningLevel(model: string, level: AIReasoningLevel, checked: boolean) {
-    setModels((current) => current.map((option) => {
-      if (option.model !== model) return option
-      const levels = new Set(option.reasoningLevels)
-      if (checked) levels.add(level)
-      else levels.delete(level)
-      return { ...option, reasoningLevels: AI_REASONING_LEVELS.filter((candidate) => levels.has(candidate)) }
-    }))
   }
 
   function toggleRoleGrant(role: AIRoleGrant['role'], checked: boolean) {
@@ -764,18 +983,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
 
   async function onEnable() {
     if (busy !== null) return
-    clear()
-    setFieldErrors({})
-    const before = saved
-    setBusy('enable')
-    try {
-      const outcome = await enableWorkspaceAISettings({ data: { workspaceId: routeWorkspaceId, csrf, revision: before.revision } })
-      await handleOutcome(outcome, 'enable')
-    } catch {
-      await reconcileAmbiguous('enable', before)
-    } finally {
-      setBusy(null)
-    }
+    await enableSettings(saved)
   }
 
   async function onDisable() {
@@ -809,6 +1017,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     },
     onSubmit: onSave,
   }))
+  const formValues = useSelector(form.store, (state) => state.values)
   const saving = busy !== null
   const statusLabel = labels[STATUS_LABEL_KEYS[saved.status] ?? ''] ?? saved.status
   const statusExplanation = labels[STATUS_EXPLAIN_KEYS[saved.status] ?? ''] ?? ''
@@ -891,6 +1100,74 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     }
   }
 
+  const savedMembers = saved.members ?? []
+  const savedModels = normalizeModelChoices(saved)
+  const savedMemberGrants = savedMembers.filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId)
+  const savedAutoMemberGrants = savedMembers.filter((member) => member.explicitAutoGrant).map((member) => member.userId)
+  const savedUnrestrictedMemberGrants = savedMembers.filter((member) => member.explicitUnrestrictedGrant).map((member) => member.userId)
+  const parsedWorkspaceBudget = parseUSDToCents(formValues.workspaceBudget)
+  const parsedUserBudget = parseUSDToCents(formValues.userBudget)
+  const parsedUserRate = parseLimitInteger(formValues.userRate, 1, 20)
+  const parsedWorkspaceRate = parseLimitInteger(formValues.workspaceRate, 1, 100)
+  const parsedMaxOutput = parseLimitInteger(formValues.maxOutput, 1, 4096)
+  const dirty =
+    formValues.apiKey.trim() !== '' ||
+    formValues.model !== (saved.model || '') ||
+    parsedWorkspaceBudget !== saved.workspaceMonthlyBudgetCents ||
+    parsedUserBudget !== saved.userMonthlyBudgetCents ||
+    parsedUserRate !== (saved.userRequestsPerMinute ?? 20) ||
+    parsedWorkspaceRate !== (saved.workspaceRequestsPerMinute ?? 100) ||
+    parsedMaxOutput !== (saved.maxOutputTokens ?? 4096) ||
+    JSON.stringify(models) !== JSON.stringify(savedModels) ||
+    !equivalentRoleGrants(roleGrants, normalizeRoleGrants(saved)) ||
+    !equivalentSet(memberGrants, savedMemberGrants) ||
+    !equivalentRoleGrants(autoRoleGrants, normalizeGrantRows(saved.autoRoleGrants)) ||
+    !equivalentSet(autoMemberGrants, savedAutoMemberGrants) ||
+    !equivalentRoleGrants(unrestrictedRoleGrants, normalizeGrantRows(saved.unrestrictedRoleGrants)) ||
+    !equivalentSet(unrestrictedMemberGrants, savedUnrestrictedMemberGrants)
+  const setupMissing: Array<{ tab: AISettingsTab; label: string }> = []
+  if (!saved.apiKeySet && formValues.apiKey.trim() === '') setupMissing.push({ tab: 'connection', label: labels.setupProviderKey })
+  if (models.length === 0) setupMissing.push({ tab: 'connection', label: labels.setupModels })
+  if (!formValues.model || !models.some((option) => option.model === formValues.model)) setupMissing.push({ tab: 'connection', label: labels.setupDefaultModel })
+  if (parsedWorkspaceBudget === null || parsedWorkspaceBudget <= 0 || parsedUserBudget === null || parsedUserBudget <= 0) setupMissing.push({ tab: 'budget', label: labels.setupBudgets })
+  const stagedComplete = setupMissing.length === 0 && parsedUserRate !== null && parsedWorkspaceRate !== null && parsedMaxOutput !== null
+  const effectiveMemberCount = savedMembers.filter((member) => member.effective).length
+  const activeConfigTab = activeTab === 'overview' || activeTab === 'connection' || activeTab === 'access' || activeTab === 'budget'
+  const tabErrorCounts = Object.keys(fieldErrors).reduce<Partial<Record<AISettingsTab, number>>>((counts, key) => {
+    const tab = FIELD_ERROR_TABS[key]
+    if (tab) counts[tab] = (counts[tab] ?? 0) + 1
+    return counts
+  }, {})
+  const statusTone = saved.status === 'enabled' ? 'success' : saved.status === 'ready' ? 'info' : saved.status === 'unavailable' ? 'destructive' : saved.status === 'disabled' ? 'secondary' : 'warning'
+  const resetStagedChanges = () => {
+    resetFormTo(saved)
+    setFieldErrors({})
+    setModelError(null)
+    setModelDialogOpen(false)
+    setEditingModel(null)
+    setRemoveModelTarget(null)
+    clear()
+  }
+  const shouldBlockNav = useCallback(({ current, next }: { current: { pathname: string }; next: { pathname: string } }) => current.pathname !== next.pathname, [])
+  const blocker = useBlocker({
+    shouldBlockFn: shouldBlockNav,
+    disabled: !dirty || busy !== null,
+    enableBeforeUnload: false,
+    withResolver: true,
+  })
+  useEffect(() => {
+    if (blocker.status === 'blocked') setConfirmLeaveOpen(true)
+  }, [blocker.status])
+  useEffect(() => {
+    if (!dirty || busy !== null) return
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty, busy])
+
   return (
     <div className={pageStackClass}>
       <PageHeader title={labels.title} eyebrow={labels.subtitle} description={labels.intro} />
@@ -907,11 +1184,16 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       ) : null}
 
       <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-status-heading">
-        <h2 id="ai-status-heading" className={headingSectionClass}>{labels.statusTitle}</h2>
-        <p className="mt-2 max-w-3xl" role="status" aria-live="polite">
-          <strong>{statusLabel}</strong>{statusExplanation ? ` — ${statusExplanation}` : null}
-        </p>
-        <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="ai-status-heading" className={headingSectionClass}>{labels.statusTitle}</h2>
+            <p className="mt-2 max-w-3xl text-sm" role="status" aria-live="polite">
+              <Badge variant={statusTone}>{statusLabel}</Badge>{statusExplanation ? <span className="ml-2 opacity-80">{statusExplanation}</span> : null}
+            </p>
+          </div>
+          {dirty ? <Badge variant="warning">{labels.unsavedBadge}</Badge> : null}
+        </div>
+        <dl className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-sm opacity-80">{labels.savedPreference}</dt>
             <dd className="break-words font-medium">{saved.savedEnabled ? labels.preferenceEnabled : labels.preferenceDisabled}</dd>
@@ -923,638 +1205,649 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         </dl>
       </section>
 
-      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-config-heading">
-        <h2 id="ai-config-heading" className={headingSectionClass}>{labels.title}</h2>
+      <Tabs value={activeTab} onValueChange={(value) => onTabChange(value as AISettingsTab)} className="min-w-0">
+        <div className="overflow-x-auto pb-1">
+          <TabsList aria-label={labels.tabsLabel} className="w-max flex-nowrap">
+            {([
+              ['overview', labels.tabOverview],
+              ['connection', labels.tabConnection],
+              ['access', labels.tabAccess],
+              ['budget', labels.tabBudget],
+              ['skills', labels.tabSkills],
+              ['exceptions', labels.tabExceptions],
+            ] as Array<[AISettingsTab, string]>).map(([value, text]) => (
+              <TabsTrigger key={value} value={value} className="whitespace-nowrap">
+                {text}
+                {value !== 'overview' && tabErrorCounts[value] ? <Badge variant="destructive">{tabErrorCounts[value]}</Badge> : null}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+
         <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate>
           <form.AppForm>
             <fieldset disabled={saving}>
-              <section className="mt-6" aria-labelledby="ai-connection-heading">
-                <h3 id="ai-connection-heading" className="font-semibold">{labels.connectionSection}</h3>
-                <p className="mt-1 max-w-xl text-sm opacity-80">{saved.apiKeySet ? labels.apiKeySaved : labels.apiKeyNotSaved}</p>
-                <form.AppField name="provider">
-                  {() => (
-                    <SelectField
-                      id="ai-provider"
-                      name="provider"
-                      label={labels.provider}
-                      help={labels.providerHelp}
-                      helpId="ai-provider-help"
-                      error={fieldError('provider')}
-                      className={FIELD_CLASS}
-                      items={[{ value: 'openai', label: labels.providerOpenAI }]}
-                    />
-                  )}
-                </form.AppField>
-                <form.AppField name="apiKey">
-                  {() => (
-                    <PasswordField
-                      id="ai-api-key" name="api_key" label={labels.apiKey} required={false} autoComplete="off"
-                      toggleLabel={labels.showKey} maxLength={1024}
-                      help={labels.apiKeyHelp} helpId="ai-api-key-help" helpBeforeLabel
-                      error={fieldError('apiKey')} className={FIELD_CLASS}
-                    />
-                  )}
-                </form.AppField>
-              </section>
-
-              <section className="mt-8" aria-labelledby="ai-model-heading">
-                <h3 id="ai-model-heading" className="font-semibold">{labels.modelsSection}</h3>
-                <p id="ai-models-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.modelsHelp}</p>
-                {models.length === 0 ? (
-                  <p className="mt-3 text-sm opacity-80">{labels.noModels}</p>
-                ) : (
-                  <ul className="mt-3 flex list-none flex-col gap-3 p-0" aria-label={labels.modelsSection}>
-                    {models.map((option) => (
-                      <li key={option.model} className="rounded-md border border-border bg-surface p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="break-all font-medium">{option.model}</span>
-                          <Button type="button" variant="outline" size="sm" className="min-h-11" aria-label={`${labels.removeModel} ${option.model}`} onClick={() => removeModel(option.model)}>
-                            {labels.removeModel}
-                          </Button>
-                        </div>
-                        <fieldset className="mt-2">
-                          <legend className="text-sm opacity-80">{labels.reasoningLevels}</legend>
-                          <div className="mt-1 flex flex-wrap gap-4">
-                            {AI_REASONING_LEVELS.map((level) => (
-                              <label key={level} htmlFor={`ai-model-${option.model}-${level}`} className="flex min-h-11 items-center gap-2">
-                                <Checkbox
-                                  id={`ai-model-${option.model}-${level}`}
-                                  checked={option.reasoningLevels.includes(level)}
-                                  onCheckedChange={(checked) => toggleReasoningLevel(option.model, level, checked === true)}
-                                />
-                                <span>{reasoningLabel(level)}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </fieldset>
-                        <p id={`ai-model-billing-help-${option.model}`} className="mt-3 text-sm opacity-80">{labels.modelBillingHelp}</p>
-                        <div className="mt-2 grid gap-3 sm:grid-cols-3">
-                          <div className="min-w-0">
-                            <label htmlFor={`ai-model-input-${option.model}`} className="block text-sm font-medium">{labels.modelInputLimit}</label>
-                            <input
-                              id={`ai-model-input-${option.model}`}
-                              type="text"
-                              inputMode="numeric"
-                              autoComplete="off"
-                              aria-describedby={`ai-model-billing-help-${option.model}`}
-                              value={option.maxInputTokens > 0 ? String(option.maxInputTokens) : ''}
-                              onChange={(event) => updateModelBilling(option.model, 'maxInputTokens', event.target.value)}
-                              className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <label htmlFor={`ai-model-input-price-${option.model}`} className="block text-sm font-medium">{labels.modelInputPrice}</label>
-                            <input
-                              id={`ai-model-input-price-${option.model}`}
-                              type="text"
-                              inputMode="decimal"
-                              autoComplete="off"
-                              aria-describedby={`ai-model-billing-help-${option.model}`}
-                              value={formatUSDPerMillionFromMicros(option.inputPriceMicrosPerMillion)}
-                              onChange={(event) => updateModelBilling(option.model, 'inputPriceMicrosPerMillion', event.target.value)}
-                              className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <label htmlFor={`ai-model-output-price-${option.model}`} className="block text-sm font-medium">{labels.modelOutputPrice}</label>
-                            <input
-                              id={`ai-model-output-price-${option.model}`}
-                              type="text"
-                              inputMode="decimal"
-                              autoComplete="off"
-                              aria-describedby={`ai-model-billing-help-${option.model}`}
-                              value={formatUSDPerMillionFromMicros(option.outputPriceMicrosPerMillion)}
-                              onChange={(event) => updateModelBilling(option.model, 'outputPriceMicrosPerMillion', event.target.value)}
-                              className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
-                            />
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="mt-4 flex flex-wrap items-end gap-2">
-                  <div className="min-w-0 flex-1">
-                    <label htmlFor="ai-new-model" className="block font-medium">{labels.newModel}</label>
-                    <input
-                      id="ai-new-model"
-                      type="text"
-                      value={newModel}
-                      maxLength={100}
-                      autoComplete="off"
-                      onChange={(event) => setNewModel(event.target.value)}
-                      aria-describedby="ai-models-help"
-                      aria-invalid={modelError ? true : undefined}
-                      className="mt-1 min-h-11 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
-                    />
+              <TabsContent value="overview" keepMounted className="pt-4">
+                <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-overview-heading">
+                  <h2 id="ai-overview-heading" className={headingSectionClass}>{labels.overviewTitle}</h2>
+                  {dirty ? (
+                    <Alert variant="warning" role="status" className="mt-3"><span>{labels.overviewUnsaved}</span></Alert>
+                  ) : null}
+                  <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                      <dt className="text-sm opacity-80">{labels.tabConnection}</dt>
+                      <dd className="mt-1 break-words font-medium">{savedProviderLabel}</dd>
+                      <dd className="mt-1 break-words text-sm opacity-80">{savedModelLabel}</dd>
+                    </div>
+                    <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                      <dt className="text-sm opacity-80">{labels.accessSection}</dt>
+                      <dd className="mt-1 break-words font-medium">{effectiveMemberCount} / {members.length} {labels.members}</dd>
+                      <dd className="mt-1 text-sm opacity-80">
+                        <button type="button" className={textLinkClass} onClick={() => onTabChange('access')}>{labels.manageAccess}</button>
+                      </dd>
+                    </div>
+                    <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                      <dt className="text-sm opacity-80">{labels.spendingSection}</dt>
+                      <dd className="mt-1 break-words font-medium">{savedLimitsLabel}</dd>
+                      {saved.usage ? <dd className="mt-1 text-sm opacity-80">{labels.actualLabel}: {formatCentsUSD(saved.usage.actualCents)} · {labels.remainingLabel}: {formatCentsUSD(saved.usage.remainingCents)}</dd> : null}
+                    </div>
+                  </dl>
+                  <div className="mt-5">
+                    <h3 className="font-semibold">{labels.setupChecklist}</h3>
+                    {setupMissing.length === 0 ? (
+                      <p className="mt-2 text-sm opacity-80">{labels.setupComplete}</p>
+                    ) : (
+                      <ul className="mt-2 flex list-none flex-col gap-2 p-0 text-sm">
+                        {setupMissing.map((item) => (
+                          <li key={`${item.tab}-${item.label}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2">
+                            <span className="min-w-0 break-words">{item.label}</span>
+                            <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => onTabChange(item.tab)}>{labels.goToTab}</Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
-                  <Button type="button" variant="outline" className="min-h-11" onClick={addModel}>{labels.addModelAction}</Button>
-                </div>
-                {modelError ? <p role="alert" className="mt-2 text-sm text-destructive">{modelError}</p> : null}
-                <form.AppField name="model">
-                  {() => (
-                    <SelectField
-                      id="ai-model"
-                      name="model"
-                      label={labels.defaultModel}
-                      help={labels.defaultModelHelp}
-                      helpId="ai-model-help"
-                      error={fieldError('model')}
-                      className={FIELD_CLASS}
-                      items={[
-                        { value: '', label: labels.selectDefaultModel },
-                        ...models.map((option) => ({ value: option.model, label: option.model })),
-                      ]}
-                    />
-                  )}
-                </form.AppField>
-                {fieldErrors.models ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.models}</p> : null}
-              </section>
-
-              <section className="mt-8" aria-labelledby="ai-access-heading">
-                <h3 id="ai-access-heading" className="font-semibold">{labels.accessSection}</h3>
-                <p id="ai-access-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.accessHelp}</p>
-                <fieldset className="mt-4" aria-describedby="ai-access-help">
-                  <legend className="font-medium">{labels.roleGrants}</legend>
-                  <p className="mt-1 text-sm opacity-80">{labels.ownerAlways}</p>
-                  <div className="mt-2 flex flex-wrap gap-4">
-                    {roleGrants.map((grant) => (
-                      <label key={grant.role} htmlFor={`ai-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
-                        <Checkbox id={`ai-role-${grant.role}`} checked={grant.granted} onCheckedChange={(checked) => toggleRoleGrant(grant.role, checked === true)} />
-                        <span>{roleLabel(grant.role)}</span>
-                      </label>
-                    ))}
+                  <Alert variant="warning" role="note" className="mt-4">
+                    <span className="break-words">{labels.retentionNotice}</span>
+                  </Alert>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {saved.savedEnabled ? (
+                      <>
+                        <Button type="button" className="min-h-11" onClick={() => onTabChange('access')}>{labels.manageAccess}</Button>
+                        {dirty ? <Button type="button" variant="outline" className="min-h-11" disabled={saving} onClick={() => void form.handleSubmit()}>{busy === 'save' ? labels.saving : labels.saveChanges}</Button> : null}
+                        <Button type="button" variant="destructive" className="min-h-11" disabled={saving} onClick={() => setConfirmDisableOpen(true)}>
+                          {busy === 'disable' ? labels.disabling : labels.disable}
+                        </Button>
+                      </>
+                    ) : dirty && stagedComplete ? (
+                      <Button type="button" className="min-h-11" disabled={saving} onClick={() => void onSaveAndEnable()}>
+                        {busy === 'enable' || busy === 'save' ? labels.saving : labels.saveAndEnable}
+                      </Button>
+                    ) : setupMissing.length > 0 ? (
+                      <>
+                        <Button type="button" className="min-h-11" onClick={() => onTabChange(setupMissing[0].tab)}>{labels.completeSetup}</Button>
+                        {dirty ? <Button type="button" variant="outline" className="min-h-11" disabled={saving} onClick={() => void form.handleSubmit()}>{busy === 'save' ? labels.saving : labels.saveChanges}</Button> : null}
+                      </>
+                    ) : (
+                      <>
+                        <Button type="button" className="min-h-11" disabled={saved.status !== 'ready' || saving} onClick={() => void onEnable()}>
+                          {busy === 'enable' ? labels.enabling : labels.enable}
+                        </Button>
+                        {dirty ? <Button type="button" variant="outline" className="min-h-11" disabled={saving} onClick={() => void form.handleSubmit()}>{busy === 'save' ? labels.saving : labels.saveChanges}</Button> : null}
+                      </>
+                    )}
                   </div>
-                </fieldset>
-                <fieldset className="mt-6">
-                  <legend className="font-medium">{labels.memberGrants}</legend>
-                  <p className="mt-1 text-sm opacity-80">{labels.members}</p>
-                  {members.length === 0 ? (
-                    <p className="mt-2 text-sm opacity-80">{labels.noMembers}</p>
-                  ) : (
-                    <ul className="mt-2 flex list-none flex-col gap-3 p-0">
-                      {members.map((member) => {
-                        const preview = effectiveMemberAccess(member, roleGrants, memberGrants)
-                        return (
-                          <li key={member.userId} className="rounded-md border border-border bg-surface p-3">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div className="min-w-0">
+                  {!saved.savedEnabled && saved.status !== 'ready' && setupMissing.length === 0 ? (
+                    <p className="mt-2 max-w-xl text-sm opacity-80">{labels.enableBlocked}</p>
+                  ) : null}
+                </section>
+              </TabsContent>
+
+              <TabsContent value="connection" keepMounted className="pt-4">
+                <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-config-heading">
+                  <h2 id="ai-config-heading" className={headingSectionClass}>{labels.tabConnection}</h2>
+                  <div className="mt-4 grid gap-4 md:grid-cols-2">
+                    <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                      <p className="text-sm font-medium">{labels.provider}</p>
+                      <p className="mt-1 font-medium">{labels.providerOpenAI}</p>
+                      <p className="mt-1 text-sm opacity-80">{labels.providerStatic}</p>
+                    </div>
+                    <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                      {saved.apiKeySet && !apiKeyEditing ? (
+                        <>
+                          <p className="text-sm font-medium">{labels.apiKey}</p>
+                          <p className="mt-1 font-medium">{labels.apiKeySaved}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <Badge variant="success">{labels.apiKeySavedShort}</Badge>
+                            <Button type="button" variant="outline" className="min-h-11" onClick={() => setApiKeyEditing(true)}>{labels.apiKeyReplace}</Button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          {!saved.apiKeySet ? <p className="text-sm opacity-80">{labels.apiKeyNotSaved}</p> : null}
+                          <form.AppField name="apiKey">
+                            {() => (
+                              <PasswordField
+                                id="ai-api-key" name="api_key" label={labels.apiKey} required={false} autoComplete="off"
+                                toggleLabel={labels.showKey} maxLength={1024}
+                                help={labels.apiKeyHelp} helpId="ai-api-key-help" helpBeforeLabel
+                                error={fieldError('apiKey')} className={FIELD_CLASS}
+                              />
+                            )}
+                          </form.AppField>
+                          {saved.apiKeySet ? (
+                            <Button type="button" variant="outline" className="mt-2 min-h-11" onClick={() => { form.setFieldValue('apiKey', ''); setApiKeyEditing(false) }}>{labels.apiKeyCancelReplace}</Button>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <section className="mt-6" aria-labelledby="ai-models-heading">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 id="ai-models-heading" className="font-semibold">{labels.modelsSection}</h3>
+                        <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.modelsHelp}</p>
+                      </div>
+                      <Button id="ai-add-model" type="button" variant="outline" className="min-h-11" onClick={openAddModel}>{labels.addModel}</Button>
+                    </div>
+                    {modelError ? <p role="alert" className="mt-2 text-sm text-destructive">{modelError}</p> : null}
+                    {fieldErrors.models ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.models}</p> : null}
+                    {fieldErrors.model ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.model}</p> : null}
+                    {models.length === 0 ? (
+                      <p className="mt-3 text-sm opacity-80">{labels.noModels}</p>
+                    ) : (
+                      <div className="mt-3 max-w-full overflow-x-auto">
+                        <table className={RESPONSIVE_TABLE} aria-label={labels.modelsTableLabel}>
+                          <thead className={RESPONSIVE_THEAD}>
+                            <tr>
+                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.modelColumn}</th>
+                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.inputLimitColumn}</th>
+                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.inputPriceColumn}</th>
+                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.outputPriceColumn}</th>
+                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.defaultColumn}</th>
+                              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.actionsColumn}</th>
+                            </tr>
+                          </thead>
+                          <tbody className={RESPONSIVE_TBODY}>
+                            {models.map((option) => {
+                              const isDefaultModel = formValues.model === option.model
+                              return (
+                                <tr key={option.model} className={RESPONSIVE_ROW}>
+                                  <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+                                    <span className={MOBILE_LABEL}>{labels.modelColumn}</span>
+                                    <span className="break-all font-medium">{option.model}</span>
+                                    {option.reasoningLevels.length > 0 ? (
+                                      <span className="mt-1 flex flex-wrap gap-1">
+                                        {option.reasoningLevels.map((level) => <Badge key={level} variant="outline">{reasoningLabel(level)}</Badge>)}
+                                      </span>
+                                    ) : null}
+                                  </th>
+                                  <td className={RESPONSIVE_CELL}>
+                                    <span className={MOBILE_LABEL}>{labels.inputLimitColumn}</span>
+                                    {option.maxInputTokens > 0 ? option.maxInputTokens.toLocaleString() : labels.notSet}
+                                  </td>
+                                  <td className={RESPONSIVE_CELL}>
+                                    <span className={MOBILE_LABEL}>{labels.inputPriceColumn}</span>
+                                    {formatUSDPerMillionFromMicros(option.inputPriceMicrosPerMillion)}
+                                  </td>
+                                  <td className={RESPONSIVE_CELL}>
+                                    <span className={MOBILE_LABEL}>{labels.outputPriceColumn}</span>
+                                    {formatUSDPerMillionFromMicros(option.outputPriceMicrosPerMillion)}
+                                  </td>
+                                  <td className={RESPONSIVE_CELL}>
+                                    <span className={MOBILE_LABEL}>{labels.defaultColumn}</span>
+                                    {isDefaultModel ? (
+                                      <Badge variant="success">{labels.defaultBadge}</Badge>
+                                    ) : (
+                                      <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => form.setFieldValue('model', option.model)}>{labels.makeDefault}</Button>
+                                    )}
+                                  </td>
+                                  <td className={RESPONSIVE_CELL}>
+                                    <span className={MOBILE_LABEL}>{labels.actionsColumn}</span>
+                                    <span className="flex flex-wrap gap-2">
+                                      <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openEditModel(option)}>{labels.editModel}</Button>
+                                      <Button type="button" variant="outline" size="sm" className="min-h-11" aria-label={`${labels.removeModel} ${option.model}`} onClick={() => setRemoveModelTarget(option.model)}>{labels.removeModel}</Button>
+                                    </span>
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+                </section>
+              </TabsContent>
+
+              <TabsContent value="access" keepMounted className="pt-4">
+                <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-access-heading">
+                  <h2 id="ai-access-heading" className={headingSectionClass}>{labels.tabAccess}</h2>
+                  <p id="ai-access-help" className="mt-2 max-w-3xl text-sm opacity-80">{labels.accessHelp}</p>
+                  <Collapsible className="mt-2" trigger={labels.howModesWork} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-2 max-w-3xl text-sm opacity-80">
+                    <p>{labels.autoModesHelp}</p>
+                  </Collapsible>
+                  <div className="mt-3">
+                    <label htmlFor="ai-access-search" className="block text-sm font-medium">{labels.searchMembers}</label>
+                    <Input id="ai-access-search" type="search" value={accessSearch} onChange={(event) => setAccessSearch(event.target.value)} placeholder={labels.searchMembers} className="mt-1 max-w-sm" />
+                  </div>
+                  <div className="mt-3 max-w-full overflow-x-auto">
+                    <table className={RESPONSIVE_TABLE} aria-label={labels.accessTableLabel} aria-describedby="ai-access-help">
+                      <thead className={RESPONSIVE_THEAD}>
+                        <tr>
+                          <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.principalColumn}</th>
+                          <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.aiAccessColumn}</th>
+                          <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.autoColumn}</th>
+                          <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.unrestrictedColumn}</th>
+                        </tr>
+                      </thead>
+                      <tbody className={RESPONSIVE_TBODY}>
+                        {roleGrants.map((grant) => {
+                          const roleAuto = autoRoleGrants.find((item) => item.role === grant.role)?.granted ?? false
+                          const roleUnrestricted = unrestrictedRoleGrants.find((item) => item.role === grant.role)?.granted ?? false
+                          const roleUnrestrictedDisabled = !roleUnrestricted && !(grant.granted && roleAuto)
+                          return (
+                            <tr key={grant.role} className={RESPONSIVE_ROW}>
+                              <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+                                <span className={MOBILE_LABEL}>{labels.principalColumn}</span>
+                                <Badge variant="outline">{roleLabel(grant.role)}</Badge>
+                              </th>
+                              <td className={RESPONSIVE_CELL}>
+                                <span className={MOBILE_LABEL}>{labels.aiAccessColumn}</span>
+                                <label htmlFor={`ai-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
+                                  <Checkbox id={`ai-role-${grant.role}`} checked={grant.granted} onCheckedChange={(checked) => toggleRoleGrant(grant.role, checked === true)} />
+                                  <span>{roleLabel(grant.role)}</span>
+                                </label>
+                              </td>
+                              <td className={RESPONSIVE_CELL}>
+                                <span className={MOBILE_LABEL}>{labels.autoColumn}</span>
+                                <label htmlFor={`ai-auto-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
+                                  <Checkbox id={`ai-auto-role-${grant.role}`} checked={roleAuto} onCheckedChange={(checked) => toggleAutoRoleGrant(grant.role, checked === true)} />
+                                  <span>{roleLabel(grant.role)}</span>
+                                </label>
+                                {!grant.granted ? <p className="text-xs opacity-70">{labels.autoUnavailableForMember}</p> : null}
+                              </td>
+                              <td className={RESPONSIVE_CELL}>
+                                <span className={MOBILE_LABEL}>{labels.unrestrictedColumn}</span>
+                                <label htmlFor={`ai-unrestricted-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
+                                  <Checkbox
+                                    id={`ai-unrestricted-role-${grant.role}`}
+                                    checked={roleUnrestricted}
+                                    disabled={roleUnrestrictedDisabled}
+                                    onCheckedChange={(checked) => toggleUnrestrictedRoleGrant(grant.role, checked === true)}
+                                  />
+                                  <span>{roleLabel(grant.role)}</span>
+                                </label>
+                                {roleUnrestrictedDisabled ? <p className="text-xs opacity-70">{labels.unrestrictedRequiresAuto}</p> : null}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                        {members.filter((member) => {
+                          const query = accessSearch.trim().toLowerCase()
+                          if (!query) return true
+                          return `${member.displayName} ${member.email} ${roleLabel(member.role)}`.toLowerCase().includes(query)
+                        }).map((member) => {
+                          const accessPreview = effectiveMemberAccess(member, roleGrants, memberGrants)
+                          const autoPreview = effectiveMemberAutoAccess(member, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants)
+                          const unrestrictedPreview = effectiveMemberUnrestrictedAccess(member, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants, unrestrictedRoleGrants, unrestrictedMemberGrants)
+                          const unrestrictedDisabled = !unrestrictedMemberGrants.has(member.userId) && !autoPreview.effective
+                          const inheritedAccess = member.role !== 'owner' && !memberGrants.has(member.userId) && accessPreview.effective
+                          const inheritedAuto = !autoMemberGrants.has(member.userId) && autoPreview.effective
+                          const inheritedUnrestricted = !unrestrictedMemberGrants.has(member.userId) && unrestrictedPreview.effective
+                          return (
+                            <tr key={member.userId} className={RESPONSIVE_ROW}>
+                              <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+                                <span className={MOBILE_LABEL}>{labels.principalColumn}</span>
+                                <span className="break-all font-medium">{member.displayName || member.email}</span>
+                                <span className="mt-1 block break-all text-xs opacity-70">{member.email} · {roleLabel(member.role)}</span>
+                              </th>
+                              <td className={RESPONSIVE_CELL}>
+                                <span className={MOBILE_LABEL}>{labels.aiAccessColumn}</span>
                                 {member.role === 'owner' ? (
-                                  <p className="break-words font-medium">{member.displayName || member.email}</p>
+                                  <Badge variant="info">{labels.sourceOwner}</Badge>
                                 ) : (
-                                  <label htmlFor={`ai-member-${member.userId}`} className="flex min-h-11 items-center gap-2 break-words font-medium">
-                                    <Checkbox
-                                      id={`ai-member-${member.userId}`}
-                                      checked={memberGrants.has(member.userId)}
-                                      onCheckedChange={(checked) => toggleMemberGrant(member.userId, checked === true)}
-                                    />
-                                    <span className="break-all">{member.displayName || member.email}</span>
+                                  <label htmlFor={`ai-member-${member.userId}`} className="flex min-h-11 items-center gap-2">
+                                    <Checkbox id={`ai-member-${member.userId}`} checked={memberGrants.has(member.userId)} onCheckedChange={(checked) => toggleMemberGrant(member.userId, checked === true)} />
+                                    <span>{member.displayName || member.email}</span>
                                   </label>
                                 )}
-                                <p className="break-all text-sm opacity-80">{member.email} · {roleLabel(member.role)}</p>
-                              </div>
-                              <div className="min-w-0 text-sm">
-                                <p>
-                                  <span className="opacity-80">{labels.currentAccess}: </span>
-                                  <strong>{member.effective ? labels.accessGranted : labels.accessRevoked}</strong>
-                                  <span className="opacity-80"> — {sourceLabel(member.source)}</span>
-                                </p>
-                                <p className="mt-1">
-                                  <span className="opacity-80">{labels.afterSaving}: </span>
-                                  <strong>{preview.effective ? labels.accessGranted : labels.accessRevoked}</strong>
-                                  <span className="opacity-80"> — {sourceLabel(preview.source)}</span>
-                                </p>
-                              </div>
-                            </div>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
-                </fieldset>
-                {fieldErrors.roleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.roleGrants}</p> : null}
-                {fieldErrors.memberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.memberGrants}</p> : null}
-              </section>
-
-              <section className="mt-8" aria-labelledby="ai-auto-heading">
-                <h3 id="ai-auto-heading" className="font-semibold">{labels.autoSection}</h3>
-                <p id="ai-auto-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.autoHelp}</p>
-                <fieldset className="mt-4" aria-describedby="ai-auto-help">
-                  <legend className="font-medium">{labels.autoRoleGrants}</legend>
-                  <div className="mt-2 flex flex-wrap gap-4">
-                    {autoRoleGrants.map((grant) => (
-                      <label key={grant.role} htmlFor={`ai-auto-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
-                        <Checkbox id={`ai-auto-role-${grant.role}`} checked={grant.granted} onCheckedChange={(checked) => toggleAutoRoleGrant(grant.role, checked === true)} />
-                        <span>{roleLabel(grant.role)}</span>
-                      </label>
-                    ))}
+                                {inheritedAccess ? <Badge variant="info" className="mt-1">{labels.includedVia} {roleLabel(member.role)}</Badge> : null}
+                                {member.role !== 'owner' ? <p className="mt-1 text-xs opacity-70">{labels.effectiveLabel}: {accessPreview.effective ? labels.accessGranted : labels.accessRevoked} · {sourceLabel(accessPreview.source)}</p> : null}
+                              </td>
+                              <td className={RESPONSIVE_CELL}>
+                                <span className={MOBILE_LABEL}>{labels.autoColumn}</span>
+                                <label htmlFor={`ai-auto-member-${member.userId}`} className="flex min-h-11 items-center gap-2">
+                                  <Checkbox id={`ai-auto-member-${member.userId}`} checked={autoMemberGrants.has(member.userId)} onCheckedChange={(checked) => toggleAutoMemberGrant(member.userId, checked === true)} />
+                                  <span>{member.displayName || member.email}</span>
+                                </label>
+                                {inheritedAuto ? <Badge variant="info" className="mt-1">{labels.includedVia} {roleLabel(member.role)}</Badge> : null}
+                                {!accessPreview.effective ? <p className="text-xs opacity-70">{labels.autoUnavailableForMember}</p> : null}
+                                <p className="mt-1 text-xs opacity-70">{labels.effectiveLabel}: {autoPreview.effective ? labels.autoGranted : labels.autoNotGranted} · {autoSourceLabel(autoPreview.source)}</p>
+                              </td>
+                              <td className={RESPONSIVE_CELL}>
+                                <span className={MOBILE_LABEL}>{labels.unrestrictedColumn}</span>
+                                <label htmlFor={`ai-unrestricted-member-${member.userId}`} className="flex min-h-11 items-center gap-2">
+                                  <Checkbox
+                                    id={`ai-unrestricted-member-${member.userId}`}
+                                    checked={unrestrictedMemberGrants.has(member.userId)}
+                                    disabled={unrestrictedDisabled}
+                                    onCheckedChange={(checked) => toggleUnrestrictedMemberGrant(member.userId, checked === true)}
+                                  />
+                                  <span>{member.displayName || member.email}</span>
+                                </label>
+                                {inheritedUnrestricted ? <Badge variant="info" className="mt-1">{labels.includedVia} {roleLabel(member.role)}</Badge> : null}
+                                {unrestrictedDisabled ? <p className="text-xs opacity-70">{labels.unrestrictedRequiresAuto}</p> : null}
+                                <p className="mt-1 text-xs opacity-70">{labels.effectiveLabel}: {unrestrictedPreview.effective ? labels.unrestrictedGranted : labels.unrestrictedNotGranted} · {unrestrictedSourceLabel(unrestrictedPreview.source)}</p>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                        {members.filter((member) => {
+                          const query = accessSearch.trim().toLowerCase()
+                          return !query || `${member.displayName} ${member.email} ${roleLabel(member.role)}`.toLowerCase().includes(query)
+                        }).length === 0 ? (
+                          <tr className={RESPONSIVE_ROW}><td className={RESPONSIVE_CELL} colSpan={4}>{labels.noMemberMatches}</td></tr>
+                        ) : null}
+                      </tbody>
+                    </table>
                   </div>
-                </fieldset>
-                <fieldset className="mt-6">
-                  <legend className="font-medium">{labels.autoMemberGrants}</legend>
-                  {members.length === 0 ? (
-                    <p className="mt-2 text-sm opacity-80">{labels.noMembers}</p>
-                  ) : (
-                    <ul className="mt-2 flex list-none flex-col gap-3 p-0" aria-label={labels.autoMemberGrants}>
-                      {members.map((member) => {
-                        const accessPreview = effectiveMemberAccess(member, roleGrants, memberGrants)
-                        const autoPreview = effectiveMemberAutoAccess(member, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants)
-                        const currentAuto = Boolean(member.autoEffective)
-                        const currentAutoSource = member.autoSource ?? 'none'
-                        return (
-                          <li key={member.userId} className="rounded-md border border-border bg-surface p-3">
-                            <label htmlFor={`ai-auto-member-${member.userId}`} className="flex min-h-11 items-center gap-2 break-words font-medium">
-                              <Checkbox
-                                id={`ai-auto-member-${member.userId}`}
-                                checked={autoMemberGrants.has(member.userId)}
-                                onCheckedChange={(checked) => toggleAutoMemberGrant(member.userId, checked === true)}
-                              />
-                              <span className="break-all">{member.displayName || member.email}</span>
-                            </label>
-                            <p className="break-all text-sm opacity-80">{member.email} · {roleLabel(member.role)}</p>
-                            <div className="mt-1 min-w-0 text-sm">
-                              <p>
-                                <span className="opacity-80">{labels.currentAccess}: </span>
-                                <strong>{currentAuto ? labels.autoGranted : labels.autoNotGranted}</strong>
-                                <span className="opacity-80"> — {autoSourceLabel(currentAutoSource)}</span>
-                              </p>
-                              <p className="mt-1">
-                                <span className="opacity-80">{labels.afterSaving}: </span>
-                                <strong>{autoPreview.effective ? labels.autoGranted : labels.autoNotGranted}</strong>
-                                <span className="opacity-80"> — {autoSourceLabel(autoPreview.source)}</span>
-                              </p>
-                              {!accessPreview.effective ? <p className="mt-1 text-xs opacity-80">{labels.autoUnavailableForMember}</p> : null}
-                            </div>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
-                </fieldset>
-                {fieldErrors.autoRoleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.autoRoleGrants}</p> : null}
-                {fieldErrors.autoMemberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.autoMemberGrants}</p> : null}
-              </section>
+                  {fieldErrors.roleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.roleGrants}</p> : null}
+                  {fieldErrors.memberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.memberGrants}</p> : null}
+                  {fieldErrors.autoRoleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.autoRoleGrants}</p> : null}
+                  {fieldErrors.autoMemberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.autoMemberGrants}</p> : null}
+                  {fieldErrors.unrestrictedRoleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.unrestrictedRoleGrants}</p> : null}
+                  {fieldErrors.unrestrictedMemberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.unrestrictedMemberGrants}</p> : null}
+                </section>
+              </TabsContent>
 
-              <section className="mt-8" aria-labelledby="ai-unrestricted-heading">
-                <h3 id="ai-unrestricted-heading" className="font-semibold">{labels.unrestrictedSection}</h3>
-                <p id="ai-unrestricted-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.unrestrictedHelp}</p>
-                <fieldset className="mt-4" aria-describedby="ai-unrestricted-help">
-                  <legend className="font-medium">{labels.unrestrictedRoleGrants}</legend>
-                  <div className="mt-2 flex flex-wrap gap-4">
-                    {unrestrictedRoleGrants.map((grant) => {
-                      const roleAutoReady = Boolean(autoRoleGrants.find((item) => item.role === grant.role)?.granted) &&
-                        Boolean(roleGrants.find((item) => item.role === grant.role)?.granted)
-                      return (
-                        <label key={grant.role} htmlFor={`ai-unrestricted-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
-                          <Checkbox
-                            id={`ai-unrestricted-role-${grant.role}`}
-                            checked={grant.granted}
-                            disabled={!grant.granted && !roleAutoReady}
-                            onCheckedChange={(checked) => toggleUnrestrictedRoleGrant(grant.role, checked === true)}
-                          />
-                          <span>{roleLabel(grant.role)}</span>
-                        </label>
-                      )
-                    })}
+              <TabsContent value="budget" keepMounted className="pt-4">
+                <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-spending-heading">
+                  <h2 id="ai-spending-heading" className={headingSectionClass}>{labels.tabBudget}</h2>
+                  <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.budgetHint}</p>
+                  <div className="mt-3 grid gap-4 md:grid-cols-2">
+                    <form.AppField name="workspaceBudget">
+                      {(field) => (
+                        <field.TextField id="ai-workspace-budget" name="workspace_budget" label={labels.workspaceBudget} type="text" inputMode="decimal" autoComplete="off" error={fieldError('workspaceMonthlyBudgetCents')} className={FIELD_CLASS} />
+                      )}
+                    </form.AppField>
+                    <form.AppField name="userBudget">
+                      {(field) => (
+                        <field.TextField id="ai-user-budget" name="user_budget" label={labels.userBudget} type="text" inputMode="decimal" autoComplete="off" error={fieldError('userMonthlyBudgetCents')} className={FIELD_CLASS} />
+                      )}
+                    </form.AppField>
                   </div>
-                  <p className="mt-1 text-xs opacity-80">{labels.unrestrictedRequiresAuto}</p>
-                </fieldset>
-                <fieldset className="mt-6">
-                  <legend className="font-medium">{labels.unrestrictedMemberGrants}</legend>
-                  {members.length === 0 ? (
-                    <p className="mt-2 text-sm opacity-80">{labels.noMembers}</p>
-                  ) : (
-                    <ul className="mt-2 flex list-none flex-col gap-3 p-0" aria-label={labels.unrestrictedMemberGrants}>
-                      {members.map((member) => {
-                        const autoPreview = effectiveMemberAutoAccess(member, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants)
-                        const unrestrictedPreview = effectiveMemberUnrestrictedAccess(member, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants, unrestrictedRoleGrants, unrestrictedMemberGrants)
-                        const currentUnrestricted = Boolean(member.unrestrictedEffective)
-                        return (
-                          <li key={member.userId} className="rounded-md border border-border bg-surface p-3">
-                            <label htmlFor={`ai-unrestricted-member-${member.userId}`} className="flex min-h-11 items-center gap-2 break-words font-medium">
-                              <Checkbox
-                                id={`ai-unrestricted-member-${member.userId}`}
-                                checked={unrestrictedMemberGrants.has(member.userId)}
-                                disabled={!unrestrictedMemberGrants.has(member.userId) && !autoPreview.effective}
-                                onCheckedChange={(checked) => toggleUnrestrictedMemberGrant(member.userId, checked === true)}
-                              />
-                              <span className="break-all">{member.displayName || member.email}</span>
-                            </label>
-                            <p className="break-all text-sm opacity-80">{member.email} · {roleLabel(member.role)}</p>
-                            <div className="mt-1 min-w-0 text-sm">
-                              <p>
-                                <span className="opacity-80">{labels.currentAccess}: </span>
-                                <strong>{currentUnrestricted ? labels.unrestrictedGranted : labels.unrestrictedNotGranted}</strong>
-                                <span className="opacity-80"> — {unrestrictedSourceLabel(member.unrestrictedSource ?? 'none')}</span>
-                              </p>
-                              <p className="mt-1">
-                                <span className="opacity-80">{labels.afterSaving}: </span>
-                                <strong>{unrestrictedPreview.effective ? labels.unrestrictedGranted : labels.unrestrictedNotGranted}</strong>
-                                <span className="opacity-80"> — {unrestrictedSourceLabel(unrestrictedPreview.source)}</span>
-                              </p>
-                              {!autoPreview.effective ? <p className="mt-1 text-xs opacity-80">{labels.unrestrictedRequiresAuto}</p> : null}
-                            </div>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
-                </fieldset>
-                {fieldErrors.unrestrictedRoleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.unrestrictedRoleGrants}</p> : null}
-                {fieldErrors.unrestrictedMemberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.unrestrictedMemberGrants}</p> : null}
-              </section>
+                  <Collapsible className="mt-4" trigger={labels.advancedRequestLimits} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-3">
+                    <p id="ai-limits-help" className="max-w-3xl text-sm opacity-80">{labels.limitsHelp}</p>
+                    <div className="mt-3 grid gap-4 md:grid-cols-3">
+                      <form.AppField name="userRate">
+                        {(field) => (
+                          <field.TextField id="ai-user-rate" name="user_rate" label={labels.userRateLimit} type="text" inputMode="numeric" autoComplete="off" error={fieldError('userRequestsPerMinute')} className={FIELD_CLASS} />
+                        )}
+                      </form.AppField>
+                      <form.AppField name="workspaceRate">
+                        {(field) => (
+                          <field.TextField id="ai-workspace-rate" name="workspace_rate" label={labels.workspaceRateLimit} type="text" inputMode="numeric" autoComplete="off" error={fieldError('workspaceRequestsPerMinute')} className={FIELD_CLASS} />
+                        )}
+                      </form.AppField>
+                      <form.AppField name="maxOutput">
+                        {(field) => (
+                          <field.TextField id="ai-max-output" name="max_output" label={labels.maxOutputTokens} type="text" inputMode="numeric" autoComplete="off" error={fieldError('maxOutputTokens')} className={FIELD_CLASS} />
+                        )}
+                      </form.AppField>
+                    </div>
+                  </Collapsible>
 
-              <section className="mt-8" aria-labelledby="ai-spending-heading">
-                <h3 id="ai-spending-heading" className="font-semibold">{labels.spendingSection}</h3>
-                <p id="ai-budget-help" className="mt-1 max-w-xl text-sm opacity-80">{labels.budgetHelp}</p>
-                <form.AppField name="workspaceBudget">
-                  {(field) => (
-                    <field.TextField
-                      id="ai-workspace-budget" name="workspace_budget" label={labels.workspaceBudget} type="text" inputMode="decimal" autoComplete="off"
-                      help={labels.budgetHelp} helpId="ai-budget-help"
-                      error={fieldError('workspaceMonthlyBudgetCents')} className={FIELD_CLASS}
-                    />
-                  )}
-                </form.AppField>
-                <form.AppField name="userBudget">
-                  {(field) => (
-                    <field.TextField
-                      id="ai-user-budget" name="user_budget" label={labels.userBudget} type="text" inputMode="decimal" autoComplete="off"
-                      help={labels.budgetHelp} helpId="ai-budget-help"
-                      error={fieldError('userMonthlyBudgetCents')} className={FIELD_CLASS}
-                    />
-                  )}
-                </form.AppField>
-              </section>
-
-              <section className="mt-8" aria-labelledby="ai-limits-heading">
-                <h3 id="ai-limits-heading" className="font-semibold">{labels.limitsSection}</h3>
-                <p id="ai-limits-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.limitsHelp}</p>
-                <form.AppField name="userRate">
-                  {(field) => (
-                    <field.TextField
-                      id="ai-user-rate" name="user_rate" label={labels.userRateLimit} type="text" inputMode="numeric" autoComplete="off"
-                      help={labels.limitsHelp} helpId="ai-limits-help"
-                      error={fieldError('userRequestsPerMinute')} className={FIELD_CLASS}
-                    />
-                  )}
-                </form.AppField>
-                <form.AppField name="workspaceRate">
-                  {(field) => (
-                    <field.TextField
-                      id="ai-workspace-rate" name="workspace_rate" label={labels.workspaceRateLimit} type="text" inputMode="numeric" autoComplete="off"
-                      help={labels.limitsHelp} helpId="ai-limits-help"
-                      error={fieldError('workspaceRequestsPerMinute')} className={FIELD_CLASS}
-                    />
-                  )}
-                </form.AppField>
-                <form.AppField name="maxOutput">
-                  {(field) => (
-                    <field.TextField
-                      id="ai-max-output" name="max_output" label={labels.maxOutputTokens} type="text" inputMode="numeric" autoComplete="off"
-                      help={labels.limitsHelp} helpId="ai-limits-help"
-                      error={fieldError('maxOutputTokens')} className={FIELD_CLASS}
-                    />
-                  )}
-                </form.AppField>
-              </section>
+                  {saved.usage ? (
+                    <section className="mt-6" aria-labelledby="ai-usage-heading">
+                      <h3 id="ai-usage-heading" className="font-semibold">{labels.usageSection}</h3>
+                      <p className="mt-1 max-w-3xl text-sm opacity-80">{labels.usageCardActual}, {labels.heldUnknownLabel}, {labels.usageCardRemaining}, {labels.usageCardReset} — {saved.usage.blocked ? labels.usageBlocked : labels.usageAllowed}.</p>
+                      <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                          <dt className="text-sm opacity-80">{labels.usageCardActual}</dt>
+                          <dd className="mt-1 break-words font-medium">{formatCentsUSD(saved.usage.actualCents)}</dd>
+                        </div>
+                        <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                          <dt className="text-sm opacity-80">{labels.heldUnknownLabel}</dt>
+                          <dd className="mt-1 break-words font-medium">{formatCentsUSD(saved.usage.reservedCents + saved.usage.unknownCents)}</dd>
+                          <dd className="mt-1 text-xs opacity-70">{labels.reservedLabel}: {formatCentsUSD(saved.usage.reservedCents)} · {labels.unknownLabel}: {formatCentsUSD(saved.usage.unknownCents)}</dd>
+                        </div>
+                        <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                          <dt className="text-sm opacity-80">{labels.usageCardRemaining}</dt>
+                          <dd className="mt-1 break-words font-medium">{formatCentsUSD(saved.usage.remainingCents)}</dd>
+                          <dd className="mt-1 text-xs opacity-70">{labels.usageBlocked}: {saved.usage.blocked ? labels.usageBlocked : labels.usageAllowed}</dd>
+                        </div>
+                        <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+                          <dt className="text-sm opacity-80">{labels.usageCardReset}</dt>
+                          <dd className="mt-1 break-words font-medium">{formatUTCReset(saved.usage.resetsAt)}</dd>
+                        </div>
+                      </dl>
+                      <p role="status" aria-live="polite" className="mt-3 max-w-3xl text-sm">
+                        <strong>{saved.usage.blocked ? labels.usageBlocked : labels.usageAllowed}</strong>
+                        {saved.usage.blocked ? ` — ${usageBlockText(saved.usage)}` : null}
+                      </p>
+                      <Collapsible className="mt-3" trigger={labels.usageDetails} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-3">
+                        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          <div><dt className="text-sm opacity-80">{labels.capLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.capCents)}</dd></div>
+                          <div><dt className="text-sm opacity-80">{labels.estimatedLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.estimatedCents)}</dd></div>
+                          <div><dt className="text-sm opacity-80">{labels.reservedLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.reservedCents)}</dd></div>
+                          <div><dt className="text-sm opacity-80">{labels.unknownLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.unknownCents)}</dd></div>
+                          <div><dt className="text-sm opacity-80">{labels.overageLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.overageCents)}</dd></div>
+                          <div><dt className="text-sm opacity-80">{labels.committedLabel}</dt><dd className="font-medium">{formatCentsUSD(saved.usage.committedCents)}</dd></div>
+                          <div><dt className="text-sm opacity-80">{labels.periodStartLabel}</dt><dd className="font-medium">{formatUTCReset(saved.usage.periodStart)}</dd></div>
+                        </dl>
+                        <h4 className="mt-4 font-semibold">{labels.pendingChargesTitle}</h4>
+                        <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.pendingChargesHelp}</p>
+                        {(saved.pendingCharges ?? []).length === 0 ? <p className="mt-2 text-sm opacity-80">{labels.pendingEmpty}</p> : (
+                          <ul className="mt-2 flex list-none flex-col gap-2 p-0 text-sm">
+                            {(saved.pendingCharges ?? []).map((charge) => {
+                              const member = (saved.memberUsage ?? []).find((item) => item.userId === charge.userId)
+                              return (
+                                <li key={charge.id} className="rounded-md border border-border bg-surface p-3">
+                                  <p className="break-words font-medium">{charge.model} — {formatCentsUSD(charge.heldCents)}</p>
+                                  <p className="mt-1 break-words text-xs opacity-80">
+                                    {labels.memberLabel}: {member ? (member.displayName || member.email) : `#${charge.userId}`} · {charge.status === 'unknown' ? labels.pendingUnknown : labels.pendingHeld}
+                                    {charge.reason ? ` · ${charge.reason}` : ''} · {labels.periodStartLabel}: {formatUTCReset(charge.periodStart)}
+                                  </p>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
+                      </Collapsible>
+                      <h3 className="mt-6 font-semibold">{labels.memberUsageTitle}</h3>
+                      <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.memberUsageHelp}</p>
+                      <div className="mt-2">
+                        <label htmlFor="ai-usage-search" className="block text-sm font-medium">{labels.searchMemberUsage}</label>
+                        <Input id="ai-usage-search" type="search" value={usageSearch} onChange={(event) => setUsageSearch(event.target.value)} placeholder={labels.searchMemberUsage} className="mt-1 max-w-sm" />
+                      </div>
+                      {(saved.memberUsage ?? []).filter((member) => {
+                        const query = usageSearch.trim().toLowerCase()
+                        return !query || `${member.displayName} ${member.email}`.toLowerCase().includes(query)
+                      }).length === 0 ? <p className="mt-2 text-sm opacity-80">{labels.noUsageMatches}</p> : (
+                        <div className="mt-3 max-w-full overflow-x-auto">
+                          <table className={RESPONSIVE_TABLE} aria-label={labels.memberUsageTitle}>
+                            <thead className={RESPONSIVE_THEAD}>
+                              <tr>
+                                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.memberLabel}</th>
+                                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.actualLabel}</th>
+                                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.remainingLabel}</th>
+                                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.capLabel}</th>
+                                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.resetLabel}</th>
+                              </tr>
+                            </thead>
+                            <tbody className={RESPONSIVE_TBODY}>
+                              {(saved.memberUsage ?? []).filter((member) => {
+                                const query = usageSearch.trim().toLowerCase()
+                                return !query || `${member.displayName} ${member.email}`.toLowerCase().includes(query)
+                              }).map((member) => (
+                                <tr key={member.userId} className={RESPONSIVE_ROW}>
+                                  <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+                                    <span className={MOBILE_LABEL}>{labels.memberLabel}</span>
+                                    <span className="break-words font-medium">{member.displayName || member.email}</span>
+                                    <span className="mt-1 block break-all text-xs opacity-70">{member.email}</span>
+                                  </th>
+                                  <td className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.actualLabel}</span>{formatCentsUSD(member.usage.actualCents)}</td>
+                                  <td className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.remainingLabel}</span>{formatCentsUSD(member.usage.remainingCents)}</td>
+                                  <td className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.capLabel}</span>{formatCentsUSD(member.usage.capCents)}</td>
+                                  <td className={RESPONSIVE_CELL}><span className={MOBILE_LABEL}>{labels.resetLabel}</span>{formatUTCReset(member.usage.resetsAt)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </section>
+                  ) : null}
+                </section>
+              </TabsContent>
             </fieldset>
-            <div className="mt-6 flex flex-wrap gap-2">
-              <form.SubmitButton className="min-h-11 w-full sm:w-auto" pendingChildren={labels.saving} disabled={saving}>{labels.save}</form.SubmitButton>
-            </div>
+            {activeConfigTab && activeTab !== 'overview' && dirty ? (
+              <div className="sticky bottom-2 z-10 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-raised p-3 shadow-pop">
+                <Badge variant="warning">{labels.unsavedBadge}</Badge>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" className="min-h-11" disabled={saving} onClick={resetStagedChanges}>{labels.discardChanges}</Button>
+                  <form.SubmitButton className="min-h-11" pendingChildren={labels.saving} disabled={saving}>{labels.saveChanges}</form.SubmitButton>
+                </div>
+              </div>
+            ) : null}
           </form.AppForm>
         </form>
-      </section>
 
-      {saved.usage ? (
-        <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-usage-heading">
-          <h2 id="ai-usage-heading" className={headingSectionClass}>{labels.usageSection}</h2>
-          <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.usageIntro}</p>
-          <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.capLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.capCents)}</dd></div>
-            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.actualLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.actualCents)}</dd></div>
-            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.estimatedLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.estimatedCents)}</dd></div>
-            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.reservedLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.reservedCents)}</dd></div>
-            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.unknownLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.unknownCents)}</dd></div>
-            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.overageLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.overageCents)}</dd></div>
-            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.committedLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.committedCents)}</dd></div>
-            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.remainingLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.remainingCents)}</dd></div>
-            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.resetLabel}</dt><dd className="break-words font-medium">{formatUTCReset(saved.usage.resetsAt)}</dd></div>
-            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.periodStartLabel}</dt><dd className="break-words font-medium">{formatUTCReset(saved.usage.periodStart)}</dd></div>
-          </dl>
-          <p role="status" aria-live="polite" className="mt-4 max-w-3xl text-sm">
-            <strong>{saved.usage.blocked ? labels.usageBlocked : labels.usageAllowed}</strong>
-            {saved.usage.blocked ? ` — ${usageBlockText(saved.usage)}` : null}
-          </p>
-          <h3 className="mt-6 font-semibold">{labels.memberUsageTitle}</h3>
-          <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.memberUsageHelp}</p>
-          {(saved.memberUsage ?? []).length === 0 ? <p className="mt-2 text-sm opacity-80">{labels.noMembers}</p> : (
-            <ul className="mt-2 flex list-none flex-col gap-2 p-0">
-              {(saved.memberUsage ?? []).map((member) => (
-                <li key={member.userId} className="rounded-md border border-border bg-surface p-3 text-sm">
-                  <p className="break-words font-medium">{member.displayName || member.email} <span className="font-normal opacity-80">· {member.email}</span></p>
-                  <dl className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                    <div><dt className="text-xs opacity-80">{labels.capLabel}</dt><dd>{formatCentsUSD(member.usage.capCents)}</dd></div>
-                    <div><dt className="text-xs opacity-80">{labels.actualLabel}</dt><dd>{formatCentsUSD(member.usage.actualCents)}</dd></div>
-                    <div><dt className="text-xs opacity-80">{labels.estimatedLabel}</dt><dd>{formatCentsUSD(member.usage.estimatedCents)}</dd></div>
-                    <div><dt className="text-xs opacity-80">{labels.reservedLabel}</dt><dd>{formatCentsUSD(member.usage.reservedCents)}</dd></div>
-                    <div><dt className="text-xs opacity-80">{labels.unknownLabel}</dt><dd>{formatCentsUSD(member.usage.unknownCents)}</dd></div>
-                  </dl>
-                  <p className="mt-1 text-xs opacity-80">{labels.remainingLabel}: {formatCentsUSD(member.usage.remainingCents)} · {labels.resetLabel}: {formatUTCReset(member.usage.resetsAt)}</p>
-                  {member.usage.blocked ? <p role="status" className="mt-1 text-xs">{usageBlockText(member.usage)}</p> : null}
-                </li>
-              ))}
-            </ul>
-          )}
-          <h3 className="mt-6 font-semibold">{labels.pendingChargesTitle}</h3>
-          <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.pendingChargesHelp}</p>
-          {(saved.pendingCharges ?? []).length === 0 ? <p className="mt-2 text-sm opacity-80">{labels.pendingEmpty}</p> : (
-            <ul className="mt-2 flex list-none flex-col gap-2 p-0">
-              {(saved.pendingCharges ?? []).map((charge) => {
-                const member = (saved.memberUsage ?? []).find((item) => item.userId === charge.userId)
-                return (
-                  <li key={charge.id} className="rounded-md border border-border bg-surface p-3 text-sm">
-                    <p className="break-words font-medium">{charge.model} — {formatCentsUSD(charge.heldCents)}</p>
-                    <p className="mt-1 break-words text-xs opacity-80">
-                      {labels.memberLabel}: {member ? (member.displayName || member.email) : `#${charge.userId}`} · {charge.status === 'unknown' ? labels.pendingUnknown : labels.pendingHeld}
-                      {charge.reason ? ` · ${charge.reason}` : ''} · {labels.periodStartLabel}: {formatUTCReset(charge.periodStart)}
-                    </p>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </section>
-      ) : null}
-
-      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-review-heading">
-        <h2 id="ai-review-heading" className={headingSectionClass}>{labels.reviewSection}</h2>
-        <dl className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="min-w-0">
-            <dt className="text-sm opacity-80">{labels.providerLabel}</dt>
-            <dd className="break-words font-medium">{savedProviderLabel}</dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-sm opacity-80">{labels.modelLabel}</dt>
-            <dd className="break-words font-medium">{savedModelLabel}</dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-sm opacity-80">{labels.limitsLabel}</dt>
-            <dd className="break-words font-medium">{savedLimitsLabel}</dd>
-          </div>
-        </dl>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div className="min-w-0">
-            <h3 className="font-semibold">{labels.reviewModels}</h3>
-            {normalizeModelChoices(saved).length === 0 ? (
-              <p className="mt-1 text-sm opacity-80">{labels.noModels}</p>
-            ) : (
-              <ul className="mt-2 flex list-none flex-col gap-1 p-0 text-sm">
-                {normalizeModelChoices(saved).map((option) => (
-                  <li key={option.model} className="break-all">
-                    <span className="font-medium">{option.model}</span>
-                    {option.reasoningLevels.length > 0 ? ` — ${option.reasoningLevels.map(reasoningLabel).join(', ')}` : ` — ${labels.reasoningNone}`}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="min-w-0">
-            <h3 className="font-semibold">{labels.reviewAccess}</h3>
-            <ul className="mt-2 flex list-none flex-col gap-1 p-0 text-sm">
-              {members.map((member) => (
-                <li key={member.userId} className="break-all">
-                  <span className="font-medium">{member.displayName || member.email}</span>
-                  {`: ${member.effective ? labels.accessGranted : labels.accessRevoked} — ${sourceLabel(member.source)} · ${labels.autoAccess}: ${member.autoEffective ? labels.autoGranted : labels.autoNotGranted} — ${autoSourceLabel(member.autoSource ?? 'none')} · ${labels.unrestrictedAccess}: ${member.unrestrictedEffective ? labels.unrestrictedGranted : labels.unrestrictedNotGranted} — ${unrestrictedSourceLabel(member.unrestrictedSource ?? 'none')}`}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-        <Alert variant="warning" role="note" className="mt-4">
-          <span className="break-words">{labels.retentionNotice}</span>
-        </Alert>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {saved.savedEnabled ? (
-            <Button type="button" variant="destructive" className="min-h-11 w-full sm:w-auto" disabled={saving} onClick={() => setConfirmDisableOpen(true)}>
-              {busy === 'disable' ? labels.disabling : labels.disable}
-            </Button>
+        <TabsContent value="skills" keepMounted className="pt-4">
+          {initialSkills ? (
+            <WorkspaceAISkillsEditor routeWorkspaceId={routeWorkspaceId} initialSkills={initialSkills} csrf={csrf} />
           ) : (
-            <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={saved.status !== 'ready' || saving} onClick={() => void onEnable()}>
-              {busy === 'enable' ? labels.enabling : labels.enable}
-            </Button>
+            <Alert role="status" className="min-w-0"><span>{labels.skillsUnavailable}</span></Alert>
           )}
+        </TabsContent>
+        <TabsContent value="exceptions" keepMounted className="pt-4">
+          {initialExceptions ? (
+            <WorkspaceAIExceptionsEditor routeWorkspaceId={routeWorkspaceId} initialExceptions={initialExceptions} csrf={csrf} />
+          ) : (
+            <Alert role="status" className="min-w-0"><span>{labels.exceptionsUnavailable}</span></Alert>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      <Dialog open={modelDialogOpen} onClose={() => { setModelDialogOpen(false); setEditingModel(null) }} title={editingModel ? labels.editModelTitle : labels.addModelTitle} closeLabel={labels.closeDialog} size="md">
+        <div className="flex flex-col gap-3">
+          <div>
+            <label htmlFor="ai-model-id" className="block text-sm font-medium">{labels.modelColumn}</label>
+            <Input id="ai-model-id" value={modelDraft.model} readOnly={editingModel !== null} maxLength={100} autoComplete="off" onChange={(event) => setModelDraft((current) => ({ ...current, model: event.target.value }))} className="mt-1 min-h-11 w-full" />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="ai-model-input-limit" className="block text-sm font-medium">{labels.modelInputLimit}</label>
+              <Input id="ai-model-input-limit" type="text" inputMode="numeric" autoComplete="off" value={modelDraft.maxInputTokens} onChange={(event) => setModelDraft((current) => ({ ...current, maxInputTokens: event.target.value }))} className="mt-1 min-h-11 w-full" />
+            </div>
+            <div>
+              <label htmlFor="ai-model-input-price" className="block text-sm font-medium">{labels.modelInputPrice}</label>
+              <Input id="ai-model-input-price" type="text" inputMode="decimal" autoComplete="off" value={modelDraft.inputPrice} onChange={(event) => setModelDraft((current) => ({ ...current, inputPrice: event.target.value }))} className="mt-1 min-h-11 w-full" />
+            </div>
+            <div>
+              <label htmlFor="ai-model-output-price" className="block text-sm font-medium">{labels.modelOutputPrice}</label>
+              <Input id="ai-model-output-price" type="text" inputMode="decimal" autoComplete="off" value={modelDraft.outputPrice} onChange={(event) => setModelDraft((current) => ({ ...current, outputPrice: event.target.value }))} className="mt-1 min-h-11 w-full" />
+            </div>
+          </div>
+          <p className="text-sm opacity-80">{labels.modelPricingHelp}</p>
+          <fieldset>
+            <legend className="text-sm font-medium">{labels.reasoningLevels}</legend>
+            <p className="mt-1 text-sm opacity-80">{labels.modelReasoningHelp}</p>
+            <div className="mt-2 flex flex-wrap gap-4">
+              {AI_REASONING_LEVELS.map((level) => (
+                <label key={level} htmlFor={`ai-model-level-${level}`} className="flex min-h-11 items-center gap-2">
+                  <Checkbox
+                    id={`ai-model-level-${level}`}
+                    checked={modelDraft.reasoningLevels.includes(level)}
+                    onCheckedChange={(checked) => setModelDraft((current) => ({
+                      ...current,
+                      reasoningLevels: checked === true ? AI_REASONING_LEVELS.filter((item) => item === level || current.reasoningLevels.includes(item)) : current.reasoningLevels.filter((item) => item !== level),
+                    }))}
+                  />
+                  <span>{reasoningLabel(level)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {modelDialogError ? <p role="alert" className="text-sm text-destructive">{modelDialogError}</p> : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => { setModelDialogOpen(false); setEditingModel(null) }}>{labels.cancel}</Button>
+            <Button type="button" className="min-h-11" onClick={saveModelDialog}>{editingModel ? labels.saveModel : labels.addModelAction}</Button>
+          </div>
         </div>
-        {!saved.savedEnabled && saved.status !== 'ready' ? (
-          <p className="mt-2 max-w-xl text-sm opacity-80">{labels.enableBlocked}</p>
-        ) : null}
-      </section>
+      </Dialog>
 
-      {initialSkills ? (
-        <WorkspaceAISkillsEditor routeWorkspaceId={routeWorkspaceId} initialSkills={initialSkills} csrf={csrf} />
-      ) : (
-        <Alert role="status" className="min-w-0"><span>{labels.skillsUnavailable}</span></Alert>
-      )}
+      <Dialog open={removeModelTarget !== null} onClose={() => setRemoveModelTarget(null)} title={labels.removeModelTitle} closeLabel={labels.closeDialog} size="sm">
+        <p className="break-words">{labels.removeModelExplain}</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => setRemoveModelTarget(null)}>{labels.cancel}</Button>
+          <Button type="button" variant="destructive" className="min-h-11" onClick={confirmRemoveModel}>{labels.removeModelConfirm}</Button>
+        </div>
+      </Dialog>
 
-      {initialExceptions ? (
-        <WorkspaceAIExceptionsEditor routeWorkspaceId={routeWorkspaceId} initialExceptions={initialExceptions} csrf={csrf} />
-      ) : (
-        <Alert role="status" className="min-w-0"><span>{labels.exceptionsUnavailable}</span></Alert>
-      )}
-
-      <Dialog
-        open={confirmRevokeOpen}
-        onClose={() => { setConfirmRevokeOpen(false); setPendingDraft(null) }}
-        title={labels.revokeTitle}
-        closeLabel={labels.closeDialog}
-        size="md"
-      >
-        <p className="break-words">{labels.revokeExplain}</p>
+      <Dialog open={confirmRevokeOpen} onClose={() => { setConfirmRevokeOpen(false); setPendingDraft(null); setPendingEnableAfter(false) }} title={labels.revokeTitle} closeLabel={labels.closeDialog} size="md">
+        <p className="break-words">{labels.revokeDialogLead}</p>
         {revokedList.length > 0 ? (
           <>
             <h3 className="mt-3 font-semibold">{labels.revokedMembersLabel}</h3>
             <ul className="mt-1 list-disc pl-5">
               {revokedList.map((member) => (
-                <li key={member.userId} className="break-all">
-                  {member.displayName || member.email} ({member.email}) — {labels.currentAccess}: {labels.accessGranted}, {labels.afterSaving}: {labels.accessRevoked}
-                </li>
+                <li key={member.userId} className="break-all">{member.displayName || member.email} ({member.email}) — {labels.currentAccess}: {labels.accessGranted}, {labels.afterSaving}: {labels.accessRevoked}</li>
               ))}
             </ul>
           </>
         ) : null}
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmRevokeOpen(false); setPendingDraft(null) }}>{labels.revokeCancel}</Button>
-          <Button type="button" variant="destructive" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void continueSave(pendingDraft, { ...pendingFlags, revoke: true }) }}>
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmRevokeOpen(false); setPendingDraft(null); setPendingEnableAfter(false) }}>{labels.revokeCancel}</Button>
+          <Button type="button" variant="destructive" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void continueSave(pendingDraft, { ...pendingFlags, revoke: true }, pendingEnableAfter) }}>
             {busy === 'save' ? labels.saving : labels.revokeConfirm}
           </Button>
         </div>
       </Dialog>
 
-      <Dialog
-        open={confirmAutoOpen}
-        onClose={() => { setConfirmAutoOpen(false); setPendingDraft(null) }}
-        title={labels.autoReviewTitle}
-        closeLabel={labels.closeDialog}
-        size="md"
-      >
-        <p className="break-words">{labels.autoReviewExplain}</p>
+      <Dialog open={confirmAutoOpen} onClose={() => { setConfirmAutoOpen(false); setPendingDraft(null); setPendingEnableAfter(false) }} title={labels.autoReviewTitle} closeLabel={labels.closeDialog} size="md">
+        <p className="break-words">{labels.autoDialogLead}</p>
         {autoChanges.length > 0 ? (
           <>
             <h3 className="mt-3 font-semibold">{labels.autoChangedLabel}</h3>
             <ul className="mt-1 list-disc pl-5">
               {autoChanges.map((change) => (
-                <li key={change.member.userId} className="break-all">
-                  {change.member.displayName || change.member.email} ({change.member.email}) — {change.direction === 'granted' ? labels.autoReviewGained : labels.autoReviewLost} ({autoSourceLabel(change.afterSource)})
-                </li>
+                <li key={change.member.userId} className="break-all">{change.member.displayName || change.member.email} ({change.member.email}) — {change.direction === 'granted' ? labels.autoReviewGained : labels.autoReviewLost} ({autoSourceLabel(change.afterSource)})</li>
               ))}
             </ul>
           </>
         ) : null}
-        <p className="mt-3 break-words text-sm opacity-80">{labels.autoReviewNote}</p>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmAutoOpen(false); setPendingDraft(null) }}>{labels.autoReviewCancel}</Button>
-          <Button type="button" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void continueSave(pendingDraft, { ...pendingFlags, auto: true }) }}>
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmAutoOpen(false); setPendingDraft(null); setPendingEnableAfter(false) }}>{labels.autoReviewCancel}</Button>
+          <Button type="button" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void continueSave(pendingDraft, { ...pendingFlags, auto: true }, pendingEnableAfter) }}>
             {busy === 'save' ? labels.saving : labels.autoReviewConfirm}
           </Button>
         </div>
       </Dialog>
 
-      <Dialog
-        open={confirmUnrestrictedOpen}
-        onClose={() => { setConfirmUnrestrictedOpen(false); setPendingDraft(null) }}
-        title={labels.unrestrictedReviewTitle}
-        closeLabel={labels.closeDialog}
-        size="md"
-      >
-        <p className="break-words">{labels.unrestrictedReviewExplain}</p>
+      <Dialog open={confirmUnrestrictedOpen} onClose={() => { setConfirmUnrestrictedOpen(false); setPendingDraft(null); setPendingEnableAfter(false) }} title={labels.unrestrictedReviewTitle} closeLabel={labels.closeDialog} size="md">
+        <p className="break-words">{labels.unrestrictedDialogLead}</p>
         {unrestrictedChanges.length > 0 ? (
           <>
             <h3 className="mt-3 font-semibold">{labels.unrestrictedChangedLabel}</h3>
             <ul className="mt-1 list-disc pl-5">
               {unrestrictedChanges.map((change) => (
-                <li key={change.member.userId} className="break-all">
-                  {change.member.displayName || change.member.email} ({change.member.email}) — {change.direction === 'granted' ? labels.unrestrictedReviewGained : labels.unrestrictedReviewLost} ({unrestrictedSourceLabel(change.afterSource)})
-                </li>
+                <li key={change.member.userId} className="break-all">{change.member.displayName || change.member.email} ({change.member.email}) — {change.direction === 'granted' ? labels.unrestrictedReviewGained : labels.unrestrictedReviewLost} ({unrestrictedSourceLabel(change.afterSource)})</li>
               ))}
             </ul>
           </>
         ) : null}
-        <p className="mt-3 break-words text-sm opacity-80">{labels.unrestrictedReviewNote}</p>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmUnrestrictedOpen(false); setPendingDraft(null) }}>{labels.unrestrictedReviewCancel}</Button>
-          <Button type="button" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void continueSave(pendingDraft, { ...pendingFlags, unrestricted: true }) }}>
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmUnrestrictedOpen(false); setPendingDraft(null); setPendingEnableAfter(false) }}>{labels.unrestrictedReviewCancel}</Button>
+          <Button type="button" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void continueSave(pendingDraft, { ...pendingFlags, unrestricted: true }, pendingEnableAfter) }}>
             {busy === 'save' ? labels.saving : labels.unrestrictedReviewConfirm}
           </Button>
         </div>
       </Dialog>
 
-      <Dialog
-        open={confirmDisableOpen}
-        onClose={() => setConfirmDisableOpen(false)}
-        title={labels.disableTitle}
-        closeLabel={labels.closeDialog}
-        size="md"
-      >
+      <Dialog open={confirmDisableOpen} onClose={() => setConfirmDisableOpen(false)} title={labels.disableTitle} closeLabel={labels.closeDialog} size="md">
         <p className="break-words">{labels.disableExplain}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDisableOpen(false)}>{labels.disableCancel}</Button>
@@ -1563,13 +1856,21 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
           </Button>
         </div>
       </Dialog>
+
+      <Dialog open={confirmLeaveOpen} onClose={() => { setConfirmLeaveOpen(false); if (blocker.status === 'blocked') blocker.reset() }} title={labels.leaveTitle} closeLabel={labels.closeDialog} size="sm">
+        <p className="break-words">{labels.leaveBody}</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmLeaveOpen(false); if (blocker.status === 'blocked') blocker.reset() }}>{labels.leaveStay}</Button>
+          <Button type="button" variant="destructive" className="min-h-11" onClick={() => { setConfirmLeaveOpen(false); if (blocker.status === 'blocked') blocker.proceed() }}>{labels.leaveConfirm}</Button>
+        </div>
+      </Dialog>
     </div>
   )
 }
 
 
 function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { routeWorkspaceId: number; initialSkills: WorkspaceAISkills; csrf: string }) {
-  const labels = useLabels(LABELS)
+  const labels = useLabels(ALL_LABELS)
   const queryClient = useQueryClient()
   const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
   const [saved, setSaved] = useState(initialSkills)
@@ -1647,30 +1948,47 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
           <span>{notice}</span>
         </Alert>
       ) : null}
-      <ul className="mt-4 flex list-none flex-col gap-2 p-0">
-        {saved.skills.map((skill) => {
-          const checked = selections[skill.id] ?? skill.enabled
-          return (
-            <li key={skill.id}>
-              <label htmlFor={`ai-skill-${skill.id}`} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-border bg-surface p-3">
-                <Checkbox
-                  id={`ai-skill-${skill.id}`}
-                  name={`skill-${skill.id}`}
-                  checked={checked}
-                  disabled={busy}
-                  onChange={(event) => setSelections((current) => ({ ...current, [skill.id]: event.target.checked }))}
-                  className="mt-1"
-                />
-                <span className="min-w-0">
-                  <span className="block break-words font-medium">{skill.name}</span>
-                  <span className="mt-1 block break-words text-sm opacity-80">{skill.purpose}</span>
-                  <span className="mt-1 block text-xs text-muted-foreground">{checked ? labels.skillEnabled : labels.skillDisabled}</span>
-                </span>
-              </label>
-            </li>
-          )
-        })}
-      </ul>
+      <div className="mt-4 max-w-full overflow-x-auto">
+        <table className={RESPONSIVE_TABLE} aria-label={labels.skillsSection}>
+          <thead className={RESPONSIVE_THEAD}>
+            <tr>
+              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.skillColumn}</th>
+              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.skillPurposeColumn}</th>
+              <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.skillStatusColumn}</th>
+            </tr>
+          </thead>
+          <tbody className={RESPONSIVE_TBODY}>
+            {saved.skills.map((skill) => {
+              const checked = selections[skill.id] ?? skill.enabled
+              return (
+                <tr key={skill.id} className={RESPONSIVE_ROW}>
+                  <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+                    <span className={MOBILE_LABEL}>{labels.skillColumn}</span>
+                    <span className="break-words font-medium">{skill.name}</span>
+                  </th>
+                  <td className={RESPONSIVE_CELL}>
+                    <span className={MOBILE_LABEL}>{labels.skillPurposeColumn}</span>
+                    <span className="break-words text-sm opacity-80">{skill.purpose}</span>
+                  </td>
+                  <td className={RESPONSIVE_CELL}>
+                    <span className={MOBILE_LABEL}>{labels.skillStatusColumn}</span>
+                    <label htmlFor={`ai-skill-${skill.id}`} className="flex min-h-11 items-center gap-2">
+                      <Checkbox
+                        id={`ai-skill-${skill.id}`}
+                        name={`skill-${skill.id}`}
+                        checked={checked}
+                        disabled={busy}
+                        onChange={(event) => setSelections((current) => ({ ...current, [skill.id]: event.target.checked }))}
+                      />
+                      <span className="text-xs text-muted-foreground">{checked ? labels.skillEnabled : labels.skillDisabled}</span>
+                    </label>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
       <p className="mt-3 max-w-3xl text-sm opacity-80">{labels.skillsFutureNote}</p>
       <div className="mt-4">
         <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!dirty || busy || !csrf} onClick={() => void onSaveSkills()}>
@@ -1682,7 +2000,7 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
 }
 
 export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialExceptions, csrf }: { routeWorkspaceId: number; initialExceptions: WorkspaceAIExceptions; csrf: string }) {
-  const labels = useLabels(LABELS)
+  const labels = useLabels(ALL_LABELS)
   const [saved, setSaved] = useState(initialExceptions)
   const [enabled, setEnabled] = useState<Set<string>>(() => new Set(initialExceptions.actions.filter((action) => action.enabled).map((action) => action.action)))
   const [grants, setGrants] = useState<Array<{ userId: number; action: string }>>(() => initialExceptions.grants.filter((grant) => grant.active).map((grant) => ({ userId: grant.userId, action: grant.action })))
@@ -1690,6 +2008,9 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
   const [selectedAction, setSelectedAction] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [grantOpen, setGrantOpen] = useState(false)
+  const [grantError, setGrantError] = useState<string | null>(null)
+  const [revokeTarget, setRevokeTarget] = useState<{ userId: number; action: string } | null>(null)
   const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
   useEffect(() => {
     if (!error) return
@@ -1713,8 +2034,13 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
   const grantsRemoved = [...initialGrants.values()].filter((grant) => !desiredGrants.has(`${grant.userId}|${grant.action}`))
   const dirty = enabledAdded.length > 0 || enabledRemoved.length > 0 || grantsAdded.length > 0 || grantsRemoved.length > 0
   const approvedActions = saved.actions.filter((action) => action.activation === 'approved' && !action.stale)
+  const pendingActions = saved.actions.filter((action) => action.activation !== 'approved' || action.stale)
   const availableGrantActions = approvedActions.filter((action) => enabled.has(action.action))
   const selectedMemberId = Number(selectedMember)
+  const grantRows: Array<{ userId: number; action: string; active: boolean; stale: boolean; pendingAdd?: boolean }> = [
+    ...saved.grants,
+    ...grants.filter((grant) => !saved.grants.some((savedGrant) => savedGrant.userId === grant.userId && savedGrant.action === grant.action)).map((grant) => ({ ...grant, active: true, stale: false, pendingAdd: true })),
+  ]
 
   function applySaved(next: WorkspaceAIExceptions) {
     setSaved(next)
@@ -1748,20 +2074,23 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
 
   function addGrant() {
     clear()
+    setGrantError(null)
     if (!Number.isInteger(selectedMemberId) || selectedMemberId <= 0 || !selectedAction || !enabled.has(selectedAction)) {
-      setError(labels.exceptionsInvalid)
+      setGrantError(labels.exceptionsInvalid)
       return
     }
     if (desiredGrants.has(`${selectedMemberId}|${selectedAction}`)) {
-      setError(labels.exceptionsInvalid)
+      setGrantError(labels.exceptionsInvalid)
       return
     }
     setGrants((current) => [...current, { userId: selectedMemberId, action: selectedAction }])
     setSelectedAction('')
+    setGrantOpen(false)
   }
 
   function revokeGrant(userId: number, actionName: string) {
     clear()
+    setRevokeTarget(null)
     setGrants((current) => current.filter((grant) => !(grant.userId === userId && grant.action === actionName)))
   }
 
@@ -1804,8 +2133,10 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
   return (
     <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-exceptions-heading">
       <h2 id="ai-exceptions-heading" className={headingSectionClass}>{labels.exceptionsSection}</h2>
-      <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.exceptionsIntro}</p>
       <p className="mt-1 text-xs opacity-80">{labels.exceptionsCatalogVersion}: {saved.catalogVersion}</p>
+      <Collapsible className="mt-2" trigger={labels.detailsLabel} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-2 max-w-3xl text-sm opacity-80">
+        <p>{labels.exceptionsIntro}</p>
+      </Collapsible>
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-3 outline-none">
           <span>{error}</span>
@@ -1817,123 +2148,189 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
         </Alert>
       ) : null}
 
-      <h3 className="mt-5 font-semibold">{labels.exceptionsAction}</h3>
-      {saved.actions.length === 0 ? (
+      <h3 className="mt-4 font-semibold">{labels.eligibleActionsTitle}</h3>
+      {approvedActions.length === 0 ? (
         <p className="mt-2 text-sm opacity-80">{labels.exceptionsNoActions}</p>
       ) : (
-        <ul className="mt-2 flex list-none flex-col gap-3 p-0">
-          {saved.actions.map((action) => {
-            const approved = action.activation === 'approved' && !action.stale
-            const checked = approved && enabled.has(action.action)
-            const status = action.stale ? labels.exceptionsStale : action.activation === 'approved' ? (checked ? labels.exceptionsEnabled : labels.exceptionsDisabled) : labels.exceptionsPending
-            const helpId = `ai-exception-help-${action.action}`
-            return (
+        <div className="mt-2 max-w-full overflow-x-auto">
+          <table className={RESPONSIVE_TABLE} aria-label={labels.eligibleActionsTitle}>
+            <thead className={RESPONSIVE_THEAD}>
+              <tr>
+                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.actionColumn}</th>
+                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.riskColumn}</th>
+                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.enabledColumn}</th>
+              </tr>
+            </thead>
+            <tbody className={RESPONSIVE_TBODY}>
+              {approvedActions.map((action) => {
+                const checked = enabled.has(action.action)
+                const status = checked ? labels.exceptionsEnabled : labels.exceptionsDisabled
+                return (
+                  <tr key={action.action} className={RESPONSIVE_ROW}>
+                    <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+                      <span className={MOBILE_LABEL}>{labels.actionColumn}</span>
+                      <span className="break-words font-medium">{action.title}</span>
+                      <span className="mt-1 block break-all text-xs opacity-70">{action.action}</span>
+                      <details className="mt-1 text-xs opacity-80">
+                        <summary className="min-h-11 cursor-pointer py-2">{labels.detailsLabel}</summary>
+                        <p className="break-words">{action.description}</p>
+                        <p className="mt-1 break-words">{labels.exceptionsRisk}: {action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass} · {labels.exceptionsAudit}: {action.auditAction}</p>
+                        <p className="mt-1 break-words">{labels.exceptionsRecovery}: {action.recovery}</p>
+                      </details>
+                    </th>
+                    <td className={RESPONSIVE_CELL}>
+                      <span className={MOBILE_LABEL}>{labels.riskColumn}</span>
+                      <span className="break-words text-xs">{action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass}</span>
+                    </td>
+                    <td className={RESPONSIVE_CELL}>
+                      <span className={MOBILE_LABEL}>{labels.enabledColumn}</span>
+                      <label htmlFor={`ai-exception-action-${action.action}`} className="flex min-h-11 items-center gap-2">
+                        <Checkbox
+                          id={`ai-exception-action-${action.action}`}
+                          checked={checked}
+                          disabled={busy}
+                          onCheckedChange={(value) => toggleAction(action.action, value === true)}
+                        />
+                        <Badge variant={checked ? 'success' : 'secondary'}>{status}</Badge>
+                      </label>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {pendingActions.length > 0 ? (
+        <Collapsible className="mt-4" trigger={<span>{labels.pendingActionsGroup} ({pendingActions.length})</span>} panelClassName="mt-2">
+          <ul className="flex list-none flex-col gap-2 p-0 text-sm">
+            {pendingActions.map((action) => (
               <li key={action.action} className="rounded-md border border-border bg-surface p-3">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <label htmlFor={`ai-exception-action-${action.action}`} className="flex min-h-11 min-w-0 items-start gap-2 font-medium">
-                    <Checkbox
-                      id={`ai-exception-action-${action.action}`}
-                      checked={checked}
-                      disabled={!approved || busy}
-                      aria-describedby={helpId}
-                      onCheckedChange={(value) => toggleAction(action.action, value === true)}
-                      className="mt-1"
-                    />
-                    <span className="min-w-0 break-words">{action.title}</span>
-                  </label>
-                  <span className="break-all text-xs opacity-80">{action.action}</span>
-                </div>
-                <div id={helpId} className="mt-1 text-sm opacity-80">
-                  <p className="break-words">{action.description}</p>
-                  <p className="mt-1 break-words">{labels.exceptionsRisk}: {action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass} · {labels.exceptionsAudit}: {action.auditAction}</p>
-                  <p className="mt-1 break-words">{labels.exceptionsRecovery}: {action.recovery}</p>
-                  <p className="mt-1 font-medium" role="status">{status}</p>
-                </div>
+                <p className="break-words font-medium">{action.title}</p>
+                <p className="mt-1 break-all text-xs opacity-70">{action.action} · {action.stale ? labels.exceptionsStale : labels.exceptionsPending}</p>
               </li>
-            )
-          })}
-        </ul>
-      )}
+            ))}
+          </ul>
+        </Collapsible>
+      ) : null}
 
-      <h3 className="mt-6 font-semibold">{labels.exceptionsGrantsTitle}</h3>
-      <p className="mt-1 max-w-3xl text-sm opacity-80">{labels.exceptionsGrantsHelp}</p>
-      {saved.grants.length === 0 ? (
-        <p className="mt-2 text-sm opacity-80">{labels.exceptionsNoGrants}</p>
-      ) : (
-        <ul className="mt-2 flex list-none flex-col gap-2 p-0" aria-label={labels.exceptionsGrantsTitle}>
-          {saved.grants.map((grant) => {
-            const active = grant.active && !grant.stale && enabled.has(grant.action)
-            const revoked = active && !desiredGrants.has(`${grant.userId}|${grant.action}`)
-            return (
-              <li key={`${grant.userId}|${grant.action}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface p-3">
-                <div className="min-w-0 text-sm">
-                  <p className="break-words font-medium">{memberName(grant.userId)} — {actionTitle(grant.action)}</p>
-                  <p className="break-words text-xs opacity-80">{grant.action} · {active ? (revoked ? labels.exceptionsReviewGrantsRemoved : labels.exceptionsGrantActive) : labels.exceptionsGrantStale}</p>
-                </div>
-                {active ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-11"
-                    disabled={busy || revoked}
-                    aria-label={`${labels.exceptionsRevokeGrant}: ${memberName(grant.userId)} — ${actionTitle(grant.action)}`}
-                    onClick={() => revokeGrant(grant.userId, grant.action)}
-                  >
-                    {labels.exceptionsRevokeGrant}
-                  </Button>
-                ) : null}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      <div className="mt-3 flex flex-wrap items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <label htmlFor="ai-exception-grant-member" className="block text-sm font-medium">{labels.exceptionsMember}</label>
-          <Select
-            id="ai-exception-grant-member"
-            value={selectedMember}
-            disabled={busy || saved.members.length === 0}
-            onValueChange={(next) => setSelectedMember(typeof next === 'string' ? next : '')}
-            className="mt-1 min-h-11 w-full"
-            items={[
-              { value: '', label: saved.members.length === 0 ? labels.exceptionsMembersEmpty : labels.exceptionsSelectMember },
-              ...saved.members.map((member) => ({ value: String(member.userId), label: `${member.displayName || member.email} (${member.email})` })),
-            ]}
-          />
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="font-semibold">{labels.exceptionsGrantsTitle}</h3>
+          <p className="mt-1 max-w-3xl text-sm opacity-80">{labels.exceptionsGrantsHelp}</p>
         </div>
-        <div className="min-w-0 flex-1">
-          <label htmlFor="ai-exception-grant-action" className="block text-sm font-medium">{labels.exceptionsAction}</label>
-          <Select
-            id="ai-exception-grant-action"
-            value={selectedAction}
-            disabled={busy || availableGrantActions.length === 0}
-            onValueChange={(next) => setSelectedAction(typeof next === 'string' ? next : '')}
-            className="mt-1 min-h-11 w-full"
-            items={[
-              { value: '', label: availableGrantActions.length === 0 ? labels.exceptionsChooseActionFirst : labels.exceptionsSelectAction },
-              ...availableGrantActions.map((action) => ({ value: action.action, label: action.title })),
-            ]}
-          />
-        </div>
-        <Button type="button" variant="outline" className="min-h-11" disabled={busy || availableGrantActions.length === 0 || !selectedMember} onClick={addGrant}>
+        <Button type="button" variant="outline" className="min-h-11" disabled={busy || availableGrantActions.length === 0 || saved.members.length === 0} onClick={() => { setGrantError(null); setGrantOpen(true) }}>
           {labels.exceptionsAddGrant}
         </Button>
       </div>
+      {grantRows.length === 0 ? (
+        <p className="mt-2 text-sm opacity-80">{labels.exceptionsNoGrants}</p>
+      ) : (
+        <div className="mt-3 max-w-full overflow-x-auto">
+          <table className={RESPONSIVE_TABLE} aria-label={labels.exceptionsGrantsTitle}>
+            <thead className={RESPONSIVE_THEAD}>
+              <tr>
+                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.exceptionsMember}</th>
+                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.exceptionsAction}</th>
+                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.statusColumn}</th>
+                <th scope="col" className={RESPONSIVE_HEAD_CELL}>{labels.actionsColumn}</th>
+              </tr>
+            </thead>
+            <tbody className={RESPONSIVE_TBODY}>
+              {grantRows.map((grant) => {
+                const active = grant.active && !grant.stale && enabled.has(grant.action)
+                const revoked = active && !desiredGrants.has(`${grant.userId}|${grant.action}`)
+                return (
+                  <tr key={`${grant.userId}|${grant.action}`} className={RESPONSIVE_ROW}>
+                    <th scope="row" className={RESPONSIVE_ROW_HEADER}>
+                      <span className={MOBILE_LABEL}>{labels.exceptionsMember}</span>
+                      <span className="break-words font-medium">{memberName(grant.userId)}</span>
+                    </th>
+                    <td className={RESPONSIVE_CELL}>
+                      <span className={MOBILE_LABEL}>{labels.exceptionsAction}</span>
+                      <span className="break-words">{actionTitle(grant.action)}</span>
+                      <span className="mt-1 block break-all text-xs opacity-70">{grant.action}</span>
+                    </td>
+                    <td className={RESPONSIVE_CELL}>
+                      <span className={MOBILE_LABEL}>{labels.statusColumn}</span>
+                      <Badge variant={active ? (revoked ? 'warning' : 'success') : 'secondary'}>{active ? (revoked ? labels.exceptionsReviewGrantsRemoved : labels.exceptionsGrantActive) : labels.exceptionsGrantStale}</Badge>
+                    </td>
+                    <td className={RESPONSIVE_CELL}>
+                      <span className={MOBILE_LABEL}>{labels.actionsColumn}</span>
+                      {active ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11"
+                          disabled={busy || revoked}
+                          aria-label={`${labels.exceptionsRevokeGrant}: ${memberName(grant.userId)} — ${actionTitle(grant.action)}`}
+                          onClick={() => setRevokeTarget({ userId: grant.userId, action: grant.action })}
+                        >
+                          {labels.exceptionsRevokeGrant}
+                        </Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className="mt-5">
         <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!dirty || busy || !csrf} onClick={() => { clear(); setConfirmOpen(true) }}>
           {busy ? labels.exceptionsSaving : labels.exceptionsSave}
         </Button>
       </div>
 
-      <Dialog
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        title={labels.exceptionsReviewTitle}
-        closeLabel={labels.closeDialog}
-        size="md"
-      >
-        <p className="break-words text-sm">{labels.exceptionsReviewExplain}</p>
+      <Dialog open={grantOpen} onClose={() => setGrantOpen(false)} title={labels.grantDialogTitle} closeLabel={labels.closeDialog} size="md">
+        <div className="flex flex-col gap-3">
+          <div className="min-w-0">
+            <label htmlFor="ai-exception-grant-member" className="block text-sm font-medium">{labels.grantDialogMember}</label>
+            <Select
+              id="ai-exception-grant-member"
+              value={selectedMember}
+              disabled={busy || saved.members.length === 0}
+              onValueChange={(next) => setSelectedMember(typeof next === 'string' ? next : '')}
+              className="mt-1 min-h-11 w-full"
+              items={[
+                { value: '', label: saved.members.length === 0 ? labels.exceptionsMembersEmpty : labels.exceptionsSelectMember },
+                ...saved.members.map((member) => ({ value: String(member.userId), label: `${member.displayName || member.email} (${member.email})` })),
+              ]}
+            />
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="ai-exception-grant-action" className="block text-sm font-medium">{labels.grantDialogAction}</label>
+            <Select
+              id="ai-exception-grant-action"
+              value={selectedAction}
+              disabled={busy || availableGrantActions.length === 0}
+              onValueChange={(next) => setSelectedAction(typeof next === 'string' ? next : '')}
+              className="mt-1 min-h-11 w-full"
+              items={[
+                { value: '', label: availableGrantActions.length === 0 ? labels.exceptionsChooseActionFirst : labels.exceptionsSelectAction },
+                ...availableGrantActions.map((action) => ({ value: action.action, label: action.title })),
+              ]}
+            />
+          </div>
+          {grantError ? <p role="alert" className="text-sm text-destructive">{grantError}</p> : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => setGrantOpen(false)}>{labels.grantDialogCancel}</Button>
+            <Button type="button" className="min-h-11" disabled={busy || availableGrantActions.length === 0 || !selectedMember} onClick={addGrant}>{labels.grantDialogAdd}</Button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog open={revokeTarget !== null} onClose={() => setRevokeTarget(null)} title={labels.revokeGrantTitle} closeLabel={labels.closeDialog} size="sm">
+        <p className="break-words">{labels.revokeGrantBody}</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => setRevokeTarget(null)}>{labels.revokeGrantCancel}</Button>
+          <Button type="button" variant="destructive" className="min-h-11" onClick={() => { if (revokeTarget) revokeGrant(revokeTarget.userId, revokeTarget.action) }}>{labels.revokeGrantConfirm}</Button>
+        </div>
+      </Dialog>
+
+      <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title={labels.exceptionsReviewTitle} closeLabel={labels.closeDialog} size="md">
+        <p className="break-words text-sm">{labels.exceptionsDialogLead}</p>
         {enabledAdded.length > 0 ? (
           <>
             <h3 className="mt-3 font-semibold">{labels.exceptionsReviewEnabledAdded}</h3>
@@ -1958,7 +2355,6 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
             <ul className="mt-1 list-disc pl-5 text-sm">{grantsRemoved.map((grant) => <li key={`${grant.userId}|${grant.action}`} className="break-words">{memberName(grant.userId)} — {actionTitle(grant.action)}</li>)}</ul>
           </>
         ) : null}
-        <p className="mt-3 break-words text-sm opacity-80">{labels.exceptionsReviewNote}</p>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmOpen(false)}>{labels.exceptionsReviewCancel}</Button>
           <Button type="button" className="min-h-11" disabled={busy || !csrf} onClick={() => void onConfirmSave()}>

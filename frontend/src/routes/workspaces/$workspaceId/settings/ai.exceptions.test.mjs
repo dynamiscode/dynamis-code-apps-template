@@ -52,6 +52,8 @@ export const useSuspenseQuery = () => ({ data: { status: 'ok', settings: null, s
 const routerMocks = `
 export function createFileRoute() { return (options) => options }
 export function Link() { return null }
+export function useNavigate() { return () => {} }
+export function useBlocker() { return { status: 'idle', reset() {}, proceed() {} } }
 `
 
 const localeMocks = `
@@ -214,11 +216,14 @@ createRoot(document.getElementById('root')).render(
     await checkbox.waitFor({ state: 'attached', timeout: 5000 })
     assert.equal(await checkbox.isChecked(), false)
     await checkbox.check()
-    await stale.locator('#ai-exception-grant-member').click()
-    await stale.getByRole('option', { name: 'Exception Member (member@example.com)', exact: true }).click()
-    await stale.locator('#ai-exception-grant-action').click()
-    await stale.getByRole('option', { name: 'Delete a custom-field choice option', exact: true }).click()
     await stale.getByRole('button', { name: 'Add grant' }).click()
+    const staleGrantDialog = stale.getByRole('dialog')
+    await staleGrantDialog.waitFor({ state: 'visible', timeout: 5000 })
+    await staleGrantDialog.locator('#ai-exception-grant-member').click()
+    await stale.getByRole('option', { name: 'Exception Member (member@example.com)', exact: true }).click()
+    await staleGrantDialog.locator('#ai-exception-grant-action').click()
+    await stale.getByRole('option', { name: 'Delete a custom-field choice option', exact: true }).click()
+    await staleGrantDialog.getByRole('button', { name: 'Add grant' }).click()
     await stale.getByRole('button', { name: 'Review exception changes' }).click()
     const dialog = stale.getByRole('dialog')
     await dialog.waitFor({ state: 'visible', timeout: 5000 })
@@ -261,16 +266,19 @@ createRoot(document.getElementById('root')).render(
     const savedCheckbox = saved.locator(`#ai-exception-action-${action}`)
     await savedCheckbox.waitFor({ state: 'attached', timeout: 5000 })
     await savedCheckbox.check()
-    await saved.locator('#ai-exception-grant-member').click()
-    await saved.getByRole('option', { name: 'Exception Member (member@example.com)', exact: true }).click()
-    await saved.locator('#ai-exception-grant-action').click()
-    await saved.getByRole('option', { name: 'Delete a custom-field choice option', exact: true }).click()
     await saved.getByRole('button', { name: 'Add grant' }).click()
+    const savedGrantDialog = saved.getByRole('dialog')
+    await savedGrantDialog.waitFor({ state: 'visible', timeout: 5000 })
+    await savedGrantDialog.locator('#ai-exception-grant-member').click()
+    await saved.getByRole('option', { name: 'Exception Member (member@example.com)', exact: true }).click()
+    await savedGrantDialog.locator('#ai-exception-grant-action').click()
+    await saved.getByRole('option', { name: 'Delete a custom-field choice option', exact: true }).click()
+    await savedGrantDialog.getByRole('button', { name: 'Add grant' }).click()
     await saved.getByRole('button', { name: 'Review exception changes' }).click()
     await saved.getByRole('button', { name: 'Confirm and save exceptions' }).click()
     await saved.waitForFunction(() => document.querySelector('[role=status]')?.textContent?.includes('Approval exception settings saved.'))
     assert.equal(await savedCheckbox.isChecked(), true)
-    assert.match(await saved.locator('section[aria-labelledby="ai-exceptions-heading"]').innerText(), /Exception Member — Delete a custom-field choice option/)
+    assert.match(await saved.locator('section[aria-labelledby="ai-exceptions-heading"]').innerText(), /Exception Member[\s\S]*Delete a custom-field choice option/)
     assert.match(await saved.locator('section[aria-labelledby="ai-exceptions-heading"]').innerText(), /Active/)
     await saved.close()
   } finally {
