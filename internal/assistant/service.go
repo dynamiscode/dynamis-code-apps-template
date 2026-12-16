@@ -874,24 +874,21 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 	if requestID != "" {
 		clientRequest = requestID
 	}
-	traitsJSON := "{}"
+	var snapshotID sql.NullInt64
+	_ = s.queryRow(ctx, tx, `SELECT COALESCE(pinned_snapshot_id, current_snapshot_id) FROM ai_catalog_state WHERE id = 1`).Scan(&snapshotID)
+	provider := ""
 	if option, ok := policy.ModelOption(model); ok {
-		if encoded, encodeErr := json.Marshal(map[string]any{
-			"known": true, "provider": option.Provider, "tools": option.Tools, "vision": option.Vision,
-			"streaming": option.Streaming, "structuredOutput": option.StructuredOutput,
-		}); encodeErr == nil {
-			traitsJSON = string(encoded)
-		}
+		provider = option.Provider
 	}
 	var runID int64
 	query := `INSERT INTO ai_runs (
 		workspace_id, conversation_id, author_user_id, session_id, user_message_id, assistant_message_id,
-		status, dispatch_state, start_intent_id, idempotency_key, client_request_id, provider_model, provider_reasoning,
-		provider_traits, mode, error_code, outcome_state, budget_state, reserved_budget_cents, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+		status, dispatch_state, start_intent_id, idempotency_key, client_request_id, provider, provider_model, provider_reasoning,
+		catalog_snapshot_id, mode, error_code, outcome_state, budget_state, reserved_budget_cents, created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
 	args := []any{
 		workspaceID, conversationID, actor.UserID, session.ID, userMessageID, assistantMessageID,
-		RunStatusConnecting, DispatchPending, startIntent, clientRequest, clientRequest, model, reasoning, traitsJSON,
+		RunStatusConnecting, DispatchPending, startIntent, clientRequest, clientRequest, provider, model, reasoning, snapshotID,
 		mode, "", OutcomeKnown, BudgetNone, int64(0), stamp(now), stamp(now),
 	}
 	if s.driver == config.SQLite {
@@ -902,9 +899,9 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 		}
 		query = `INSERT INTO ai_runs (
 			id, workspace_id, conversation_id, author_user_id, session_id, user_message_id, assistant_message_id,
-			status, dispatch_state, start_intent_id, idempotency_key, client_request_id, provider_model, provider_reasoning,
-			provider_traits, mode, error_code, outcome_state, budget_state, reserved_budget_cents, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+			status, dispatch_state, start_intent_id, idempotency_key, client_request_id, provider, provider_model, provider_reasoning,
+			catalog_snapshot_id, mode, error_code, outcome_state, budget_state, reserved_budget_cents, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
 		args = append([]any{runID}, args...)
 	}
 	if err := s.queryRow(ctx, tx, query, args...).Scan(&runID); err != nil {

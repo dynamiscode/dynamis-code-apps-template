@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { Button, buttonVariants } from './ui/button'
 import { Alert } from './ui/alert'
+import { MarkdownContent } from './MarkdownContent'
 import { Dialog } from './ui/dialog'
 import { Select } from './ui/select'
 import { createLabels, useLabels } from '../lib/locale'
@@ -1128,103 +1129,29 @@ export function AssistantPanel({
         'lg:left-auto lg:top-(--topbar-h) lg:right-0 lg:bottom-0 lg:z-20 lg:w-96 lg:border-l lg:border-border',
       )}
     >
-      <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-        <h2 className="mr-auto text-base font-semibold">{labels.title}</h2>
-        <div className="flex min-w-0 items-center gap-2">
-          <label htmlFor="assistant-mode-select" className="text-xs font-medium">{labels.mode}</label>
-          <Select
-            id="assistant-mode-select"
-            value={effectiveMode}
-            disabled={!context?.canUse || modeBusy || busy !== null || active}
-            aria-describedby="assistant-mode-help"
-            onValueChange={(next) => {
-              if (typeof next === 'string') void onModeSelect(next as 'require_approval' | 'auto' | 'unrestricted')
-            }}
-            items={[
-              { value: 'require_approval', label: labels.modeRequireApproval },
-              { value: 'auto', label: labels.modeAuto, disabled: !autoAllowed },
-              { value: 'unrestricted', label: labels.modeUnrestricted, disabled: !unrestrictedAllowed || !view || !conversationId },
-            ]}
-            className="min-h-11 min-w-0 w-auto max-w-56 text-sm"
-          />
-        </div>
-        <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={onClose} aria-label={labels.closeAssistant}>
-          {labels.close}
-        </Button>
+      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
+        <h2 className="mr-auto min-w-0 truncate text-base font-semibold">{labels.title}</h2>
+        <span role="status" aria-live="polite" aria-atomic="true" className="truncate text-xs text-muted-foreground">{activeStatus}</span>
+        <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0 px-2" onClick={onClose} aria-label={labels.closeAssistant}>×</Button>
       </header>
-      {modeExplanation ? (
-        <p id="assistant-mode-help" role="status" aria-live="polite" className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
-          {modeExplanation}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-sm">
-        <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onNewConversation}>
-          {labels.newConversation}
-        </Button>
-        <Link
-          to={conversationsHref ?? `/workspaces/${workspaceId}/conversations`}
-          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-11', focusRingClass)}
-        >
-          {labels.conversations}
-        </Link>
-      </div>
-      {context?.canUse && allowedModels.length > 0 ? (
-        <div className="flex flex-wrap items-end gap-3 border-b border-border px-3 py-2 text-sm">
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="assistant-model-select" className="text-xs font-medium">{labels.model}</label>
-            <Select
-              id="assistant-model-select"
-              value={selectValue}
-              disabled={selectionBusy || busy !== null || active}
-              onValueChange={(next) => {
-                if (typeof next === 'string') onModelSelect(next)
-              }}
-              items={[
-                { value: '', label: labels.selectModel },
-                ...allowedModels.map((option) => {
-                  const meta = option as typeof option & { displayName?: string; provider?: string }
-                  return { value: option.model, label: meta.displayName ? `${meta.displayName}${meta.provider ? ` · ${meta.provider}` : ''}` : option.model }
-                }),
-              ]}
-              className="min-h-11 min-w-0 w-auto max-w-52 text-sm"
-            />
-          </div>
-          {selectedOption && selectedLevels.length > 0 ? (
-            <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor="assistant-reasoning-select" className="text-xs font-medium">{labels.reasoning}</label>
-              <Select
-                id="assistant-reasoning-select"
-                value={selectedLevels.includes(selectionReasoning) ? selectionReasoning : ''}
-                disabled={selectionBusy || busy !== null || active}
-                onValueChange={(next) => {
-                  if (typeof next === 'string') onReasoningSelect(next)
-                }}
-                items={[
-                  { value: '', label: labels.selectReasoning },
-                  ...selectedLevels.map((level) => ({ value: level, label: reasoningLabel(level) })),
-                ]}
-                className="min-h-11 min-w-0 w-auto max-w-56 text-sm"
-              />
+      <details className="border-b border-border">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-xs text-muted-foreground">
+          <span>{labels.newConversation} / {labels.conversations}</span>
+          {budget ? <span className="ml-auto">{formatCentsUSD(budget.remainingCents)}</span> : null}
+        </summary>
+        <div className="flex flex-wrap items-center gap-2 px-3 pb-3 text-sm">
+          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onNewConversation}>{labels.newConversation}</Button>
+          <Link to={conversationsHref ?? `/workspaces/${workspaceId}/conversations`} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-11', focusRingClass)}>{labels.conversations}</Link>
+          {budget ? (
+            <div role="group" aria-label={labels.budgetTitle} className="mt-2 w-full text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">{labels.budgetTitle}: {formatCentsUSD(budget.remainingCents)} {labels.budgetRemainingOf} {formatCentsUSD(budget.capCents)}</p>
+              <p className="mt-1 break-words">{labels.budgetActual}: {formatCentsUSD(budget.actualCents)} · {labels.budgetEstimated}: {formatCentsUSD(budget.estimatedCents)}{budget.reservedCents > 0 ? <> · {labels.budgetReserved}: {formatCentsUSD(budget.reservedCents)}</> : null}{budget.unknownCents > 0 ? <> · {labels.budgetUnknown}: {formatCentsUSD(budget.unknownCents)}</> : null}</p>
+              <p className="mt-1 break-words">{labels.budgetReset}: {formatUTCReset(budget.resetsAt)}</p>
             </div>
-          ) : selectedOption ? (
-            <span className="pb-2 text-xs text-muted-foreground">{labels.standardReasoning}</span>
           ) : null}
         </div>
-      ) : null}
-      {budget ? (
-        <div role="group" aria-label={labels.budgetTitle} className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
-          <p className="font-medium text-foreground">{labels.budgetTitle}: {formatCentsUSD(budget.remainingCents)} {labels.budgetRemainingOf} {formatCentsUSD(budget.capCents)}</p>
-          <p className="mt-1 break-words">
-            {labels.budgetActual}: {formatCentsUSD(budget.actualCents)} · {labels.budgetEstimated}: {formatCentsUSD(budget.estimatedCents)}
-            {budget.reservedCents > 0 ? <> · {labels.budgetReserved}: {formatCentsUSD(budget.reservedCents)}</> : null}
-            {budget.unknownCents > 0 ? <> · {labels.budgetUnknown}: {formatCentsUSD(budget.unknownCents)}</> : null}
-          </p>
-          <p className="mt-1 break-words">{labels.budgetReset}: {formatUTCReset(budget.resetsAt)}</p>
-        </div>
-      ) : null}
-      <p role="status" aria-live="polite" aria-atomic="true" className="border-b border-border px-3 py-2 text-sm">
-        <span>{activeStatus}</span>
-      </p>
+      </details>
+      {modeExplanation ? <p id="assistant-mode-help" role="status" aria-live="polite" className="sr-only">{modeExplanation}</p> : null}
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{approvalAnnouncement}</p>
       {loadError ? <Alert role="alert" variant="destructive" className="m-3"><span>{loadError}</span></Alert> : null}
       {approvalError ? <Alert role="alert" variant="destructive" className="m-3"><span>{approvalError}</span></Alert> : null}
@@ -1264,7 +1191,11 @@ export function AssistantPanel({
             {messages.map((message) => (
               <li key={message.id} className={message.role === 'user' ? 'rounded-md bg-muted p-3' : 'rounded-md border border-border bg-surface p-3'}>
                 <p className="mb-1 text-xs font-semibold text-muted-foreground">{message.role === 'user' ? labels.you : labels.assistant}</p>
-                <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
+                {message.role === 'assistant' ? (
+                  <MarkdownContent content={message.content} />
+                ) : (
+                  <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
+                )}
                 {message.references && message.references.length > 0 ? (
                   <ul className="mt-2 flex list-none flex-wrap gap-2 p-0" aria-label={labels.references}>
                     {message.references.map((reference, index) => (
@@ -1307,6 +1238,26 @@ export function AssistantPanel({
                       ? labels.approvalCanceledNote
                       : null
                 const titleId = `approval-title-${approval.id}`
+                if (!pending) {
+                  return (
+                    <li key={approval.id} className="rounded-md border border-border bg-surface px-3 py-2 text-sm">
+                      <details>
+                        <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-xs">
+                          <span className="font-medium text-foreground">{approval.title}</span>
+                          <span className="text-muted-foreground">{approvalStatusLabel(approval)}</span>
+                          <span className="ml-auto break-words text-muted-foreground">{approvalModeNote(approval)}</span>
+                        </summary>
+                        <div className="mt-2 flex flex-col gap-1 border-t border-border pt-2 text-xs text-muted-foreground">
+                          <p className="break-words">{labels.approvalTarget}: {approval.targetSummary}</p>
+                          <p className="break-words">{labels.approvalConsequences}: {approval.consequences}</p>
+                          <p className="break-words">{labels.approvalPrecondition}: {approval.preconditionSummary}</p>
+                          {note ? <p role={approval.status === 'unknown' ? 'alert' : 'status'}>{note}</p> : null}
+                          <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{formatDetail(approval.arguments)}</pre>
+                        </div>
+                      </details>
+                    </li>
+                  )
+                }
                 return (
                   <li
                     key={approval.id}
@@ -1489,7 +1440,64 @@ export function AssistantPanel({
             </ul>
           </div>
         ) : null}
-        <label htmlFor="assistant-composer" className="text-sm font-medium">{labels.composer}</label>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor="assistant-mode-select" className="sr-only">{labels.mode}</label>
+          <Select
+            id="assistant-mode-select"
+            value={effectiveMode}
+            disabled={!context?.canUse || modeBusy || busy !== null || active}
+            aria-describedby="assistant-mode-help"
+            aria-label={labels.mode}
+            onValueChange={(next) => {
+              if (typeof next === 'string') void onModeSelect(next as 'require_approval' | 'auto' | 'unrestricted')
+            }}
+            items={[
+              { value: 'require_approval', label: labels.modeRequireApproval },
+              { value: 'auto', label: labels.modeAuto, disabled: !autoAllowed },
+              { value: 'unrestricted', label: labels.modeUnrestricted, disabled: !unrestrictedAllowed || !view || !conversationId },
+            ]}
+            className="min-h-11 min-w-0 w-auto max-w-48 text-xs"
+          />
+          {context?.canUse && allowedModels.length > 0 ? (
+            <>
+              <label htmlFor="assistant-model-select" className="sr-only">{labels.model}</label>
+              <Select
+                id="assistant-model-select"
+                value={selectValue}
+                disabled={selectionBusy || busy !== null || active}
+                aria-label={labels.model}
+                onValueChange={(next) => {
+                  if (typeof next === 'string') onModelSelect(next)
+                }}
+                items={[
+                  { value: '', label: labels.selectModel },
+                  ...allowedModels.map((option) => {
+                    const meta = option as typeof option & { displayName?: string; provider?: string }
+                    return { value: option.model, label: meta.displayName ? `${meta.displayName}${meta.provider ? ` · ${meta.provider}` : ''}` : option.model }
+                  }),
+                ]}
+                className="min-h-11 min-w-0 w-auto max-w-48 text-xs"
+              />
+              {selectedOption && selectedLevels.length > 0 ? (
+                <Select
+                  id="assistant-reasoning-select"
+                  value={selectedLevels.includes(selectionReasoning) ? selectionReasoning : ''}
+                  disabled={selectionBusy || busy !== null || active}
+                  aria-label={labels.reasoning}
+                  onValueChange={(next) => {
+                    if (typeof next === 'string') onReasoningSelect(next)
+                  }}
+                  items={[
+                    { value: '', label: labels.selectReasoning },
+                    ...selectedLevels.map((level) => ({ value: level, label: reasoningLabel(level) })),
+                  ]}
+                  className="min-h-11 min-w-0 w-auto max-w-40 text-xs"
+                />
+              ) : selectedOption ? <span className="text-xs text-muted-foreground">{labels.standardReasoning}</span> : null}
+            </>
+          ) : null}
+        </div>
+        <label htmlFor="assistant-composer" className="sr-only">{labels.composer}</label>
         <textarea
           ref={composerRef}
           id="assistant-composer"

@@ -757,7 +757,6 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
           workspaceRequestsPerMinute: draft.workspaceRequestsPerMinute,
           maxOutputTokens: draft.maxOutputTokens,
           apiKey: draft.apiKey,
-          models: draft.models,
           roleGrants: draft.roleGrants,
           memberGrants: draft.memberGrants,
           confirmRevocation: confirmed.revoke,

@@ -7,6 +7,7 @@ CREATE TABLE ai_provider_connections (
     secret_key_version INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'unconfigured',
     status_detail TEXT NOT NULL DEFAULT '',
+    available_models TEXT,
     validated_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
@@ -65,13 +66,4 @@ CREATE TABLE ai_catalog_state (
     updated_at TEXT NOT NULL
 );
 
-ALTER TABLE ai_workspace_models ADD COLUMN provider TEXT NOT NULL DEFAULT 'openai';
-ALTER TABLE ai_workspace_models ADD COLUMN display_name TEXT NOT NULL DEFAULT '';
-ALTER TABLE ai_workspace_models ADD COLUMN tools INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE ai_workspace_models ADD COLUMN vision INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE ai_workspace_models ADD COLUMN streaming INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE ai_workspace_models ADD COLUMN structured_output INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE ai_workspace_models ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;
-ALTER TABLE ai_workspace_models ADD COLUMN verified INTEGER NOT NULL DEFAULT 1;
-ALTER TABLE ai_workspace_models ADD COLUMN source TEXT NOT NULL DEFAULT 'manual';
-ALTER TABLE ai_workspace_models ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE ai_runs ADD COLUMN provider TEXT NOT NULL DEFAULT '';

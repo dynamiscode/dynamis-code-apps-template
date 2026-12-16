@@ -23,7 +23,6 @@ type aiSettingsService interface {
 	Exceptions(context.Context, identity.Principal, identity.WorkspaceID) (workspaceai.ExceptionsView, error)
 	SaveExceptions(context.Context, identity.Principal, identity.WorkspaceID, workspaceai.SaveExceptionsInput, identity.AuditContext) (workspaceai.ExceptionsView, error)
 	ListWorkspaceModels(context.Context, identity.Principal, identity.WorkspaceID) ([]workspaceai.ModelOption, error)
-	SaveWorkspaceModel(context.Context, identity.Principal, identity.WorkspaceID, workspaceai.WorkspaceModelInput) ([]workspaceai.ModelOption, error)
 	SetWorkspaceModelDefault(context.Context, identity.Principal, identity.WorkspaceID, string, string) error
 	SetWorkspaceModelEnabled(context.Context, identity.Principal, identity.WorkspaceID, string, string, bool) error
 	DeleteWorkspaceModel(context.Context, identity.Principal, identity.WorkspaceID, string, string) error

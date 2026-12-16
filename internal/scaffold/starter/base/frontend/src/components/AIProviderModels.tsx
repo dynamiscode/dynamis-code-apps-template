@@ -8,19 +8,19 @@ import { Select } from './ui/select'
 import { panelVariants } from './ui/panel'
 import { headingSectionClass } from '../lib/table-classes'
 import { useLocale, createLabels } from '../lib/locale'
-import { formatUSDPerMillionFromMicros, parseUSDPerMillionToMicros } from '../lib/ai-settings'
+import { formatUSDPerMillionFromMicros } from '../lib/ai-settings'
 import {
-  deleteAIProvider, deleteAIModel, loadAICatalog, loadAIModels, loadAIProviders, saveAIProvider, saveAIModel,
+  deleteAIProvider, deleteAIModel, loadAICatalog, loadAIModels, loadAIProviders, saveAIProvider,
   setAIModelDefault, setAIModelEnabled,
-  type AICatalogModel, type AICatalogQuery, type AICatalogView, type AIConnection, type AIModelDraft, type AIModelView, type AIModelsView,
+  type AICatalogModel, type AICatalogQuery, type AICatalogView, type AIConnection, type AIModelView, type AIModelsView,
   type AIProviderDraft, type AIProvidersView,
 } from '../server/ai-management'
 import { useEffect, useState } from 'react'
 
 const LABELS = createLabels({
     providersTitle: 'Providers', modelsTitle: 'Models', connectProvider: 'Connect provider', addCustomModel: 'Add custom model',
-    providerHelp: 'Connect provider accounts with encrypted workspace credentials. Model metadata and pricing come from the synchronized catalog.',
-    modelsHelp: 'Enable catalog models for this workspace, choose a workspace default, and override pricing or limits only when needed.',
+    providerHelp: 'Connect provider accounts with encrypted workspace credentials. Only connected providers appear in Models.',
+    modelsHelp: 'Enable models from connected providers and choose a workspace default. Model values come only from the synchronized catalog.',
     browseCatalog: 'Browse catalog', workspaceModels: 'Workspace models', noModels: 'No models enabled for this workspace yet.',
     provider: 'Provider', name: 'Connection name', apiKey: 'API key', keepKey: 'Leave blank to keep the saved key.',
     baseUrl: 'Base URL', endpoint: 'Endpoint', region: 'Region', deployment: 'Deployment', accessKey: 'Access key', secretKey: 'Secret key',
@@ -40,10 +40,11 @@ const LABELS = createLabels({
     recommendedBody: 'This enables the first complete catalog models for connected providers. You can change them afterward.',
     recommendedConfirm: 'Enable set', noConnectedProviders: 'Connect a provider before adding models.',
     catalogSynced: 'Catalog updated', unverified: 'Unverified', close: 'Close', priceIncomplete: 'Incomplete pricing',
+    removeModelConfirm: 'Remove this model from the workspace allowlist?',
   }, {
     providersTitle: 'Proveedores', modelsTitle: 'Modelos', connectProvider: 'Conectar proveedor', addCustomModel: 'Añadir modelo personalizado',
-    providerHelp: 'Conecta cuentas de proveedores con credenciales cifradas del espacio. Los metadatos y precios de modelos vienen del catálogo sincronizado.',
-    modelsHelp: 'Activa modelos del catálogo para este espacio, elige un modelo predeterminado y sobrescribe precios o límites solo cuando sea necesario.',
+    providerHelp: 'Conecta cuentas de proveedores con credenciales cifradas del espacio. Solo los proveedores conectados aparecen en Modelos.',
+    modelsHelp: 'Activa modelos de proveedores conectados y elige un predeterminado. Los valores vienen solo del catálogo sincronizado.',
     browseCatalog: 'Explorar catálogo', workspaceModels: 'Modelos del espacio', noModels: 'Aún no hay modelos activados en este espacio.',
     provider: 'Proveedor', name: 'Nombre de conexión', apiKey: 'Clave de API', keepKey: 'Déjala vacía para conservar la clave guardada.',
     baseUrl: 'URL base', endpoint: 'Endpoint', region: 'Región', deployment: 'Implementación', accessKey: 'Clave de acceso', secretKey: 'Clave secreta',
@@ -63,6 +64,7 @@ const LABELS = createLabels({
     recommendedBody: 'Esto activa los primeros modelos completos del catálogo para proveedores conectados. Puedes cambiarlos después.',
     recommendedConfirm: 'Activar conjunto', noConnectedProviders: 'Conecta un proveedor antes de añadir modelos.',
     catalogSynced: 'Catálogo actualizado', unverified: 'Sin verificar', close: 'Cerrar', priceIncomplete: 'Precios incompletos',
+    removeModelConfirm: '¿Quitar este modelo de la lista del espacio?',
 })
 
 function providerStatusVariant(status: string): 'success' | 'warning' | 'destructive' | 'secondary' {
@@ -295,62 +297,6 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged }: { workspaceId
   )
 }
 
-interface ModelDraftLocal {
-  provider: string
-  model: string
-  displayName: string
-  reasoningLevels: string[]
-  maxInputTokens: string
-  inputPrice: string
-  outputPrice: string
-  tools: boolean
-  vision: boolean
-  streaming: boolean
-  structuredOutput: boolean
-  enabled: boolean
-  source: string
-  verified: boolean
-  isCustom: boolean
-}
-
-function emptyModelDraft(provider: string): ModelDraftLocal {
-  return {
-    provider, model: '', displayName: '', reasoningLevels: [], maxInputTokens: '', inputPrice: '', outputPrice: '',
-    tools: false, vision: false, streaming: true, structuredOutput: false, enabled: true, source: 'custom', verified: false, isCustom: true,
-  }
-}
-
-function modelDraftFromView(option: AIModelView): ModelDraftLocal {
-  return {
-    provider: option.provider, model: option.model, displayName: option.displayName ?? option.model,
-    reasoningLevels: [...option.reasoningLevels], maxInputTokens: option.maxInputTokens > 0 ? String(option.maxInputTokens) : '',
-    inputPrice: formatUSDPerMillionFromMicros(option.inputPriceMicrosPerMillion), outputPrice: formatUSDPerMillionFromMicros(option.outputPriceMicrosPerMillion),
-    tools: option.tools, vision: option.vision, streaming: option.streaming, structuredOutput: option.structuredOutput,
-    enabled: option.enabled, source: option.source ?? 'catalog', verified: option.verified, isCustom: false,
-  }
-}
-
-function modelDraftFromCatalog(model: AICatalogModel): ModelDraftLocal {
-  return {
-    provider: model.provider, model: model.model, displayName: model.displayName || model.model,
-    reasoningLevels: [...model.reasoningLevels], maxInputTokens: model.contextLimit > 0 ? String(model.contextLimit) : '',
-    inputPrice: formatUSDPerMillionFromMicros(model.inputPriceMicrosPerMillion), outputPrice: formatUSDPerMillionFromMicros(model.outputPriceMicrosPerMillion),
-    tools: model.tools, vision: model.vision, streaming: model.streaming, structuredOutput: model.structuredOutput,
-    enabled: true, source: 'catalog', verified: true, isCustom: false,
-  }
-}
-
-function toModelInput(draft: ModelDraftLocal): Omit<AIModelDraft, 'workspaceId' | 'csrf'> {
-  return {
-    provider: draft.provider, model: draft.model.trim(), displayName: draft.displayName.trim() || draft.model.trim(),
-    reasoningLevels: draft.reasoningLevels, maxInputTokens: Number.parseInt(draft.maxInputTokens, 10) || 0,
-    inputPriceMicrosPerMillion: parseUSDPerMillionToMicros(draft.inputPrice) ?? 0,
-    outputPriceMicrosPerMillion: parseUSDPerMillionToMicros(draft.outputPrice) ?? 0,
-    tools: draft.tools, vision: draft.vision, streaming: draft.streaming, structuredOutput: draft.structuredOutput,
-    source: draft.source, verified: draft.verified, enabled: draft.enabled, makeDefault: false,
-  }
-}
-
 export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: number; csrf: string; onChanged?: () => void }) {
   const locale = useLocale()
   const t = LABELS[locale] as Record<string, string>
@@ -359,8 +305,6 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
   const [catalog, setCatalog] = useState<AICatalogView | null>(null)
   const [catalogQuery, setCatalogQuery] = useState<AICatalogQuery>({ workspaceId, limit: 20 })
   const [error, setError] = useState<string | null>(null)
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [draft, setDraft] = useState<ModelDraftLocal>(emptyModelDraft('openai'))
   const [saving, setSaving] = useState(false)
   const [removeTarget, setRemoveTarget] = useState<AIModelView | null>(null)
   const [recommendedOpen, setRecommendedOpen] = useState(false)
@@ -383,54 +327,21 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
     void refreshCatalog({ ...catalogQuery })
   }, [workspaceId])
 
-  const connected = new Map((providers?.connections ?? []).map((connection) => [connection.provider, connection]))
+  const connected = new Map((providers?.connections ?? []).filter((connection) => ['valid', 'limited', 'configured'].includes(connection.status)).map((connection) => [connection.provider, connection]))
   const connectedDefinitions = (providers?.definitions ?? []).filter((definition) => connected.has(definition.provider))
   const defaultProvider = models?.defaultProvider ?? ''
   const defaultModel = models?.defaultModel ?? ''
 
-  function updateDraft(patch: Partial<ModelDraftLocal>) { setDraft((current) => ({ ...current, ...patch })) }
-
-  function openCatalogModel(model: AICatalogModel) {
-    if (!connected.has(model.provider)) return
-    setError(null)
-    setDraft(modelDraftFromCatalog(model))
-    setDialogOpen(true)
-  }
-
-  function openCustom() {
-    setError(null)
-    setDraft(emptyModelDraft(connectedDefinitions[0]?.provider ?? 'openai'))
-    setDialogOpen(true)
-  }
-
-  function openEdit(option: AIModelView) {
-    setError(null)
-    setDraft(modelDraftFromView(option))
-    setDialogOpen(true)
-  }
-
-  async function saveDraft() {
-    if (saving) return
-    setSaving(true); setError(null)
-    try {
-      const outcome = await saveAIModel({ data: { workspaceId, csrf, ...toModelInput(draft) } })
-      if (outcome.status >= 200 && outcome.status < 300) {
-        setDialogOpen(false)
-        await refreshModels(); await refreshCatalog(); onChanged?.()
-      } else setError(outcome.problem?.detail ?? t.errorGeneric)
-    } catch { setError(t.errorGeneric) } finally { setSaving(false) }
-  }
-
   async function setDefault(option: AIModelView) {
     setError(null)
     const outcome = await setAIModelDefault({ data: { workspaceId, csrf, provider: option.provider, model: option.model } })
-    if (outcome.status >= 200 && outcome.status < 300) { await refreshModels(); await refreshCatalog(); onChanged?.() } else setError(outcome.problem?.detail ?? t.errorGeneric)
+    if (outcome.status >= 200 && outcome.status < 300) { await refreshModels(); onChanged?.() } else setError(outcome.problem?.detail ?? t.errorGeneric)
   }
 
-  async function toggleEnabled(option: AIModelView, enabled: boolean) {
+  async function toggleEnabled(option: { provider: string; model: string }, enabled: boolean) {
     setError(null)
     const outcome = await setAIModelEnabled({ data: { workspaceId, csrf, provider: option.provider, model: option.model, enabled } })
-    if (outcome.status >= 200 && outcome.status < 300) { await refreshModels(); onChanged?.() } else setError(outcome.problem?.detail ?? t.errorGeneric)
+    if (outcome.status >= 200 && outcome.status < 300) { await refreshModels(); await refreshCatalog(); onChanged?.() } else setError(outcome.problem?.detail ?? t.errorGeneric)
   }
 
   async function removeModel() {
@@ -443,6 +354,8 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
 
   function applyCatalogFilters() {
     const next = { ...catalogQuery, offset: 0 }
+    const validProviders = new Set(connectedDefinitions.map((definition) => definition.provider))
+    if (next.provider && !validProviders.has(next.provider)) next.provider = undefined
     setCatalogQuery(next)
     void refreshCatalog(next)
   }
@@ -461,7 +374,7 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
     setSaving(true); setError(null)
     try {
       for (const pick of picks) {
-        const outcome = await saveAIModel({ data: { workspaceId, csrf, ...toModelInput(modelDraftFromCatalog(pick)), source: 'catalog', verified: true, enabled: true } })
+        const outcome = await setAIModelEnabled({ data: { workspaceId, csrf, provider: pick.provider, model: pick.model, enabled: true } })
         if (outcome.status < 200 || outcome.status >= 300) { setError(outcome.problem?.detail ?? t.errorGeneric); break }
       }
       await refreshModels(); await refreshCatalog(); onChanged?.()
@@ -479,13 +392,12 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
             <h2 id="ai-models-panel-heading" className={headingSectionClass}>{t.workspaceModels}</h2>
             <p className="mt-1 max-w-2xl text-sm opacity-80">{t.modelsHelp}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {csrf && defaultModel === '' && filteredCatalog.length > 0 ? <Button type="button" variant="outline" className="min-h-11" disabled={saving} onClick={() => setRecommendedOpen(true)}>{t.enableRecommended}</Button> : null}
-            <Button type="button" variant="outline" className="min-h-11" disabled={connectedDefinitions.length === 0} onClick={openCustom}>{t.addCustomModel}</Button>
-          </div>
+          {connectedDefinitions.length > 0 && csrf && defaultModel === '' && filteredCatalog.length > 0 ? <Button type="button" variant="outline" className="min-h-11" disabled={saving} onClick={() => setRecommendedOpen(true)}>{t.enableRecommended}</Button> : null}
         </div>
         {error ? <Alert variant="destructive" role="alert" className="mt-3"><span>{error}</span></Alert> : null}
-        {!models ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : models.models.length === 0 ? (
+        {!providers ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : connectedDefinitions.length === 0 ? (
+          <Alert variant="warning" role="status" className="mt-4"><span>{t.noConnectedProviders}</span></Alert>
+        ) : !models ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : models.models.length === 0 ? (
           <p className="mt-4 text-sm opacity-80">{t.noModels}</p>
         ) : (
           <div className="mt-4 max-w-full overflow-x-auto">
@@ -510,7 +422,6 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
                         <span className="mt-1 block break-all text-xs opacity-70">{option.model}</span>
                         <span className="mt-1 flex flex-wrap gap-1">
                           {isDefault ? <Badge variant="success">{t.defaultBadge}</Badge> : null}
-                          {!option.verified ? <Badge variant="warning">{t.unverified}</Badge> : null}
                           {!complete ? <Badge variant="warning">{t.priceIncomplete}</Badge> : null}
                           {traitList(option).map((trait) => <Badge key={trait} variant="outline">{trait}</Badge>)}
                         </span>
@@ -529,7 +440,6 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
                       <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
                         <div className="flex flex-wrap gap-2">
                           {!isDefault && option.enabled ? <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => void setDefault(option)}>{t.makeDefault}</Button> : null}
-                          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => openEdit(option)}>{t.edit}</Button>
                           <Button type="button" variant="destructive" size="sm" className="min-h-11" onClick={() => setRemoveTarget(option)}>{t.remove}</Button>
                         </div>
                       </td>
@@ -542,168 +452,110 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
         )}
       </section>
 
-      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-catalog-heading">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 id="ai-catalog-heading" className={headingSectionClass}>{t.browseCatalog}</h2>
-            <p className="mt-1 text-sm opacity-80">
-              {catalogStatus === 'ready' ? t.statusReady : catalogStatus === 'stale' ? t.statusStale : t.statusFailed}
-              {models?.catalog.lastSyncedAt ? ` · ${t.lastSync}: ${models.catalog.lastSyncedAt}` : ''}
-            </p>
-          </div>
-          {catalog ? <Badge variant={catalog.status.stale ? 'warning' : 'success'}>{catalog.status.stale ? t.stale : t.statusReady}</Badge> : null}
-        </div>
-        {catalogStatus === 'failed' ? <Alert variant="warning" role="status" className="mt-3"><span>{t.catalogUnavailable}</span></Alert> : null}
-        <form className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { event.preventDefault(); applyCatalogFilters() }}>
-          <label className="min-w-0 text-sm">
-            <span className="block font-medium">{t.search}</span>
-            <Input value={catalogQuery.q ?? ''} onChange={(event) => setCatalogQuery((current) => ({ ...current, q: event.target.value }))} className="mt-1 min-h-11 w-full" />
-          </label>
-          <div className="min-w-0 text-sm">
-            <label htmlFor="ai-catalog-provider" className="block font-medium">{t.provider}</label>
-            <Select
-              id="ai-catalog-provider"
-              value={catalogQuery.provider ?? ''}
-              onValueChange={(value) => { if (typeof value === 'string') setCatalogQuery((current) => ({ ...current, provider: value || undefined })) }}
-              className="mt-1 min-h-11 w-full"
-              items={[{ value: '', label: t.allProviders }, ...(providers?.definitions ?? []).map((def) => ({ value: def.provider, label: def.name }))]}
-            />
-          </div>
-          <div className="min-w-0 text-sm">
-            <label htmlFor="ai-catalog-sort" className="block font-medium">{t.price}</label>
-            <Select
-              id="ai-catalog-sort"
-              value={catalogQuery.sort ?? ''}
-              onValueChange={(value) => { if (typeof value === 'string') setCatalogQuery((current) => ({ ...current, sort: value || undefined })) }}
-              className="mt-1 min-h-11 w-full"
-              items={[{ value: '', label: t.defaultLabel }, { value: 'name', label: t.displayName }, { value: 'context', label: t.context }, { value: 'input_price', label: t.inputPrice }, { value: 'output_price', label: t.outputPrice }]}
-            />
-          </div>
-          <div className="flex flex-wrap items-end gap-2 text-sm">
-            <label className="flex min-h-11 items-center gap-2"><Checkbox checked={Boolean(catalogQuery.tools)} onCheckedChange={(checked) => setCatalogQuery((current) => ({ ...current, tools: checked === true }))} />{t.tools}</label>
-            <label className="flex min-h-11 items-center gap-2"><Checkbox checked={Boolean(catalogQuery.vision)} onCheckedChange={(checked) => setCatalogQuery((current) => ({ ...current, vision: checked === true }))} />{t.vision}</label>
-            <label className="flex min-h-11 items-center gap-2"><Checkbox checked={Boolean(catalogQuery.reasoning)} onCheckedChange={(checked) => setCatalogQuery((current) => ({ ...current, reasoning: checked === true }))} />{t.reasoning}</label>
-            <Button type="submit" className="min-h-11">{t.applyFilters}</Button>
-          </div>
-        </form>
-        {!catalog ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : (
-          <>
-            <p className="mt-3 text-xs opacity-70">{catalog.total} models · snapshot {catalog.snapshotId}</p>
-            <div className="mt-2 max-w-full overflow-x-auto">
-              <table className="block w-full text-left text-sm md:table" aria-label={t.browseCatalog}>
-                <thead className="hidden md:table-header-group">
-                  <tr>
-                    <th scope="col" className="px-3 py-3 font-semibold">{t.modelId}</th>
-                    <th scope="col" className="px-3 py-3 font-semibold">{t.provider}</th>
-                    <th scope="col" className="px-3 py-3 font-semibold">{t.context}</th>
-                    <th scope="col" className="px-3 py-3 font-semibold">{t.price}</th>
-                    <th scope="col" className="px-3 py-3 font-semibold">{t.actions}</th>
-                  </tr>
-                </thead>
-                <tbody className="block md:table-row-group">
-                  {filteredCatalog.map((model) => {
-                    const isConnected = connected.has(model.provider)
-                    const complete = model.contextLimit > 0 && model.inputPriceMicrosPerMillion > 0 && model.outputPriceMicrosPerMillion > 0
-                    return (
-                      <tr key={`${model.provider}:${model.model}`} className="mb-3 block rounded-lg border border-border p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
-                        <th scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
-                          <span className="break-all">{model.displayName || model.model}</span>
-                          <span className="mt-1 block break-all text-xs opacity-70">{model.model}</span>
-                          <span className="mt-1 flex flex-wrap gap-1">
-                            {!complete ? <Badge variant="warning">{t.priceIncomplete}</Badge> : null}
-                            {traitList(model).map((trait) => <Badge key={trait} variant="outline">{trait}</Badge>)}
-                          </span>
-                        </th>
-                        <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
-                          {model.provider}
-                          {!isConnected ? <span className="mt-1 block text-xs opacity-70">{t.notConnected}</span> : null}
-                        </td>
-                        <td className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">{model.contextLimit > 0 ? model.contextLimit.toLocaleString() : '—'}</td>
-                        <td className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">
-                          <span className="block">in {formatUSDPerMillionFromMicros(model.inputPriceMicrosPerMillion)}</span>
-                          <span className="block">out {formatUSDPerMillionFromMicros(model.outputPriceMicrosPerMillion)}</span>
-                        </td>
-                        <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
-                          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={!isConnected || saving} onClick={() => openCatalogModel(model)}>{t.save}</Button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <Button type="button" variant="outline" className="min-h-11" disabled={(catalogQuery.offset ?? 0) <= 0} onClick={() => pageCatalog(Math.max(0, (catalogQuery.offset ?? 0) - (catalogQuery.limit ?? 20)))}>{t.previousPage}</Button>
-              <Button type="button" variant="outline" className="min-h-11" disabled={!catalog.nextOffset} onClick={() => pageCatalog(catalog.nextOffset ?? 0)}>{t.nextPage}</Button>
-            </div>
-          </>
-        )}
-      </section>
-
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} title={draft.model ? t.edit : t.addCustomModel} closeLabel={t.close} size="md">
-        <div className="flex flex-col gap-3">
-          <div>
-            <label htmlFor="ai-model-provider" className="block text-sm font-medium">{t.provider}</label>
-            <Select
-              id="ai-model-provider"
-              value={draft.provider}
-              disabled={!draft.isCustom}
-              onValueChange={(value) => { if (typeof value === 'string') updateDraft({ provider: value }) }}
-              className="mt-1 min-h-11 w-full"
-              items={connectedDefinitions.map((def) => ({ value: def.provider, label: def.name }))}
-            />
-          </div>
-          <div>
-            <label htmlFor="ai-model-id" className="block text-sm font-medium">{t.modelId}</label>
-            <Input id="ai-model-id" value={draft.model} readOnly={!draft.isCustom && draft.model !== ''} onChange={(event) => updateDraft({ model: event.target.value })} className="mt-1 min-h-11 w-full" />
-          </div>
-          <div>
-            <label htmlFor="ai-model-display" className="block text-sm font-medium">{t.displayName}</label>
-            <Input id="ai-model-display" value={draft.displayName} onChange={(event) => updateDraft({ displayName: event.target.value })} className="mt-1 min-h-11 w-full" />
-          </div>
-          {draft.isCustom ? <p className="text-xs opacity-70">{t.customModelHint}</p> : null}
-          <div>
-            <label htmlFor="ai-model-max-input" className="block text-sm font-medium">{t.maxInput}</label>
-            <Input id="ai-model-max-input" inputMode="numeric" value={draft.maxInputTokens} onChange={(event) => updateDraft({ maxInputTokens: event.target.value })} className="mt-1 min-h-11 w-full" />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+      {connectedDefinitions.length > 0 ? (
+        <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-catalog-heading">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <label htmlFor="ai-model-input-price" className="block text-sm font-medium">{t.inputPrice}</label>
-              <Input id="ai-model-input-price" inputMode="decimal" value={draft.inputPrice} onChange={(event) => updateDraft({ inputPrice: event.target.value })} className="mt-1 min-h-11 w-full" />
+              <h2 id="ai-catalog-heading" className={headingSectionClass}>{t.browseCatalog}</h2>
+              <p className="mt-1 text-sm opacity-80">
+                {catalogStatus === 'ready' ? t.statusReady : catalogStatus === 'stale' ? t.statusStale : t.statusFailed}
+                {models?.catalog.lastSyncedAt ? ` · ${t.lastSync}: ${models.catalog.lastSyncedAt}` : ''}
+              </p>
             </div>
-            <div>
-              <label htmlFor="ai-model-output-price" className="block text-sm font-medium">{t.outputPrice}</label>
-              <Input id="ai-model-output-price" inputMode="decimal" value={draft.outputPrice} onChange={(event) => updateDraft({ outputPrice: event.target.value })} className="mt-1 min-h-11 w-full" />
+            {catalog ? <Badge variant={catalog.status.stale ? 'warning' : 'success'}>{catalog.status.stale ? t.stale : t.statusReady}</Badge> : null}
+          </div>
+          {catalogStatus === 'failed' ? <Alert variant="warning" role="status" className="mt-3"><span>{t.catalogUnavailable}</span></Alert> : null}
+          <form className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { event.preventDefault(); applyCatalogFilters() }}>
+            <label className="min-w-0 text-sm">
+              <span className="block font-medium">{t.search}</span>
+              <Input value={catalogQuery.q ?? ''} onChange={(event) => setCatalogQuery((current) => ({ ...current, q: event.target.value }))} className="mt-1 min-h-11 w-full" />
+            </label>
+            <div className="min-w-0 text-sm">
+              <label htmlFor="ai-catalog-provider" className="block font-medium">{t.provider}</label>
+              <Select
+                id="ai-catalog-provider"
+                value={catalogQuery.provider ?? ''}
+                onValueChange={(value) => { if (typeof value === 'string') setCatalogQuery((current) => ({ ...current, provider: value || undefined })) }}
+                className="mt-1 min-h-11 w-full"
+                items={[{ value: '', label: t.allProviders }, ...connectedDefinitions.map((def) => ({ value: def.provider, label: def.name }))]}
+              />
             </div>
-          </div>
-          <p className="text-xs opacity-70">{t.inputPriceHint}</p>
-          <fieldset>
-            <legend className="text-sm font-medium">{t.reasoning}</legend>
-            <div className="mt-2 flex flex-wrap gap-4">
-              {['low', 'medium', 'high'].map((level) => (
-                <label key={level} className="flex min-h-11 items-center gap-2 text-sm">
-                  <Checkbox checked={draft.reasoningLevels.includes(level)} onCheckedChange={(checked) => updateDraft({ reasoningLevels: checked === true ? [...draft.reasoningLevels, level] : draft.reasoningLevels.filter((value) => value !== level) })} />
-                  {level}
-                </label>
-              ))}
+            <div className="min-w-0 text-sm">
+              <label htmlFor="ai-catalog-sort" className="block font-medium">{t.price}</label>
+              <Select
+                id="ai-catalog-sort"
+                value={catalogQuery.sort ?? ''}
+                onValueChange={(value) => { if (typeof value === 'string') setCatalogQuery((current) => ({ ...current, sort: value || undefined })) }}
+                className="mt-1 min-h-11 w-full"
+                items={[{ value: '', label: t.defaultLabel }, { value: 'name', label: t.displayName }, { value: 'context', label: t.context }, { value: 'input_price', label: t.inputPrice }, { value: 'output_price', label: t.outputPrice }]}
+              />
             </div>
-          </fieldset>
-          <div className="flex flex-wrap gap-4 text-sm">
-            <label className="flex min-h-11 items-center gap-2"><Checkbox checked={draft.tools} onCheckedChange={(checked) => updateDraft({ tools: checked === true })} />{t.tools}</label>
-            <label className="flex min-h-11 items-center gap-2"><Checkbox checked={draft.vision} onCheckedChange={(checked) => updateDraft({ vision: checked === true })} />{t.vision}</label>
-            <label className="flex min-h-11 items-center gap-2"><Checkbox checked={draft.streaming} onCheckedChange={(checked) => updateDraft({ streaming: checked === true })} />{t.streaming}</label>
-            <label className="flex min-h-11 items-center gap-2"><Checkbox checked={draft.structuredOutput} onCheckedChange={(checked) => updateDraft({ structuredOutput: checked === true })} />{t.structuredOutput}</label>
-            <label className="flex min-h-11 items-center gap-2"><Checkbox checked={draft.enabled} onCheckedChange={(checked) => updateDraft({ enabled: checked === true })} />{t.enable}</label>
-          </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => setDialogOpen(false)}>{t.cancel}</Button>
-            <Button type="button" className="min-h-11" disabled={saving || !csrf || !draft.model.trim() || !draft.provider} onClick={() => void saveDraft()}>{t.saveModel}</Button>
-          </div>
-        </div>
-      </Dialog>
+            <div className="flex flex-wrap items-end gap-2 text-sm">
+              <label className="flex min-h-11 items-center gap-2"><Checkbox checked={Boolean(catalogQuery.tools)} onCheckedChange={(checked) => setCatalogQuery((current) => ({ ...current, tools: checked === true }))} />{t.tools}</label>
+              <label className="flex min-h-11 items-center gap-2"><Checkbox checked={Boolean(catalogQuery.vision)} onCheckedChange={(checked) => setCatalogQuery((current) => ({ ...current, vision: checked === true }))} />{t.vision}</label>
+              <label className="flex min-h-11 items-center gap-2"><Checkbox checked={Boolean(catalogQuery.reasoning)} onCheckedChange={(checked) => setCatalogQuery((current) => ({ ...current, reasoning: checked === true }))} />{t.reasoning}</label>
+              <Button type="submit" className="min-h-11">{t.applyFilters}</Button>
+            </div>
+          </form>
+          {!catalog ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : (
+            <>
+              <p className="mt-3 text-xs opacity-70">{catalog.total} models · snapshot {catalog.snapshotId}</p>
+              <div className="mt-2 max-w-full overflow-x-auto">
+                <table className="block w-full text-left text-sm md:table" aria-label={t.browseCatalog}>
+                  <thead className="hidden md:table-header-group">
+                    <tr>
+                      <th scope="col" className="px-3 py-3 font-semibold">{t.modelId}</th>
+                      <th scope="col" className="px-3 py-3 font-semibold">{t.provider}</th>
+                      <th scope="col" className="px-3 py-3 font-semibold">{t.context}</th>
+                      <th scope="col" className="px-3 py-3 font-semibold">{t.price}</th>
+                      <th scope="col" className="px-3 py-3 font-semibold">{t.actions}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="block md:table-row-group">
+                    {filteredCatalog.map((model) => {
+                      const isConnected = connected.has(model.provider)
+                      const complete = model.contextLimit > 0 && model.inputPriceMicrosPerMillion > 0 && model.outputPriceMicrosPerMillion > 0
+                      const enabled = models?.models.some((item) => item.provider === model.provider && item.model === model.model && item.enabled)
+                      return (
+                        <tr key={`${model.provider}:${model.model}`} className="mb-3 block rounded-lg border border-border p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
+                          <th scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
+                            <span className="break-all">{model.displayName || model.model}</span>
+                            <span className="mt-1 block break-all text-xs opacity-70">{model.model}</span>
+                            <span className="mt-1 flex flex-wrap gap-1">
+                              {!complete ? <Badge variant="warning">{t.priceIncomplete}</Badge> : null}
+                              {traitList(model).map((trait) => <Badge key={trait} variant="outline">{trait}</Badge>)}
+                            </span>
+                          </th>
+                          <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">{model.provider}</td>
+                          <td className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">{model.contextLimit > 0 ? model.contextLimit.toLocaleString() : '—'}</td>
+                          <td className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">
+                            <span className="block">in {formatUSDPerMillionFromMicros(model.inputPriceMicrosPerMillion)}</span>
+                            <span className="block">out {formatUSDPerMillionFromMicros(model.outputPriceMicrosPerMillion)}</span>
+                          </td>
+                          <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
+                            {enabled ? (
+                              <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={saving} onClick={() => void toggleEnabled(model, false)}>{t.remove}</Button>
+                            ) : (
+                              <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={!isConnected || !complete || saving} onClick={() => void toggleEnabled(model, true)}>{t.save}</Button>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <Button type="button" variant="outline" className="min-h-11" disabled={(catalogQuery.offset ?? 0) <= 0} onClick={() => pageCatalog(Math.max(0, (catalogQuery.offset ?? 0) - (catalogQuery.limit ?? 20)))}>{t.previousPage}</Button>
+                <Button type="button" variant="outline" className="min-h-11" disabled={!catalog.nextOffset} onClick={() => pageCatalog(catalog.nextOffset ?? 0)}>{t.nextPage}</Button>
+              </div>
+            </>
+          )}
+        </section>
+      ) : null}
 
       <Dialog open={removeTarget !== null} onClose={() => setRemoveTarget(null)} title={t.remove} closeLabel={t.close} size="sm">
-        <p>{t.removeProviderConfirm}</p>
+        <p>{t.removeModelConfirm}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" className="min-h-11" onClick={() => setRemoveTarget(null)}>{t.cancel}</Button>
           <Button type="button" variant="destructive" className="min-h-11" onClick={() => void removeModel()}>{t.remove}</Button>
@@ -720,3 +572,4 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
     </div>
   )
 }
+

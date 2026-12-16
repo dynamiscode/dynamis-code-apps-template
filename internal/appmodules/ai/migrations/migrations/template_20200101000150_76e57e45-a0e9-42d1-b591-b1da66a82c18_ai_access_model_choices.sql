@@ -1,9 +1,12 @@
 CREATE TABLE ai_workspace_models (
     workspace_id BIGINT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
     model TEXT NOT NULL,
-    reasoning_levels TEXT NOT NULL DEFAULT '[]',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    is_default INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
-    PRIMARY KEY (workspace_id, model)
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, provider, model)
 );
 
 CREATE TABLE ai_role_grants (
@@ -47,7 +50,3 @@ CREATE TABLE ai_action_approvals (
 );
 CREATE INDEX ai_action_approvals_pending_idx ON ai_action_approvals(workspace_id, user_id, state);
 
-INSERT INTO ai_workspace_models (workspace_id, model, reasoning_levels, created_at)
-SELECT workspace_id, model, '[]', updated_at
-FROM workspace_ai_settings
-WHERE TRIM(model) <> '';

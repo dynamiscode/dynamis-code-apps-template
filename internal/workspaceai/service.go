@@ -1197,6 +1197,58 @@ func (s *Service) nextState(before policyState, input SaveInput) policyState {
 	return after
 }
 
+func providerFor(option ModelOption, fallback string) string {
+	if option.Provider != "" {
+		return option.Provider
+	}
+	if fallback != "" {
+		return fallback
+	}
+	return ProviderOpenAI
+}
+
+func (s *Service) ensureCatalogModelsTx(ctx context.Context, tx *sql.Tx, models []ModelOption, now time.Time) error {
+	if len(models) == 0 {
+		return nil
+	}
+	var snapshotID sql.NullInt64
+	_ = s.queryRow(ctx, tx, `SELECT COALESCE(pinned_snapshot_id, current_snapshot_id) FROM ai_catalog_state WHERE id = 1`).Scan(&snapshotID)
+	if !snapshotID.Valid {
+		if _, err := s.exec(ctx, tx, `INSERT INTO ai_catalog_state (id, updated_at) VALUES (1, ?) ON CONFLICT (id) DO NOTHING`, stamp(now)); err != nil {
+			return err
+		}
+		var newID int64
+		if err := s.queryRow(ctx, tx, `INSERT INTO ai_catalog_snapshots (version, sources, status, error, model_count, fetched_at, created_at) VALUES (?, '{}', 'ready', '', ?, ?, ?) RETURNING id`, "workspace-settings-"+stamp(now), len(models), stamp(now), stamp(now)).Scan(&newID); err != nil {
+			return err
+		}
+		snapshotID = sql.NullInt64{Int64: newID, Valid: true}
+		if _, err := s.exec(ctx, tx, `UPDATE ai_catalog_state SET current_snapshot_id = ?, last_synced_at = ?, updated_at = ? WHERE id = 1`, newID, stamp(now), stamp(now)); err != nil {
+			return err
+		}
+	}
+	for _, option := range models {
+		levels, err := json.Marshal(option.ReasoningLevels)
+		if err != nil {
+			return err
+		}
+		if _, err := s.exec(ctx, tx, `
+			INSERT INTO ai_catalog_models (
+				snapshot_id, provider, model, display_name, lifecycle, context_limit, max_output_tokens,
+				tools, vision, streaming, structured_output, reasoning_levels,
+				input_price_micros_per_million, cached_input_price_micros_per_million,
+				cache_write_price_micros_per_million, output_price_micros_per_million,
+				price_tiers, benchmarks, metadata, provenance, checked_at
+			) VALUES (?, ?, ?, ?, 'active', ?, 0, ?, ?, ?, ?, ?, ?, 0, 0, ?, '[]', '{}', '{}', '{}', ?)
+			ON CONFLICT (snapshot_id, provider, model) DO NOTHING
+		`, snapshotID.Int64, providerFor(option, ProviderOpenAI), option.Model, option.DisplayName,
+			option.MaxInputTokens, boolInt(option.Tools), boolInt(option.Vision), boolInt(option.Streaming), boolInt(option.StructuredOutput),
+			string(levels), option.InputPriceMicrosPerMillion, option.OutputPriceMicrosPerMillion, stamp(now)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func normalizedModels(input SaveInput) []ModelOption {
 	if input.Models != nil {
 		models := make([]ModelOption, 0, len(input.Models))
@@ -1248,29 +1300,23 @@ func modelOptionFromInput(option ModelInput, defaultProvider string) ModelOption
 }
 
 func (s *Service) storePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, before policyState, input SaveInput, now time.Time) error {
-	if input.Models == nil && (input.Model == "" || (before.found && input.Model == before.row.model && input.Provider == before.row.provider)) {
-		// Settings-only saves used by access, budget, skills and provider/model
-		// tabs must not erase the catalog-managed model rows.
-	} else {
+	// Model membership references catalog rows only; no traits are copied into
+	// the workspace table. Legacy settings model payloads still update the
+	// thin allowlist while direct model UI operations use the service methods.
+	if input.Models != nil || (input.Model != "" && len(before.models) == 0) {
 		models := normalizedModels(input)
+		if err := s.ensureCatalogModelsTx(ctx, tx, models, now); err != nil {
+			return err
+		}
 		if _, err := s.exec(ctx, tx, `DELETE FROM ai_workspace_models WHERE workspace_id = ?`, workspaceID); err != nil {
 			return err
 		}
 		for _, option := range models {
-			encoded, err := json.Marshal(option.ReasoningLevels)
-			if err != nil {
-				return err
-			}
+			isDefault := providerFor(option, input.Provider) == input.Provider && option.Model == input.Model
 			if _, err := s.exec(ctx, tx, `
-				INSERT INTO ai_workspace_models (
-					workspace_id, provider, model, display_name, reasoning_levels, max_input_tokens,
-					input_price_micros_per_million, output_price_micros_per_million,
-					tools, vision, streaming, structured_output, enabled, verified, source, created_at, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
-			`, workspaceID, option.Provider, option.Model, option.DisplayName, string(encoded), option.MaxInputTokens,
-				option.InputPriceMicrosPerMillion, option.OutputPriceMicrosPerMillion,
-				boolInt(option.Tools), boolInt(option.Vision), boolInt(option.Streaming), boolInt(option.StructuredOutput),
-				boolInt(option.Verified), option.Source, stamp(now), stamp(now)); err != nil {
+				INSERT INTO ai_workspace_models (workspace_id, provider, model, enabled, is_default, created_at, updated_at)
+				VALUES (?, ?, ?, 1, ?, ?, ?)
+			`, workspaceID, providerFor(option, input.Provider), option.Model, boolInt(isDefault), stamp(now), stamp(now)); err != nil {
 				return err
 			}
 		}
@@ -1667,11 +1713,17 @@ func (s *Service) loadState(ctx context.Context, queryer queryer, workspaceID id
 
 func (s *Service) loadModels(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) ([]ModelOption, error) {
 	rows, err := queryer.QueryContext(ctx, s.bind(`
-		SELECT provider, model, display_name, reasoning_levels, max_input_tokens,
-			input_price_micros_per_million, output_price_micros_per_million,
-			tools, vision, streaming, structured_output, source, verified, enabled
-		FROM ai_workspace_models
-		WHERE workspace_id = ? AND enabled = 1 ORDER BY created_at, provider, model
+		SELECT wm.provider, wm.model, cm.display_name, cm.reasoning_levels, cm.context_limit,
+			cm.input_price_micros_per_million, cm.output_price_micros_per_million,
+			cm.tools, cm.vision, cm.streaming, cm.structured_output, 'catalog', 1, wm.enabled
+		FROM ai_workspace_models wm
+		JOIN ai_catalog_state st ON st.id = 1
+		JOIN ai_catalog_models cm ON cm.snapshot_id = COALESCE(st.pinned_snapshot_id, st.current_snapshot_id)
+			AND cm.provider = wm.provider AND cm.model = wm.model
+		WHERE wm.workspace_id = ? AND wm.enabled = 1
+			AND (NOT EXISTS (SELECT 1 FROM ai_provider_connections any_pc WHERE any_pc.workspace_id = wm.workspace_id)
+				OR EXISTS (SELECT 1 FROM ai_provider_connections pc WHERE pc.workspace_id = wm.workspace_id AND pc.provider = wm.provider AND pc.status IN ('valid', 'limited', 'configured')))
+		ORDER BY wm.created_at, wm.provider, wm.model
 	`), workspaceID)
 	if err != nil {
 		return nil, err

@@ -2,10 +2,6 @@ ALTER TABLE workspace_ai_settings ADD COLUMN user_requests_per_minute BIGINT NOT
 ALTER TABLE workspace_ai_settings ADD COLUMN workspace_requests_per_minute BIGINT NOT NULL DEFAULT 100;
 ALTER TABLE workspace_ai_settings ADD COLUMN max_output_tokens BIGINT NOT NULL DEFAULT 4096;
 
-ALTER TABLE ai_workspace_models ADD COLUMN max_input_tokens BIGINT NOT NULL DEFAULT 0;
-ALTER TABLE ai_workspace_models ADD COLUMN input_price_micros_per_million BIGINT NOT NULL DEFAULT 0;
-ALTER TABLE ai_workspace_models ADD COLUMN output_price_micros_per_million BIGINT NOT NULL DEFAULT 0;
-
 CREATE TABLE ai_budget_reservations (
     id {{integer_pk}},
     workspace_id BIGINT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,

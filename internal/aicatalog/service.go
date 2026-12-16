@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -76,7 +77,11 @@ type State struct {
 }
 
 type Query struct {
-	Provider         string
+	Provider string
+	// AllowedModels restricts results to connected workspace providers. A nil
+	// model slice means the provider cannot enumerate models (show catalog
+	// models for that provider); an empty slice exposes nothing for it.
+	AllowedModels    map[string][]string
 	Q                string
 	Lifecycle        string
 	Tools            bool
@@ -386,6 +391,9 @@ func (s *Service) Sync(ctx context.Context, trigger string) (SyncResult, error) 
 		DELETE FROM ai_catalog_snapshots WHERE id NOT IN (
 			SELECT id FROM ai_catalog_snapshots ORDER BY id DESC LIMIT ?
 		)
+		AND id NOT IN (SELECT catalog_snapshot_id FROM ai_runs WHERE catalog_snapshot_id IS NOT NULL)
+		AND id NOT IN (SELECT current_snapshot_id FROM ai_catalog_state WHERE current_snapshot_id IS NOT NULL)
+		AND id NOT IN (SELECT pinned_snapshot_id FROM ai_catalog_state WHERE pinned_snapshot_id IS NOT NULL)
 	`), MaxSnapshots); err != nil {
 		return SyncResult{}, err
 	}
@@ -437,6 +445,38 @@ func (s *Service) List(ctx context.Context, query Query) (Result, error) {
 	var args []any
 	conditions = append(conditions, "snapshot_id = ?")
 	args = append(args, snapshotID)
+	if query.AllowedModels != nil {
+		if len(query.AllowedModels) == 0 {
+			return Result{Models: []Model{}, SnapshotID: snapshotID}, nil
+		}
+		providers := make([]string, 0, len(query.AllowedModels))
+		for provider := range query.AllowedModels {
+			providers = append(providers, provider)
+		}
+		sort.Strings(providers)
+		allowedParts := make([]string, 0, len(providers))
+		for _, provider := range providers {
+			models := query.AllowedModels[provider]
+			if models == nil {
+				allowedParts = append(allowedParts, "provider = ?")
+				args = append(args, provider)
+				continue
+			}
+			if len(models) == 0 {
+				continue
+			}
+			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(models)), ",")
+			allowedParts = append(allowedParts, "(provider = ? AND model IN ("+placeholders+"))")
+			args = append(args, provider)
+			for _, model := range models {
+				args = append(args, model)
+			}
+		}
+		if len(allowedParts) == 0 {
+			return Result{Models: []Model{}, SnapshotID: snapshotID}, nil
+		}
+		conditions = append(conditions, "("+strings.Join(allowedParts, " OR ")+")")
+	}
 	if query.Provider != "" {
 		conditions = append(conditions, "provider = ?")
 		args = append(args, query.Provider)

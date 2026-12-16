@@ -93,21 +93,23 @@ type Config struct {
 }
 
 type Connection struct {
-	ID           int64      `json:"id"`
-	Provider     string     `json:"provider"`
-	ProviderName string     `json:"providerName"`
-	Name         string     `json:"name"`
-	Status       string     `json:"status"`
-	StatusDetail string     `json:"statusDetail"`
-	ValidatedAt  *time.Time `json:"validatedAt"`
-	APIKeySet    bool       `json:"apiKeySet"`
-	BaseURL      string     `json:"baseUrl,omitempty"`
-	Endpoint     string     `json:"endpoint,omitempty"`
-	Region       string     `json:"region,omitempty"`
-	Deployment   string     `json:"deployment,omitempty"`
-	AccessKeySet bool       `json:"accessKeySet"`
-	CreatedAt    time.Time  `json:"createdAt"`
-	UpdatedAt    time.Time  `json:"updatedAt"`
+	ID               int64      `json:"id"`
+	Provider         string     `json:"provider"`
+	ProviderName     string     `json:"providerName"`
+	Name             string     `json:"name"`
+	Status           string     `json:"status"`
+	StatusDetail     string     `json:"statusDetail"`
+	ValidatedAt      *time.Time `json:"validatedAt"`
+	APIKeySet        bool       `json:"apiKeySet"`
+	BaseURL          string     `json:"baseUrl,omitempty"`
+	Endpoint         string     `json:"endpoint,omitempty"`
+	Region           string     `json:"region,omitempty"`
+	Deployment       string     `json:"deployment,omitempty"`
+	AccessKeySet     bool       `json:"accessKeySet"`
+	AvailableModels  []string   `json:"availableModels,omitempty"`
+	ModelsEnumerated bool       `json:"modelsEnumerated"`
+	CreatedAt        time.Time  `json:"createdAt"`
+	UpdatedAt        time.Time  `json:"updatedAt"`
 }
 
 type SaveInput struct {
@@ -156,7 +158,7 @@ func stamp(t time.Time) string              { return t.UTC().Format(time.RFC3339
 
 func (s *Service) List(ctx context.Context, workspaceID int64) ([]Connection, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`
-		SELECT id, provider, name, config_encrypted, secret_key_version, status, status_detail, validated_at, created_at, updated_at
+		SELECT id, provider, name, config_encrypted, secret_key_version, status, status_detail, available_models, validated_at, created_at, updated_at
 		FROM ai_provider_connections WHERE workspace_id = ? ORDER BY provider, name, id
 	`), workspaceID)
 	if err != nil {
@@ -168,10 +170,17 @@ func (s *Service) List(ctx context.Context, workspaceID int64) ([]Connection, er
 		var conn Connection
 		var encrypted, statusDetail string
 		var version int
-		var validated sql.NullString
+		var validated, available sql.NullString
 		var created, updated string
-		if err := rows.Scan(&conn.ID, &conn.Provider, &conn.Name, &encrypted, &version, &conn.Status, &statusDetail, &validated, &created, &updated); err != nil {
+		if err := rows.Scan(&conn.ID, &conn.Provider, &conn.Name, &encrypted, &version, &conn.Status, &statusDetail, &available, &validated, &created, &updated); err != nil {
 			return nil, err
+		}
+		if available.Valid {
+			conn.ModelsEnumerated = true
+			_ = json.Unmarshal([]byte(available.String), &conn.AvailableModels)
+			if conn.AvailableModels == nil {
+				conn.AvailableModels = []string{}
+			}
 		}
 		if def, ok := definitionFor(conn.Provider); ok {
 			conn.ProviderName = def.Name
@@ -264,7 +273,15 @@ func (s *Service) Save(ctx context.Context, workspaceID int64, input SaveInput) 
 	if err := validateConfig(def, cfg); err != nil {
 		return Connection{}, err
 	}
-	status, detail := s.validate(ctx, def, cfg)
+	status, detail, models, enumerated := s.validate(ctx, def, cfg)
+	var available any
+	if enumerated {
+		encodedModels, marshalErr := json.Marshal(models)
+		if marshalErr != nil {
+			return Connection{}, marshalErr
+		}
+		available = string(encodedModels)
+	}
 	now := s.timestamp()
 	encoded, err := json.Marshal(cfg)
 	if err != nil {
@@ -277,9 +294,9 @@ func (s *Service) Save(ctx context.Context, workspaceID int64, input SaveInput) 
 	var id int64
 	if input.ID > 0 {
 		result, err := s.db.ExecContext(ctx, s.bind(`
-			UPDATE ai_provider_connections SET name = ?, config_encrypted = ?, secret_key_version = ?, status = ?, status_detail = ?, validated_at = ?, updated_at = ?
+			UPDATE ai_provider_connections SET name = ?, config_encrypted = ?, secret_key_version = ?, status = ?, status_detail = ?, available_models = ?, validated_at = ?, updated_at = ?
 			WHERE workspace_id = ? AND id = ?
-		`), input.Name, sealed, version, status, detail, stamp(now), stamp(now), workspaceID, input.ID)
+		`), input.Name, sealed, version, status, detail, available, stamp(now), stamp(now), workspaceID, input.ID)
 		if err != nil {
 			return Connection{}, err
 		}
@@ -294,9 +311,9 @@ func (s *Service) Save(ctx context.Context, workspaceID int64, input SaveInput) 
 	} else {
 		result, err := s.db.ExecContext(ctx, s.bind(`
 			INSERT INTO ai_provider_connections (
-				workspace_id, provider, name, config_encrypted, secret_key_version, status, status_detail, validated_at, created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`), workspaceID, input.Provider, input.Name, sealed, version, status, detail, stamp(now), stamp(now), stamp(now))
+				workspace_id, provider, name, config_encrypted, secret_key_version, status, status_detail, available_models, validated_at, created_at, updated_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`), workspaceID, input.Provider, input.Name, sealed, version, status, detail, available, stamp(now), stamp(now), stamp(now))
 		if err != nil {
 			return Connection{}, err
 		}
@@ -421,15 +438,15 @@ func validateConfig(def Definition, cfg Config) error {
 	return nil
 }
 
-func (s *Service) validate(ctx context.Context, def Definition, cfg Config) (string, string) {
+func (s *Service) validate(ctx context.Context, def Definition, cfg Config) (string, string, []string, bool) {
 	if def.Provider == ProviderBedrock {
-		return StatusConfigured, "Credentials saved. Verify Bedrock model access in AWS."
+		return StatusConfigured, "Credentials saved. Verify Bedrock model access in AWS.", nil, false
 	}
 	if def.Provider == ProviderAzureOpenAI {
 		endpoint := strings.TrimRight(cfg.Endpoint, "/") + "/openai/models?api-version=2024-06-01"
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 		if err != nil {
-			return StatusInvalid, "Azure endpoint is invalid."
+			return StatusInvalid, "Azure endpoint is invalid.", nil, false
 		}
 		request.Header.Set("api-key", cfg.APIKey)
 		return s.statusForResponse(request)
@@ -478,7 +495,7 @@ func (s *Service) validate(ctx context.Context, def Definition, cfg Config) (str
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return StatusInvalid, "Provider endpoint is invalid."
+		return StatusInvalid, "Provider endpoint is invalid.", nil, false
 	}
 	for key, value := range headers {
 		request.Header.Set(key, value)
@@ -487,27 +504,64 @@ func (s *Service) validate(ctx context.Context, def Definition, cfg Config) (str
 	return s.statusForResponse(request)
 }
 
-func (s *Service) statusForResponse(request *http.Request) (string, string) {
+func (s *Service) statusForResponse(request *http.Request) (string, string, []string, bool) {
 	client := s.client
 	if client == nil {
 		client = http.DefaultClient
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return StatusUnavailable, "Provider validation endpoint is unavailable."
+		return StatusUnavailable, "Provider validation endpoint is unavailable.", nil, false
 	}
 	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 2048))
+	body, _ := io.ReadAll(io.LimitReader(response.Body, 2<<20))
 	switch {
 	case response.StatusCode >= 200 && response.StatusCode < 300:
-		return StatusValidated, "Provider credentials accepted."
+		models := extractModelIDs(body)
+		return StatusValidated, "Provider credentials accepted.", models, models != nil
 	case response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden:
-		return StatusInvalid, "Provider rejected the credentials."
+		return StatusInvalid, "Provider rejected the credentials.", nil, false
 	case response.StatusCode == http.StatusNotFound:
-		return StatusLimited, "Provider accepted the endpoint but denied model listing; model access is limited."
+		return StatusLimited, "Provider accepted the endpoint but denied model listing; model access is limited.", nil, false
 	case response.StatusCode >= 500:
-		return StatusUnavailable, "Provider validation endpoint is unavailable."
+		return StatusUnavailable, "Provider validation endpoint is unavailable.", nil, false
 	default:
-		return StatusLimited, fmt.Sprintf("Provider returned status %d during validation.", response.StatusCode)
+		return StatusLimited, fmt.Sprintf("Provider returned status %d during validation.", response.StatusCode), nil, false
 	}
+}
+
+func extractModelIDs(body []byte) []string {
+	var payload struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+		Models []struct {
+			Name string `json:"name"`
+			ID   string `json:"id"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	result := make([]string, 0)
+	add := func(id string) {
+		id = strings.TrimPrefix(strings.TrimSpace(id), "models/")
+		if id == "" || seen[id] {
+			return
+		}
+		seen[id] = true
+		result = append(result, id)
+	}
+	for _, item := range payload.Data {
+		add(item.ID)
+	}
+	for _, item := range payload.Models {
+		add(item.Name)
+		add(item.ID)
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	return result
 }

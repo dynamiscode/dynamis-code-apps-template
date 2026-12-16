@@ -40,24 +40,6 @@ type aiModelsResponse struct {
 	Catalog         aicatalog.State           `json:"catalog"`
 }
 
-type aiWorkspaceModelRequest struct {
-	Provider                    string   `json:"provider"`
-	Model                       string   `json:"model"`
-	DisplayName                 string   `json:"displayName"`
-	ReasoningLevels             []string `json:"reasoningLevels"`
-	MaxInputTokens              int64    `json:"maxInputTokens"`
-	InputPriceMicrosPerMillion  int64    `json:"inputPriceMicrosPerMillion"`
-	OutputPriceMicrosPerMillion int64    `json:"outputPriceMicrosPerMillion"`
-	Tools                       bool     `json:"tools"`
-	Vision                      bool     `json:"vision"`
-	Streaming                   bool     `json:"streaming"`
-	StructuredOutput            bool     `json:"structuredOutput"`
-	Source                      string   `json:"source"`
-	Verified                    bool     `json:"verified"`
-	Enabled                     *bool    `json:"enabled"`
-	MakeDefault                 bool     `json:"makeDefault"`
-}
-
 type aiModelTargetRequest struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
@@ -255,54 +237,6 @@ func (h *Handler) workspaceAIModels(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, payload)
 }
 
-func (h *Handler) saveWorkspaceAIModel(w http.ResponseWriter, r *http.Request) {
-	if h.ai == nil {
-		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
-		return
-	}
-	session, ok := h.accountSession(w, r)
-	if !ok {
-		return
-	}
-	workspaceID, ok := parseGeneralWorkspaceID(w, r)
-	if !ok {
-		return
-	}
-	if !h.accountCSRF(w, r, session) {
-		return
-	}
-	principal, ok := h.authorizeAIConfigure(w, r, session, workspaceID)
-	if !ok {
-		return
-	}
-	var input aiWorkspaceModelRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&input); err != nil {
-		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
-		return
-	}
-	enabled := true
-	if input.Enabled != nil {
-		enabled = *input.Enabled
-	}
-	_, err := h.ai.SaveWorkspaceModel(r.Context(), principal, workspaceID, workspaceai.WorkspaceModelInput{
-		Provider: input.Provider, Model: input.Model, DisplayName: input.DisplayName,
-		ReasoningLevels: input.ReasoningLevels, MaxInputTokens: input.MaxInputTokens,
-		InputPriceMicrosPerMillion: input.InputPriceMicrosPerMillion, OutputPriceMicrosPerMillion: input.OutputPriceMicrosPerMillion,
-		Tools: input.Tools, Vision: input.Vision, Streaming: input.Streaming, StructuredOutput: input.StructuredOutput,
-		Source: input.Source, Verified: input.Verified, Enabled: enabled, MakeDefault: input.MakeDefault,
-	})
-	if err != nil {
-		writeAIError(w, r, err)
-		return
-	}
-	payload, payloadErr := h.aiModelsPayload(r.Context(), principal, workspaceID)
-	if payloadErr != nil {
-		writeAIError(w, r, payloadErr)
-		return
-	}
-	writeJSON(w, http.StatusOK, payload)
-}
-
 func (h *Handler) setWorkspaceAIModelDefault(w http.ResponseWriter, r *http.Request) {
 	h.workspaceAIModelTarget(w, r, func(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID, body aiModelTargetRequest) error {
 		return h.ai.SetWorkspaceModelDefault(ctx, principal, workspaceID, body.Provider, body.Model)
@@ -383,8 +317,27 @@ func (h *Handler) workspaceAICatalog(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(query.Get("limit"))
 	offset, _ := strconv.Atoi(query.Get("offset"))
 	minContext, _ := strconv.ParseInt(query.Get("minContext"), 10, 64)
+	allowed := map[string][]string{}
+	if h.aiProviders != nil {
+		if connections, listErr := h.aiProviders.List(r.Context(), int64(workspaceID)); listErr == nil {
+			for _, connection := range connections {
+				if connection.Status != aiproviders.StatusValidated && connection.Status != aiproviders.StatusLimited && connection.Status != aiproviders.StatusConfigured {
+					continue
+				}
+				if !connection.ModelsEnumerated {
+					allowed[connection.Provider] = nil
+					continue
+				}
+				if existing, ok := allowed[connection.Provider]; ok && existing == nil {
+					continue
+				}
+				allowed[connection.Provider] = append(allowed[connection.Provider], connection.AvailableModels...)
+			}
+		}
+	}
 	result, err := h.aiCatalog.List(r.Context(), aicatalog.Query{
-		Provider: strings.TrimSpace(query.Get("provider")), Q: strings.TrimSpace(query.Get("q")),
+		AllowedModels: allowed,
+		Provider:      strings.TrimSpace(query.Get("provider")), Q: strings.TrimSpace(query.Get("q")),
 		Lifecycle: strings.TrimSpace(query.Get("lifecycle")), Tools: queryBool(r, "tools"),
 		Vision: queryBool(r, "vision"), Reasoning: queryBool(r, "reasoning"),
 		Streaming: queryBool(r, "streaming"), StructuredOutput: queryBool(r, "structuredOutput"),

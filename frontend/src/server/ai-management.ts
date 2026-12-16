@@ -119,26 +119,6 @@ export interface AICatalogView {
   snapshots?: Array<{ id: number; version: string; modelCount: number; fetchedAt: string; status: string }>
 }
 
-export interface AIModelDraft {
-  workspaceId: number
-  csrf: string
-  provider: string
-  model: string
-  displayName: string
-  reasoningLevels: string[]
-  maxInputTokens: number
-  inputPriceMicrosPerMillion: number
-  outputPriceMicrosPerMillion: number
-  tools: boolean
-  vision: boolean
-  streaming: boolean
-  structuredOutput: boolean
-  source: string
-  verified: boolean
-  enabled: boolean
-  makeDefault: boolean
-}
-
 export interface AIModelTarget {
   workspaceId: number
   csrf: string
@@ -184,15 +164,6 @@ export const loadAIModels = createServerFn({ method: 'GET' }).middleware([sessio
       path: `${base(data.workspaceId)}/models`,
       deniedStatuses: [403],
       errorMessage: 'Unable to load AI models',
-    }, { onUnauthorized: () => clearSessionCookies() })
-  })
-
-export const saveAIModel = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
-  .validator((input: AIModelDraft) => input)
-  .handler(async ({ data, context }) => {
-    const { workspaceId, csrf, ...body } = data
-    return mutateAuthed<AIModelsView>(context, {
-      path: `${base(workspaceId)}/models`, method: 'POST', csrf, body,
     }, { onUnauthorized: () => clearSessionCookies() })
   })
 

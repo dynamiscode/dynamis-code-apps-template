@@ -174,11 +174,7 @@ func TestBudgetPeriodUTCResetAndModelBounds(t *testing.T) {
 		t.Fatalf("reserve after reset: %v", err)
 	}
 	// Unknown/missing price or input limit fails closed.
-	if _, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, SaveInput{
-		Revision: 2, Provider: ProviderOpenAI, Model: "gpt-priced",
-		Models:                      []ModelInput{{Model: "gpt-priced", ReasoningLevels: []string{}}},
-		WorkspaceMonthlyBudgetCents: 5000, UserMonthlyBudgetCents: 1000,
-	}, identity.AuditContext{}); err != nil {
+	if _, err := f.db.Exec(`UPDATE ai_catalog_models SET context_limit = 0, input_price_micros_per_million = 0, output_price_micros_per_million = 0 WHERE provider = 'openai' AND model = 'gpt-priced'`); err != nil {
 		t.Fatal(err)
 	}
 	cctx := context.Background()
@@ -191,11 +187,7 @@ func TestBudgetPeriodUTCResetAndModelBounds(t *testing.T) {
 		t.Fatalf("unpriced reserve error = %v", err)
 	}
 	// Prompt upper bound over the model input limit fails closed.
-	if _, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, SaveInput{
-		Revision: 3, Provider: ProviderOpenAI, Model: "gpt-priced",
-		Models:                      []ModelInput{{Model: "gpt-priced", MaxInputTokens: 100, InputPriceMicrosPerMillion: 100, OutputPriceMicrosPerMillion: 100}},
-		WorkspaceMonthlyBudgetCents: 5000, UserMonthlyBudgetCents: 1000,
-	}, identity.AuditContext{}); err != nil {
+	if _, err := f.db.Exec(`UPDATE ai_catalog_models SET context_limit = 100, input_price_micros_per_million = 100, output_price_micros_per_million = 100 WHERE provider = 'openai' AND model = 'gpt-priced'`); err != nil {
 		t.Fatal(err)
 	}
 	tx2, _ := f.db.BeginTx(cctx, nil)

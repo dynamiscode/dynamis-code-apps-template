@@ -141,7 +141,7 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
       },
       view: {
         conversation: { id: 'c1', title: 'Work', mode: 'require_approval', modeReason: 'auto_revoked', model: 'gpt-approved', reasoningLevel: '', modelState: 'available', deletionState: 'active', createdAt: 't', updatedAt: 't', lastActivityAt: 't' },
-        messages: [{ id: 'm1', role: 'assistant', content: 'Working', status: 'complete', createdAt: 't' }],
+        messages: [{ id: 'm1', role: 'assistant', content: '**Working** with `code`\n\n<script>window.__xss=1</script>', status: 'complete', createdAt: 't' }],
         toolCalls: [],
         approvals: [
           { id: 'a1', operation: 'clients_update_v1', toolName: 'clients_update_v1', title: 'Update client', mode: 'auto', riskClass: 'ordinary', arguments: {}, targetSummary: 'Client Acme', consequences: 'Updates display name', preconditionSummary: 'Version 1', status: 'completed', decision: 'auto', outcome: 'succeeded', outcomeState: 'known', operationId: 'op1', createdAt: 't', updatedAt: 't' },
@@ -163,6 +163,10 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     assert.match(revokedText, /Ran automatically in Auto mode by server classification/)
     assert.match(await revoked.locator('#assistant-mode-select').innerText(), /Require approval/)
     assert.equal(await revoked.getByRole('button', { name: /Approve: Update transaction/ }).count(), 1)
+    assert.equal(await revoked.locator('#assistant-panel strong').innerText(), 'Working')
+    assert.equal(await revoked.locator('#assistant-panel code').innerText(), 'code')
+    assert.equal(await revoked.locator('#assistant-panel script').count(), 0)
+    assert.equal(await revoked.evaluate(() => window.__xss), undefined)
     await revoked.close()
   } finally {
     await browser?.close()

@@ -95,10 +95,6 @@ func (f *fakeAISettings) ListWorkspaceModels(context.Context, identity.Principal
 	return []workspaceai.ModelOption{}, nil
 }
 
-func (f *fakeAISettings) SaveWorkspaceModel(context.Context, identity.Principal, identity.WorkspaceID, workspaceai.WorkspaceModelInput) ([]workspaceai.ModelOption, error) {
-	return []workspaceai.ModelOption{}, nil
-}
-
 func (f *fakeAISettings) SetWorkspaceModelDefault(context.Context, identity.Principal, identity.WorkspaceID, string, string) error {
 	return nil
 }

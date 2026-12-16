@@ -750,28 +750,25 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 }
 
 func (s *Service) applyPinnedTraits(ctx context.Context, workspaceID identity.WorkspaceID, runID int64, runtime workspaceai.Runtime) workspaceai.Runtime {
-	var raw string
-	if err := s.queryRow(ctx, s.db, `SELECT provider_traits FROM ai_runs WHERE id = ? AND workspace_id = ?`, runID, workspaceID).Scan(&raw); err != nil {
+	var snapshotID sql.NullInt64
+	var provider string
+	if err := s.queryRow(ctx, s.db, `SELECT catalog_snapshot_id, provider FROM ai_runs WHERE id = ? AND workspace_id = ?`, runID, workspaceID).Scan(&snapshotID, &provider); err != nil || !snapshotID.Valid {
 		return runtime
 	}
-	var snapshot struct {
-		Known            bool   `json:"known"`
-		Provider         string `json:"provider"`
-		Tools            bool   `json:"tools"`
-		Vision           bool   `json:"vision"`
-		Streaming        bool   `json:"streaming"`
-		StructuredOutput bool   `json:"structuredOutput"`
-	}
-	if err := json.Unmarshal([]byte(raw), &snapshot); err != nil || !snapshot.Known {
+	var tools, vision, streaming, structured int
+	if err := s.queryRow(ctx, s.db, `
+		SELECT tools, vision, streaming, structured_output FROM ai_catalog_models
+		WHERE snapshot_id = ? AND provider = ? AND model = ?
+	`, snapshotID.Int64, provider, runtime.Model).Scan(&tools, &vision, &streaming, &structured); err != nil {
 		return runtime
 	}
 	runtime.TraitsKnown = true
-	runtime.Tools = snapshot.Tools
-	runtime.Vision = snapshot.Vision
-	runtime.Streaming = snapshot.Streaming
-	runtime.StructuredOutput = snapshot.StructuredOutput
-	if snapshot.Provider != "" {
-		runtime.Provider = snapshot.Provider
+	runtime.Tools = tools != 0
+	runtime.Vision = vision != 0
+	runtime.Streaming = streaming != 0
+	runtime.StructuredOutput = structured != 0
+	if provider != "" {
+		runtime.Provider = provider
 	}
 	return runtime
 }
