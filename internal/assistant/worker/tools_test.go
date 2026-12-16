@@ -291,3 +291,42 @@ func TestWorkflowToolBackendFailureBecomesUnknownToolOutcome(t *testing.T) {
 		t.Fatalf("unknown tool message = %+v", last)
 	}
 }
+
+func TestWorkflowAutoModeCompletedToolContinuesToNextModelTurn(t *testing.T) {
+	writeTools := append(toolTestTools(), provider.ToolDef{
+		Name: "clients_update_v1", Description: "Update client",
+		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"clientId":{"type":"string"},"expectedVersion":{"type":"integer","minimum":1},"displayName":{"type":"string"}},"required":["clientId","expectedVersion","displayName"]}`),
+	})
+	backend := &toolTestBackend{
+		context: ConversationContext{
+			Model: "gpt-approved", Mode: "auto", Tools: writeTools,
+			Messages: []provider.Message{{Role: "user", Content: "Rename Acme"}},
+		},
+		config: ProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "key", MaxOutputTokens: 128},
+		beginState: ToolCallState{
+			CallID: "call-1", ToolName: "clients_update_v1", Status: "completed",
+			Summary: "Updated client Acme Ltd.", Output: json.RawMessage(`{"clientId":"acme","version":2}`),
+		},
+	}
+	fake := provider.NewFake(
+		provider.ScriptedResponse{ToolCalls: []provider.ToolCall{{CallID: "call-1", Name: "clients_update_v1", Arguments: `{"clientId":"acme","expectedVersion":1,"displayName":"Acme Ltd"}`}}},
+		provider.ScriptedResponse{Deltas: []string{"Renamed Acme."}},
+	)
+	store := NewDelegationStore()
+	store.Set(21, "delegation")
+	result, err := runWorkflowTest(t, &Activities{Backend: backend, Provider: fake, Delegations: store}, RunWorkflowInput{WorkspaceID: 1, ConversationID: 2, RunID: 21, StartIntentID: "intent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "completed" || !backend.completed || backend.completeText != "Renamed Acme." {
+		t.Fatalf("auto tool result = %+v completed=%v text=%q", result, backend.completed, backend.completeText)
+	}
+	if len(backend.beginCalls) != 1 || len(backend.executeCalls) != 0 || len(fake.Requests()) != 2 {
+		t.Fatalf("auto tool begin=%d execute=%d providerRequests=%d", len(backend.beginCalls), len(backend.executeCalls), len(fake.Requests()))
+	}
+	second := fake.Requests()[1]
+	toolMessage := second.Messages[len(second.Messages)-1]
+	if toolMessage.Role != "tool" || !strings.Contains(toolMessage.Content, `"clientId":"acme"`) || !strings.Contains(toolMessage.Content, `"version":2`) {
+		t.Fatalf("auto tool result message = %+v", toolMessage)
+	}
+}

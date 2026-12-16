@@ -83,8 +83,10 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 		},
 		{
 			Name: "clients_update_v1", Title: "Update client",
-			Description: "Propose an update to specific fields of one authorized client. The change does not run until a member approves this exact proposal.",
-			Permission:  clientUpdate, Risk: workspacetools.RiskWrite,
+			Description:    "Propose an update to specific fields of one authorized client. The change does not run until a member approves this exact proposal.",
+			Permission:     clientUpdate,
+			Risk:           workspacetools.RiskWrite,
+			Classification: workspacetools.OrdinaryAction(),
 			Schema: workspacetools.ObjectSchema(map[string]any{
 				"clientId":        map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
 				"expectedVersion": map[string]any{"type": "integer", "minimum": 1},

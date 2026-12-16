@@ -20,7 +20,52 @@ import (
 const (
 	RiskRead  = "read"
 	RiskWrite = "write"
+
+	// ActionCatalogVersion pins server-defined classifications. A tool whose
+	// classification does not match this version is treated as unclassified and
+	// therefore requires explicit approval in every mode.
+	ActionCatalogVersion = "2026-12-16"
+
+	ActionClassOrdinary     = "ordinary"
+	ActionClassHighRisk     = "high_risk"
+	ActionClassUnclassified = "unclassified"
+
+	ActionCategoryDestructive      = "destructive"
+	ActionCategoryIrreversible     = "irreversible"
+	ActionCategoryFinancial        = "financial"
+	ActionCategoryExternalDelivery = "external_delivery"
+	ActionCategoryCredentials      = "credentials"
+	ActionCategoryAccessPolicy     = "access_policy"
+	ActionCategorySecurityControls = "security_controls"
 )
+
+// ActionClassification is server-owned metadata about the risk of a tool. The
+// model never supplies or overrides it, and unknown or stale metadata fails
+// closed as unclassified.
+type ActionClassification struct {
+	Class    string `json:"class"`
+	Category string `json:"category,omitempty"`
+	Version  string `json:"version,omitempty"`
+}
+
+func OrdinaryAction() ActionClassification {
+	return ActionClassification{Class: ActionClassOrdinary, Version: ActionCatalogVersion}
+}
+
+func HighRiskAction(category string) ActionClassification {
+	return ActionClassification{Class: ActionClassHighRisk, Category: category, Version: ActionCatalogVersion}
+}
+
+func validHighRiskCategory(category string) bool {
+	switch category {
+	case ActionCategoryDestructive, ActionCategoryIrreversible, ActionCategoryFinancial,
+		ActionCategoryExternalDelivery, ActionCategoryCredentials, ActionCategoryAccessPolicy,
+		ActionCategorySecurityControls:
+		return true
+	default:
+		return false
+	}
+}
 
 var (
 	ErrInvalidArguments   = errors.New("tool arguments are invalid")
@@ -56,18 +101,43 @@ type Proposal struct {
 // Execute must call an existing authorized workspace service, never SQL, shell,
 // or unrestricted network access.
 type Tool struct {
-	Name        string
-	Title       string
-	Description string
-	Permission  identity.Permission
-	Risk        string
-	Schema      json.RawMessage
-	Execute     func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, arguments json.RawMessage) (Result, error)
-	Propose     func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, arguments json.RawMessage) (Proposal, error)
+	Name           string
+	Title          string
+	Description    string
+	Permission     identity.Permission
+	Risk           string
+	Classification ActionClassification
+	Schema         json.RawMessage
+	Execute        func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, arguments json.RawMessage) (Result, error)
+	Propose        func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, arguments json.RawMessage) (Proposal, error)
 }
 
 // ReadOnly reports whether a tool may be executed as a read tool.
 func (t Tool) ReadOnly() bool { return t.Risk == RiskRead }
+
+// Classify returns the effective server classification. Missing, stale, or
+// unexpected metadata fails closed as unclassified. Only an explicitly
+// ordinary writable tool is eligible for automatic dispatch in Auto mode.
+func (t Tool) Classify() ActionClassification {
+	classification := t.Classification
+	if classification.Version != ActionCatalogVersion {
+		return ActionClassification{Class: ActionClassUnclassified}
+	}
+	switch classification.Class {
+	case ActionClassOrdinary:
+		if classification.Category != "" || !t.Writable() {
+			return ActionClassification{Class: ActionClassUnclassified}
+		}
+		return classification
+	case ActionClassHighRisk:
+		if !validHighRiskCategory(classification.Category) {
+			return ActionClassification{Class: ActionClassUnclassified}
+		}
+		return classification
+	default:
+		return ActionClassification{Class: ActionClassUnclassified}
+	}
+}
 
 // Writable reports whether a tool is a supported write action that requires a
 // server-side proposal and explicit human approval before execution.

@@ -32,6 +32,10 @@ type fakeAssistant struct {
 	resolvedReferences []assistant.ReferenceView
 	stopCalled         bool
 	resumeCalled       bool
+	approvals          []assistant.Approval
+	decideCalled       bool
+	decideApprovalID   int64
+	decideDecision     string
 	verifyReq          assistant.DelegationRequest
 	renewal            assistant.Renewal
 	workerContext      assistant.WorkerRunContext
@@ -45,6 +49,8 @@ type fakeAssistant struct {
 	preferencesInput   assistant.PreferencesInput
 	selectionInput     assistant.ConversationSelectionInput
 	selectionCalled    bool
+	modeInput          assistant.ConversationModeInput
+	modeCalled         bool
 	toolDetail         assistant.ToolCallDetail
 	toolBeginResult    assistant.ToolCallResult
 	toolExecResult     assistant.ToolCallResult
@@ -52,10 +58,6 @@ type fakeAssistant struct {
 	toolName           string
 	toolArguments      json.RawMessage
 	err                error
-	approvals          []assistant.Approval
-	decideCalled       bool
-	decideApprovalID   int64
-	decideDecision     string
 }
 
 func (f *fakeAssistant) Context(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID) (assistant.Context, error) {
@@ -133,6 +135,11 @@ func (f *fakeAssistant) SavePreferences(_ context.Context, _ identity.Principal,
 func (f *fakeAssistant) SetConversationSelection(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, _ int64, input assistant.ConversationSelectionInput, _ identity.AuditContext) (assistant.ConversationView, error) {
 	f.selectionCalled = true
 	f.selectionInput = input
+	return f.view, f.err
+}
+func (f *fakeAssistant) SetConversationMode(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, _ int64, input assistant.ConversationModeInput, _ identity.AuditContext) (assistant.ConversationView, error) {
+	f.modeCalled = true
+	f.modeInput = input
 	return f.view, f.err
 }
 func (f *fakeAssistant) VerifyDelegation(_ context.Context, req assistant.DelegationRequest) (assistant.Delegation, error) {
@@ -520,4 +527,56 @@ func TestAssistantToolDetailAndWorkerToolEndpoints(t *testing.T) {
 	if resp := f.request(http.MethodPost, "/worker/runs/3/tools/execute", "worker-secret", "", "", "delegation", executeBody); resp.Code != http.StatusOK {
 		t.Fatalf("worker tool execute = %d: %s", resp.Code, resp.Body.String())
 	}
+}
+
+func TestAssistantConversationModeAndAutoContextEndpoints(t *testing.T) {
+	f := newAssistantHTTPFixture(t, true)
+	f.fake.contextView = assistant.Context{
+		Available: true, CanUse: true, Provider: "openai", Model: "gpt-approved",
+		Mode: assistant.ModeRequireApproval, AutoAllowed: false, AutoReason: "auto_not_granted",
+		Status: workspaceai.StatusEnabled, ActivationGateOpen: true, ModelState: assistant.ModelStateAvailable,
+	}
+	base := fmt.Sprintf("/workspaces/%d/assistant", f.workspaceID)
+	contextResp := f.request(http.MethodGet, base, "service-secret", f.secret, "", "", "")
+	if contextResp.Code != http.StatusOK || !strings.Contains(contextResp.Body.String(), `"autoAllowed":false`) || !strings.Contains(contextResp.Body.String(), `"autoReason":"auto_not_granted"`) {
+		t.Fatalf("auto context = %d: %s", contextResp.Code, contextResp.Body.String())
+	}
+	f.fake.contextView.AutoAllowed = true
+	f.fake.contextView.AutoReason = ""
+	f.fake.view = assistant.ConversationView{
+		Conversation: assistant.ConversationSummary{ID: f.convID, Title: "Work", Mode: assistant.ModeAuto, Model: "gpt-approved"},
+		Messages:     []assistant.Message{}, ToolCalls: []assistant.ToolCallView{}, Approvals: []assistant.Approval{}, StopDoesNotUndo: true,
+	}
+	modePath := base + "/conversations/" + f.convID + "/mode"
+	modeBody := `{"mode":"auto"}`
+	if resp := f.request(http.MethodPost, modePath, "service-secret", f.secret, "", "", modeBody); resp.Code != http.StatusForbidden {
+		t.Fatalf("mode change without CSRF = %d, want 403", resp.Code)
+	}
+	if f.fake.modeCalled {
+		t.Fatal("mode change without CSRF reached the service")
+	}
+	if resp := f.request(http.MethodPost, modePath, "service-secret", f.secret, f.csrf, "", modeBody); resp.Code != http.StatusOK || !f.fake.modeCalled || f.fake.modeInput.Mode != assistant.ModeAuto {
+		t.Fatalf("mode change = %d input=%+v: %s", resp.Code, f.fake.modeInput, resp.Body.String())
+	}
+	if !strings.Contains(respBody(f, http.MethodGet, base+"/conversations/"+f.convID, f.secret), `"mode":"auto"`) {
+		t.Fatal("conversation read did not return Auto mode")
+	}
+	f.fake.err = assistant.ErrModeLocked
+	if resp := f.request(http.MethodPost, modePath, "service-secret", f.secret, f.csrf, "", modeBody); resp.Code != http.StatusConflict || !strings.Contains(resp.Body.String(), "assistant-mode-locked") {
+		t.Fatalf("locked mode error = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.err = assistant.ErrModeNotGranted
+	if resp := f.request(http.MethodPost, modePath, "service-secret", f.secret, f.csrf, "", modeBody); resp.Code != http.StatusForbidden || !strings.Contains(resp.Body.String(), "assistant-mode-not-granted") {
+		t.Fatalf("ungranted mode error = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.err = nil
+	sendBody := fmt.Sprintf(`{"content":"Run it","clientRequestId":"req-1","mode":"auto"}`)
+	if resp := f.request(http.MethodPost, base+"/conversations/new/messages", "service-secret", f.secret, f.csrf, "", sendBody); resp.Code != http.StatusOK || f.fake.sendInput.Mode != assistant.ModeAuto {
+		t.Fatalf("send with mode = %d input=%+v: %s", resp.Code, f.fake.sendInput, resp.Body.String())
+	}
+}
+
+func respBody(f assistantHTTPFixture, method, target, _ string) string {
+	response := f.request(method, target, "service-secret", f.secret, "", "", "")
+	return response.Body.String()
 }

@@ -3,6 +3,7 @@ package workspaceai
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -168,5 +169,175 @@ func memberAccessFor(t *testing.T, members []MemberAccess, userID int64) string 
 		}
 	}
 	t.Fatalf("member %d not listed in %+v", userID, members)
+	return ""
+}
+
+func TestAutoGrantsConfirmationSourcesAndAudit(t *testing.T) {
+	exerciseAutoGrants(t, newSQLiteFixture(t, false), "sqlite")
+}
+
+func TestAutoGrantsConfirmationSourcesAndAuditPostgres(t *testing.T) {
+	exerciseAutoGrants(t, newPostgresFixture(t, false), "postgres")
+}
+
+func exerciseAutoGrants(t *testing.T, f fixture, name string) {
+	t.Helper()
+	ctx := context.Background()
+	member := insertMemberPrincipal(t, f, "auto-member@example.com", identity.Member)
+	admin := insertMemberPrincipal(t, f, "auto-admin@example.com", identity.Admin)
+	base := SaveInput{
+		Provider: ProviderOpenAI, Model: "gpt-approved",
+		WorkspaceMonthlyBudgetCents: 5000, UserMonthlyBudgetCents: 1000, APIKey: "sk-secret",
+		RoleGrants: []RoleGrantInput{
+			{Role: identity.Admin, Granted: false},
+			{Role: identity.Member, Granted: true},
+			{Role: identity.Viewer, Granted: false},
+		},
+		MemberGrants: []int64{},
+	}
+	saved, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, base, identity.AuditContext{})
+	if err != nil {
+		t.Fatalf("%s initial save: %v", name, err)
+	}
+	if len(saved.AutoRoleGrants) != 3 || len(saved.Members) < 3 {
+		t.Fatalf("%s initial auto state = %+v", name, saved)
+	}
+	for _, row := range saved.Members {
+		if row.AutoEffective || row.AutoSource != AccessSourceNone || row.ExplicitAutoGrant {
+			t.Fatalf("%s unexpected initial auto grant for %s: %+v", name, row.Email, row)
+		}
+	}
+	// Non-owners cannot change Auto grants.
+	grantInput := SaveInput{
+		Revision: saved.Revision, Provider: saved.Provider, Model: saved.Model,
+		WorkspaceMonthlyBudgetCents: saved.WorkspaceMonthlyBudgetCents,
+		UserMonthlyBudgetCents:      saved.UserMonthlyBudgetCents,
+		AutoRoleGrants: []RoleGrantInput{
+			{Role: identity.Admin, Granted: false}, {Role: identity.Member, Granted: true}, {Role: identity.Viewer, Granted: false},
+		},
+		AutoMemberGrants: []int64{}, ConfirmAutoChange: true,
+	}
+	if _, err := f.service.Save(ctx, member, f.boot.WorkspaceID, grantInput, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("%s non-owner auto save err = %v", name, err)
+	}
+	// Effective Auto changes require explicit confirmation before saving.
+	grantInput.ConfirmAutoChange = false
+	if _, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, grantInput, identity.AuditContext{}); !errors.Is(err, ErrAutoConfirmation) {
+		t.Fatalf("%s unconfirmed auto grant err = %v", name, err)
+	}
+	granted, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, func() SaveInput { grantInput.ConfirmAutoChange = true; return grantInput }(), identity.AuditContext{RequestID: "auto-grant-1"})
+	if err != nil {
+		t.Fatalf("%s confirmed auto role grant: %v", name, err)
+	}
+	if memberAccessAuto(t, granted.Members, int64(member.UserID)) != AccessSourceRole {
+		t.Fatalf("%s member auto source = %+v", name, granted.Members)
+	}
+	if admin, _ := f.service.AutoFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member); !admin.Allowed || admin.Source != AccessSourceRole {
+		t.Fatalf("%s AutoFor mid-grant = %+v, %v", name, admin, err)
+	}
+	if adminAuto, _ := f.service.AutoFor(ctx, f.boot.WorkspaceID, admin.UserID, identity.Admin); adminAuto.Allowed {
+		t.Fatalf("%s admin received Auto without grant: %+v", name, adminAuto)
+	}
+	// Individual Auto grant composes with the role grant, including the owner.
+	individual := grantInput
+	individual.Revision = granted.Revision
+	individual.AutoMemberGrants = []int64{int64(member.UserID), int64(f.boot.UserID)}
+	individual.ConfirmAutoChange = false
+	if _, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, individual, identity.AuditContext{}); !errors.Is(err, ErrAutoConfirmation) {
+		t.Fatalf("%s unconfirmed individual grant err = %v", name, err)
+	}
+	individual.ConfirmAutoChange = true
+	both, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, individual, identity.AuditContext{RequestID: "auto-grant-2"})
+	if err != nil {
+		t.Fatalf("%s individual auto grant: %v", name, err)
+	}
+	if memberAccessAuto(t, both.Members, int64(member.UserID)) != AccessSourceRoleAndMember {
+		t.Fatalf("%s combined auto source = %+v", name, both.Members)
+	}
+	ownerAuto, err := f.service.AutoFor(ctx, f.boot.WorkspaceID, f.boot.UserID, identity.Owner)
+	if err != nil || !ownerAuto.Allowed || ownerAuto.Source != AccessSourceMember {
+		t.Fatalf("%s owner explicit auto = %+v, %v", name, ownerAuto, err)
+	}
+	// Cross-workspace Auto grants are inactive in another workspace.
+	otherWorkspace, err := f.service.auth.CreateWorkspace(ctx, f.owner, identity.WorkspaceCreateInput{Name: "Beta"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if otherAuto, err := f.service.AutoFor(ctx, otherWorkspace, member.UserID, identity.Member); err != nil || otherAuto.Allowed {
+		t.Fatalf("%s cross-workspace auto = %+v, %v", name, otherAuto, err)
+	}
+	// Invalid role and non-member targets are rejected without saving.
+	badRole := individual
+	badRole.Revision = both.Revision
+	badRole.AutoRoleGrants = []RoleGrantInput{{Role: identity.Owner, Granted: true}}
+	if _, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, badRole, identity.AuditContext{}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("%s owner role auto grant err = %v", name, err)
+	}
+	badMember := individual
+	badMember.Revision = both.Revision
+	badMember.AutoMemberGrants = []int64{999999}
+	if _, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, badMember, identity.AuditContext{}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("%s non-member auto grant err = %v", name, err)
+	}
+	// Revoking Auto returns members to no Auto and requires confirmation.
+	revoke := SaveInput{
+		Revision: both.Revision, Provider: both.Provider, Model: both.Model,
+		WorkspaceMonthlyBudgetCents: both.WorkspaceMonthlyBudgetCents,
+		UserMonthlyBudgetCents:      both.UserMonthlyBudgetCents,
+		AutoRoleGrants: []RoleGrantInput{
+			{Role: identity.Admin, Granted: false}, {Role: identity.Member, Granted: false}, {Role: identity.Viewer, Granted: false},
+		},
+		AutoMemberGrants: []int64{},
+	}
+	if _, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, revoke, identity.AuditContext{}); !errors.Is(err, ErrAutoConfirmation) {
+		t.Fatalf("%s unconfirmed auto revoke err = %v", name, err)
+	}
+	revoke.ConfirmAutoChange = true
+	revoked, err := f.service.Save(ctx, f.owner, f.boot.WorkspaceID, revoke, identity.AuditContext{RequestID: "auto-revoke-1"})
+	if err != nil {
+		t.Fatalf("%s confirmed auto revoke: %v", name, err)
+	}
+	if memberAccessAuto(t, revoked.Members, int64(member.UserID)) != AccessSourceNone {
+		t.Fatalf("%s revoked auto source = %+v", name, revoked.Members)
+	}
+	if denied, _ := f.service.AutoFor(ctx, f.boot.WorkspaceID, member.UserID, identity.Member); denied.Allowed {
+		t.Fatalf("%s revoked AutoFor still allowed: %+v", name, denied)
+	}
+	// Audit metadata records grant changes without exposing provider secrets.
+	rows, err := f.db.Query(f.service.bind(`SELECT metadata FROM audit_events WHERE workspace_id = ? AND event_type = 'workspace_ai.updated' AND metadata LIKE '%autoChanged%'`), f.boot.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var metadata string
+		if err := rows.Scan(&metadata); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(metadata, "sk-secret") {
+			t.Fatalf("%s audit metadata leaked credential: %s", name, metadata)
+		}
+		if !strings.Contains(metadata, "autoRoleGrants") || !strings.Contains(metadata, "autoMemberGrants") {
+			t.Fatalf("%s audit metadata missing Auto grants: %s", name, metadata)
+		}
+		count++
+	}
+	if count == 0 {
+		t.Fatalf("%s no Auto audit metadata found", name)
+	}
+}
+
+func memberAccessAuto(t *testing.T, members []MemberAccess, userID int64) string {
+	t.Helper()
+	for _, member := range members {
+		if member.UserID == userID {
+			if member.AutoEffective && member.AutoSource == AccessSourceNone {
+				t.Fatalf("member %d auto effective with source none", userID)
+			}
+			return member.AutoSource
+		}
+	}
+	t.Fatalf("member %d not in %+v", userID, members)
 	return ""
 }

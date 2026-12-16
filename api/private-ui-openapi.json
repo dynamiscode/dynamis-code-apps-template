@@ -17967,6 +17967,97 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/mode": {
+      "post": {
+        "operationId": "setAssistantConversationMode",
+        "description": "Select Require approval or Auto for one conversation after rechecking live access and the owner Auto grant; locks active runs and records an audit event",
+        "security": [
+          {
+            "ServiceCredential": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantConversationModeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conversation with the selected action mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/assistant/references/resolve": {
       "post": {
         "operationId": "resolveAssistantReferences",
@@ -19937,6 +20028,13 @@
               "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
             }
           },
+          "autoRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Role-level Auto mode grants separate from individual member Auto grants."
+          },
           "members": {
             "type": "array",
             "items": {
@@ -20021,6 +20119,25 @@
           "confirmRevocation": {
             "type": "boolean",
             "description": "Required when the save revokes AI access from a previously allowed member; cancels active work and pending approvals."
+          },
+          "autoRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Owner-managed role-level Auto mode grants."
+          },
+          "autoMemberGrants": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Individual workspace member user IDs with an explicit Auto mode grant."
+          },
+          "confirmAutoChange": {
+            "type": "boolean",
+            "description": "Required after reviewing affected users when saving changes that add or remove effective Auto mode access."
           }
         }
       },
@@ -29504,6 +29621,14 @@
               "require_approval"
             ]
           },
+          "autoAllowed": {
+            "type": "boolean",
+            "description": "Whether the caller currently holds a live Auto mode grant and AI access."
+          },
+          "autoReason": {
+            "type": "string",
+            "description": "Safe explanation when Auto mode is unavailable to the caller."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -29564,8 +29689,13 @@
           "mode": {
             "type": "string",
             "enum": [
-              "require_approval"
+              "require_approval",
+              "auto"
             ]
+          },
+          "modeReason": {
+            "type": "string",
+            "description": "Why a conversation returned to Require approval, such as auto_revoked, access_revoked, or ai_disabled."
           },
           "model": {
             "type": "string"
@@ -29959,6 +30089,24 @@
           "decision": {
             "type": "string"
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto"
+            ]
+          },
+          "riskClass": {
+            "type": "string",
+            "enum": [
+              "ordinary",
+              "high_risk",
+              "unclassified"
+            ]
+          },
+          "riskCategory": {
+            "type": "string"
+          },
           "outcome": {
             "type": "string"
           },
@@ -30078,6 +30226,13 @@
           },
           "reasoningLevel": {
             "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto"
+            ]
           }
         }
       },
@@ -30100,12 +30255,35 @@
           "reasoningLevel": {
             "type": "string"
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto"
+            ]
+          },
           "references": {
             "type": "array",
             "maxItems": 8,
             "items": {
               "$ref": "#/components/schemas/AssistantReferenceInput"
             }
+          }
+        }
+      },
+      "AssistantConversationModeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto"
+            ]
           }
         }
       },
@@ -30202,6 +30380,21 @@
             "type": "string",
             "enum": [
               "owner",
+              "role",
+              "member",
+              "role_and_member",
+              "none"
+            ]
+          },
+          "explicitAutoGrant": {
+            "type": "boolean"
+          },
+          "autoEffective": {
+            "type": "boolean"
+          },
+          "autoSource": {
+            "type": "string",
+            "enum": [
               "role",
               "member",
               "role_and_member",
