@@ -51,6 +51,8 @@ type Handler struct {
 	webhooks                webhookService
 	workspaceEmail          workspaceEmailService
 	ai                      aiSettingsService
+	aiCatalog               aiCatalogService
+	aiProviders             aiProviderConnectionService
 	assistant               assistantService
 	workerSecret            string
 	reminderAuthority       reminderAuthorityService
@@ -343,6 +345,18 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai/skills", h.updateWorkspaceAISkills)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/exceptions", h.workspaceAIExceptions)
 		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai/exceptions", h.updateWorkspaceAIExceptions)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/providers", h.workspaceAIProviders)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/providers", h.saveWorkspaceAIProvider)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/providers/{connectionId}/delete", h.deleteWorkspaceAIProvider)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/models", h.workspaceAIModels)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/models", h.saveWorkspaceAIModel)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/models/default", h.setWorkspaceAIModelDefault)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/models/enabled", h.setWorkspaceAIModelEnabled)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/models/delete", h.deleteWorkspaceAIModel)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/catalog", h.workspaceAICatalog)
+	}
+	if h.aiCatalog != nil {
+		mux.HandleFunc("POST "+prefix+"/internal/ai/catalog/{action}", h.operatorAICatalog)
 	}
 	if h.assistant != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant", h.assistantContext)

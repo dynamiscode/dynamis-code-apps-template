@@ -83,8 +83,19 @@ func main() {
 	backend := worker.NewHTTPBackend(cfg.BackendURL, cfg.WorkerSecret)
 	delegations := worker.NewDelegationStore()
 	activities := &worker.Activities{
-		Backend:     backend,
-		Provider:    &provider.OpenAI{},
+		Backend:  backend,
+		Provider: &provider.OpenAI{},
+		Providers: map[string]provider.Provider{
+			"openai":            &provider.OpenAI{},
+			"openai_compatible": &provider.OpenAICompatible{},
+			"openrouter":        &provider.OpenAICompatible{},
+			"mistral":           &provider.OpenAICompatible{},
+			"xai":               &provider.OpenAICompatible{},
+			"azure_openai":      &provider.OpenAICompatible{},
+			"anthropic":         &provider.Anthropic{},
+			"gemini":            &provider.Gemini{},
+			"bedrock":           &provider.Bedrock{},
+		},
 		Delegations: delegations,
 	}
 	temporalWorker := temporalworker.New(temporalClient, cfg.TaskQueue, temporalworker.Options{})

@@ -121,6 +121,7 @@ func roleCatalog() []RoleCatalogEntry {
 		{"webhooks", "read create delete rotate", nil},
 		{"workspace_email", "read update", nil},
 		{"shared_views", "read create update delete", nil},
+		{"ai", "read configure", nil},
 	}
 	var result []RoleCatalogEntry
 	for _, group := range groups {

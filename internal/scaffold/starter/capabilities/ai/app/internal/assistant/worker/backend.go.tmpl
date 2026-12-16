@@ -51,6 +51,12 @@ type ProviderConfig struct {
 	Model           string
 	ReasoningLevel  string
 	APIKey          string
+	BaseURL         string
+	Endpoint        string
+	Region          string
+	Deployment      string
+	AccessKeyID     string
+	SecretAccessKey string
 	MaxOutputTokens int
 	RequestKey      string
 }

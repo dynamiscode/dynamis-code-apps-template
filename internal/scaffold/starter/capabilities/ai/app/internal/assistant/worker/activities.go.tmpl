@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"go.temporal.io/sdk/activity"
 	"{{.Module}}/internal/assistant/provider"
+	"go.temporal.io/sdk/activity"
 )
 
 // DelegationStore holds one-time delegation secrets in worker process memory
@@ -54,6 +54,7 @@ type ToolCallHandler interface {
 type Activities struct {
 	Backend     Backend
 	Provider    provider.Provider
+	Providers   map[string]provider.Provider
 	Delegations *DelegationStore
 	ToolCalls   ToolCallHandler
 
@@ -185,6 +186,35 @@ func (a *Activities) settleModelCall(ctx context.Context, ref RunRef, delegation
 	_ = usageBackend.SettleModelRequest(settleCtx, ref, delegation, requestKey, outcome, usage, actualCents, reason)
 }
 
+func (a *Activities) selectProvider(name string) (provider.Provider, error) {
+	if a.Providers != nil {
+		if selected, ok := a.Providers[name]; ok && selected != nil {
+			return selected, nil
+		}
+		if name != "" {
+			return nil, provider.ErrProviderUnavailable
+		}
+	}
+	if a.Provider != nil {
+		return a.Provider, nil
+	}
+	return nil, provider.ErrProviderUnavailable
+}
+
+func applyProviderConfig(request *provider.Request, config ProviderConfig) {
+	request.Provider = config.Provider
+	request.Model = config.Model
+	request.ReasoningLevel = config.ReasoningLevel
+	request.Credential = config.APIKey
+	request.BaseURL = config.BaseURL
+	request.Endpoint = config.Endpoint
+	request.Region = config.Region
+	request.Deployment = config.Deployment
+	request.AccessKeyID = config.AccessKeyID
+	request.SecretAccessKey = config.SecretAccessKey
+	request.MaxOutputTokens = config.MaxOutputTokens
+}
+
 func (a *Activities) reserveNextModelCall(ctx context.Context, ref RunRef, delegation string, sequence int, messages []provider.Message, tools []provider.ToolDef) (ProviderConfig, string, bool, error) {
 	usageBackend, ok := a.Backend.(UsageBackend)
 	if !ok {
@@ -249,16 +279,23 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 	}
 	messages = append(messages, conversation.Messages...)
 	request := provider.Request{
-		Model: config.Model, ReasoningLevel: config.ReasoningLevel,
+		Provider: config.Provider, Model: config.Model, ReasoningLevel: config.ReasoningLevel,
 		Messages: messages, Tools: conversation.Tools, Credential: config.APIKey,
 		MaxOutputTokens: config.MaxOutputTokens,
 	}
+	applyProviderConfig(&request, config)
 	var accumulated strings.Builder
 	requestKey := firstRequestKey
 	for round := 0; ; round++ {
+		selectedProvider, providerErr := a.selectProvider(config.Provider)
+		if providerErr != nil {
+			a.failRun(ctx, ref, delegation, "provider_unavailable", false)
+			return ActivityOutcome{Status: "failed", ErrorCode: "provider_unavailable"}, nil
+		}
+		applyProviderConfig(&request, config)
 		var roundText strings.Builder
 		var calls []provider.ToolCall
-		result, streamErr := a.Provider.Stream(ctx, request, func(event provider.Event) error {
+		result, streamErr := selectedProvider.Stream(ctx, request, func(event provider.Event) error {
 			switch event.Type {
 			case "text_delta":
 				if event.Delta == "" {
@@ -345,10 +382,7 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 			config = nextConfig
 			requestKey = nextKey
 			requestSequence++
-			request.Model = config.Model
-			request.ReasoningLevel = config.ReasoningLevel
-			request.Credential = config.APIKey
-			request.MaxOutputTokens = config.MaxOutputTokens
+			applyProviderConfig(&request, config)
 		}
 	}
 	completeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

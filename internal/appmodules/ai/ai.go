@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/aicatalog"
+	"example.com/dynamis-code/apps-template/internal/aiproviders"
 	"example.com/dynamis-code/apps-template/internal/appmodules/base"
 	"example.com/dynamis-code/apps-template/internal/assistant"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -15,6 +17,8 @@ import (
 type Services struct {
 	Settings  *workspaceai.Service
 	Assistant *assistant.Service
+	Providers *aiproviders.Service
+	Catalog   *aicatalog.Service
 }
 
 func Compose(shared *base.Services, cfg config.AIConfig) (*Services, error) {
@@ -36,10 +40,24 @@ func Compose(shared *base.Services, cfg config.AIConfig) (*Services, error) {
 		assistant.WithRestoreReplay(cfg.RestoreReplayRequired, cfg.RestoreReplayToken),
 	)
 	settings.SetPolicyEffects(assistantService)
+	secrets := secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary)
+	providers := aiproviders.New(shared.DB, shared.Config.Database.Driver, secrets, nil, nil)
+	catalog := aicatalog.New(shared.DB, shared.Config.Database.Driver, aicatalog.Options{})
 	if err := shared.RegisterWorker(assistantRetentionWorker(shared, assistantService)); err != nil {
 		return nil, err
 	}
-	return &Services{Settings: settings, Assistant: assistantService}, nil
+	if err := shared.RegisterWorker(catalogWorker(shared, catalog)); err != nil {
+		return nil, err
+	}
+	return &Services{Settings: settings, Assistant: assistantService, Providers: providers, Catalog: catalog}, nil
+}
+
+func catalogWorker(shared *base.Services, catalog *aicatalog.Service) base.Worker {
+	return func(ctx context.Context) {
+		if err := catalog.Start(ctx); err != nil && ctx.Err() == nil {
+			shared.Logger.ErrorContext(ctx, "start model catalog sync", "error", err)
+		}
+	}
 }
 
 func assistantRetentionWorker(shared *base.Services, service *assistant.Service) base.Worker {

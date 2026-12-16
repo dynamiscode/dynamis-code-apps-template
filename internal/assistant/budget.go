@@ -65,7 +65,9 @@ func (s *Service) WorkerReserveModelRequest(ctx context.Context, req DelegationR
 	}
 	return WorkerProviderConfig{
 		Provider: runtime.Provider, Model: runtime.Model, ReasoningLevel: runtime.ReasoningLevel,
-		APIKey: runtime.APIKey, MaxOutputTokens: int(reservation.MaxOutputTokens), RequestKey: requestKey,
+		APIKey: runtime.APIKey, BaseURL: runtime.BaseURL, Endpoint: runtime.Endpoint, Region: runtime.Region,
+		Deployment: runtime.Deployment, AccessKeyID: runtime.AccessKeyID, SecretAccessKey: runtime.SecretAccessKey,
+		MaxOutputTokens: int(reservation.MaxOutputTokens), RequestKey: requestKey,
 	}, nil
 }
 

@@ -74,6 +74,7 @@ const (
 	ResourcesRead     Permission = "resources:read"
 	ResourcesWrite    Permission = "resources:write"
 	SCIMManage        Permission = "provisioning:manage"
+	AIConfigure       Permission = "ai:configure"
 )
 
 type Principal struct {

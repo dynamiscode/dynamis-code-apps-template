@@ -40,12 +40,19 @@ type Usage struct {
 }
 
 type Request struct {
+	Provider        string    `json:"provider,omitempty"`
 	Model           string    `json:"model"`
 	ReasoningLevel  string    `json:"reasoningLevel,omitempty"`
 	Messages        []Message `json:"messages"`
 	Tools           []ToolDef `json:"tools,omitempty"`
 	MaxOutputTokens int       `json:"maxOutputTokens,omitempty"`
 	Credential      string    `json:"-"`
+	BaseURL         string    `json:"-"`
+	Endpoint        string    `json:"-"`
+	Region          string    `json:"-"`
+	Deployment      string    `json:"-"`
+	AccessKeyID     string    `json:"-"`
+	SecretAccessKey string    `json:"-"`
 }
 
 type Event struct {

@@ -12,6 +12,7 @@ import { parseRouteId } from '../../../../lib/route-id'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
 import { PageHeader } from '../../../../components/PageHeader'
+import { AIModelsPanel, AIProvidersPanel } from '../../../../components/AIProviderModels'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { useErrorNotice } from '../../../../lib/use-error-notice'
@@ -321,7 +322,7 @@ const LABELS = withCommonLabels({
 
 const EXTRA_EN = {
     cancel: 'Cancel',
-    tabsLabel: 'AI settings sections',
+    tabsLabel: 'AI settings sections', tabProviders: 'Providers', tabModels: 'Models',
     tabOverview: 'Overview', tabConnection: 'Connection & models', tabAccess: 'Access & modes', tabBudget: 'Budget & usage', tabSkills: 'Skills', tabExceptions: 'Exceptions',
     overviewTitle: 'Overview', setupChecklist: 'Setup checklist', setupProviderKey: 'Save a provider API key', setupModels: 'Add at least one allowed model',
     setupDefaultModel: 'Choose a default model', setupModelPricing: 'Complete the default model input limit and pricing', setupBudgets: 'Set workspace and user monthly budgets', setupComplete: 'Core configuration is complete.',
@@ -356,7 +357,7 @@ const EXTRA_EN = {
 
 const EXTRA_ES: Partial<Record<keyof typeof EXTRA_EN, string>> = {
     cancel: 'Cancelar',
-    tabsLabel: 'Secciones de configuración de IA', tabOverview: 'Resumen', tabConnection: 'Conexión y modelos', tabAccess: 'Acceso y modos', tabBudget: 'Presupuesto y uso', tabSkills: 'Habilidades', tabExceptions: 'Excepciones',
+    tabsLabel: 'Secciones de configuración de IA', tabProviders: 'Proveedores', tabModels: 'Modelos', tabOverview: 'Resumen', tabConnection: 'Conexión y modelos', tabAccess: 'Acceso y modos', tabBudget: 'Presupuesto y uso', tabSkills: 'Habilidades', tabExceptions: 'Excepciones',
     overviewTitle: 'Resumen', setupChecklist: 'Lista de configuración', setupProviderKey: 'Guarda una clave de API del proveedor', setupModels: 'Añade al menos un modelo permitido',
     setupDefaultModel: 'Elige un modelo predeterminado', setupModelPricing: 'Completa el límite de entrada y los precios del modelo predeterminado', setupBudgets: 'Define presupuestos mensuales del espacio y por usuario', setupComplete: 'La configuración principal está completa.',
     pricingIncomplete: 'Precios incompletos',
@@ -411,7 +412,7 @@ const STATUS_EXPLAIN_KEYS: Record<string, string> = {
   enabled: 'statusEnabledExplain',
 }
 
-const AI_SETTINGS_TABS = ['overview', 'connection', 'access', 'budget', 'skills', 'exceptions'] as const
+const AI_SETTINGS_TABS = ['overview', 'providers', 'models', 'access', 'budget', 'skills', 'exceptions'] as const
 type AISettingsTab = (typeof AI_SETTINGS_TABS)[number]
 const aiSettingsSearchSchema = z.object({
   tab: z.enum(AI_SETTINGS_TABS).optional().catch(undefined).prefault(undefined),
@@ -504,7 +505,7 @@ function normalizeGrantRows(grants: Array<{ role: string; granted: boolean }> | 
 }
 
 const FIELD_ERROR_TABS: Record<string, AISettingsTab> = {
-  apiKey: 'connection', provider: 'connection', model: 'connection', models: 'connection',
+  apiKey: 'providers', provider: 'providers', model: 'models', models: 'models',
   workspaceMonthlyBudgetCents: 'budget', userMonthlyBudgetCents: 'budget', userRequestsPerMinute: 'budget', workspaceRequestsPerMinute: 'budget', maxOutputTokens: 'budget',
   roleGrants: 'access', memberGrants: 'access', autoRoleGrants: 'access', autoMemberGrants: 'access', unrestrictedRoleGrants: 'access', unrestrictedMemberGrants: 'access',
 }
@@ -818,7 +819,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     }
     return {
       draft: {
-        provider: 'openai',
+        provider: saved.provider || 'openai',
         model: value.model,
         workspaceMonthlyBudgetCents: workspaceCents,
         userMonthlyBudgetCents: userCents,
@@ -826,7 +827,6 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         workspaceRequestsPerMinute: workspaceRate,
         maxOutputTokens: maxOutput,
         apiKey: value.apiKey,
-        models: models.map((option) => ({ model: option.model, reasoningLevels: [...option.reasoningLevels], maxInputTokens: option.maxInputTokens, inputPriceMicrosPerMillion: option.inputPriceMicrosPerMillion, outputPriceMicrosPerMillion: option.outputPriceMicrosPerMillion })),
         roleGrants: roleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
         memberGrants: [...memberGrants].sort((a, b) => a - b),
         autoRoleGrants: autoRoleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
@@ -1128,15 +1128,15 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     !equivalentRoleGrants(unrestrictedRoleGrants, normalizeGrantRows(saved.unrestrictedRoleGrants)) ||
     !equivalentSet(unrestrictedMemberGrants, savedUnrestrictedMemberGrants)
   const setupMissing: Array<{ tab: AISettingsTab; label: string }> = []
-  if (!saved.apiKeySet && formValues.apiKey.trim() === '') setupMissing.push({ tab: 'connection', label: labels.setupProviderKey })
-  if (models.length === 0) setupMissing.push({ tab: 'connection', label: labels.setupModels })
+  if (!saved.apiKeySet && formValues.apiKey.trim() === '') setupMissing.push({ tab: 'providers', label: labels.setupProviderKey })
+  if (models.length === 0) setupMissing.push({ tab: 'models', label: labels.setupModels })
   const defaultModelOption = models.find((option) => option.model === formValues.model)
-  if (!formValues.model || !defaultModelOption) setupMissing.push({ tab: 'connection', label: labels.setupDefaultModel })
-  else if (defaultModelOption.maxInputTokens <= 0 || defaultModelOption.inputPriceMicrosPerMillion <= 0 || defaultModelOption.outputPriceMicrosPerMillion <= 0) setupMissing.push({ tab: 'connection', label: labels.setupModelPricing })
+  if (!formValues.model || !defaultModelOption) setupMissing.push({ tab: 'models', label: labels.setupDefaultModel })
+  else if (defaultModelOption.maxInputTokens <= 0 || defaultModelOption.inputPriceMicrosPerMillion <= 0 || defaultModelOption.outputPriceMicrosPerMillion <= 0) setupMissing.push({ tab: 'models', label: labels.setupModelPricing })
   if (parsedWorkspaceBudget === null || parsedWorkspaceBudget <= 0 || parsedUserBudget === null || parsedUserBudget <= 0) setupMissing.push({ tab: 'budget', label: labels.setupBudgets })
   const stagedComplete = setupMissing.length === 0 && parsedUserRate !== null && parsedWorkspaceRate !== null && parsedMaxOutput !== null
   const effectiveMemberCount = savedMembers.filter((member) => member.effective).length
-  const activeConfigTab = activeTab === 'overview' || activeTab === 'connection' || activeTab === 'access' || activeTab === 'budget'
+  const activeConfigTab = activeTab === 'overview' || activeTab === 'access' || activeTab === 'budget'
   const tabErrorCounts = Object.keys(fieldErrors).reduce<Partial<Record<AISettingsTab, number>>>((counts, key) => {
     const tab = FIELD_ERROR_TABS[key]
     if (tab) counts[tab] = (counts[tab] ?? 0) + 1
@@ -1214,7 +1214,8 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
           <TabsList aria-label={labels.tabsLabel} className="w-max flex-nowrap">
             {([
               ['overview', labels.tabOverview],
-              ['connection', labels.tabConnection],
+              ['providers', labels.tabProviders],
+              ['models', labels.tabModels],
               ['access', labels.tabAccess],
               ['budget', labels.tabBudget],
               ['skills', labels.tabSkills],
@@ -1721,6 +1722,13 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
             ) : null}
           </form.AppForm>
         </form>
+
+        <TabsContent value="providers" className="pt-4">
+          <AIProvidersPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => window.location.reload()} />
+        </TabsContent>
+        <TabsContent value="models" className="pt-4">
+          <AIModelsPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => window.location.reload()} />
+        </TabsContent>
 
         <TabsContent value="skills" keepMounted className="pt-4">
           {initialSkills ? (

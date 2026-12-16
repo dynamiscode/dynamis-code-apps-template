@@ -17,6 +17,7 @@ var rolePermissions = map[Role][]Permission{
 		ResourcesRead,
 		ResourcesWrite,
 		SCIMManage,
+		AIConfigure,
 	},
 	Admin: {
 		WorkspaceRead,

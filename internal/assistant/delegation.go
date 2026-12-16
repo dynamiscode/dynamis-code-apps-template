@@ -38,6 +38,12 @@ type WorkerProviderConfig struct {
 	Model           string `json:"model"`
 	ReasoningLevel  string `json:"reasoningLevel"`
 	APIKey          string `json:"apiKey"`
+	BaseURL         string `json:"baseUrl,omitempty"`
+	Endpoint        string `json:"endpoint,omitempty"`
+	Region          string `json:"region,omitempty"`
+	Deployment      string `json:"deployment,omitempty"`
+	AccessKeyID     string `json:"accessKeyId,omitempty"`
+	SecretAccessKey string `json:"secretAccessKey,omitempty"`
 	MaxOutputTokens int    `json:"maxOutputTokens"`
 	RequestKey      string `json:"requestKey,omitempty"`
 }
@@ -766,7 +772,9 @@ func (s *Service) WorkerProviderConfig(ctx context.Context, req DelegationReques
 	}
 	return WorkerProviderConfig{
 		Provider: runtime.Provider, Model: runtime.Model, ReasoningLevel: runtime.ReasoningLevel,
-		APIKey: runtime.APIKey, MaxOutputTokens: int(maxOutput), RequestKey: reservation.RequestKey,
+		APIKey: runtime.APIKey, BaseURL: runtime.BaseURL, Endpoint: runtime.Endpoint, Region: runtime.Region,
+		Deployment: runtime.Deployment, AccessKeyID: runtime.AccessKeyID, SecretAccessKey: runtime.SecretAccessKey,
+		MaxOutputTokens: int(maxOutput), RequestKey: reservation.RequestKey,
 	}, nil
 }
 

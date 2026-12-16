@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"{{.Module}}/internal/aiproviders"
 	"{{.Module}}/internal/identity"
 	"{{.Module}}/internal/platform/config"
 	"{{.Module}}/internal/platform/database"
@@ -84,11 +85,20 @@ func (e *InvalidError) Unwrap() error { return ErrInvalidInput }
 // for it. An empty ReasoningLevels list means the model exposes no separate
 // reasoning choice.
 type ModelOption struct {
+	Provider                    string   `json:"provider,omitempty"`
 	Model                       string   `json:"model"`
+	DisplayName                 string   `json:"displayName,omitempty"`
 	ReasoningLevels             []string `json:"reasoningLevels"`
 	MaxInputTokens              int64    `json:"maxInputTokens"`
 	InputPriceMicrosPerMillion  int64    `json:"inputPriceMicrosPerMillion"`
 	OutputPriceMicrosPerMillion int64    `json:"outputPriceMicrosPerMillion"`
+	Tools                       bool     `json:"tools"`
+	Vision                      bool     `json:"vision"`
+	Streaming                   bool     `json:"streaming"`
+	StructuredOutput            bool     `json:"structuredOutput"`
+	Source                      string   `json:"source,omitempty"`
+	Verified                    bool     `json:"verified"`
+	Enabled                     bool     `json:"enabled"`
 }
 
 // BillingConfigured reports whether the approved model catalog has a bounded
@@ -99,11 +109,19 @@ func (o ModelOption) BillingConfigured() bool {
 }
 
 type ModelInput struct {
+	Provider                    string   `json:"provider"`
 	Model                       string   `json:"model"`
+	DisplayName                 string   `json:"displayName"`
 	ReasoningLevels             []string `json:"reasoningLevels"`
 	MaxInputTokens              int64    `json:"maxInputTokens"`
 	InputPriceMicrosPerMillion  int64    `json:"inputPriceMicrosPerMillion"`
 	OutputPriceMicrosPerMillion int64    `json:"outputPriceMicrosPerMillion"`
+	Tools                       bool     `json:"tools"`
+	Vision                      bool     `json:"vision"`
+	Streaming                   bool     `json:"streaming"`
+	StructuredOutput            bool     `json:"structuredOutput"`
+	Source                      string   `json:"source"`
+	Verified                    bool     `json:"verified"`
 }
 
 type RoleGrant struct {
@@ -268,6 +286,8 @@ type stored struct {
 	model                       string
 	ciphertext                  string
 	keyVersion                  int
+	connected                   map[string]bool
+	connectionUnreadable        bool
 	workspaceMonthlyBudgetCents int64
 	userMonthlyBudgetCents      int64
 	userRequestsPerMinute       int64
@@ -367,6 +387,12 @@ type Runtime struct {
 	Model                       string
 	ReasoningLevel              string
 	APIKey                      string
+	BaseURL                     string
+	Endpoint                    string
+	Region                      string
+	Deployment                  string
+	AccessKeyID                 string
+	SecretAccessKey             string
 	WorkspaceMonthlyBudgetCents int64
 	UserMonthlyBudgetCents      int64
 	UserRequestsPerMinute       int64
@@ -627,12 +653,31 @@ func (s *Service) runtimeFromPolicy(ctx context.Context, workspaceID identity.Wo
 	if !policy.Allows(model, reasoning) {
 		return Runtime{}, ErrModelUnavailable
 	}
+	option, _ := policy.ModelOption(model)
+	provider := option.Provider
+	if provider == "" {
+		provider = row.provider
+	}
+	if cfg, connected, err := s.providerConfig(ctx, s.db, workspaceID, provider); err != nil {
+		return Runtime{}, ErrUnavailable
+	} else if connected {
+		return Runtime{
+			Provider: provider, Model: model, ReasoningLevel: reasoning,
+			APIKey: cfg.APIKey, BaseURL: cfg.BaseURL, Endpoint: cfg.Endpoint, Region: cfg.Region,
+			Deployment: cfg.Deployment, AccessKeyID: cfg.AccessKeyID, SecretAccessKey: cfg.SecretAccessKey,
+			WorkspaceMonthlyBudgetCents: row.workspaceMonthlyBudgetCents,
+			UserMonthlyBudgetCents:      row.userMonthlyBudgetCents,
+			UserRequestsPerMinute:       row.userRequestsPerMinute,
+			WorkspaceRequestsPerMinute:  row.workspaceRequestsPerMinute,
+			MaxOutputTokens:             row.maxOutputTokens,
+		}, nil
+	}
 	key, err := s.secrets.Open(row.keyVersion, row.ciphertext)
 	if err != nil {
 		return Runtime{}, ErrUnavailable
 	}
 	return Runtime{
-		Provider: row.provider, Model: model, ReasoningLevel: reasoning, APIKey: key,
+		Provider: provider, Model: model, ReasoningLevel: reasoning, APIKey: key,
 		WorkspaceMonthlyBudgetCents: row.workspaceMonthlyBudgetCents,
 		UserMonthlyBudgetCents:      row.userMonthlyBudgetCents,
 		UserRequestsPerMinute:       row.userRequestsPerMinute,
@@ -902,8 +947,13 @@ func (s *Service) Enable(ctx context.Context, actor identity.Principal, workspac
 	if !s.complete(state.row, state.models) {
 		return Settings{}, ErrIncomplete
 	}
-	if _, err := s.secrets.Open(state.row.keyVersion, state.row.ciphertext); err != nil {
+	if state.row.ciphertext == "" && len(state.row.connected) == 0 {
 		return Settings{}, ErrUnavailable
+	}
+	if state.row.ciphertext != "" {
+		if _, err := s.secrets.Open(state.row.keyVersion, state.row.ciphertext); err != nil {
+			return Settings{}, ErrUnavailable
+		}
 	}
 	if state.row.enabled {
 		if err := tx.Commit(); err != nil {
@@ -1095,7 +1145,9 @@ func (s *Service) nextState(before policyState, input SaveInput) policyState {
 	after.row.workspaceRequestsPerMinute = input.WorkspaceRequestsPerMinute
 	after.row.maxOutputTokens = input.MaxOutputTokens
 	if input.Models != nil {
-		after.models = modelOptionsFromInput(input.Models)
+		after.models = modelOptionsFromInput(input.Models, input.Provider)
+	} else if len(before.models) > 0 && input.Model == before.row.model && input.Provider == before.row.provider {
+		// Settings-only saves preserve catalog-managed models when the default is unchanged.
 	} else if len(before.models) > 0 || input.Model != "" {
 		after.models = normalizedModels(input)
 	}
@@ -1142,52 +1194,78 @@ func normalizedModels(input SaveInput) []ModelOption {
 	if input.Models != nil {
 		models := make([]ModelOption, 0, len(input.Models))
 		for _, option := range input.Models {
-			models = append(models, modelOptionFromInput(option))
+			models = append(models, modelOptionFromInput(option, input.Provider))
 		}
 		return models
 	}
 	if input.Model == "" {
 		return []ModelOption{}
 	}
-	option := ModelOption{Model: input.Model, ReasoningLevels: normalizeReasoning(input.ReasoningLevels)}
+	option := ModelOption{Provider: input.Provider, Model: input.Model, DisplayName: input.Model, ReasoningLevels: normalizeReasoning(input.ReasoningLevels), Enabled: true, Verified: true, Source: "manual"}
 	return []ModelOption{option}
 }
 
-func modelOptionsFromInput(models []ModelInput) []ModelOption {
+func modelOptionsFromInput(models []ModelInput, defaultProvider string) []ModelOption {
 	result := make([]ModelOption, 0, len(models))
 	for _, option := range models {
-		result = append(result, modelOptionFromInput(option))
+		result = append(result, modelOptionFromInput(option, defaultProvider))
 	}
 	return result
 }
 
-func modelOptionFromInput(option ModelInput) ModelOption {
+func modelOptionFromInput(option ModelInput, defaultProvider string) ModelOption {
+	provider := strings.TrimSpace(option.Provider)
+	if provider == "" {
+		provider = defaultProvider
+	}
+	if provider == "" {
+		provider = ProviderOpenAI
+	}
+	displayName := strings.TrimSpace(option.DisplayName)
+	if displayName == "" {
+		displayName = option.Model
+	}
+	source := strings.TrimSpace(option.Source)
+	if source == "" {
+		source = "manual"
+	}
 	return ModelOption{
-		Model: option.Model, ReasoningLevels: append([]string(nil), option.ReasoningLevels...),
+		Provider: provider, Model: option.Model, DisplayName: displayName,
+		ReasoningLevels:             append([]string(nil), option.ReasoningLevels...),
 		MaxInputTokens:              option.MaxInputTokens,
 		InputPriceMicrosPerMillion:  option.InputPriceMicrosPerMillion,
 		OutputPriceMicrosPerMillion: option.OutputPriceMicrosPerMillion,
+		Tools:                       option.Tools, Vision: option.Vision, Streaming: option.Streaming, StructuredOutput: option.StructuredOutput,
+		Source: source, Verified: option.Verified, Enabled: true,
 	}
 }
 
 func (s *Service) storePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, before policyState, input SaveInput, now time.Time) error {
-	models := normalizedModels(input)
-	if _, err := s.exec(ctx, tx, `DELETE FROM ai_workspace_models WHERE workspace_id = ?`, workspaceID); err != nil {
-		return err
-	}
-	for _, option := range models {
-		encoded, err := json.Marshal(option.ReasoningLevels)
-		if err != nil {
+	if input.Models == nil && (input.Model == "" || (before.found && input.Model == before.row.model && input.Provider == before.row.provider)) {
+		// Settings-only saves used by access, budget, skills and provider/model
+		// tabs must not erase the catalog-managed model rows.
+	} else {
+		models := normalizedModels(input)
+		if _, err := s.exec(ctx, tx, `DELETE FROM ai_workspace_models WHERE workspace_id = ?`, workspaceID); err != nil {
 			return err
 		}
-		if _, err := s.exec(ctx, tx, `
-			INSERT INTO ai_workspace_models (
-				workspace_id, model, reasoning_levels, max_input_tokens,
-				input_price_micros_per_million, output_price_micros_per_million, created_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?)
-		`, workspaceID, option.Model, string(encoded), option.MaxInputTokens,
-			option.InputPriceMicrosPerMillion, option.OutputPriceMicrosPerMillion, stamp(now)); err != nil {
-			return err
+		for _, option := range models {
+			encoded, err := json.Marshal(option.ReasoningLevels)
+			if err != nil {
+				return err
+			}
+			if _, err := s.exec(ctx, tx, `
+				INSERT INTO ai_workspace_models (
+					workspace_id, provider, model, display_name, reasoning_levels, max_input_tokens,
+					input_price_micros_per_million, output_price_micros_per_million,
+					tools, vision, streaming, structured_output, enabled, verified, source, created_at, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+			`, workspaceID, option.Provider, option.Model, option.DisplayName, string(encoded), option.MaxInputTokens,
+				option.InputPriceMicrosPerMillion, option.OutputPriceMicrosPerMillion,
+				boolInt(option.Tools), boolInt(option.Vision), boolInt(option.Streaming), boolInt(option.StructuredOutput),
+				boolInt(option.Verified), option.Source, stamp(now), stamp(now)); err != nil {
+				return err
+			}
 		}
 	}
 	if input.RoleGrants != nil {
@@ -1436,7 +1514,7 @@ func (s *Service) settings(state policyState, found bool) Settings {
 	if settings.Models == nil {
 		settings.Models = []ModelOption{}
 	}
-	settings.APIKeySet = state.row.ciphertext != ""
+	settings.APIKeySet = state.row.ciphertext != "" || len(state.row.connected) > 0
 	settings.WorkspaceMonthlyBudgetCents = state.row.workspaceMonthlyBudgetCents
 	settings.UserMonthlyBudgetCents = state.row.userMonthlyBudgetCents
 	settings.UserRequestsPerMinute = state.row.userRequestsPerMinute
@@ -1458,8 +1536,11 @@ func (s *Service) statusFor(state policyState) Status {
 			readable = false
 		}
 	}
+	if state.row.connectionUnreadable {
+		readable = false
+	}
 	switch {
-	case state.row.ciphertext != "" && !readable:
+	case (state.row.ciphertext != "" || state.row.connectionUnreadable) && !readable:
 		return StatusUnavailable
 	case !s.complete(state.row, state.models):
 		return StatusConfigurationIncomplete
@@ -1473,16 +1554,47 @@ func (s *Service) statusFor(state policyState) Status {
 }
 
 func (s *Service) complete(row stored, models []ModelOption) bool {
-	if row.provider != ProviderOpenAI || strings.TrimSpace(row.model) == "" ||
-		row.ciphertext == "" || row.workspaceMonthlyBudgetCents <= 0 || row.userMonthlyBudgetCents <= 0 {
+	if strings.TrimSpace(row.model) == "" || row.workspaceMonthlyBudgetCents <= 0 || row.userMonthlyBudgetCents <= 0 {
 		return false
 	}
 	for _, option := range models {
-		if option.Model == row.model {
+		if option.Model != row.model {
+			continue
+		}
+		if row.ciphertext != "" {
 			return true
 		}
+		provider := option.Provider
+		if provider == "" {
+			provider = row.provider
+		}
+		return row.connected[provider]
 	}
 	return false
+}
+
+func (s *Service) providerConfig(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID, provider string) (aiproviders.Config, bool, error) {
+	var encrypted string
+	var version int
+	err := s.queryRow(ctx, queryer, `
+		SELECT config_encrypted, secret_key_version FROM ai_provider_connections
+		WHERE workspace_id = ? AND provider = ? ORDER BY id LIMIT 1
+	`, workspaceID, provider).Scan(&encrypted, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return aiproviders.Config{}, false, nil
+	}
+	if err != nil {
+		return aiproviders.Config{}, false, err
+	}
+	plain, err := s.secrets.Open(version, encrypted)
+	if err != nil {
+		return aiproviders.Config{}, false, ErrUnavailable
+	}
+	var cfg aiproviders.Config
+	if err := json.Unmarshal([]byte(plain), &cfg); err != nil {
+		return aiproviders.Config{}, false, ErrUnavailable
+	}
+	return cfg, true, nil
 }
 
 type queryer interface {
@@ -1548,9 +1660,11 @@ func (s *Service) loadState(ctx context.Context, queryer queryer, workspaceID id
 
 func (s *Service) loadModels(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) ([]ModelOption, error) {
 	rows, err := queryer.QueryContext(ctx, s.bind(`
-		SELECT model, reasoning_levels, max_input_tokens, input_price_micros_per_million, output_price_micros_per_million
+		SELECT provider, model, display_name, reasoning_levels, max_input_tokens,
+			input_price_micros_per_million, output_price_micros_per_million,
+			tools, vision, streaming, structured_output, source, verified, enabled
 		FROM ai_workspace_models
-		WHERE workspace_id = ? ORDER BY created_at, model
+		WHERE workspace_id = ? AND enabled = 1 ORDER BY created_at, provider, model
 	`), workspaceID)
 	if err != nil {
 		return nil, err
@@ -1558,11 +1672,22 @@ func (s *Service) loadModels(ctx context.Context, queryer queryer, workspaceID i
 	defer rows.Close()
 	models := make([]ModelOption, 0)
 	for rows.Next() {
-		var model, levelsJSON string
-		var maxInputTokens, inputPrice, outputPrice int64
-		if err := rows.Scan(&model, &levelsJSON, &maxInputTokens, &inputPrice, &outputPrice); err != nil {
+		var model ModelOption
+		var levelsJSON string
+		var tools, vision, streaming, structured, verified, enabled int
+		if err := rows.Scan(&model.Provider, &model.Model, &model.DisplayName, &levelsJSON, &model.MaxInputTokens,
+			&model.InputPriceMicrosPerMillion, &model.OutputPriceMicrosPerMillion,
+			&tools, &vision, &streaming, &structured, &model.Source, &verified, &enabled); err != nil {
 			return nil, err
 		}
+		if model.Provider == "" {
+			model.Provider = ProviderOpenAI
+		}
+		if model.DisplayName == "" {
+			model.DisplayName = model.Model
+		}
+		model.Tools, model.Vision, model.Streaming, model.StructuredOutput = tools != 0, vision != 0, streaming != 0, structured != 0
+		model.Verified, model.Enabled = verified != 0, enabled != 0
 		var levels []string
 		if err := json.Unmarshal([]byte(levelsJSON), &levels); err != nil {
 			levels = []string{}
@@ -1570,12 +1695,8 @@ func (s *Service) loadModels(ctx context.Context, queryer queryer, workspaceID i
 		if levels == nil {
 			levels = []string{}
 		}
-		models = append(models, ModelOption{
-			Model: model, ReasoningLevels: levels,
-			MaxInputTokens:              maxInputTokens,
-			InputPriceMicrosPerMillion:  inputPrice,
-			OutputPriceMicrosPerMillion: outputPrice,
-		})
+		model.ReasoningLevels = levels
+		models = append(models, model)
 	}
 	return models, rows.Err()
 }
@@ -1707,6 +1828,23 @@ func (s *Service) loadFrom(ctx context.Context, queryer queryer, workspaceID ide
 	}
 	row.enabled = enabled != 0
 	row.updatedAt, _ = time.Parse(time.RFC3339Nano, updated)
+	row.connected = map[string]bool{}
+	rows, err := queryer.QueryContext(ctx, s.bind(`SELECT provider, config_encrypted, secret_key_version FROM ai_provider_connections WHERE workspace_id = ?`), workspaceID)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var provider, encrypted string
+			var version int
+			if scanErr := rows.Scan(&provider, &encrypted, &version); scanErr != nil {
+				continue
+			}
+			if _, openErr := s.secrets.Open(version, encrypted); openErr != nil {
+				row.connectionUnreadable = true
+				continue
+			}
+			row.connected[provider] = true
+		}
+	}
 	return row, true, nil
 }
 
@@ -1716,8 +1854,8 @@ func normalizeSave(input SaveInput) (SaveInput, error) {
 	if input.Provider == "" {
 		input.Provider = ProviderOpenAI
 	}
-	if input.Provider != ProviderOpenAI {
-		fields["provider"] = "Choose OpenAI, the approved provider."
+	if !validProvider(input.Provider) {
+		fields["provider"] = "Choose a supported AI provider."
 	}
 	input.Model = strings.TrimSpace(input.Model)
 	if !validModel(input.Model, input.Model != "") {
@@ -1731,11 +1869,17 @@ func normalizeSave(input SaveInput) (SaveInput, error) {
 		normalized := make([]ModelInput, 0, len(input.Models))
 		for _, option := range input.Models {
 			option.Model = strings.TrimSpace(option.Model)
-			if !validModel(option.Model, true) || seen[option.Model] {
+			if option.Provider == "" {
+				option.Provider = input.Provider
+			}
+			if !validProvider(option.Provider) || !validModel(option.Model, true) || seen[option.Provider+"\x00"+option.Model] {
 				fields["models"] = "Add unique model identifiers with 100 characters or fewer and no spaces."
 				continue
 			}
-			seen[option.Model] = true
+			seen[option.Provider+"\x00"+option.Model] = true
+			if option.DisplayName == "" {
+				option.DisplayName = option.Model
+			}
 			levels, ok := normalizeReasoningStrict(option.ReasoningLevels)
 			if !ok {
 				fields["models"] = "Choose only supported reasoning levels: low, medium, or high."
@@ -1752,7 +1896,7 @@ func normalizeSave(input SaveInput) (SaveInput, error) {
 		if input.Model == "" && len(normalized) > 0 {
 			fields["model"] = "Choose a workspace default model from the allowlist."
 		}
-		if input.Model != "" && !seen[input.Model] {
+		if input.Model != "" && !seen[input.Provider+"\x00"+input.Model] {
 			fields["model"] = "The workspace default model must be on the allowlist."
 		}
 	}
@@ -1894,6 +2038,15 @@ func validModelBilling(option ModelInput) bool {
 		return false
 	}
 	return true
+}
+
+func validProvider(provider string) bool {
+	for _, definition := range aiproviders.Definitions() {
+		if definition.Provider == provider {
+			return true
+		}
+	}
+	return false
 }
 
 func validModel(model string, required bool) bool {

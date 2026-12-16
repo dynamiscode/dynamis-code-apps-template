@@ -91,6 +91,30 @@ func (f *fakeAISettings) Disable(_ context.Context, _ identity.Principal, _ iden
 	return f.settings, nil
 }
 
+func (f *fakeAISettings) ListWorkspaceModels(context.Context, identity.Principal, identity.WorkspaceID) ([]workspaceai.ModelOption, error) {
+	return []workspaceai.ModelOption{}, nil
+}
+
+func (f *fakeAISettings) SaveWorkspaceModel(context.Context, identity.Principal, identity.WorkspaceID, workspaceai.WorkspaceModelInput) ([]workspaceai.ModelOption, error) {
+	return []workspaceai.ModelOption{}, nil
+}
+
+func (f *fakeAISettings) SetWorkspaceModelDefault(context.Context, identity.Principal, identity.WorkspaceID, string, string) error {
+	return nil
+}
+
+func (f *fakeAISettings) SetWorkspaceModelEnabled(context.Context, identity.Principal, identity.WorkspaceID, string, string, bool) error {
+	return nil
+}
+
+func (f *fakeAISettings) DeleteWorkspaceModel(context.Context, identity.Principal, identity.WorkspaceID, string, string) error {
+	return nil
+}
+
+func (f *fakeAISettings) WorkspaceModelDefaults(context.Context, identity.WorkspaceID) (workspaceai.WorkspaceModelDefaults, error) {
+	return workspaceai.WorkspaceModelDefaults{}, nil
+}
+
 func (f *fakeAISettings) Exceptions(context.Context, identity.Principal, identity.WorkspaceID) (workspaceai.ExceptionsView, error) {
 	return workspaceai.ExceptionsView{}, nil
 }

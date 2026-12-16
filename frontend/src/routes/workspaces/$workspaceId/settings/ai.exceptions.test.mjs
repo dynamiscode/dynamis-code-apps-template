@@ -38,6 +38,18 @@ export const disableWorkspaceAISettings = async () => ({ status: 500, settings: 
 export const updateWorkspaceAISkills = async () => ({ status: 500, skills: null, problem: null })
 `
 
+const managementMocks = `
+export const deleteAIProvider = async () => ({ status: 500, result: null, problem: null })
+export const deleteAIModel = async () => ({ status: 500, result: null, problem: null })
+export const loadAICatalog = async () => ({ status: 'error' })
+export const loadAIModels = async () => ({ status: 'error' })
+export const loadAIProviders = async () => ({ status: 'error' })
+export const saveAIProvider = async () => ({ status: 500, result: null, problem: null })
+export const saveAIModel = async () => ({ status: 500, result: null, problem: null })
+export const setAIModelDefault = async () => ({ status: 500, result: null, problem: null })
+export const setAIModelEnabled = async () => ({ status: 500, result: null, problem: null })
+`
+
 const queryMocks = `
 export const useQueryClient = () => ({
   fetchQuery: async () => {
@@ -146,6 +158,7 @@ test('stale exception saves preserve the owner draft and focus while successful 
       name: 'ai-exceptions-fixture',
       enforce: 'pre',
       resolveId(id, importer) {
+        if (importer !== component && importer?.endsWith('/AIProviderModels.tsx') && id === '../server/ai-management') return '\0mock-ai-management'
         if (importer !== component) return null
         switch (id) {
           case '@tanstack/react-query': return '\0mock-query'
@@ -162,6 +175,7 @@ test('stale exception saves preserve the owner draft and focus while successful 
       load(id) {
         switch (id) {
           case '\0mock-server': return serverMocks
+          case '\0mock-ai-management': return managementMocks
           case '\0mock-query': return queryMocks
           case '\0mock-router': return routerMocks
           case '\0mock-locale': return localeMocks

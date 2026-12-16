@@ -16,6 +16,30 @@ import (
 // HTTPBackend calls the Go UI backend's private worker operations with the
 // dedicated worker service credential and the backend-issued delegation. It
 // never supplies an actor ID or accesses product tables.
+type providerConfigResponse struct {
+	Provider        string `json:"provider"`
+	Model           string `json:"model"`
+	ReasoningLevel  string `json:"reasoningLevel"`
+	APIKey          string `json:"apiKey"`
+	BaseURL         string `json:"baseUrl"`
+	Endpoint        string `json:"endpoint"`
+	Region          string `json:"region"`
+	Deployment      string `json:"deployment"`
+	AccessKeyID     string `json:"accessKeyId"`
+	SecretAccessKey string `json:"secretAccessKey"`
+	MaxOutputTokens int    `json:"maxOutputTokens"`
+	RequestKey      string `json:"requestKey"`
+}
+
+func (r providerConfigResponse) config() ProviderConfig {
+	return ProviderConfig{
+		Provider: r.Provider, Model: r.Model, ReasoningLevel: r.ReasoningLevel, APIKey: r.APIKey,
+		BaseURL: r.BaseURL, Endpoint: r.Endpoint, Region: r.Region, Deployment: r.Deployment,
+		AccessKeyID: r.AccessKeyID, SecretAccessKey: r.SecretAccessKey,
+		MaxOutputTokens: r.MaxOutputTokens, RequestKey: r.RequestKey,
+	}
+}
+
 type HTTPBackend struct {
 	BaseURL    string
 	Credential string
@@ -161,18 +185,11 @@ func (b *HTTPBackend) ExecuteTool(ctx context.Context, ref RunRef, delegation, c
 }
 
 func (b *HTTPBackend) ProviderConfig(ctx context.Context, ref RunRef, delegation string) (ProviderConfig, error) {
-	var response struct {
-		Provider        string `json:"provider"`
-		Model           string `json:"model"`
-		ReasoningLevel  string `json:"reasoningLevel"`
-		APIKey          string `json:"apiKey"`
-		MaxOutputTokens int    `json:"maxOutputTokens"`
-		RequestKey      string `json:"requestKey"`
-	}
+	var response providerConfigResponse
 	if err := b.post(ctx, runPath(ref, "provider-config"), ref, delegation, runBody(ref), &response); err != nil {
 		return ProviderConfig{}, err
 	}
-	return ProviderConfig{Provider: response.Provider, Model: response.Model, ReasoningLevel: response.ReasoningLevel, APIKey: response.APIKey, MaxOutputTokens: response.MaxOutputTokens, RequestKey: response.RequestKey}, nil
+	return response.config(), nil
 }
 
 func (b *HTTPBackend) AppendText(ctx context.Context, ref RunRef, delegation, text string) error {
@@ -214,18 +231,11 @@ func (b *HTTPBackend) ReserveModelRequest(ctx context.Context, ref RunRef, deleg
 	body := runBody(ref)
 	body["requestKey"] = requestKey
 	body["promptBytes"] = promptBytes
-	var response struct {
-		Provider        string `json:"provider"`
-		Model           string `json:"model"`
-		ReasoningLevel  string `json:"reasoningLevel"`
-		APIKey          string `json:"apiKey"`
-		MaxOutputTokens int    `json:"maxOutputTokens"`
-		RequestKey      string `json:"requestKey"`
-	}
+	var response providerConfigResponse
 	if err := b.post(ctx, runPath(ref, "budget/reserve"), ref, delegation, body, &response); err != nil {
 		return ProviderConfig{}, err
 	}
-	return ProviderConfig{Provider: response.Provider, Model: response.Model, ReasoningLevel: response.ReasoningLevel, APIKey: response.APIKey, MaxOutputTokens: response.MaxOutputTokens, RequestKey: response.RequestKey}, nil
+	return response.config(), nil
 }
 
 func (b *HTTPBackend) SettleModelRequest(ctx context.Context, ref RunRef, delegation, requestKey, outcome string, usage provider.Usage, actualCents *int64, reason string) error {
