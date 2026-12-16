@@ -203,6 +203,43 @@ func (s *Service) AuthenticateSession(
 	return session, nil
 }
 
+// ActiveSession returns a non-revoked, non-expired session by ID. Delegated
+// background operations use it to recheck the originating session on every
+// protected call; missing, revoked, or expired sessions are invalid.
+func (s *Service) ActiveSession(ctx context.Context, sessionID string) (Session, error) {
+	if sessionID == "" {
+		return Session{}, ErrInvalidSession
+	}
+	var session Session
+	var createdAt, expiresAt string
+	var authLevel AuthLevel
+	var oidcProviderID, revokedAt sql.NullString
+	err := s.queryRow(ctx, s.db, `
+		SELECT id, user_id, auth_method, oidc_provider_id, auth_level,
+			created_at, expires_at, revoked_at
+		FROM sessions WHERE id = ?
+	`, sessionID).Scan(
+		&session.ID, &session.UserID, &session.AuthMethod, &oidcProviderID, &authLevel,
+		&createdAt, &expiresAt, &revokedAt,
+	)
+	if err != nil {
+		return Session{}, ErrInvalidSession
+	}
+	if oidcProviderID.Valid {
+		session.OIDCProviderID = oidcProviderID.String
+	}
+	session.AuthLevel = authLevel
+	session.CreatedAt, err = parseTimestamp(createdAt)
+	if err != nil {
+		return Session{}, ErrInvalidSession
+	}
+	session.ExpiresAt, err = parseTimestamp(expiresAt)
+	if err != nil || !s.now().UTC().Before(session.ExpiresAt) || revokedAt.Valid {
+		return Session{}, ErrInvalidSession
+	}
+	return session, nil
+}
+
 // AuthenticateRecoverySession authenticates a user without granting workspace access.
 func (s *Service) AuthenticateRecoverySession(ctx context.Context, secret string) (Principal, error) {
 	session, err := s.AuthenticateSession(ctx, secret)

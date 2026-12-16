@@ -1,0 +1,85 @@
+// Package worker contains the optional separately deployed assistant worker:
+// Temporal workflow/activity execution and provider calls. Workflow history
+// receives only opaque IDs and status codes, never prompts, completions,
+// credentials, tokens, or sensitive tool arguments.
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"example.com/dynamis-code/apps-template/internal/assistant/provider"
+)
+
+type RunRef struct {
+	WorkspaceID    int64 `json:"workspaceId"`
+	ConversationID int64 `json:"conversationId"`
+	RunID          int64 `json:"runId"`
+}
+
+type ConversationContext struct {
+	Model    string
+	Messages []provider.Message
+	Mode     string
+}
+
+type ProviderConfig struct {
+	Provider        string
+	Model           string
+	APIKey          string
+	MaxOutputTokens int
+}
+
+// Backend is the authenticated private-boundary client used by activities.
+// Delegation secrets stay in activity memory and never enter workflow input or
+// result.
+type Backend interface {
+	RunContext(ctx context.Context, ref RunRef, delegation string) (ConversationContext, error)
+	ProviderConfig(ctx context.Context, ref RunRef, delegation string) (ProviderConfig, error)
+	AppendText(ctx context.Context, ref RunRef, delegation, text string) error
+	Complete(ctx context.Context, ref RunRef, delegation, text string) error
+	Fail(ctx context.Context, ref RunRef, delegation, code string, ambiguous bool) error
+	RecordOperation(ctx context.Context, ref RunRef, delegation, operationID, operation string, arguments json.RawMessage, outcome string, unknown bool) (bool, error)
+}
+
+type RemoteError struct {
+	StatusCode int
+	Code       string
+}
+
+func (e *RemoteError) Error() string {
+	if e.Code != "" {
+		return "assistant backend rejected the request: " + e.Code
+	}
+	return "assistant backend request failed"
+}
+
+func ErrorCode(err error) string {
+	var remote *RemoteError
+	if errors.As(err, &remote) && remote.Code != "" {
+		return safeCode(remote.Code)
+	}
+	if errors.Is(err, context.Canceled) {
+		return "canceled"
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timeout"
+	}
+	return "backend_unavailable"
+}
+
+func safeCode(value string) string {
+	if len(value) > 64 {
+		value = value[:64]
+	}
+	if value == "" {
+		return "unknown"
+	}
+	for _, r := range value {
+		if !(r == '_' || r == '-' || r == '.' || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9')) {
+			return "unknown"
+		}
+	}
+	return value
+}

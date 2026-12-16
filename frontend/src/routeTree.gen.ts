@@ -38,12 +38,14 @@ import { Route as ManagedInvitationsVerifyTokenRouteImport } from './routes/mana
 import { Route as WorkspacesWorkspaceIdIndexRouteImport } from './routes/workspaces/$workspaceId/index'
 import { Route as WorkspacesWorkspaceIdCatalogRouteImport } from './routes/workspaces/$workspaceId/catalog'
 import { Route as WorkspacesWorkspaceIdClientsRouteRouteImport } from './routes/workspaces/$workspaceId/clients/route'
+import { Route as WorkspacesWorkspaceIdConversationsRouteImport } from './routes/workspaces/$workspaceId/conversations'
 import { Route as WorkspacesWorkspaceIdEngagementsRouteRouteImport } from './routes/workspaces/$workspaceId/engagements/route'
 import { Route as WorkspacesWorkspaceIdSchedulingRouteImport } from './routes/workspaces/$workspaceId/scheduling'
 import { Route as WorkspacesWorkspaceIdSettingsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/route'
 import { Route as WorkspacesWorkspaceIdTransactionsRouteImport } from './routes/workspaces/$workspaceId/transactions'
 import { Route as AuthOidcProviderIdIndexRouteImport } from './routes/auth/oidc/$providerId/index'
 import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oidc/$providerId/callback'
+import { Route as WorkspacesWorkspaceIdAssistantStreamRouteImport } from './routes/workspaces/$workspaceId/assistant_.stream'
 import { Route as WorkspacesWorkspaceIdClientsIndexRouteImport } from './routes/workspaces/$workspaceId/clients/index'
 import { Route as WorkspacesWorkspaceIdClientsClientIdRouteImport } from './routes/workspaces/$workspaceId/clients/$clientId'
 import { Route as WorkspacesWorkspaceIdClientsNewRouteImport } from './routes/workspaces/$workspaceId/clients/new'
@@ -256,6 +258,12 @@ const WorkspacesWorkspaceIdClientsRouteRoute =
     path: '/clients',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdConversationsRoute =
+  WorkspacesWorkspaceIdConversationsRouteImport.update({
+    id: '/conversations',
+    path: '/conversations',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdEngagementsRouteRoute =
   WorkspacesWorkspaceIdEngagementsRouteRouteImport.update({
     id: '/engagements',
@@ -290,6 +298,12 @@ const AuthOidcProviderIdCallbackRoute =
     id: '/auth/oidc/$providerId/callback',
     path: '/auth/oidc/$providerId/callback',
     getParentRoute: () => rootRouteImport,
+  } as any)
+const WorkspacesWorkspaceIdAssistantStreamRoute =
+  WorkspacesWorkspaceIdAssistantStreamRouteImport.update({
+    id: '/assistant_/stream',
+    path: '/assistant/stream',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdClientsIndexRoute =
   WorkspacesWorkspaceIdClientsIndexRouteImport.update({
@@ -700,12 +714,14 @@ export interface FileRoutesByFullPath {
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
+  '/workspaces/$workspaceId/conversations': typeof WorkspacesWorkspaceIdConversationsRoute
   '/workspaces/$workspaceId/scheduling': typeof WorkspacesWorkspaceIdSchedulingRoute
   '/workspaces/$workspaceId/transactions': typeof WorkspacesWorkspaceIdTransactionsRoute
   '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesRouteRouteWithChildren
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/workspaces/$workspaceId/assistant/stream': typeof WorkspacesWorkspaceIdAssistantStreamRoute
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
@@ -791,10 +807,12 @@ export interface FileRoutesByTo {
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
+  '/workspaces/$workspaceId/conversations': typeof WorkspacesWorkspaceIdConversationsRoute
   '/workspaces/$workspaceId/scheduling': typeof WorkspacesWorkspaceIdSchedulingRoute
   '/workspaces/$workspaceId/transactions': typeof WorkspacesWorkspaceIdTransactionsRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/workspaces/$workspaceId/assistant/stream': typeof WorkspacesWorkspaceIdAssistantStreamRoute
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
@@ -885,12 +903,14 @@ export interface FileRoutesById {
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
+  '/workspaces/$workspaceId/conversations': typeof WorkspacesWorkspaceIdConversationsRoute
   '/workspaces/$workspaceId/scheduling': typeof WorkspacesWorkspaceIdSchedulingRoute
   '/workspaces/$workspaceId/transactions': typeof WorkspacesWorkspaceIdTransactionsRoute
   '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesRouteRouteWithChildren
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/workspaces/$workspaceId/assistant_/stream': typeof WorkspacesWorkspaceIdAssistantStreamRoute
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
@@ -983,12 +1003,14 @@ export interface FileRouteTypes {
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
     | '/workspaces/$workspaceId/catalog'
+    | '/workspaces/$workspaceId/conversations'
     | '/workspaces/$workspaceId/scheduling'
     | '/workspaces/$workspaceId/transactions'
     | '/workspaces/$workspaceId/'
     | '/workspaces/$workspaceId/settings/managed-workspaces'
     | '/workspaces/$workspaceId/settings/webhooks'
     | '/auth/oidc/$providerId/callback'
+    | '/workspaces/$workspaceId/assistant/stream'
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
@@ -1074,10 +1096,12 @@ export interface FileRouteTypes {
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
     | '/workspaces/$workspaceId/catalog'
+    | '/workspaces/$workspaceId/conversations'
     | '/workspaces/$workspaceId/scheduling'
     | '/workspaces/$workspaceId/transactions'
     | '/workspaces/$workspaceId'
     | '/auth/oidc/$providerId/callback'
+    | '/workspaces/$workspaceId/assistant/stream'
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
@@ -1167,12 +1191,14 @@ export interface FileRouteTypes {
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
     | '/workspaces/$workspaceId/catalog'
+    | '/workspaces/$workspaceId/conversations'
     | '/workspaces/$workspaceId/scheduling'
     | '/workspaces/$workspaceId/transactions'
     | '/workspaces/$workspaceId/'
     | '/workspaces/$workspaceId/settings/managed-workspaces'
     | '/workspaces/$workspaceId/settings/webhooks'
     | '/auth/oidc/$providerId/callback'
+    | '/workspaces/$workspaceId/assistant_/stream'
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
@@ -1462,6 +1488,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdClientsRouteRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
+    '/workspaces/$workspaceId/conversations': {
+      id: '/workspaces/$workspaceId/conversations'
+      path: '/conversations'
+      fullPath: '/workspaces/$workspaceId/conversations'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdConversationsRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
     '/workspaces/$workspaceId/engagements': {
       id: '/workspaces/$workspaceId/engagements'
       path: '/engagements'
@@ -1503,6 +1536,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/auth/oidc/$providerId/callback'
       preLoaderRoute: typeof AuthOidcProviderIdCallbackRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/workspaces/$workspaceId/assistant_/stream': {
+      id: '/workspaces/$workspaceId/assistant_/stream'
+      path: '/assistant/stream'
+      fullPath: '/workspaces/$workspaceId/assistant/stream'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdAssistantStreamRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
     '/workspaces/$workspaceId/clients/': {
       id: '/workspaces/$workspaceId/clients/'
@@ -2204,9 +2244,11 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdEngagementsRouteRoute: typeof WorkspacesWorkspaceIdEngagementsRouteRouteWithChildren
   WorkspacesWorkspaceIdSettingsRouteRoute: typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   WorkspacesWorkspaceIdCatalogRoute: typeof WorkspacesWorkspaceIdCatalogRoute
+  WorkspacesWorkspaceIdConversationsRoute: typeof WorkspacesWorkspaceIdConversationsRoute
   WorkspacesWorkspaceIdSchedulingRoute: typeof WorkspacesWorkspaceIdSchedulingRoute
   WorkspacesWorkspaceIdTransactionsRoute: typeof WorkspacesWorkspaceIdTransactionsRoute
   WorkspacesWorkspaceIdIndexRoute: typeof WorkspacesWorkspaceIdIndexRoute
+  WorkspacesWorkspaceIdAssistantStreamRoute: typeof WorkspacesWorkspaceIdAssistantStreamRoute
   WorkspacesWorkspaceIdClientsEventsRoute: typeof WorkspacesWorkspaceIdClientsEventsRoute
   WorkspacesWorkspaceIdFilesActionsRoute: typeof WorkspacesWorkspaceIdFilesActionsRoute
   WorkspacesWorkspaceIdFilesIndexRoute: typeof WorkspacesWorkspaceIdFilesIndexRoute
@@ -2226,10 +2268,14 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
     WorkspacesWorkspaceIdSettingsRouteRoute:
       WorkspacesWorkspaceIdSettingsRouteRouteWithChildren,
     WorkspacesWorkspaceIdCatalogRoute: WorkspacesWorkspaceIdCatalogRoute,
+    WorkspacesWorkspaceIdConversationsRoute:
+      WorkspacesWorkspaceIdConversationsRoute,
     WorkspacesWorkspaceIdSchedulingRoute: WorkspacesWorkspaceIdSchedulingRoute,
     WorkspacesWorkspaceIdTransactionsRoute:
       WorkspacesWorkspaceIdTransactionsRoute,
     WorkspacesWorkspaceIdIndexRoute: WorkspacesWorkspaceIdIndexRoute,
+    WorkspacesWorkspaceIdAssistantStreamRoute:
+      WorkspacesWorkspaceIdAssistantStreamRoute,
     WorkspacesWorkspaceIdClientsEventsRoute:
       WorkspacesWorkspaceIdClientsEventsRoute,
     WorkspacesWorkspaceIdFilesActionsRoute:

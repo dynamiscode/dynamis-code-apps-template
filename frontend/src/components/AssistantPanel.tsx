@@ -1,0 +1,473 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { useServerFn } from '@tanstack/react-start'
+import { Button, buttonVariants } from './ui/button'
+import { Alert } from './ui/alert'
+import { createLabels, useLabels } from '../lib/locale'
+import { cn } from '../lib/utils'
+import { focusRingClass } from './ui/class-names'
+import {
+  loadAssistantContext,
+  loadAssistantConversation,
+  resumeAssistantRun,
+  sendAssistantMessage,
+  stopAssistantRun,
+} from '../server/assistant'
+import type {
+  AssistantContext,
+  AssistantConversationView,
+  AssistantRun,
+} from '../server/private-ui-types'
+
+const LABELS = createLabels({
+  toggle: 'Ask AI', title: 'Ask AI', close: 'Close', closeAssistant: 'Close assistant',
+  newConversation: 'New conversation', conversations: 'Conversations',
+  mode: 'Mode', model: 'Model', modeRequireApproval: 'Require approval',
+  transcript: 'Conversation transcript', composer: 'Message', composerPlaceholder: 'Ask about your workspace…',
+  send: 'Send', sending: 'Sending…', stop: 'Stop', stopping: 'Stopping…', resume: 'Resume',
+  stopNote: 'Stopping prevents new work. Actions already running or completed are not undone.',
+  status: 'Assistant status', idle: 'Ready', connecting: 'Connecting…', generating: 'Generating…', reconnecting: 'Reconnecting…',
+  stopped: 'Stopped', stoppedAuthority: 'Stopped — sign in again and choose Resume.', failed: 'Failed', outcomeUnknown: 'Outcome unknown',
+  completed: 'Complete', unavailable: 'AI is not available for this workspace.',
+  activationBlocked: 'AI is not activated for this installation yet.',
+  unavailableReason: 'AI is unavailable until the workspace owner finishes AI configuration and installation verification.',
+  emptyTitle: 'Start a conversation', emptyBody: 'Ask a question or describe work you want help with. Your conversation stays private to you.',
+  assistant: 'Assistant', you: 'You',
+  signedOut: 'You are signed out.', denied: 'Workspace not available',
+  invalid: 'Check the message and try again.', runActive: 'A response is already in progress.',
+  modelChanged: 'The workspace model changed. Start a new conversation.', modeNotGranted: 'This mode is not granted.',
+  unableLoad: 'Unable to load the assistant.', unableSend: 'Unable to send the message.', unableStop: 'Unable to stop the run.',
+  unableResume: 'Unable to resume the run.', reconnectNote: 'Restored saved conversation progress. Unsaved streamed text may not be shown.',
+  status_connecting: 'Connecting…', status_generating: 'Generating…', status_reconnecting: 'Reconnecting…',
+  status_stopped: 'Stopped', status_failed: 'Failed', status_outcome_unknown: 'Outcome unknown', status_completed: 'Complete',
+  workspaceConversations: 'Conversations',
+}, {
+  toggle: 'Preguntar a IA', title: 'Preguntar a IA', close: 'Cerrar', closeAssistant: 'Cerrar asistente',
+  newConversation: 'Nueva conversación', conversations: 'Conversaciones',
+  mode: 'Modo', model: 'Modelo', modeRequireApproval: 'Requiere aprobación',
+  transcript: 'Transcripción de la conversación', composer: 'Mensaje', composerPlaceholder: 'Pregunta sobre tu espacio de trabajo…',
+  send: 'Enviar', sending: 'Enviando…', stop: 'Detener', stopping: 'Deteniendo…', resume: 'Reanudar',
+  stopNote: 'Detener impide trabajo nuevo. Las acciones ya en ejecución o completadas no se deshacen.',
+  status: 'Estado del asistente', idle: 'Listo', connecting: 'Conectando…', generating: 'Generando…', reconnecting: 'Reconectando…',
+  stopped: 'Detenido', stoppedAuthority: 'Detenido: vuelve a iniciar sesión y elige Reanudar.', failed: 'Fallido', outcomeUnknown: 'Resultado desconocido',
+  completed: 'Completado', unavailable: 'La IA no está disponible para este espacio de trabajo.',
+  activationBlocked: 'La IA aún no está activada en esta instalación.',
+  unavailableReason: 'La IA no está disponible hasta que el propietario del espacio termine la configuración y la verificación de la instalación.',
+  emptyTitle: 'Inicia una conversación', emptyBody: 'Haz una pregunta o describe el trabajo en el que quieres ayuda. Tu conversación es privada.',
+  assistant: 'Asistente', you: 'Tú',
+  signedOut: 'Has cerrado sesión.', denied: 'Espacio de trabajo no disponible',
+  invalid: 'Revisa el mensaje e inténtalo de nuevo.', runActive: 'Ya hay una respuesta en curso.',
+  modelChanged: 'El modelo del espacio cambió. Inicia una nueva conversación.', modeNotGranted: 'Este modo no está concedido.',
+  unableLoad: 'No se pudo cargar el asistente.', unableSend: 'No se pudo enviar el mensaje.', unableStop: 'No se pudo detener la ejecución.',
+  unableResume: 'No se pudo reanudar la ejecución.', reconnectNote: 'Se restauró el progreso guardado de la conversación. El texto transmitido no guardado puede no mostrarse.',
+  status_connecting: 'Conectando…', status_generating: 'Generando…', status_reconnecting: 'Reconectando…',
+  status_stopped: 'Detenido', status_failed: 'Fallido', status_outcome_unknown: 'Resultado desconocido', status_completed: 'Completado',
+  workspaceConversations: 'Conversaciones',
+})
+
+const ACTIVE_STATUSES = new Set(['connecting', 'generating', 'reconnecting'])
+
+function isActive(run: AssistantRun | undefined | null): boolean {
+  return Boolean(run && ACTIVE_STATUSES.has(run.status))
+}
+
+function newRequestID(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  return `req-${Date.now()}-${Math.floor(Math.random() * 1e6)}`
+}
+
+export type AssistantPanelProps = {
+  workspaceId: number
+  csrf: string | null
+  open: boolean
+  conversationId: string | null
+  draft: string
+  onConversationChange: (conversationId: string | null) => void
+  onDraftChange: (draft: string) => void
+  onClose: () => void
+}
+
+export function AssistantPanel({
+  workspaceId, csrf, open, conversationId, draft, onConversationChange, onDraftChange, onClose,
+}: AssistantPanelProps) {
+  const labels = useLabels(LABELS)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [context, setContext] = useState<AssistantContext | null>(null)
+  const [view, setView] = useState<AssistantConversationView | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'send' | 'stop' | 'resume' | null>(null)
+  const [streamReconnecting, setStreamReconnecting] = useState(false)
+  const loadContext = useServerFn(loadAssistantContext)
+  const loadConversation = useServerFn(loadAssistantConversation)
+  const sendMessage = useServerFn(sendAssistantMessage)
+  const stopRun = useServerFn(stopAssistantRun)
+  const resumeRun = useServerFn(resumeAssistantRun)
+  const refreshRef = useRef<() => Promise<void>>(async () => undefined)
+  const initialFocus = useRef(false)
+
+  useEffect(() => {
+    if (!open) {
+      initialFocus.current = false
+      return
+    }
+    if (!initialFocus.current) {
+      initialFocus.current = true
+      panelRef.current?.focus()
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const result = await loadContext({ data: { workspaceId } })
+        if (cancelled) return
+        if (result.status === 'signed-out') {
+          window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+          return
+        }
+        if (result.status !== 'ok') {
+          setLoadError(labels.denied)
+          return
+        }
+        setContext(result.context)
+        setLoadError(null)
+      } catch {
+        if (!cancelled) setLoadError(labels.unableLoad)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [open, workspaceId, loadContext, labels.denied, labels.unableLoad])
+
+  const refreshConversation = useCallback(async () => {
+    if (!conversationId) return
+    try {
+      const result = await loadConversation({ data: { workspaceId, conversationId } })
+      if (result.status === 'signed-out') {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+        return
+      }
+      if (result.status === 'ok') setView(result.view)
+    } catch {
+      // Preserve the last persisted view on transient refresh failure.
+    }
+  }, [conversationId, workspaceId, loadConversation])
+
+  refreshRef.current = refreshConversation
+
+  useEffect(() => {
+    if (!open) {
+      setView(null)
+      setError(null)
+      setStreamReconnecting(false)
+      return
+    }
+    if (!conversationId) {
+      setView(null)
+      return
+    }
+    let cancelled = false
+    void (async () => {
+      try {
+        const result = await loadConversation({ data: { workspaceId, conversationId } })
+        if (cancelled) return
+        if (result.status === 'signed-out') {
+          window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+          return
+        }
+        if (result.status !== 'ok') {
+          setError(labels.unableLoad)
+          return
+        }
+        setView(result.view)
+        setError(null)
+      } catch {
+        if (!cancelled) setError(labels.unableLoad)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [open, workspaceId, conversationId, loadConversation, labels.unableLoad])
+
+  const run = view?.run
+  const active = isActive(run)
+  const authorityPaused = run?.status === 'stopped' && (run.errorCode === 'authority_expired' || run.errorCode === 'ai_disabled')
+
+  useEffect(() => {
+    if (!open || !conversationId || !active) {
+      setStreamReconnecting(false)
+      return
+    }
+    const url = `/workspaces/${workspaceId}/assistant/stream?conversationId=${encodeURIComponent(conversationId)}`
+    const source = new EventSource(url)
+    let closedForAuthority = false
+    source.onopen = () => setStreamReconnecting(false)
+    source.addEventListener('snapshot', (event) => {
+      try {
+        const snapshot = JSON.parse((event as MessageEvent).data) as AssistantConversationView
+        setView(snapshot)
+        setStreamReconnecting(false)
+      } catch {
+        // Ignore a malformed frame; the next persisted snapshot recovers.
+      }
+    })
+    source.addEventListener('message.delta', (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as { text?: string }
+        if (!payload.text) return
+        setView((current) => {
+          if (!current) return current
+          const messages = current.messages.map((message) => ({ ...message }))
+          const last = messages[messages.length - 1]
+          if (last && last.role === 'assistant') last.content += payload.text!
+          return { ...current, messages }
+        })
+      } catch {
+        // Ignore malformed delta; persisted conversation state remains authoritative.
+      }
+    })
+    source.addEventListener('run.status', () => {
+      void refreshRef.current()
+    })
+    source.addEventListener('close', () => {
+      closedForAuthority = true
+      source.close()
+      setStreamReconnecting(false)
+      void refreshRef.current()
+    })
+    source.onerror = () => {
+      if (closedForAuthority) return
+      setStreamReconnecting(true)
+      void refreshRef.current()
+    }
+    return () => source.close()
+  }, [open, workspaceId, conversationId, active])
+
+  const activeStatus = streamReconnecting && active ? labels.reconnecting
+    : run ? labels[`status_${run.status}` as keyof typeof labels] ?? labels.idle : labels.idle
+
+  const problemText = useCallback((code: string | undefined) => {
+    switch (code) {
+      case 'assistant-invalid': return labels.invalid
+      case 'assistant-run-active': return labels.runActive
+      case 'assistant-activation-blocked': return labels.activationBlocked
+      case 'assistant-unavailable': return labels.unavailable
+      case 'assistant-model-changed': return labels.modelChanged
+      case 'assistant-mode-not-granted': return labels.modeNotGranted
+      default: return labels.unableSend
+    }
+  }, [labels])
+
+  const onSend = useCallback(async () => {
+    if (busy || !draft.trim() || !context?.canUse || !csrf) return
+    setBusy('send')
+    setError(null)
+    try {
+      const outcome = await sendMessage({
+        data: {
+          workspaceId, csrf, conversationId: conversationId ?? 'new',
+          content: draft, clientRequestId: newRequestID(),
+        },
+      })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+        return
+      }
+      if (!outcome.view) {
+        setError(problemText(outcome.problem?.code))
+        return
+      }
+      setView(outcome.view)
+      setStreamReconnecting(false)
+      onDraftChange('')
+      if (outcome.view.conversation.id !== conversationId) onConversationChange(outcome.view.conversation.id)
+    } catch {
+      setError(labels.unableSend)
+    } finally {
+      setBusy(null)
+    }
+  }, [busy, draft, context, csrf, sendMessage, workspaceId, conversationId, onDraftChange, onConversationChange, problemText, labels.unableSend])
+
+  const onStop = useCallback(async () => {
+    if (busy || !view?.run || !conversationId || !csrf) return
+    setBusy('stop')
+    setError(null)
+    try {
+      const outcome = await stopRun({
+        data: { workspaceId, conversationId, csrf, runId: view.run.id },
+      })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+        return
+      }
+      if (!outcome.view) {
+        setError(labels.unableStop)
+        return
+      }
+      setView(outcome.view)
+    } catch {
+      setError(labels.unableStop)
+    } finally {
+      setBusy(null)
+    }
+  }, [busy, view, conversationId, csrf, stopRun, workspaceId, labels.unableStop])
+
+  const onResume = useCallback(async () => {
+    if (busy || !view?.run || !conversationId || !csrf) return
+    setBusy('resume')
+    setError(null)
+    try {
+      const outcome = await resumeRun({
+        data: { workspaceId, conversationId, csrf, runId: view.run.id },
+      })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+        return
+      }
+      if (!outcome.view) {
+        setError(labels.unableResume)
+        return
+      }
+      setView(outcome.view)
+    } catch {
+      setError(labels.unableResume)
+    } finally {
+      setBusy(null)
+    }
+  }, [busy, view, conversationId, csrf, resumeRun, workspaceId, labels.unableResume])
+
+  const onNewConversation = useCallback(() => {
+    setView(null)
+    setError(null)
+    setStreamReconnecting(false)
+    onConversationChange(null)
+    onDraftChange('')
+    panelRef.current?.focus()
+  }, [onConversationChange, onDraftChange])
+
+  if (!open) return null
+
+  const canSend = Boolean(context?.canUse && draft.trim() && csrf && busy !== 'send' && !active)
+  const messages = view?.messages ?? []
+
+  return (
+    <aside
+      ref={panelRef}
+      id="assistant-panel"
+      role="region"
+      aria-label={labels.title}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          onClose()
+        }
+      }}
+      className={cn(
+        'fixed inset-0 z-50 flex flex-col bg-background text-foreground outline-none',
+        'lg:static lg:z-20 lg:max-h-dvh lg:w-96 lg:shrink-0 lg:self-start lg:border-l lg:border-border',
+      )}
+    >
+      <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+        <h2 className="mr-auto text-base font-semibold">{labels.title}</h2>
+        <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={onClose} aria-label={labels.closeAssistant}>
+          {labels.close}
+        </Button>
+      </header>
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-sm">
+        <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onNewConversation}>
+          {labels.newConversation}
+        </Button>
+        <Link
+          to="/workspaces/$workspaceId/conversations"
+          params={{ workspaceId: String(workspaceId) }}
+          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-11', focusRingClass)}
+        >
+          {labels.conversations}
+        </Link>
+        <span className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>{labels.mode}: {labels.modeRequireApproval}</span>
+          {context?.model ? <span>{labels.model}: {context.model}</span> : null}
+        </span>
+      </div>
+      <p role="status" aria-live="polite" aria-atomic="true" className="border-b border-border px-3 py-2 text-sm">
+        <span>{activeStatus}</span>
+      </p>
+      {loadError ? <Alert role="alert" variant="destructive" className="m-3"><span>{loadError}</span></Alert> : null}
+      {error ? <Alert role="alert" variant="destructive" className="m-3"><span>{error}</span></Alert> : null}
+      {context && !context.canUse ? (
+        <Alert role="status" className="m-3">
+          <span>{context.reason === 'activation_blocked' ? labels.activationBlocked : labels.unavailable} {labels.unavailableReason}</span>
+        </Alert>
+      ) : null}
+      {authorityPaused ? (
+        <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-3 text-sm">
+          <span>{labels.stoppedAuthority}</span>
+          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => void onResume()} disabled={busy !== null || !csrf}>
+            {labels.resume}
+          </Button>
+        </div>
+      ) : null}
+      <div className="flex-1 overflow-y-auto px-3 py-3" aria-label={labels.transcript}>
+        {messages.length === 0 ? (
+          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
+            <h3 className="text-base font-semibold">{labels.emptyTitle}</h3>
+            <p className="text-sm text-muted-foreground">{labels.emptyBody}</p>
+          </div>
+        ) : (
+          <ol className="flex list-none flex-col gap-3 p-0">
+            {messages.map((message) => (
+              <li key={message.id} className={message.role === 'user' ? 'rounded-md bg-muted p-3' : 'rounded-md border border-border bg-surface p-3'}>
+                <p className="mb-1 text-xs font-semibold text-muted-foreground">{message.role === 'user' ? labels.you : labels.assistant}</p>
+                <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
+                {message.role === 'assistant' && message.status !== 'complete' && message.content ? (
+                  <p className="mt-2 text-xs text-muted-foreground">{labels[`status_${message.status}` as keyof typeof labels] ?? ''}</p>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+      <form
+        className="flex flex-col gap-2 border-t border-border p-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void onSend()
+        }}
+      >
+        <label htmlFor="assistant-composer" className="text-sm font-medium">{labels.composer}</label>
+        <textarea
+          id="assistant-composer"
+          value={draft}
+          onChange={(event) => onDraftChange(event.target.value)}
+          placeholder={labels.composerPlaceholder}
+          rows={3}
+          disabled={!context?.canUse}
+          aria-describedby="assistant-stop-note"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              void onSend()
+            }
+          }}
+          className={cn(
+            'min-h-20 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none',
+            focusRingClass,
+          )}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" className="min-h-11" disabled={!canSend}>
+            {busy === 'send' ? labels.sending : labels.send}
+          </Button>
+          {active ? (
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => void onStop()} disabled={busy !== null}>
+              {busy === 'stop' ? labels.stopping : labels.stop}
+            </Button>
+          ) : null}
+        </div>
+        <p id="assistant-stop-note" className="text-xs text-muted-foreground">{labels.stopNote}</p>
+      </form>
+    </aside>
+  )
+}

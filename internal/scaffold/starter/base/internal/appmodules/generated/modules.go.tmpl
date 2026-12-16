@@ -102,6 +102,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithWebhooks(coreServices.Webhooks),
 		uiapi.WithWorkspaceEmail(coreServices.Mailer),
 {{if .AI}}		uiapi.WithAI(aiServices.Settings),
+		uiapi.WithAssistant(aiServices.Assistant, aiConfig.WorkerServiceCredential),
 {{end}}		uiapi.WithWorkspaceExport(coreServices.Portability),
 		uiapi.WithProvisioningPublicURL(baseServices.Config.PublicURL),
 		uiapi.WithCurrencySettings(coreServices.Currency),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useMatch, useMatchRoute, useNavigate } from '@tanstack/react-router'
+import { Link, useLocation, useMatch, useMatchRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useIsMutating } from '@tanstack/react-query'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { buttonVariants } from './ui/button'
@@ -7,7 +7,7 @@ import { cn } from '../lib/utils'
 import { createLabels, type Locale } from '../lib/locale'
 import { focusRingClass } from './ui/class-names'
 import { navDividerClass, navHeadingClass, navListClass, navSectionClass } from '../lib/table-classes'
-import { ArrowLeftRight, Bell, Briefcase, Calendar, ChevronRight, Folder, House, Languages, LogOut, Monitor, Settings, ShieldCheck, Tag, User, Users, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, Bell, Briefcase, Calendar, ChevronRight, Folder, House, Languages, LogOut, Monitor, Settings, ShieldCheck, Sparkles, Tag, User, Users, type LucideIcon } from 'lucide-react'
 import { AccountNav } from './AccountNav'
 import { CommandPalette } from './CommandPalette'
 import { HelpMenu } from './HelpMenu'
@@ -16,6 +16,7 @@ import { TopbarLanguageMenu, TopbarThemeMenu } from './TopbarControls'
 import { BrandMark } from './BrandMark'
 import { SettingsNav } from './SettingsNav'
 import { ShortcutsHelp } from './ShortcutsHelp'
+import { AssistantPanel } from './AssistantPanel'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 
 const LABELS = createLabels({
@@ -29,6 +30,7 @@ const LABELS = createLabels({
     scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
+    askAI: 'Ask AI',
   }, {
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
     accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
@@ -40,6 +42,7 @@ const LABELS = createLabels({
     scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
+    askAI: 'Preguntar a IA',
   })
 
 // Segment -> label key, derived from the en label keys (URL segments are
@@ -191,6 +194,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const pathname = useLocation({ select: (location) => location.pathname })
+  const searchStr = useRouterState({ select: (state) => state.location.searchStr })
   const wideContent = /^\/workspaces\/[^/]+\/(?:clients|engagements|files|catalog|transactions|scheduling)\/?$/.test(pathname)
   const matchRoute = useMatchRoute()
   const mutating = useIsMutating()
@@ -272,6 +276,30 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   // itself) is open, replacing the old `dialog[open]` check, which never
   // matched SDK Dialogs. `when` preserves the off-while-open short-circuit.
   // Delta: SDK preventDefaults '/' even when no search field exists.
+  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, { open: boolean; conversationId: string | null; draft: string }>>({})
+  const assistantToggleRef = useRef<HTMLButtonElement>(null)
+  const assistantWorkspaceKey = current ? String(current.id) : ''
+  const assistantState = assistantWorkspaceKey
+    ? assistantByWorkspace[assistantWorkspaceKey] ?? { open: false, conversationId: null, draft: '' }
+    : { open: false, conversationId: null, draft: '' }
+  const updateAssistant = useCallback((patch: Partial<{ open: boolean; conversationId: string | null; draft: string }>) => {
+    if (!assistantWorkspaceKey) return
+    setAssistantByWorkspace((previous) => {
+      const existing = previous[assistantWorkspaceKey] ?? { open: false, conversationId: null, draft: '' }
+      return { ...previous, [assistantWorkspaceKey]: { ...existing, ...patch } }
+    })
+  }, [assistantWorkspaceKey])
+  const closeAssistant = useCallback(() => {
+    updateAssistant({ open: false })
+    assistantToggleRef.current?.focus()
+  }, [updateAssistant])
+  useEffect(() => {
+    if (!assistantWorkspaceKey) return
+    const params = new URLSearchParams(searchStr)
+    const conversation = params.get('assistantConversation')
+    if (!conversation) return
+    updateAssistant({ open: true, conversationId: conversation })
+  }, [assistantWorkspaceKey, searchStr, updateAssistant])
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   useShortcut('?', () => setShortcutsOpen(true), { when: () => !shortcutsOpen })
   useShortcut('/', () => {
@@ -366,6 +394,23 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
               <span className="sr-only">{labels.busy}</span>
             </span>
           ) : null}
+          {current && features.has('ai') ? (
+            <button
+              ref={assistantToggleRef}
+              type="button"
+              className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11' })}
+              aria-expanded={assistantState.open}
+              aria-controls="assistant-panel"
+              aria-label={labels.askAI}
+              onClick={() => {
+                if (assistantState.open) closeAssistant()
+                else updateAssistant({ open: true })
+              }}
+            >
+              <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
+              <span className="hidden sm:inline">{labels.askAI}</span>
+            </button>
+          ) : null}
           <TopbarThemeMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
           <TopbarLanguageMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
           <CommandPalette destinations={[...workspaceLinks, ...accountLinks]} locale={locale} />
@@ -448,6 +493,18 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             {children}
           </main>
         </div>
+        {current && features.has('ai') ? (
+          <AssistantPanel
+            workspaceId={Number(current.id)}
+            csrf={csrf}
+            open={assistantState.open}
+            conversationId={assistantState.conversationId}
+            draft={assistantState.draft}
+            onConversationChange={(conversationId) => updateAssistant({ conversationId })}
+            onDraftChange={(draft) => updateAssistant({ draft })}
+            onClose={closeAssistant}
+          />
+        ) : null}
       </div>
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} locale={locale} />
     </div>

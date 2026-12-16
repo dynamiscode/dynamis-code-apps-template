@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useMatch } from '@tanstack/react-router'
 import { buttonVariants } from './ui/button'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
+import { AssistantPanel } from './AssistantPanel'
 
 type Locale = 'en' | 'es'
 
@@ -16,6 +17,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
+    askAI: 'Ask AI',
   },
   es: {
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
@@ -27,6 +29,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
+    askAI: 'Preguntar a IA',
   },
 }
 
@@ -176,6 +179,26 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const can = (permission: string) => permissions.has(permission)
   const features = new Set(current?.features ?? [])
   const displayName = shell.user.displayName.trim() || shell.user.email
+  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, { open: boolean; conversationId: string | null; draft: string }>>({})
+  const assistantToggleRef = useRef<HTMLButtonElement>(null)
+  const assistantKey = current ? String(current.id) : ''
+  const assistantState = assistantKey ? assistantByWorkspace[assistantKey] ?? { open: false, conversationId: null, draft: '' } : { open: false, conversationId: null, draft: '' }
+  const updateAssistant = useCallback((patch: Partial<{ open: boolean; conversationId: string | null; draft: string }>) => {
+    if (!assistantKey) return
+    setAssistantByWorkspace((previous) => {
+      const existing = previous[assistantKey] ?? { open: false, conversationId: null, draft: '' }
+      return { ...previous, [assistantKey]: { ...existing, ...patch } }
+    })
+  }, [assistantKey])
+  const closeAssistant = useCallback(() => {
+    updateAssistant({ open: false })
+    assistantToggleRef.current?.focus()
+  }, [updateAssistant])
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const conversation = new URLSearchParams(window.location.search).get('assistantConversation')
+    if (conversation) updateAssistant({ open: true, conversationId: conversation })
+  }, [updateAssistant])
 
   const workspaceLinks = current
     ? [
@@ -251,6 +274,22 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           ) : null}
         </div>
         <div className="flex items-center justify-end">
+          {current && features.has('ai') ? (
+            <button
+              ref={assistantToggleRef}
+              type="button"
+              className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+              aria-expanded={assistantState.open}
+              aria-controls="assistant-panel"
+              aria-label={labels.askAI}
+              onClick={() => {
+                if (assistantState.open) closeAssistant()
+                else updateAssistant({ open: true })
+              }}
+            >
+              {labels.askAI}
+            </button>
+          ) : null}
           <Menu
             alignEnd
             buttonLabel={
@@ -324,6 +363,19 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             {children}
           </main>
         </div>
+        {current && features.has('ai') ? (
+          <AssistantPanel
+            workspaceId={Number(current.id)}
+            csrf={csrf}
+            locale={locale}
+            open={assistantState.open}
+            conversationId={assistantState.conversationId}
+            draft={assistantState.draft}
+            onConversationChange={(conversationId) => updateAssistant({ conversationId })}
+            onDraftChange={(draft) => updateAssistant({ draft })}
+            onClose={closeAssistant}
+          />
+        ) : null}
       </div>
     </div>
   )

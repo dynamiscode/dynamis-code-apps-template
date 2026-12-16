@@ -1,0 +1,297 @@
+package uiapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/assistant"
+	"example.com/dynamis-code/apps-template/internal/identity"
+)
+
+type fakeAssistant struct {
+	contextView      assistant.Context
+	conversations    []assistant.ConversationSummary
+	view             assistant.ConversationView
+	events           []assistant.RunEvent
+	sendInput        assistant.SendInput
+	sendConversation int64
+	stopCalled       bool
+	resumeCalled     bool
+	verifyReq        assistant.DelegationRequest
+	renewal          assistant.Renewal
+	workerContext    assistant.WorkerRunContext
+	providerConfig   assistant.WorkerProviderConfig
+	appendText       string
+	completeText     string
+	failCode         string
+	failAmbiguous    bool
+	opResult         assistant.OperationResult
+	err              error
+}
+
+func (f *fakeAssistant) Context(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID) (assistant.Context, error) {
+	return f.contextView, f.err
+}
+func (f *fakeAssistant) ListConversations(_ context.Context, _ identity.Principal, _ identity.WorkspaceID) ([]assistant.ConversationSummary, error) {
+	return f.conversations, f.err
+}
+func (f *fakeAssistant) CreateConversation(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, _ assistant.CreateConversationInput) (assistant.ConversationSummary, error) {
+	return assistant.ConversationSummary{ID: "conv"}, f.err
+}
+func (f *fakeAssistant) GetConversation(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, _ int64) (assistant.ConversationView, error) {
+	return f.view, f.err
+}
+func (f *fakeAssistant) SendMessage(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, conversationID int64, input assistant.SendInput, _ identity.AuditContext) (assistant.ConversationView, error) {
+	f.sendConversation = conversationID
+	f.sendInput = input
+	return f.view, f.err
+}
+func (f *fakeAssistant) StopRun(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, _, _ int64, _ identity.AuditContext) (assistant.ConversationView, error) {
+	f.stopCalled = true
+	return f.view, f.err
+}
+func (f *fakeAssistant) ResumeRun(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, _, _ int64, _ identity.AuditContext) (assistant.ConversationView, error) {
+	f.resumeCalled = true
+	return f.view, f.err
+}
+func (f *fakeAssistant) EventsAfter(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, _, after int64) ([]assistant.RunEvent, error) {
+	var result []assistant.RunEvent
+	for _, event := range f.events {
+		if event.ID > after {
+			result = append(result, event)
+		}
+	}
+	return result, f.err
+}
+func (f *fakeAssistant) VerifyDelegation(_ context.Context, req assistant.DelegationRequest) (assistant.Delegation, error) {
+	f.verifyReq = req
+	return assistant.Delegation{}, f.err
+}
+func (f *fakeAssistant) RenewDelegation(_ context.Context, _ assistant.DelegationRequest) (assistant.Renewal, error) {
+	return f.renewal, f.err
+}
+func (f *fakeAssistant) WorkerRunContext(_ context.Context, req assistant.DelegationRequest) (assistant.WorkerRunContext, error) {
+	f.verifyReq = req
+	return f.workerContext, f.err
+}
+func (f *fakeAssistant) WorkerProviderConfig(_ context.Context, req assistant.DelegationRequest) (assistant.WorkerProviderConfig, error) {
+	f.verifyReq = req
+	return f.providerConfig, f.err
+}
+func (f *fakeAssistant) WorkerAppendText(_ context.Context, req assistant.DelegationRequest, text string) error {
+	f.verifyReq = req
+	f.appendText = text
+	return f.err
+}
+func (f *fakeAssistant) WorkerComplete(_ context.Context, req assistant.DelegationRequest, text string) error {
+	f.verifyReq = req
+	f.completeText = text
+	return f.err
+}
+func (f *fakeAssistant) WorkerFail(_ context.Context, req assistant.DelegationRequest, code string, ambiguous bool) error {
+	f.verifyReq = req
+	f.failCode = code
+	f.failAmbiguous = ambiguous
+	return f.err
+}
+func (f *fakeAssistant) WorkerRecordOperation(_ context.Context, req assistant.DelegationRequest, _ assistant.OperationInput, _ string, _ bool) (assistant.OperationResult, error) {
+	f.verifyReq = req
+	return f.opResult, f.err
+}
+
+type assistantHTTPFixture struct {
+	handler     http.Handler
+	fake        *fakeAssistant
+	workspaceID identity.WorkspaceID
+	convID      string
+	secret      string
+	csrf        string
+}
+
+func newAssistantHTTPFixture(t *testing.T, withAssistant bool) assistantHTTPFixture {
+	t.Helper()
+	service, db := testIdentity(t)
+	ctx := context.Background()
+	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := service.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = db
+	convID := assistant.ConversationIDString(1)
+	runID := assistant.RunIDString(1)
+	fake := &fakeAssistant{
+		contextView: assistant.Context{Available: true, CanUse: true, Provider: "openai", Model: "gpt-approved", Mode: "require_approval", ActivationGateOpen: true},
+		view: assistant.ConversationView{
+			Conversation: assistant.ConversationSummary{ID: convID, Title: "Test", Mode: "require_approval", Model: "gpt-approved"},
+			Messages:     []assistant.Message{{ID: "m1", Role: "user", Content: "Hi", Status: "complete"}},
+			Run:          &assistant.Run{ID: runID, Status: assistant.RunStatusConnecting},
+			LastEventID:  5, StopDoesNotUndo: true,
+		},
+		renewal:        assistant.Renewal{ExpiresAt: time.Now().UTC().Add(10 * time.Minute)},
+		workerContext:  assistant.WorkerRunContext{WorkspaceID: int64(owner.WorkspaceID), Model: "gpt-approved", Mode: "require_approval"},
+		providerConfig: assistant.WorkerProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "sk-worker-only-secret", MaxOutputTokens: 128},
+		events:         []assistant.RunEvent{{ID: 6, Type: "message.delta", Payload: json.RawMessage(`{"text":"Hello"}`)}},
+	}
+	var opts []Option
+	if withAssistant {
+		opts = append(opts, WithAssistant(fake, "worker-secret"))
+	}
+	return assistantHTTPFixture{
+		handler: New(service, "service-secret", "https://app.example", opts...),
+		fake:    fake, workspaceID: owner.WorkspaceID, convID: convID, secret: session.Secret, csrf: session.CSRFSecret,
+	}
+}
+
+func (f assistantHTTPFixture) request(method, target, bearer, sessionSecret, csrf, delegation, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, prefix+target, strings.NewReader(body))
+	request.Header.Set("Authorization", "Bearer "+bearer)
+	if method != http.MethodGet {
+		request.Header.Set("Origin", "https://app.example")
+	}
+	if csrf != "" {
+		request.Header.Set("X-CSRF-Token", csrf)
+	}
+	if delegation != "" {
+		request.Header.Set("X-Assistant-Delegation", delegation)
+	}
+	if sessionSecret != "" {
+		request.AddCookie(&http.Cookie{Name: "session", Value: sessionSecret})
+	}
+	response := httptest.NewRecorder()
+	f.handler.ServeHTTP(response, request)
+	return response
+}
+
+func TestAssistantEndpointsRequireSessionCSRFAndExposeNoSecrets(t *testing.T) {
+	f := newAssistantHTTPFixture(t, true)
+	base := fmt.Sprintf("/workspaces/%d/assistant", f.workspaceID)
+	if resp := f.request(http.MethodGet, base, "service-secret", f.secret, "", "", ""); resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"canUse":true`) {
+		t.Fatalf("context = %d: %s", resp.Code, resp.Body.String())
+	}
+	if resp := f.request(http.MethodGet, base, "wrong", f.secret, "", "", ""); resp.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong service credential = %d", resp.Code)
+	}
+	if resp := f.request(http.MethodGet, base, "service-secret", "", "", "", ""); resp.Code != http.StatusUnauthorized {
+		t.Fatalf("signed out = %d", resp.Code)
+	}
+	sendBody := `{"content":"Hello","clientRequestId":"req-1"}`
+	if resp := f.request(http.MethodPost, base+"/conversations/"+f.convID+"/messages", "service-secret", f.secret, "", "", sendBody); resp.Code != http.StatusForbidden {
+		t.Fatalf("send without CSRF = %d", resp.Code)
+	}
+	response := f.request(http.MethodPost, base+"/conversations/"+f.convID+"/messages", "service-secret", f.secret, f.csrf, "", sendBody)
+	if response.Code != http.StatusOK {
+		t.Fatalf("send = %d: %s", response.Code, response.Body.String())
+	}
+	if f.fake.sendInput.Content != "Hello" || f.fake.sendInput.ClientRequestID != "req-1" {
+		t.Fatalf("send input = %+v", f.fake.sendInput)
+	}
+	if resp := f.request(http.MethodPost, base+"/conversations/"+f.convID+"/messages", "service-secret", f.secret, f.csrf, "", `{"content":"Hi","userId":99}`); resp.Code != http.StatusBadRequest || !strings.Contains(resp.Body.String(), "actor-identity-rejected") {
+		t.Fatalf("supplied actor ID = %d: %s", resp.Code, resp.Body.String())
+	}
+	if resp := f.request(http.MethodPost, base+"/conversations/"+f.convID+"/stop", "service-secret", f.secret, f.csrf, "", `{"runId":"`+f.fake.view.Run.ID+`"}`); resp.Code != http.StatusOK || !f.fake.stopCalled {
+		t.Fatalf("stop = %d: %s", resp.Code, resp.Body.String())
+	}
+	if resp := f.request(http.MethodPost, base+"/conversations/"+f.convID+"/resume", "service-secret", f.secret, f.csrf, "", `{"runId":"`+f.fake.view.Run.ID+`"}`); resp.Code != http.StatusOK || !f.fake.resumeCalled {
+		t.Fatalf("resume = %d: %s", resp.Code, resp.Body.String())
+	}
+	response = f.request(http.MethodGet, base+"/conversations/"+f.convID, "service-secret", f.secret, "", "", "")
+	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "sk-worker") {
+		t.Fatalf("conversation = %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestAssistantStreamSendsPersistedSnapshotAndEventsWithoutBuffering(t *testing.T) {
+	f := newAssistantHTTPFixture(t, true)
+	server := httptest.NewServer(f.handler)
+	defer server.Close()
+	target := server.URL + prefix + fmt.Sprintf("/workspaces/%d/assistant/conversations/%s/stream", f.workspaceID, f.convID)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer service-secret")
+	request.AddCookie(&http.Cookie{Name: "session", Value: f.secret})
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK || !strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") || response.Header.Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("stream headers = %d %v", response.StatusCode, response.Header)
+	}
+	body := make([]byte, 4096)
+	var collected strings.Builder
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		read, err := response.Body.Read(body)
+		if read > 0 {
+			collected.Write(body[:read])
+			if strings.Contains(collected.String(), "event: message.delta") {
+				break
+			}
+		}
+		if err != nil && err != io.EOF {
+			break
+		}
+	}
+	text := collected.String()
+	if !strings.Contains(text, "event: snapshot") || !strings.Contains(text, `"id":"`+f.convID+`"`) || !strings.Contains(text, "event: message.delta") {
+		t.Fatalf("stream body = %q", text)
+	}
+	cancel()
+}
+
+func TestAssistantWorkerEndpointsRequireWorkerCredentialAndRejectActorIDs(t *testing.T) {
+	f := newAssistantHTTPFixture(t, true)
+	body := `{"workspaceId":1,"conversationId":2,"runId":3}`
+	// Browser private UI service credential cannot call worker operations.
+	if resp := f.request(http.MethodPost, "/worker/runs/3/context", "service-secret", "", "", "delegation", body); resp.Code != http.StatusUnauthorized {
+		t.Fatalf("main credential worker call = %d", resp.Code)
+	}
+	if resp := f.request(http.MethodPost, "/worker/runs/3/context", "worker-secret", "", "", "delegation", `{"workspaceId":1,"conversationId":2,"runId":3,"userId":99}`); resp.Code != http.StatusForbidden || !strings.Contains(resp.Body.String(), "actor-identity-rejected") {
+		t.Fatalf("worker supplied actor = %d: %s", resp.Code, resp.Body.String())
+	}
+	if resp := f.request(http.MethodPost, "/worker/runs/3/context", "worker-secret", "", "", "delegation", body); resp.Code != http.StatusOK {
+		t.Fatalf("worker context = %d: %s", resp.Code, resp.Body.String())
+	}
+	if f.fake.verifyReq.Secret != "delegation" || f.fake.verifyReq.WorkspaceID != 1 || f.fake.verifyReq.ConversationID != 2 || f.fake.verifyReq.RunID != 3 {
+		t.Fatalf("delegation request = %+v", f.fake.verifyReq)
+	}
+	if resp := f.request(http.MethodPost, "/worker/runs/3/provider-config", "worker-secret", "", "", "delegation", body); resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), "apiKey") {
+		t.Fatalf("worker provider config = %d: %s", resp.Code, resp.Body.String())
+	}
+	if resp := f.request(http.MethodPost, "/worker/runs/3/events", "worker-secret", "", "", "delegation", `{"workspaceId":1,"conversationId":2,"runId":3,"text":"Hi"}`); resp.Code != http.StatusNoContent || f.fake.appendText != "Hi" {
+		t.Fatalf("worker append = %d: %s", resp.Code, resp.Body.String())
+	}
+	if resp := f.request(http.MethodPost, "/worker/runs/3/fail", "worker-secret", "", "", "delegation", `{"workspaceId":1,"conversationId":2,"runId":3,"code":"provider_outcome_unknown","ambiguous":true}`); resp.Code != http.StatusNoContent || !f.fake.failAmbiguous || f.fake.failCode != "provider_outcome_unknown" {
+		t.Fatalf("worker fail = %d: %s", resp.Code, resp.Body.String())
+	}
+	if resp := f.request(http.MethodPost, "/worker/runs/3/operations", "worker-secret", "", "", "delegation", `{"workspaceId":1,"conversationId":2,"runId":3,"operationId":"op-1","operation":"thing.create","arguments":{"a":1},"outcome":"done"}`); resp.Code != http.StatusOK {
+		t.Fatalf("worker operation = %d: %s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestAssistantRoutesAbsentWithoutComposition(t *testing.T) {
+	f := newAssistantHTTPFixture(t, false)
+	response := f.request(http.MethodGet, fmt.Sprintf("/workspaces/%d/assistant", f.workspaceID), "service-secret", f.secret, "", "", "")
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("absent assistant route = %d", response.Code)
+	}
+	_ = url.Values{}
+}

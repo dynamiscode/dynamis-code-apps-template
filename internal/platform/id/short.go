@@ -51,6 +51,9 @@ const (
 	TypeEngagement           TypeCode = "engagement"
 )
 
+const TypeAIConversation TypeCode = "ai_conversation"
+const TypeAIMessage TypeCode = "ai_message"
+const TypeAIRun TypeCode = "ai_run"
 const TypeManagedWorkspaceInvitation TypeCode = "managed_workspace_invitation"
 const TypeManagedGrantProposal TypeCode = "managed_grant_proposal"
 const TypeManagementPreset TypeCode = "management_preset"
@@ -63,6 +66,7 @@ func TypeCodes() []TypeCode {
 		TypePublicLink, TypeSCIMToken, TypeOAuthClient, TypeOAuthGrant, TypeItemEvent,
 		TypeNotification, TypeMFAPasskey, TypeAuditEvent, TypeUser,
 		TypeClient, TypeClientField, TypeClientFieldOption, TypeClientEvent, TypeClientTimelineEntry, TypeEngagementStage, TypeEngagement,
+		TypeAIConversation, TypeAIMessage, TypeAIRun,
 	}
 }
 

@@ -51,6 +51,8 @@ type Handler struct {
 	webhooks                webhookService
 	workspaceEmail          workspaceEmailService
 	ai                      aiSettingsService
+	assistant               assistantService
+	workerSecret            string
 	reminderAuthority       reminderAuthorityService
 	provisioningPublicURL   string
 	workspaceExport         workspaceExportService
@@ -338,6 +340,23 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/enable", h.enableWorkspaceAISettings)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/disable", h.disableWorkspaceAISettings)
 	}
+	if h.assistant != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant", h.assistantContext)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations", h.assistantConversations)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations", h.createAssistantConversation)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}", h.assistantConversation)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages", h.sendAssistantMessage)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stop", h.stopAssistantRun)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/resume", h.resumeAssistantRun)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stream", h.streamAssistantConversation)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/context", h.workerRunContext)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/provider-config", h.workerProviderConfig)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/renew", h.workerRenew)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/events", h.workerAppendText)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/complete", h.workerComplete)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/fail", h.workerFail)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/operations", h.workerOperation)
+	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/invitations", h.workspaceInvitations)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/create", h.createWorkspaceInvitation)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/check", h.checkWorkspaceInvitation)
@@ -544,14 +563,22 @@ func (h *Handler) middleware(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Request-ID", requestID)
 		w.Header().Set("Cache-Control", "private, no-store")
-		if h.secret == "" || !bearerMatches(r.Header.Get("Authorization"), h.secret) {
-			writeProblem(w, http.StatusUnauthorized, "service-authentication-required", "The service credential is invalid.", requestID)
-			return
-		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
-			if h.origin == "" || r.Header.Get("Origin") != h.origin {
-				writeProblem(w, http.StatusForbidden, "origin-forbidden", "The request origin is not allowed.", requestID)
+		workerRoute := strings.HasPrefix(r.URL.Path, prefix+"/worker/")
+		if workerRoute {
+			if h.workerSecret == "" || !bearerMatches(r.Header.Get("Authorization"), h.workerSecret) {
+				writeProblem(w, http.StatusUnauthorized, "worker-authentication-required", "The worker service credential is invalid.", requestID)
 				return
+			}
+		} else {
+			if h.secret == "" || !bearerMatches(r.Header.Get("Authorization"), h.secret) {
+				writeProblem(w, http.StatusUnauthorized, "service-authentication-required", "The service credential is invalid.", requestID)
+				return
+			}
+			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+				if h.origin == "" || r.Header.Get("Origin") != h.origin {
+					writeProblem(w, http.StatusForbidden, "origin-forbidden", "The request origin is not allowed.", requestID)
+					return
+				}
 			}
 		}
 		next.ServeHTTP(w, contextWithRequestID(r, requestID))

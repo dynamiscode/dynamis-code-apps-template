@@ -1,0 +1,649 @@
+package uiapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"{{.Module}}/internal/assistant"
+	"{{.Module}}/internal/identity"
+)
+
+// assistantService is the app-database authority for durable assistant
+// conversations and delegated worker operations. It is only reachable through
+// the private UI API boundary.
+type assistantService interface {
+	Context(context.Context, identity.Principal, identity.Session, identity.WorkspaceID) (assistant.Context, error)
+	ListConversations(context.Context, identity.Principal, identity.WorkspaceID) ([]assistant.ConversationSummary, error)
+	CreateConversation(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, assistant.CreateConversationInput) (assistant.ConversationSummary, error)
+	GetConversation(context.Context, identity.Principal, identity.WorkspaceID, int64) (assistant.ConversationView, error)
+	SendMessage(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, int64, assistant.SendInput, identity.AuditContext) (assistant.ConversationView, error)
+	StopRun(context.Context, identity.Principal, identity.WorkspaceID, int64, int64, identity.AuditContext) (assistant.ConversationView, error)
+	ResumeRun(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, int64, int64, identity.AuditContext) (assistant.ConversationView, error)
+	EventsAfter(context.Context, identity.Principal, identity.WorkspaceID, int64, int64) ([]assistant.RunEvent, error)
+	VerifyDelegation(context.Context, assistant.DelegationRequest) (assistant.Delegation, error)
+	RenewDelegation(context.Context, assistant.DelegationRequest) (assistant.Renewal, error)
+	WorkerRunContext(context.Context, assistant.DelegationRequest) (assistant.WorkerRunContext, error)
+	WorkerProviderConfig(context.Context, assistant.DelegationRequest) (assistant.WorkerProviderConfig, error)
+	WorkerAppendText(context.Context, assistant.DelegationRequest, string) error
+	WorkerComplete(context.Context, assistant.DelegationRequest, string) error
+	WorkerFail(context.Context, assistant.DelegationRequest, string, bool) error
+	WorkerRecordOperation(context.Context, assistant.DelegationRequest, assistant.OperationInput, string, bool) (assistant.OperationResult, error)
+}
+
+// WithAssistant enables the durable assistant conversation operations and the
+// private worker delegation endpoints. Without it routes stay unavailable (404).
+func WithAssistant(service assistantService, workerSecret string) Option {
+	return func(h *Handler) {
+		h.assistant = service
+		h.workerSecret = strings.TrimSpace(workerSecret)
+	}
+}
+
+func (h *Handler) authorizeAssistantSession(w http.ResponseWriter, r *http.Request, session identity.Session, workspaceID identity.WorkspaceID) (identity.Principal, bool) {
+	principal, err := h.identity.Authorize(r.Context(), session.UserID, workspaceID, identity.WorkspaceRead)
+	if err != nil {
+		writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
+		return identity.Principal{}, false
+	}
+	principal.AuthMethod = session.AuthMethod
+	principal.AuthLevel = session.AuthLevel
+	return principal, true
+}
+
+func parseAssistantConversationID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	raw := strings.TrimSpace(r.PathValue("conversationId"))
+	if raw == "" {
+		writeProblem(w, http.StatusBadRequest, "invalid-conversation", "The conversation is invalid.", requestID(r))
+		return 0, false
+	}
+	key, err := assistant.ParseConversationID(raw)
+	if err != nil {
+		if parsed, parseErr := strconv.ParseInt(raw, 10, 64); parseErr == nil && parsed > 0 {
+			return parsed, true
+		}
+		writeProblem(w, http.StatusNotFound, "not-found", "The conversation was not found.", requestID(r))
+		return 0, false
+	}
+	return key, true
+}
+
+func parseAssistantRunID(raw string) (int64, error) {
+	if parsed, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64); err == nil && parsed > 0 {
+		return parsed, nil
+	}
+	return assistant.ParseRunID(raw)
+}
+
+func (h *Handler) assistantContext(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	view, err := h.assistant.Context(r.Context(), principal, session, workspaceID)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) assistantConversations(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	conversations, err := h.assistant.ListConversations(r.Context(), principal, workspaceID)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversations": conversations})
+}
+
+func (h *Handler) createAssistantConversation(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input assistant.CreateConversationInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	conversation, err := h.assistant.CreateConversation(r.Context(), principal, session, workspaceID, input)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, conversation)
+}
+
+func (h *Handler) assistantConversation(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	conversationID, ok := parseAssistantConversationID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	view, err := h.assistant.GetConversation(r.Context(), principal, workspaceID, conversationID)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+type assistantSendRequest struct {
+	Content         string `json:"content"`
+	ClientRequestID string `json:"clientRequestId"`
+	UserID          *int64 `json:"userId"`
+	ActorUserID     *int64 `json:"actorUserId"`
+	ActorID         *int64 `json:"actorId"`
+}
+
+func (h *Handler) sendAssistantMessage(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input assistantSendRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	if input.UserID != nil || input.ActorUserID != nil || input.ActorID != nil {
+		writeProblem(w, http.StatusBadRequest, "actor-identity-rejected", "The request cannot supply a user identity.", requestID(r))
+		return
+	}
+	conversationID := int64(0)
+	if raw := strings.TrimSpace(r.PathValue("conversationId")); raw != "" && raw != "new" {
+		parsed, err := assistant.ParseConversationID(raw)
+		if err != nil {
+			if numeric, parseErr := strconv.ParseInt(raw, 10, 64); parseErr == nil && numeric > 0 {
+				parsed = numeric
+			} else {
+				writeProblem(w, http.StatusNotFound, "not-found", "The conversation was not found.", requestID(r))
+				return
+			}
+		}
+		conversationID = parsed
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	view, err := h.assistant.SendMessage(r.Context(), principal, session, workspaceID, conversationID, assistant.SendInput{
+		Content: input.Content, ClientRequestID: input.ClientRequestID,
+	}, audit)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+type assistantRunActionRequest struct {
+	RunID string `json:"runId"`
+}
+
+func (h *Handler) stopAssistantRun(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	conversationID, ok := parseAssistantConversationID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input assistantRunActionRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	runID, err := parseAssistantRunID(input.RunID)
+	if err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-run", "The run is invalid.", requestID(r))
+		return
+	}
+	view, err := h.assistant.StopRun(r.Context(), principal, workspaceID, conversationID, runID, identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr})
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) resumeAssistantRun(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	conversationID, ok := parseAssistantConversationID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input assistantRunActionRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	runID, err := parseAssistantRunID(input.RunID)
+	if err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-run", "The run is invalid.", requestID(r))
+		return
+	}
+	view, err := h.assistant.ResumeRun(r.Context(), principal, session, workspaceID, conversationID, runID, identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr})
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+// streamAssistantConversation sends an initial persisted snapshot and then
+// persisted run events with SSE flushing. Reconnect reads the same snapshot
+// without starting or replaying a run; each poll rechecks current authority.
+func (h *Handler) streamAssistantConversation(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	conversationID, ok := parseAssistantConversationID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	view, err := h.assistant.GetConversation(r.Context(), principal, workspaceID, conversationID)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	// The snapshot already contains the authoritative persisted state. Start
+	// new events after it so a reconnect never replays old deltas on top of the
+	// restored transcript.
+	cursor := view.LastEventID
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeProblem(w, http.StatusInternalServerError, "stream-failed", "Streaming is not available.", requestID(r))
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	snapshot, _ := json.Marshal(view)
+	_, _ = fmt.Fprintf(w, "id: %d\nevent: snapshot\ndata: %s\n\n", view.LastEventID, snapshot)
+	flusher.Flush()
+	poll := time.NewTicker(300 * time.Millisecond)
+	heartbeat := time.NewTicker(10 * time.Second)
+	lifetime := time.NewTimer(15 * time.Minute)
+	defer poll.Stop()
+	defer heartbeat.Stop()
+	defer lifetime.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-lifetime.C:
+			_, _ = fmt.Fprint(w, "event: close\ndata: {\"reason\":\"lifetime\"}\n\n")
+			flusher.Flush()
+			return
+		case <-heartbeat.C:
+			_, _ = fmt.Fprint(w, ": heartbeat\n\n")
+			flusher.Flush()
+		case <-poll.C:
+			current, err := h.identity.AuthenticateSession(r.Context(), sessionSecretValue(r))
+			if err != nil || current.ID != session.ID {
+				_, _ = fmt.Fprint(w, "event: close\ndata: {\"reason\":\"session\"}\n\n")
+				flusher.Flush()
+				return
+			}
+			events, err := h.assistant.EventsAfter(r.Context(), principal, workspaceID, conversationID, cursor)
+			if err != nil {
+				_, _ = fmt.Fprint(w, "event: close\ndata: {\"reason\":\"authority\"}\n\n")
+				flusher.Flush()
+				return
+			}
+			for _, event := range events {
+				payload := event.Payload
+				if len(payload) == 0 {
+					payload = json.RawMessage(`{}`)
+				}
+				_, _ = fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", event.ID, event.Type, payload)
+				cursor = event.ID
+			}
+			if len(events) > 0 {
+				flusher.Flush()
+			}
+		}
+	}
+}
+
+func sessionSecretValue(r *http.Request) string {
+	if cookie, err := r.Cookie("session"); err == nil {
+		return cookie.Value
+	}
+	return ""
+}
+
+type workerRunRequest struct {
+	WorkspaceID    int64  `json:"workspaceId"`
+	ConversationID int64  `json:"conversationId"`
+	RunID          int64  `json:"runId"`
+	UserID         *int64 `json:"userId"`
+	ActorUserID    *int64 `json:"actorUserId"`
+	ActorID        *int64 `json:"actorId"`
+}
+
+func (h *Handler) decodeWorkerRequest(w http.ResponseWriter, r *http.Request, dest any) (assistant.DelegationRequest, bool) {
+	if h.workerSecret == "" {
+		writeProblem(w, http.StatusUnauthorized, "worker-authentication-required", "The worker service credential is invalid.", requestID(r))
+		return assistant.DelegationRequest{}, false
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128*1024)).Decode(dest); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return assistant.DelegationRequest{}, false
+	}
+	body, _ := json.Marshal(dest)
+	var probe struct {
+		WorkspaceID    int64  `json:"workspaceId"`
+		ConversationID int64  `json:"conversationId"`
+		RunID          int64  `json:"runId"`
+		UserID         *int64 `json:"userId"`
+		ActorUserID    *int64 `json:"actorUserId"`
+		ActorID        *int64 `json:"actorId"`
+	}
+	_ = json.Unmarshal(body, &probe)
+	if probe.UserID != nil || probe.ActorUserID != nil || probe.ActorID != nil {
+		writeProblem(w, http.StatusForbidden, "actor-identity-rejected", "Worker requests cannot supply a user identity.", requestID(r))
+		return assistant.DelegationRequest{}, false
+	}
+	pathRunID, err := parseAssistantRunID(r.PathValue("runId"))
+	if err != nil || (probe.RunID != 0 && probe.RunID != pathRunID) || probe.WorkspaceID <= 0 || probe.ConversationID <= 0 {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The run reference is invalid.", requestID(r))
+		return assistant.DelegationRequest{}, false
+	}
+	return assistant.DelegationRequest{
+		Secret:         r.Header.Get("X-Assistant-Delegation"),
+		WorkspaceID:    identity.WorkspaceID(probe.WorkspaceID),
+		ConversationID: probe.ConversationID,
+		RunID:          pathRunID,
+	}, true
+}
+
+func (h *Handler) workerRunContext(w http.ResponseWriter, r *http.Request) {
+	var input workerRunRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	req.Operation = assistant.OperationRunContext
+	result, err := h.assistant.WorkerRunContext(r.Context(), req)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (h *Handler) workerProviderConfig(w http.ResponseWriter, r *http.Request) {
+	var input workerRunRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	req.Operation = assistant.OperationProviderCredential
+	result, err := h.assistant.WorkerProviderConfig(r.Context(), req)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (h *Handler) workerRenew(w http.ResponseWriter, r *http.Request) {
+	var input workerRunRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	req.Operation = assistant.OperationRunRenew
+	result, err := h.assistant.RenewDelegation(r.Context(), req)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+type workerTextRequest struct {
+	WorkspaceID    int64  `json:"workspaceId"`
+	ConversationID int64  `json:"conversationId"`
+	RunID          int64  `json:"runId"`
+	Text           string `json:"text"`
+	UserID         *int64 `json:"userId"`
+	ActorUserID    *int64 `json:"actorUserId"`
+	ActorID        *int64 `json:"actorId"`
+}
+
+func (h *Handler) workerAppendText(w http.ResponseWriter, r *http.Request) {
+	var input workerTextRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	if err := h.assistant.WorkerAppendText(r.Context(), req, input.Text); err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) workerComplete(w http.ResponseWriter, r *http.Request) {
+	var input workerTextRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	if err := h.assistant.WorkerComplete(r.Context(), req, input.Text); err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type workerFailRequest struct {
+	WorkspaceID    int64  `json:"workspaceId"`
+	ConversationID int64  `json:"conversationId"`
+	RunID          int64  `json:"runId"`
+	Code           string `json:"code"`
+	Ambiguous      bool   `json:"ambiguous"`
+	UserID         *int64 `json:"userId"`
+	ActorUserID    *int64 `json:"actorUserId"`
+	ActorID        *int64 `json:"actorId"`
+}
+
+func (h *Handler) workerFail(w http.ResponseWriter, r *http.Request) {
+	var input workerFailRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	if err := h.assistant.WorkerFail(r.Context(), req, input.Code, input.Ambiguous); err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type workerOperationRequest struct {
+	WorkspaceID    int64           `json:"workspaceId"`
+	ConversationID int64           `json:"conversationId"`
+	RunID          int64           `json:"runId"`
+	OperationID    string          `json:"operationId"`
+	Operation      string          `json:"operation"`
+	Arguments      json.RawMessage `json:"arguments"`
+	Outcome        string          `json:"outcome"`
+	Unknown        bool            `json:"unknown"`
+	UserID         *int64          `json:"userId"`
+	ActorUserID    *int64          `json:"actorUserId"`
+	ActorID        *int64          `json:"actorId"`
+}
+
+func (h *Handler) workerOperation(w http.ResponseWriter, r *http.Request) {
+	var input workerOperationRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	req.Operation = assistant.OperationRunOperation
+	result, err := h.assistant.WorkerRecordOperation(r.Context(), req, assistant.OperationInput{
+		OperationID: input.OperationID, Operation: input.Operation, Arguments: input.Arguments,
+	}, input.Outcome, input.Unknown)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func writeAssistantError(w http.ResponseWriter, r *http.Request, err error) {
+	var invalid *assistant.InvalidError
+	switch {
+	case errors.As(err, &invalid):
+		fields := make(map[string]string, len(invalid.Fields))
+		for key, value := range invalid.Fields {
+			fields[key] = value
+		}
+		writeAssistantProblem(w, r, http.StatusUnprocessableEntity, "assistant-invalid", "Check the highlighted fields, then try again.", fields)
+	case errors.Is(err, identity.ErrInvalidSession):
+		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
+	case errors.Is(err, identity.ErrForbidden):
+		writeProblem(w, http.StatusForbidden, "assistant-denied", "The assistant is not available for this workspace.", requestID(r))
+	case errors.Is(err, assistant.ErrConversationNotFound), errors.Is(err, assistant.ErrRunNotFound):
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+	case errors.Is(err, assistant.ErrRunActive):
+		writeProblem(w, http.StatusConflict, "assistant-run-active", "A response is already in progress for this conversation.", requestID(r))
+	case errors.Is(err, assistant.ErrRunNotActive):
+		writeProblem(w, http.StatusConflict, "assistant-run-inactive", "The run is not active.", requestID(r))
+	case errors.Is(err, assistant.ErrRunNotResumable):
+		writeProblem(w, http.StatusConflict, "assistant-run-not-resumable", "The run cannot be resumed from this session.", requestID(r))
+	case errors.Is(err, assistant.ErrProviderModelChanged):
+		writeProblem(w, http.StatusConflict, "assistant-model-changed", "The workspace model changed. Start a new conversation.", requestID(r))
+	case errors.Is(err, assistant.ErrModeNotGranted):
+		writeProblem(w, http.StatusForbidden, "assistant-mode-not-granted", "This assistant mode is not granted.", requestID(r))
+	case errors.Is(err, assistant.ErrActivationBlocked):
+		writeProblem(w, http.StatusForbidden, "assistant-activation-blocked", "AI is not activated for this installation yet.", requestID(r))
+	case errors.Is(err, assistant.ErrAIUnavailable):
+		writeProblem(w, http.StatusConflict, "assistant-unavailable", "AI is not available for this workspace.", requestID(r))
+	case errors.Is(err, assistant.ErrDelegationInvalid):
+		writeProblem(w, http.StatusUnauthorized, "delegation-invalid", "The run delegation is invalid.", requestID(r))
+	case errors.Is(err, assistant.ErrDelegationExpired):
+		writeProblem(w, http.StatusUnauthorized, "delegation-expired", "The run delegation expired and requires explicit resume.", requestID(r))
+	case errors.Is(err, assistant.ErrAuthorityRevoked):
+		writeProblem(w, http.StatusForbidden, "authority-revoked", "The run authority is no longer valid.", requestID(r))
+	case errors.Is(err, assistant.ErrOperationNotAllowed):
+		writeProblem(w, http.StatusForbidden, "operation-not-allowed", "The operation is not allowed by this delegation.", requestID(r))
+	case errors.Is(err, assistant.ErrOperationConflict):
+		writeProblem(w, http.StatusConflict, "operation-conflict", "The operation ID was reused with different arguments.", requestID(r))
+	case errors.Is(err, assistant.ErrInvalidInput):
+		writeProblem(w, http.StatusUnprocessableEntity, "assistant-invalid", "The assistant request is invalid.", requestID(r))
+	default:
+		writeProblem(w, http.StatusInternalServerError, "assistant-failed", "Unable to complete the assistant operation.", requestID(r))
+	}
+}
+
+func writeAssistantProblem(w http.ResponseWriter, r *http.Request, status int, code, detail string, fields map[string]string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	body := map[string]any{
+		"type": "urn:dynamis-code:problem:" + code, "title": http.StatusText(status),
+		"status": status, "detail": detail, "instance": "urn:request:" + requestID(r),
+		"code": code, "requestId": requestID(r),
+	}
+	if len(fields) > 0 {
+		body["fields"] = fields
+	}
+	_ = json.NewEncoder(w).Encode(body)
+}

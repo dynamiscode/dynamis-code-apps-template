@@ -13,8 +13,12 @@ const workspaceSearchSchema = z
       .union([z.string().min(1), z.custom<number>((value) => typeof value === 'number').transform((value) => String(value))])
       .optional()
       .catch(undefined),
+    assistantConversation: z.string().min(1).optional().catch(undefined),
   })
-  .transform(({ workspaceId }): { workspaceId?: string } => (workspaceId === undefined ? {} : { workspaceId }))
+  .transform(({ workspaceId, assistantConversation }): { workspaceId?: string; assistantConversation?: string } => ({
+    ...(workspaceId === undefined ? {} : { workspaceId }),
+    ...(assistantConversation === undefined ? {} : { assistantConversation }),
+  }))
 
 export const Route = createFileRoute('/workspaces/$workspaceId')({
   params: {

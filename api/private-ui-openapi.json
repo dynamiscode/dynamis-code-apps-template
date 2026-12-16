@@ -3466,34 +3466,112 @@
     "/notifications/events": {
       "get": {
         "operationId": "streamNotifications",
-        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
         "parameters": [
-          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "Last-Event-ID", "in": "header", "required": false, "schema": { "type": "string" } }
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "Notification event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
-          "401": { "description": "Invalid service credential or session" },
-          "429": { "description": "Stream connection limit reached" }
+          "200": {
+            "description": "Notification event stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid service credential or session"
+          },
+          "429": {
+            "description": "Stream connection limit reached"
+          }
         }
       }
     },
     "/workspaces/{workspaceId}/clients/events": {
       "get": {
         "operationId": "streamClientChanges",
-        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
         "parameters": [
-          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
-          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "Last-Event-ID", "in": "header", "required": false, "schema": { "type": "string" } }
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "Authorized client change event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
-          "400": { "description": "Invalid workspace ID" },
-          "401": { "description": "Invalid service credential or session" },
-          "403": { "description": "Missing client read permission" },
-          "404": { "description": "Workspace or Clients capability unavailable" },
-          "429": { "description": "Stream connection limit reached" }
+          "200": {
+            "description": "Authorized client change event stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid workspace ID"
+          },
+          "401": {
+            "description": "Invalid service credential or session"
+          },
+          "403": {
+            "description": "Missing client read permission"
+          },
+          "404": {
+            "description": "Workspace or Clients capability unavailable"
+          },
+          "429": {
+            "description": "Stream connection limit reached"
+          }
         }
       }
     },
@@ -7101,10 +7179,10 @@
           "422": {
             "$ref": "#/components/responses/Problem"
           },
-          "503": {
+          "500": {
             "$ref": "#/components/responses/Problem"
           },
-          "500": {
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
@@ -7885,14 +7963,6 @@
         ],
         "responses": {
           "200": {
-            "description": "Webhook administration facts from Go",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceWebhooksContext"
-                }
-              }
-            },
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -7904,6 +7974,14 @@
             },
             "500": {
               "$ref": "#/components/responses/Problem"
+            },
+            "description": "Webhook administration facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceWebhooksContext"
+                }
+              }
             }
           },
           "400": {
@@ -7968,14 +8046,6 @@
         },
         "responses": {
           "201": {
-            "description": "Workspace webhook created; the secret is shown only in this response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateWorkspaceWebhookResult"
-                }
-              }
-            },
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -7993,6 +8063,14 @@
             },
             "500": {
               "$ref": "#/components/responses/Problem"
+            },
+            "description": "Workspace webhook created; the secret is shown only in this response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateWorkspaceWebhookResult"
+                }
+              }
             }
           },
           "400": {
@@ -8073,14 +8151,6 @@
         },
         "responses": {
           "200": {
-            "description": "Replacement webhook secret, shown only in this response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RotateWorkspaceWebhookSecretResult"
-                }
-              }
-            },
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -8098,6 +8168,14 @@
             },
             "500": {
               "$ref": "#/components/responses/Problem"
+            },
+            "description": "Replacement webhook secret, shown only in this response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateWorkspaceWebhookSecretResult"
+                }
+              }
             }
           },
           "400": {
@@ -8176,14 +8254,6 @@
         },
         "responses": {
           "200": {
-            "description": "Workspace webhook deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeleteWorkspaceWebhookResult"
-                }
-              }
-            },
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -8201,6 +8271,14 @@
             },
             "500": {
               "$ref": "#/components/responses/Problem"
+            },
+            "description": "Workspace webhook deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteWorkspaceWebhookResult"
+                }
+              }
             }
           },
           "400": {
@@ -9737,9 +9815,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -9747,6 +9822,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
             "$ref": "#/components/responses/Problem"
           },
           "500": {
@@ -10136,9 +10214,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -10150,6 +10225,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -10221,9 +10299,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -10235,6 +10310,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -10298,9 +10376,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -10312,6 +10387,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -10957,7 +11035,9 @@
             "name": "workspaceId",
             "in": "path",
             "required": true,
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -10967,22 +11047,38 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["booking"],
+                  "required": [
+                    "booking"
+                  ],
                   "properties": {
                     "booking": {
                       "nullable": true,
-                      "allOf": [{ "$ref": "#/components/schemas/WorkspaceNextBooking" }]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/WorkspaceNextBooking"
+                        }
+                      ]
                     }
                   }
                 }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/Problem" },
-          "401": { "$ref": "#/components/responses/Problem" },
-          "403": { "$ref": "#/components/responses/Problem" },
-          "404": { "$ref": "#/components/responses/Problem" },
-          "500": { "$ref": "#/components/responses/Problem" }
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
         }
       }
     },
@@ -11820,9 +11916,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/NewClientValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -11834,6 +11927,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/NewClientValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -11991,16 +12087,6 @@
               }
             }
           },
-          "422": {
-            "description": "Invalid stage",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EngagementStageValidationProblem"
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -12012,6 +12098,16 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "description": "Invalid stage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementStageValidationProblem"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -12162,16 +12258,6 @@
               }
             }
           },
-          "422": {
-            "description": "Invalid label",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EngagementStageValidationProblem"
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -12183,6 +12269,16 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "description": "Invalid label",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementStageValidationProblem"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13241,12 +13337,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientDetailValidationProblem"
-          },
-          "412": {
-            "$ref": "#/components/responses/Problem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13261,6 +13351,12 @@
           },
           "409": {
             "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientDetailValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13332,12 +13428,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientDetailValidationProblem"
-          },
-          "412": {
-            "$ref": "#/components/responses/Problem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13352,6 +13442,12 @@
           },
           "409": {
             "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientDetailValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13431,12 +13527,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientDetailValidationProblem"
-          },
-          "412": {
-            "$ref": "#/components/responses/Problem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13451,6 +13541,12 @@
           },
           "409": {
             "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientDetailValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13530,9 +13626,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Problem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13546,6 +13639,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
             "$ref": "#/components/responses/Problem"
           },
           "422": {
@@ -13621,9 +13717,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientDetailValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13641,6 +13734,9 @@
           },
           "412": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientDetailValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13912,9 +14008,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientFieldValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13926,6 +14019,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientFieldValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13989,9 +14085,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientFieldValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -14003,6 +14096,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientFieldValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -14290,9 +14386,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientFieldValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -14304,6 +14397,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientFieldValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -14517,9 +14613,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/NewEngagementValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -14531,6 +14624,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/NewEngagementValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -16482,6 +16578,601 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListViewsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant": {
+      "get": {
+        "operationId": "getAssistantContext",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Assistant availability, current mode and allowed model; no provider credential or private conversation content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations": {
+      "get": {
+        "operationId": "listAssistantConversations",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The calling author's private workspace conversations only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAssistantConversation",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssistantConversationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created private conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}": {
+      "get": {
+        "operationId": "getAssistantConversation",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages": {
+      "post": {
+        "operationId": "sendAssistantMessage",
+        "description": "Persists the user message and durable start intent/run ID before worker dispatch; repeated clientRequestId returns the same run without dispatching a duplicate",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendAssistantMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stop": {
+      "post": {
+        "operationId": "stopAssistantRun",
+        "description": "Prevents new generation or protected operations for the run; already committed or in-flight actions are not claimed undone",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantRunActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/resume": {
+      "post": {
+        "operationId": "resumeAssistantRun",
+        "description": "Explicit same-user resume from a fresh active session after delegated authority expired or AI was disabled; reuses the same run and start intent",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantRunActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stream": {
+      "get": {
+        "operationId": "streamAssistantConversation",
+        "description": "SSE snapshot of persisted conversation state followed by persisted run events; reconnect restores saved progress without replaying the run",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events with snapshot and run status/delta events",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -24436,13 +25127,28 @@
       },
       "WorkspaceNextBooking": {
         "type": "object",
-        "required": ["title", "startInput", "endLabel", "resourceName"],
+        "required": [
+          "title",
+          "startInput",
+          "endLabel",
+          "resourceName"
+        ],
         "properties": {
-          "title": { "type": "string" },
-          "startInput": { "type": "string" },
-          "endLabel": { "type": "string" },
-          "resourceName": { "type": "string" },
-          "engagementLabel": { "type": "string" }
+          "title": {
+            "type": "string"
+          },
+          "startInput": {
+            "type": "string"
+          },
+          "endLabel": {
+            "type": "string"
+          },
+          "resourceName": {
+            "type": "string"
+          },
+          "engagementLabel": {
+            "type": "string"
+          }
         }
       },
       "WorkspaceSchedulingContext": {
@@ -27765,6 +28471,273 @@
         "additionalProperties": false,
         "properties": {
           "q": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "available",
+          "canUse",
+          "provider",
+          "model",
+          "mode",
+          "status",
+          "activationGateOpen"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "canUse": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "configuration_incomplete",
+              "ready",
+              "unavailable",
+              "activation_blocked",
+              "enabled"
+            ]
+          },
+          "activationGateOpen": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantConversationSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "mode",
+          "model",
+          "createdAt",
+          "updatedAt",
+          "lastActivityAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "activeRunId": {
+            "type": "string"
+          },
+          "activeStatus": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "lastActivityAt": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantConversationList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "conversations"
+        ],
+        "properties": {
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantConversationSummary"
+            }
+          }
+        }
+      },
+      "AssistantMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "role",
+          "content",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "dispatchState",
+          "outcomeState",
+          "budgetState",
+          "reservedBudgetCents",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "connecting",
+              "generating",
+              "reconnecting",
+              "stopped",
+              "failed",
+              "outcome_unknown",
+              "completed"
+            ]
+          },
+          "dispatchState": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "outcomeState": {
+            "type": "string",
+            "enum": [
+              "known",
+              "unknown"
+            ]
+          },
+          "budgetState": {
+            "type": "string"
+          },
+          "reservedBudgetCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantConversationView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "conversation",
+          "messages",
+          "lastEventId",
+          "stopDoesNotUndo"
+        ],
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/AssistantConversationSummary"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantMessage"
+            }
+          },
+          "run": {
+            "$ref": "#/components/schemas/AssistantRun"
+          },
+          "lastEventId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "stopDoesNotUndo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreateAssistantConversationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SendAssistantMessageRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "clientRequestId": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantRunActionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "runId"
+        ],
+        "properties": {
+          "runId": {
             "type": "string"
           }
         }

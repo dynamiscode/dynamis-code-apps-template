@@ -44,6 +44,8 @@ var (
 	ErrIncomplete           = errors.New("workspace AI configuration is incomplete")
 	ErrUnavailable          = errors.New("workspace AI credential is unavailable")
 	ErrConfirmationRequired = errors.New("disabling workspace AI requires confirmation")
+	ErrDisabled             = errors.New("workspace AI is disabled")
+	ErrActivationBlocked    = errors.New("workspace AI activation is blocked pending verification")
 )
 
 // InvalidError names the fields that failed validation without echoing values.
@@ -109,6 +111,75 @@ func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service
 }
 
 func (s *Service) ActivationGateOpen() bool { return s.activationVerified }
+
+// RuntimeStatus reports non-secret runtime availability for a workspace. It is
+// called only after the assistant service has authorized the member.
+type RuntimeStatus struct {
+	Configured         bool
+	Provider           string
+	Model              string
+	Enabled            bool
+	ActivationGateOpen bool
+	Status             Status
+}
+
+// Runtime is the server-side provider configuration for one authorized run.
+// APIKey must never be returned to the browser, logged, or placed in workflow
+// history.
+type Runtime struct {
+	Provider                    string
+	Model                       string
+	APIKey                      string
+	WorkspaceMonthlyBudgetCents int64
+	UserMonthlyBudgetCents      int64
+}
+
+// RuntimeStatus returns the current availability without decrypting or
+// exposing the credential.
+func (s *Service) RuntimeStatus(ctx context.Context, workspaceID identity.WorkspaceID) (RuntimeStatus, error) {
+	row, found, err := s.loadFrom(ctx, s.db, workspaceID)
+	if err != nil {
+		return RuntimeStatus{}, err
+	}
+	if !found {
+		return RuntimeStatus{Status: StatusDisabled, ActivationGateOpen: s.activationVerified}, nil
+	}
+	status := s.settings(row, true)
+	return RuntimeStatus{
+		Configured: status.Configured, Provider: status.Provider, Model: status.Model,
+		Enabled: row.enabled, ActivationGateOpen: s.activationVerified, Status: status.Status,
+	}, nil
+}
+
+// Runtime returns the decrypted provider configuration only when AI is
+// enabled, complete, readable, and the installation activation gate is open.
+func (s *Service) Runtime(ctx context.Context, workspaceID identity.WorkspaceID) (Runtime, error) {
+	row, found, err := s.loadFrom(ctx, s.db, workspaceID)
+	if err != nil {
+		return Runtime{}, err
+	}
+	if !found {
+		return Runtime{}, ErrNotConfigured
+	}
+	if !row.enabled {
+		return Runtime{}, ErrDisabled
+	}
+	if !s.activationVerified {
+		return Runtime{}, ErrActivationBlocked
+	}
+	if !s.complete(row) {
+		return Runtime{}, ErrIncomplete
+	}
+	key, err := s.secrets.Open(row.keyVersion, row.ciphertext)
+	if err != nil {
+		return Runtime{}, ErrUnavailable
+	}
+	return Runtime{
+		Provider: row.provider, Model: row.model, APIKey: key,
+		WorkspaceMonthlyBudgetCents: row.workspaceMonthlyBudgetCents,
+		UserMonthlyBudgetCents:      row.userMonthlyBudgetCents,
+	}, nil
+}
 
 // Get returns masked settings and truthful status to a workspace owner.
 func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) (Settings, error) {
