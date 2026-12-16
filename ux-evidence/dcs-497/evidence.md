@@ -1,9 +1,9 @@
 # DCS-497 rendered browser evidence
 
 - **Ticket**: DCS-497 — Audit assistant actions
-- **Branch**: `dcs-497-ai-audit-history`
-- **Tested revision**: `0e61f5bf25ebc99cba38094138af7fd8bbdcb9ee` (implementation commit; branch base `e9afc5c6`)
-- **Tested at**: 2026-12-16T09:09:22Z
+- **Branch**: `dcs-483-ai-assistant` (integration)
+- **Tested revision**: `988dab7817790c9fba99fa7968259994a507fde5` (merged integration revision of DCS-497 onto DCS-494; feature commit `0e61f5bf`)
+- **Tested at**: 2026-12-16T09:22:26Z (re-driven on merged revision)
 - **Environment**: disposable local stack with isolated SQLite database and synthetic users/records. Go UI backend on `127.0.0.1:19870`, built TanStack Start frontend on `127.0.0.1:19890`, and a deterministic local fake worker on `127.0.0.1:19910` that calls the real private worker protocol. The fake worker uses the synthetic model `gpt-approved` and synthetic provider key only; no real provider, network, money, Temporal service, or deployment calls were made. `AI_ACTIVATION_VERIFIED=true` was set for this disposable run only.
 - **Accounts**: owner `dcs497-owner@example.invalid` (multi-workspace owner); authorized read-only auditor `dcs497-reader@example.invalid` (custom role with `workspace:read`, `members:read`, `audit:read`); denied member `dcs497-denied@example.invalid` (member role without `audit:read`). All synthetic data and passwords are test-only.
 
