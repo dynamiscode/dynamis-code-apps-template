@@ -47,18 +47,22 @@ type ToolBackend interface {
 }
 
 type ProviderConfig struct {
-	Provider        string
-	Model           string
-	ReasoningLevel  string
-	APIKey          string
-	BaseURL         string
-	Endpoint        string
-	Region          string
-	Deployment      string
-	AccessKeyID     string
-	SecretAccessKey string
-	MaxOutputTokens int
-	RequestKey      string
+	Provider         string
+	Model            string
+	ReasoningLevel   string
+	APIKey           string
+	BaseURL          string
+	Endpoint         string
+	Region           string
+	Deployment       string
+	AccessKeyID      string
+	SecretAccessKey  string
+	TraitsKnown      bool
+	Tools            bool
+	Vision           bool
+	StructuredOutput bool
+	MaxOutputTokens  int
+	RequestKey       string
 }
 
 // UsageBackend is the optional budget-aware extension implemented by the

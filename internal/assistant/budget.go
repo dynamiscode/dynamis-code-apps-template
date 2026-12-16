@@ -67,6 +67,7 @@ func (s *Service) WorkerReserveModelRequest(ctx context.Context, req DelegationR
 		Provider: runtime.Provider, Model: runtime.Model, ReasoningLevel: runtime.ReasoningLevel,
 		APIKey: runtime.APIKey, BaseURL: runtime.BaseURL, Endpoint: runtime.Endpoint, Region: runtime.Region,
 		Deployment: runtime.Deployment, AccessKeyID: runtime.AccessKeyID, SecretAccessKey: runtime.SecretAccessKey,
+		TraitsKnown: runtime.TraitsKnown, Tools: runtime.Tools, Vision: runtime.Vision, StructuredOutput: runtime.StructuredOutput,
 		MaxOutputTokens: int(reservation.MaxOutputTokens), RequestKey: requestKey,
 	}, nil
 }

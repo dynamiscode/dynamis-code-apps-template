@@ -34,18 +34,22 @@ type Renewal struct {
 }
 
 type WorkerProviderConfig struct {
-	Provider        string `json:"provider"`
-	Model           string `json:"model"`
-	ReasoningLevel  string `json:"reasoningLevel"`
-	APIKey          string `json:"apiKey"`
-	BaseURL         string `json:"baseUrl,omitempty"`
-	Endpoint        string `json:"endpoint,omitempty"`
-	Region          string `json:"region,omitempty"`
-	Deployment      string `json:"deployment,omitempty"`
-	AccessKeyID     string `json:"accessKeyId,omitempty"`
-	SecretAccessKey string `json:"secretAccessKey,omitempty"`
-	MaxOutputTokens int    `json:"maxOutputTokens"`
-	RequestKey      string `json:"requestKey,omitempty"`
+	Provider         string `json:"provider"`
+	Model            string `json:"model"`
+	ReasoningLevel   string `json:"reasoningLevel"`
+	APIKey           string `json:"apiKey"`
+	BaseURL          string `json:"baseUrl,omitempty"`
+	Endpoint         string `json:"endpoint,omitempty"`
+	Region           string `json:"region,omitempty"`
+	Deployment       string `json:"deployment,omitempty"`
+	AccessKeyID      string `json:"accessKeyId,omitempty"`
+	SecretAccessKey  string `json:"secretAccessKey,omitempty"`
+	TraitsKnown      bool   `json:"traitsKnown,omitempty"`
+	Tools            bool   `json:"tools,omitempty"`
+	Vision           bool   `json:"vision,omitempty"`
+	StructuredOutput bool   `json:"structuredOutput,omitempty"`
+	MaxOutputTokens  int    `json:"maxOutputTokens"`
+	RequestKey       string `json:"requestKey,omitempty"`
 }
 
 type OperationApply func(ctx context.Context, tx *sql.Tx, principal identity.Principal) (AppliedOperation, error)
@@ -774,6 +778,7 @@ func (s *Service) WorkerProviderConfig(ctx context.Context, req DelegationReques
 		Provider: runtime.Provider, Model: runtime.Model, ReasoningLevel: runtime.ReasoningLevel,
 		APIKey: runtime.APIKey, BaseURL: runtime.BaseURL, Endpoint: runtime.Endpoint, Region: runtime.Region,
 		Deployment: runtime.Deployment, AccessKeyID: runtime.AccessKeyID, SecretAccessKey: runtime.SecretAccessKey,
+		TraitsKnown: runtime.TraitsKnown, Tools: runtime.Tools, Vision: runtime.Vision, StructuredOutput: runtime.StructuredOutput,
 		MaxOutputTokens: int(maxOutput), RequestKey: reservation.RequestKey,
 	}, nil
 }

@@ -1181,7 +1181,10 @@ export function AssistantPanel({
               }}
               items={[
                 { value: '', label: labels.selectModel },
-                ...allowedModels.map((option) => ({ value: option.model, label: option.model })),
+                ...allowedModels.map((option) => {
+                  const meta = option as typeof option & { displayName?: string; provider?: string }
+                  return { value: option.model, label: meta.displayName ? `${meta.displayName}${meta.provider ? ` · ${meta.provider}` : ''}` : option.model }
+                }),
               ]}
               className="min-h-11 min-w-0 w-auto max-w-52 text-sm"
             />

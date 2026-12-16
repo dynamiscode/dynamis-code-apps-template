@@ -393,6 +393,11 @@ type Runtime struct {
 	Deployment                  string
 	AccessKeyID                 string
 	SecretAccessKey             string
+	TraitsKnown                 bool
+	Tools                       bool
+	Vision                      bool
+	Streaming                   bool
+	StructuredOutput            bool
 	WorkspaceMonthlyBudgetCents int64
 	UserMonthlyBudgetCents      int64
 	UserRequestsPerMinute       int64
@@ -665,6 +670,7 @@ func (s *Service) runtimeFromPolicy(ctx context.Context, workspaceID identity.Wo
 			Provider: provider, Model: model, ReasoningLevel: reasoning,
 			APIKey: cfg.APIKey, BaseURL: cfg.BaseURL, Endpoint: cfg.Endpoint, Region: cfg.Region,
 			Deployment: cfg.Deployment, AccessKeyID: cfg.AccessKeyID, SecretAccessKey: cfg.SecretAccessKey,
+			TraitsKnown: true, Tools: option.Tools, Vision: option.Vision, Streaming: option.Streaming, StructuredOutput: option.StructuredOutput,
 			WorkspaceMonthlyBudgetCents: row.workspaceMonthlyBudgetCents,
 			UserMonthlyBudgetCents:      row.userMonthlyBudgetCents,
 			UserRequestsPerMinute:       row.userRequestsPerMinute,
@@ -678,6 +684,7 @@ func (s *Service) runtimeFromPolicy(ctx context.Context, workspaceID identity.Wo
 	}
 	return Runtime{
 		Provider: provider, Model: model, ReasoningLevel: reasoning, APIKey: key,
+		TraitsKnown: true, Tools: option.Tools, Vision: option.Vision, Streaming: option.Streaming, StructuredOutput: option.StructuredOutput,
 		WorkspaceMonthlyBudgetCents: row.workspaceMonthlyBudgetCents,
 		UserMonthlyBudgetCents:      row.userMonthlyBudgetCents,
 		UserRequestsPerMinute:       row.userRequestsPerMinute,

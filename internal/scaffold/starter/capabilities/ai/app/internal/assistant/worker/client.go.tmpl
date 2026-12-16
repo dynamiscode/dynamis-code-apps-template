@@ -17,18 +17,22 @@ import (
 // dedicated worker service credential and the backend-issued delegation. It
 // never supplies an actor ID or accesses product tables.
 type providerConfigResponse struct {
-	Provider        string `json:"provider"`
-	Model           string `json:"model"`
-	ReasoningLevel  string `json:"reasoningLevel"`
-	APIKey          string `json:"apiKey"`
-	BaseURL         string `json:"baseUrl"`
-	Endpoint        string `json:"endpoint"`
-	Region          string `json:"region"`
-	Deployment      string `json:"deployment"`
-	AccessKeyID     string `json:"accessKeyId"`
-	SecretAccessKey string `json:"secretAccessKey"`
-	MaxOutputTokens int    `json:"maxOutputTokens"`
-	RequestKey      string `json:"requestKey"`
+	Provider         string `json:"provider"`
+	Model            string `json:"model"`
+	ReasoningLevel   string `json:"reasoningLevel"`
+	APIKey           string `json:"apiKey"`
+	BaseURL          string `json:"baseUrl"`
+	Endpoint         string `json:"endpoint"`
+	Region           string `json:"region"`
+	Deployment       string `json:"deployment"`
+	AccessKeyID      string `json:"accessKeyId"`
+	SecretAccessKey  string `json:"secretAccessKey"`
+	TraitsKnown      bool   `json:"traitsKnown"`
+	Tools            bool   `json:"tools"`
+	Vision           bool   `json:"vision"`
+	StructuredOutput bool   `json:"structuredOutput"`
+	MaxOutputTokens  int    `json:"maxOutputTokens"`
+	RequestKey       string `json:"requestKey"`
 }
 
 func (r providerConfigResponse) config() ProviderConfig {
@@ -36,6 +40,7 @@ func (r providerConfigResponse) config() ProviderConfig {
 		Provider: r.Provider, Model: r.Model, ReasoningLevel: r.ReasoningLevel, APIKey: r.APIKey,
 		BaseURL: r.BaseURL, Endpoint: r.Endpoint, Region: r.Region, Deployment: r.Deployment,
 		AccessKeyID: r.AccessKeyID, SecretAccessKey: r.SecretAccessKey,
+		TraitsKnown: r.TraitsKnown, Tools: r.Tools, Vision: r.Vision, StructuredOutput: r.StructuredOutput,
 		MaxOutputTokens: r.MaxOutputTokens, RequestKey: r.RequestKey,
 	}
 }

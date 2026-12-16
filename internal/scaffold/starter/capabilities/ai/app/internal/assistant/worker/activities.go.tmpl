@@ -278,6 +278,7 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 		})
 	}
 	messages = append(messages, conversation.Messages...)
+	conversationTools := conversation.Tools
 	request := provider.Request{
 		Provider: config.Provider, Model: config.Model, ReasoningLevel: config.ReasoningLevel,
 		Messages: messages, Tools: conversation.Tools, Credential: config.APIKey,
@@ -293,6 +294,13 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 			return ActivityOutcome{Status: "failed", ErrorCode: "provider_unavailable"}, nil
 		}
 		applyProviderConfig(&request, config)
+		if config.TraitsKnown {
+			if config.Tools {
+				request.Tools = conversationTools
+			} else {
+				request.Tools = nil
+			}
+		}
 		var roundText strings.Builder
 		var calls []provider.ToolCall
 		result, streamErr := selectedProvider.Stream(ctx, request, func(event provider.Event) error {
