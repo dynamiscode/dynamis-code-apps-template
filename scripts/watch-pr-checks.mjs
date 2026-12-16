@@ -95,7 +95,7 @@ try {
     for (const workflow of workflows.values()) {
       for (const page of paged(`repos/${repo}/actions/runs/${workflow.id}/attempts/${workflow.run_attempt}/jobs?per_page=100`)) {
         if (!Array.isArray(page.jobs)) throw new Error("Invalid workflow jobs response");
-        for (const job of page.jobs) jobs.push({ ...job, workflow: workflow.name });
+        for (const job of page.jobs) jobs.push({ ...job, workflow: workflow.name, workflowRunId: workflow.id });
       }
     }
     const runs = new Map();
@@ -125,7 +125,17 @@ try {
     for (const name of previous.keys()) if (!current.has(name)) console.log(`${name}: removed`);
     previous = current;
     const failed = [...workflows.values()].some((workflow) => workflow.status === "completed" && !["success", "skipped", "neutral", "startup_failure"].includes(workflow.conclusion)) || [...jobs, ...runs.values()].some((run) => run.status === "completed" && !["success", "skipped", "neutral"].includes(run.conclusion)) || [...statuses.values()].some((status) => ["failure", "error"].includes(status.state));
-    if (failed) throw new Error("CI failed or was cancelled");
+    if (failed) {
+      const failedRuns = new Set();
+      for (const workflow of workflows.values()) {
+        if (workflow.status === "completed" && !["success", "skipped", "neutral", "startup_failure"].includes(workflow.conclusion)) failedRuns.add(workflow.id);
+      }
+      for (const job of jobs) {
+        if (job.status === "completed" && !["success", "skipped", "neutral"].includes(job.conclusion)) failedRuns.add(job.workflowRunId);
+      }
+      for (const id of failedRuns) console.error(`Inspect failed workflow: gh run view ${id} --log-failed`);
+      throw new Error("CI failed or was cancelled");
+    }
     const pending = !workflows.size || startupFailures.length > 0 || [...workflows.values(), ...jobs].some((run) => run.status !== "completed") || [...current.values()].some((state) => /^(missing|none reported|queued|in_progress|pending|requested|waiting|expected|unknown)\b/.test(state)) || [...runs.values()].some((run) => run.status !== "completed") || [...statuses.values()].some((status) => status.state !== "success");
     if (!pending) {
       const finalProtection = api(`repos/${repo}/branches/${base}/protection/required_status_checks`);
