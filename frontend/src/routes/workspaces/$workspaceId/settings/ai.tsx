@@ -10,7 +10,7 @@ import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { useErrorNotice } from '../../../../lib/use-error-notice'
-import { AI_REASONING_LEVELS, effectiveMemberAccess, formatCentsAsUSD, parseUSDToCents, reconcileAIPreference, reconcileAISave, revokedMembers, type AIReconcileResult, type AIModelChoice, type AIReasoningLevel, type AIRoleGrant, type AISaveDraft } from '../../../../lib/ai-settings'
+import { AI_REASONING_LEVELS, budgetState, effectiveMemberAccess, formatCentsAsUSD, formatCentsUSD, formatUTCReset, formatUSDPerMillionFromMicros, parseLimitInteger, parseUSDPerMillionToMicros, parseUSDToCents, reconcileAIPreference, reconcileAISave, revokedMembers, type AIReconcileResult, type AIModelChoice, type AIReasoningLevel, type AIRoleGrant, type AISaveDraft } from '../../../../lib/ai-settings'
 import {
   disableWorkspaceAISettings,
   enableWorkspaceAISettings,
@@ -82,6 +82,22 @@ const LABELS = withCommonLabels({
     revokeTitle: 'Revoke AI access?', revokeConfirm: 'Revoke access and save', revokeCancel: 'Cancel',
     revokeExplain: 'Saving this change revokes AI access for the members below. New work is blocked immediately, active runs stop, and pending approvals are canceled in the same transaction. Restoring access later does not bring back canceled approvals or stopped runs.',
     revokedMembersLabel: 'Members losing access', revocationConfirmation: 'Confirm the access revocation before saving.',
+    limitsSection: 'Request limits', limitsHelp: 'Server-enforced defaults are 20 model requests per user per minute, 100 per workspace per minute, and at most 4,096 output tokens per model request. Owners may lower these bounds; values above the defaults are rejected.',
+    userRateLimit: 'Requests per user per minute', workspaceRateLimit: 'Requests per workspace per minute', maxOutputTokens: 'Maximum output tokens per request',
+    invalidLimit: 'Enter a whole number within the server bound shown in the help text.',
+    modelBillingHelp: 'Enter the approved model input/context token limit and current verified prices in USD per million tokens. Leaving pricing or the input limit at 0 fails closed until an owner completes the catalog.',
+    modelInputLimit: 'Max input tokens', modelInputPrice: 'Input USD per 1M tokens', modelOutputPrice: 'Output USD per 1M tokens',
+    usageSection: 'Usage this month', usageIntro: 'Server-calculated usage for the current UTC calendar month. Actual billed costs, token-usage estimates, reserved worst-case charges and unknown held charges are shown separately. An unknown charge stays held across month rollover until a provider outcome or authorized reconciliation establishes it.',
+    workspaceUsageLabel: 'Workspace usage', capLabel: 'Monthly cap', resetLabel: 'UTC monthly reset', periodStartLabel: 'Period start', remainingLabel: 'Remaining',
+    actualLabel: 'Actual billed', estimatedLabel: 'Estimated (usage before bill)', reservedLabel: 'Reserved for pending requests', unknownLabel: 'Unknown held', overageLabel: 'Recorded overage', committedLabel: 'Committed against cap',
+    usageBlocked: 'New model requests are blocked', usageAllowed: 'New model requests are allowed while budget remains',
+    blockCapExceeded: 'The monthly cap is reached or reserved. New model requests are blocked until the next UTC reset or an owner raises the cap. Already executing tool actions continue.',
+    blockUnknownHeld: 'Unknown held charges block new model requests until reconciled or the cap is increased. They do not reset on a timer; already executing tool actions continue.',
+    blockOverage: 'An unavoidable overage was recorded. New model requests are blocked until the overage is reconciled or the cap is increased. Already executing tool actions continue.',
+    blockOther: 'New model requests are blocked by budget state until the condition is resolved or the cap is increased.',
+    memberUsageTitle: 'Member usage', memberUsageHelp: 'Each member can see only their own allowance and usage. Owners see workspace and member totals here.',
+    pendingChargesTitle: 'Held and unknown charges', pendingChargesHelp: 'Held worst-case reservations remain charged against caps until authoritative usage or authorized reconciliation establishes the outcome. Unknown charges stay held across restarts and month rollover.',
+    pendingHeld: 'Held pending', pendingUnknown: 'Unknown — reconciliation required', pendingEmpty: 'No held or unknown charges.', memberLabel: 'Member',
 }, {
     title: 'Asistente de IA', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de IA.',
@@ -140,6 +156,22 @@ const LABELS = withCommonLabels({
     revokeTitle: '¿Revocar el acceso a IA?', revokeConfirm: 'Revocar acceso y guardar', revokeCancel: 'Cancelar',
     revokeExplain: 'Guardar este cambio revoca el acceso a IA de los miembros indicados. El trabajo nuevo se bloquea de inmediato, las ejecuciones activas se detienen y las aprobaciones pendientes se cancelan en la misma transacción. Restaurar el acceso después no recupera aprobaciones canceladas ni ejecuciones detenidas.',
     revokedMembersLabel: 'Miembros que pierden el acceso', revocationConfirmation: 'Confirma la revocación de acceso antes de guardar.',
+    limitsSection: 'Límites de solicitudes', limitsHelp: 'Los valores predeterminados del servidor son 20 solicitudes de modelo por usuario por minuto, 100 por espacio por minuto y como máximo 4,096 tokens de salida por solicitud de modelo. Los propietarios pueden reducir estos límites; los valores superiores a los predeterminados se rechazan.',
+    userRateLimit: 'Solicitudes por usuario por minuto', workspaceRateLimit: 'Solicitudes por espacio por minuto', maxOutputTokens: 'Máximo de tokens de salida por solicitud',
+    invalidLimit: 'Escribe un número entero dentro del límite del servidor indicado en la ayuda.',
+    modelBillingHelp: 'Escribe el límite de tokens de entrada/contexto aprobado y los precios verificados actuales en USD por millón de tokens. Dejar el precio o el límite de entrada en 0 bloquea las solicitudes hasta que un propietario complete el catálogo.',
+    modelInputLimit: 'Máximo de tokens de entrada', modelInputPrice: 'Entrada USD por 1M de tokens', modelOutputPrice: 'Salida USD por 1M de tokens',
+    usageSection: 'Uso de este mes', usageIntro: 'Uso calculado por el servidor para el mes calendario UTC actual. Los costes facturados reales, las estimaciones por tokens, las reservas máximas y los cargos desconocidos retenidos se muestran por separado. Un cargo desconocido sigue retenido al cambiar de mes hasta que un resultado del proveedor o una conciliación autorizada lo establezca.',
+    workspaceUsageLabel: 'Uso del espacio', capLabel: 'Límite mensual', resetLabel: 'Reinicio mensual UTC', periodStartLabel: 'Inicio del período', remainingLabel: 'Restante',
+    actualLabel: 'Facturado real', estimatedLabel: 'Estimado (uso antes de la factura)', reservedLabel: 'Reservado para solicitudes pendientes', unknownLabel: 'Desconocido retenido', overageLabel: 'Exceso registrado', committedLabel: 'Comprometido frente al límite',
+    usageBlocked: 'Las nuevas solicitudes de modelo están bloqueadas', usageAllowed: 'Se permiten nuevas solicitudes de modelo mientras quede presupuesto',
+    blockCapExceeded: 'Se alcanzó o reservó el límite mensual. Las nuevas solicitudes de modelo se bloquean hasta el próximo reinicio UTC o hasta que un propietario aumente el límite. Las acciones de herramientas ya en ejecución continúan.',
+    blockUnknownHeld: 'Los cargos desconocidos retenidos bloquean nuevas solicitudes de modelo hasta conciliarlos o aumentar el límite. No se liberan con el tiempo; las acciones de herramientas ya en ejecución continúan.',
+    blockOverage: 'Se registró un exceso inevitable. Las nuevas solicitudes de modelo se bloquean hasta conciliar el exceso o aumentar el límite. Las acciones de herramientas ya en ejecución continúan.',
+    blockOther: 'El estado del presupuesto bloquea nuevas solicitudes de modelo hasta resolver la condición o aumentar el límite.',
+    memberUsageTitle: 'Uso por miembro', memberUsageHelp: 'Cada miembro solo puede ver su propia asignación y uso. Los propietarios ven aquí los totales del espacio y de los miembros.',
+    pendingChargesTitle: 'Cargos retenidos y desconocidos', pendingChargesHelp: 'Las reservas máximas retenidas siguen descontándose de los límites hasta que el uso autoritativo o una conciliación autorizada establezca el resultado. Los cargos desconocidos siguen retenidos entre reinicios y cambios de mes.',
+    pendingHeld: 'Retenido pendiente', pendingUnknown: 'Desconocido: requiere conciliación', pendingEmpty: 'No hay cargos retenidos ni desconocidos.', memberLabel: 'Miembro',
 })
 
 const STATUS_LABEL_KEYS: Record<string, string> = {
@@ -213,8 +245,11 @@ function normalizeModelChoices(settings: WorkspaceAISettings): AIModelChoice[] {
   const rows: AIModelChoice[] = (settings.models ?? []).map((option) => ({
     model: option.model,
     reasoningLevels: (option.reasoningLevels ?? []).filter((level): level is AIReasoningLevel => (AI_REASONING_LEVELS as readonly string[]).includes(level)),
+    maxInputTokens: option.maxInputTokens ?? 0,
+    inputPriceMicrosPerMillion: option.inputPriceMicrosPerMillion ?? 0,
+    outputPriceMicrosPerMillion: option.outputPriceMicrosPerMillion ?? 0,
   }))
-  if (rows.length === 0 && settings.model) return [{ model: settings.model, reasoningLevels: [] }]
+  if (rows.length === 0 && settings.model) return [{ model: settings.model, reasoningLevels: [], maxInputTokens: 0, inputPriceMicrosPerMillion: 0, outputPriceMicrosPerMillion: 0 }]
   return rows
 }
 
@@ -258,6 +293,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       form.setFieldValue('model', next.model || '')
       form.setFieldValue('workspaceBudget', formatCentsAsUSD(next.workspaceMonthlyBudgetCents))
       form.setFieldValue('userBudget', formatCentsAsUSD(next.userMonthlyBudgetCents))
+      form.setFieldValue('userRate', String(next.userRequestsPerMinute ?? 20))
+      form.setFieldValue('workspaceRate', String(next.workspaceRequestsPerMinute ?? 100))
+      form.setFieldValue('maxOutput', String(next.maxOutputTokens ?? 4096))
       form.setFieldValue('apiKey', '')
     }
     void queryClient.invalidateQueries({ queryKey: ['workspace-ai-settings', { workspaceId: routeWorkspaceId }] })
@@ -367,6 +405,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
           provider: draft.provider as 'openai', model: draft.model,
           workspaceMonthlyBudgetCents: draft.workspaceMonthlyBudgetCents,
           userMonthlyBudgetCents: draft.userMonthlyBudgetCents,
+          userRequestsPerMinute: draft.userRequestsPerMinute,
+          workspaceRequestsPerMinute: draft.workspaceRequestsPerMinute,
+          maxOutputTokens: draft.maxOutputTokens,
           apiKey: draft.apiKey,
           models: draft.models,
           roleGrants: draft.roleGrants,
@@ -386,16 +427,22 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     }
   }
 
-  async function onSave(value: { provider: string; model: string; workspaceBudget: string; userBudget: string; apiKey: string }) {
+  async function onSave(value: { provider: string; model: string; workspaceBudget: string; userBudget: string; userRate: string; workspaceRate: string; maxOutput: string; apiKey: string }) {
     clear()
     setFieldErrors({})
     setModelError(null)
     const workspaceCents = parseUSDToCents(value.workspaceBudget)
     const userCents = parseUSDToCents(value.userBudget)
+    const userRate = parseLimitInteger(value.userRate, 1, 20)
+    const workspaceRate = parseLimitInteger(value.workspaceRate, 1, 100)
+    const maxOutput = parseLimitInteger(value.maxOutput, 1, 4096)
     const errors: Record<string, string> = {}
     if (workspaceCents === null) errors.workspaceMonthlyBudgetCents = labels.invalidBudget
     if (userCents === null) errors.userMonthlyBudgetCents = labels.invalidBudget
-    if (workspaceCents === null || userCents === null) {
+    if (userRate === null) errors.userRequestsPerMinute = labels.invalidLimit
+    if (workspaceRate === null) errors.workspaceRequestsPerMinute = labels.invalidLimit
+    if (maxOutput === null) errors.maxOutputTokens = labels.invalidLimit
+    if (workspaceCents === null || userCents === null || userRate === null || workspaceRate === null || maxOutput === null) {
       setFieldErrors(errors)
       setError(labels.invalid)
       return
@@ -409,8 +456,11 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       model: value.model,
       workspaceMonthlyBudgetCents: workspaceCents,
       userMonthlyBudgetCents: userCents,
+      userRequestsPerMinute: userRate,
+      workspaceRequestsPerMinute: workspaceRate,
+      maxOutputTokens: maxOutput,
       apiKey: value.apiKey,
-      models: models.map((option) => ({ model: option.model, reasoningLevels: [...option.reasoningLevels] })),
+      models: models.map((option) => ({ model: option.model, reasoningLevels: [...option.reasoningLevels], maxInputTokens: option.maxInputTokens, inputPriceMicrosPerMillion: option.inputPriceMicrosPerMillion, outputPriceMicrosPerMillion: option.outputPriceMicrosPerMillion })),
       roleGrants: roleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
       memberGrants: [...memberGrants].sort((a, b) => a - b),
     }
@@ -430,7 +480,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       setModelError(labels.modelIdentifierInvalid)
       return
     }
-    setModels((current) => [...current, { model: candidate, reasoningLevels: [...AI_REASONING_LEVELS] }])
+    setModels((current) => [...current, { model: candidate, reasoningLevels: [...AI_REASONING_LEVELS], maxInputTokens: 0, inputPriceMicrosPerMillion: 0, outputPriceMicrosPerMillion: 0 }])
     if (!form.state.values.model) form.setFieldValue('model', candidate)
     setNewModel('')
   }
@@ -442,6 +492,26 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       if (form.state.values.model === model) form.setFieldValue('model', next[0]?.model ?? '')
       return next
     })
+  }
+
+  function updateModelBilling(model: string, field: 'maxInputTokens' | 'inputPriceMicrosPerMillion' | 'outputPriceMicrosPerMillion', raw: string) {
+    setModelError(null)
+    let next: number | null = null
+    if (field === 'maxInputTokens') {
+      if (raw.trim() === '') next = 0
+      else if (/^\d+$/.test(raw.trim())) {
+        const parsed = Number(raw.trim())
+        next = Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 10_000_000 ? parsed : null
+      }
+    } else {
+      next = parseUSDPerMillionToMicros(raw)
+      if (next !== null && next > 100_000_000_000) next = null
+    }
+    if (next === null) {
+      setModelError(labels.invalidLimit)
+      return
+    }
+    setModels((current) => current.map((option) => (option.model === model ? { ...option, [field]: next } : option)))
   }
 
   function toggleReasoningLevel(model: string, level: AIReasoningLevel, checked: boolean) {
@@ -507,6 +577,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       model: initialSettings.model || '',
       workspaceBudget: formatCentsAsUSD(initialSettings.workspaceMonthlyBudgetCents),
       userBudget: formatCentsAsUSD(initialSettings.userMonthlyBudgetCents),
+      userRate: String(initialSettings.userRequestsPerMinute ?? 20),
+      workspaceRate: String(initialSettings.workspaceRequestsPerMinute ?? 100),
+      maxOutput: String(initialSettings.maxOutputTokens ?? 4096),
       apiKey: '',
     },
     onSubmit: onSave,
@@ -544,6 +617,14 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       case 'low': return labels.reasoningLow
       case 'medium': return labels.reasoningMedium
       default: return labels.reasoningHigh
+    }
+  }
+  const usageBlockText = (usage: NonNullable<WorkspaceAISettings['usage']>) => {
+    switch (budgetState(usage)) {
+      case 'overage_unresolved': return labels.blockOverage
+      case 'unknown_held': return labels.blockUnknownHeld
+      case 'cap_exceeded': return `${labels.blockCapExceeded} ${labels.resetLabel}: ${formatUTCReset(usage.resetsAt)}.`
+      default: return labels.blockOther
     }
   }
 
@@ -636,6 +717,48 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                             ))}
                           </div>
                         </fieldset>
+                        <p id={`ai-model-billing-help-${option.model}`} className="mt-3 text-sm opacity-80">{labels.modelBillingHelp}</p>
+                        <div className="mt-2 grid gap-3 sm:grid-cols-3">
+                          <div className="min-w-0">
+                            <label htmlFor={`ai-model-input-${option.model}`} className="block text-sm font-medium">{labels.modelInputLimit}</label>
+                            <input
+                              id={`ai-model-input-${option.model}`}
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="off"
+                              aria-describedby={`ai-model-billing-help-${option.model}`}
+                              value={option.maxInputTokens > 0 ? String(option.maxInputTokens) : ''}
+                              onChange={(event) => updateModelBilling(option.model, 'maxInputTokens', event.target.value)}
+                              className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <label htmlFor={`ai-model-input-price-${option.model}`} className="block text-sm font-medium">{labels.modelInputPrice}</label>
+                            <input
+                              id={`ai-model-input-price-${option.model}`}
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              aria-describedby={`ai-model-billing-help-${option.model}`}
+                              value={formatUSDPerMillionFromMicros(option.inputPriceMicrosPerMillion)}
+                              onChange={(event) => updateModelBilling(option.model, 'inputPriceMicrosPerMillion', event.target.value)}
+                              className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <label htmlFor={`ai-model-output-price-${option.model}`} className="block text-sm font-medium">{labels.modelOutputPrice}</label>
+                            <input
+                              id={`ai-model-output-price-${option.model}`}
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              aria-describedby={`ai-model-billing-help-${option.model}`}
+                              value={formatUSDPerMillionFromMicros(option.outputPriceMicrosPerMillion)}
+                              onChange={(event) => updateModelBilling(option.model, 'outputPriceMicrosPerMillion', event.target.value)}
+                              className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
+                            />
+                          </div>
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -756,6 +879,38 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                   )}
                 </form.AppField>
               </section>
+
+              <section className="mt-8" aria-labelledby="ai-limits-heading">
+                <h3 id="ai-limits-heading" className="font-semibold">{labels.limitsSection}</h3>
+                <p id="ai-limits-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.limitsHelp}</p>
+                <form.AppField name="userRate">
+                  {(field) => (
+                    <field.TextField
+                      id="ai-user-rate" name="user_rate" label={labels.userRateLimit} type="text" inputMode="numeric" autoComplete="off"
+                      help={labels.limitsHelp} helpId="ai-limits-help"
+                      error={fieldError('userRequestsPerMinute')} className={FIELD_CLASS}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="workspaceRate">
+                  {(field) => (
+                    <field.TextField
+                      id="ai-workspace-rate" name="workspace_rate" label={labels.workspaceRateLimit} type="text" inputMode="numeric" autoComplete="off"
+                      help={labels.limitsHelp} helpId="ai-limits-help"
+                      error={fieldError('workspaceRequestsPerMinute')} className={FIELD_CLASS}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="maxOutput">
+                  {(field) => (
+                    <field.TextField
+                      id="ai-max-output" name="max_output" label={labels.maxOutputTokens} type="text" inputMode="numeric" autoComplete="off"
+                      help={labels.limitsHelp} helpId="ai-limits-help"
+                      error={fieldError('maxOutputTokens')} className={FIELD_CLASS}
+                    />
+                  )}
+                </form.AppField>
+              </section>
             </fieldset>
             <div className="mt-6 flex flex-wrap gap-2">
               <form.SubmitButton className="min-h-11 w-full sm:w-auto" pendingChildren={labels.saving} disabled={saving}>{labels.save}</form.SubmitButton>
@@ -763,6 +918,67 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
           </form.AppForm>
         </form>
       </section>
+
+      {saved.usage ? (
+        <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-usage-heading">
+          <h2 id="ai-usage-heading" className={headingSectionClass}>{labels.usageSection}</h2>
+          <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.usageIntro}</p>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.capLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.capCents)}</dd></div>
+            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.actualLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.actualCents)}</dd></div>
+            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.estimatedLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.estimatedCents)}</dd></div>
+            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.reservedLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.reservedCents)}</dd></div>
+            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.unknownLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.unknownCents)}</dd></div>
+            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.overageLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.overageCents)}</dd></div>
+            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.committedLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.committedCents)}</dd></div>
+            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.remainingLabel}</dt><dd className="break-words font-medium">{formatCentsUSD(saved.usage.remainingCents)}</dd></div>
+            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.resetLabel}</dt><dd className="break-words font-medium">{formatUTCReset(saved.usage.resetsAt)}</dd></div>
+            <div className="min-w-0"><dt className="text-sm opacity-80">{labels.periodStartLabel}</dt><dd className="break-words font-medium">{formatUTCReset(saved.usage.periodStart)}</dd></div>
+          </dl>
+          <p role="status" aria-live="polite" className="mt-4 max-w-3xl text-sm">
+            <strong>{saved.usage.blocked ? labels.usageBlocked : labels.usageAllowed}</strong>
+            {saved.usage.blocked ? ` — ${usageBlockText(saved.usage)}` : null}
+          </p>
+          <h3 className="mt-6 font-semibold">{labels.memberUsageTitle}</h3>
+          <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.memberUsageHelp}</p>
+          {(saved.memberUsage ?? []).length === 0 ? <p className="mt-2 text-sm opacity-80">{labels.noMembers}</p> : (
+            <ul className="mt-2 flex list-none flex-col gap-2 p-0">
+              {(saved.memberUsage ?? []).map((member) => (
+                <li key={member.userId} className="rounded-md border border-border bg-surface p-3 text-sm">
+                  <p className="break-words font-medium">{member.displayName || member.email} <span className="font-normal opacity-80">· {member.email}</span></p>
+                  <dl className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                    <div><dt className="text-xs opacity-80">{labels.capLabel}</dt><dd>{formatCentsUSD(member.usage.capCents)}</dd></div>
+                    <div><dt className="text-xs opacity-80">{labels.actualLabel}</dt><dd>{formatCentsUSD(member.usage.actualCents)}</dd></div>
+                    <div><dt className="text-xs opacity-80">{labels.estimatedLabel}</dt><dd>{formatCentsUSD(member.usage.estimatedCents)}</dd></div>
+                    <div><dt className="text-xs opacity-80">{labels.reservedLabel}</dt><dd>{formatCentsUSD(member.usage.reservedCents)}</dd></div>
+                    <div><dt className="text-xs opacity-80">{labels.unknownLabel}</dt><dd>{formatCentsUSD(member.usage.unknownCents)}</dd></div>
+                  </dl>
+                  <p className="mt-1 text-xs opacity-80">{labels.remainingLabel}: {formatCentsUSD(member.usage.remainingCents)} · {labels.resetLabel}: {formatUTCReset(member.usage.resetsAt)}</p>
+                  {member.usage.blocked ? <p role="status" className="mt-1 text-xs">{usageBlockText(member.usage)}</p> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          <h3 className="mt-6 font-semibold">{labels.pendingChargesTitle}</h3>
+          <p className="mt-1 max-w-2xl text-sm opacity-80">{labels.pendingChargesHelp}</p>
+          {(saved.pendingCharges ?? []).length === 0 ? <p className="mt-2 text-sm opacity-80">{labels.pendingEmpty}</p> : (
+            <ul className="mt-2 flex list-none flex-col gap-2 p-0">
+              {(saved.pendingCharges ?? []).map((charge) => {
+                const member = (saved.memberUsage ?? []).find((item) => item.userId === charge.userId)
+                return (
+                  <li key={charge.id} className="rounded-md border border-border bg-surface p-3 text-sm">
+                    <p className="break-words font-medium">{charge.model} — {formatCentsUSD(charge.heldCents)}</p>
+                    <p className="mt-1 break-words text-xs opacity-80">
+                      {labels.memberLabel}: {member ? (member.displayName || member.email) : `#${charge.userId}`} · {charge.status === 'unknown' ? labels.pendingUnknown : labels.pendingHeld}
+                      {charge.reason ? ` · ${charge.reason}` : ''} · {labels.periodStartLabel}: {formatUTCReset(charge.periodStart)}
+                    </p>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-review-heading">
         <h2 id="ai-review-heading" className={headingSectionClass}>{labels.reviewSection}</h2>

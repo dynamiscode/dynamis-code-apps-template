@@ -4,6 +4,33 @@ export type AIReasoningLevel = (typeof AI_REASONING_LEVELS)[number]
 export interface AIModelChoice {
   model: string
   reasoningLevels: AIReasoningLevel[]
+  maxInputTokens: number
+  inputPriceMicrosPerMillion: number
+  outputPriceMicrosPerMillion: number
+}
+
+export interface AIBudgetUsage {
+  currency: string
+  periodStart: string
+  resetsAt: string
+  capCents: number
+  actualCents: number
+  estimatedCents: number
+  reservedCents: number
+  unknownCents: number
+  overageCents: number
+  committedCents: number
+  remainingCents: number
+  blocked: boolean
+  blockReason?: string
+  unresolvedOverage?: boolean
+}
+
+export type AIBudgetState = 'ok' | 'cap_exceeded' | 'unknown_held' | 'overage_unresolved' | 'blocked'
+
+export interface AIBudgetLineItem {
+  key: 'actual' | 'estimated' | 'reserved' | 'unknown' | 'overage'
+  cents: number
 }
 
 export interface AIRoleGrant {
@@ -28,6 +55,9 @@ export interface AISettingsSnapshot {
   apiKeySet: boolean
   workspaceMonthlyBudgetCents: number
   userMonthlyBudgetCents: number
+  userRequestsPerMinute?: number
+  workspaceRequestsPerMinute?: number
+  maxOutputTokens?: number
   savedEnabled: boolean
   status: string
   models?: AIModelChoice[]
@@ -40,6 +70,9 @@ export interface AISaveDraft {
   model: string
   workspaceMonthlyBudgetCents: number
   userMonthlyBudgetCents: number
+  userRequestsPerMinute?: number
+  workspaceRequestsPerMinute?: number
+  maxOutputTokens?: number
   apiKey: string
   models?: AIModelChoice[]
   roleGrants?: AIRoleGrant[]
@@ -68,6 +101,9 @@ export function reconcileAISave(draft: AISaveDraft, before: AISettingsSnapshot, 
     after.model === draft.model.trim() &&
     after.workspaceMonthlyBudgetCents === draft.workspaceMonthlyBudgetCents &&
     after.userMonthlyBudgetCents === draft.userMonthlyBudgetCents &&
+    (draft.userRequestsPerMinute === undefined || after.userRequestsPerMinute === draft.userRequestsPerMinute) &&
+    (draft.workspaceRequestsPerMinute === undefined || after.workspaceRequestsPerMinute === draft.workspaceRequestsPerMinute) &&
+    (draft.maxOutputTokens === undefined || after.maxOutputTokens === draft.maxOutputTokens) &&
     keyMatches && modelsMatch && roleGrantsMatch && memberGrantsMatch
   return matches ? 'saved' : 'changed_elsewhere'
 }
@@ -122,4 +158,65 @@ export function formatCentsAsUSD(cents: number): string {
   const whole = Math.floor(cents / 100)
   const fraction = cents % 100
   return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, '0')}`
+}
+
+export function formatCentsUSD(cents: number): string {
+  if (!Number.isFinite(cents)) return '$0.00'
+  const absolute = Math.abs(Math.trunc(cents))
+  const sign = cents < 0 ? '-' : ''
+  const whole = Math.floor(absolute / 100)
+  const fraction = absolute % 100
+  return `${sign}$${whole}.${String(fraction).padStart(2, '0')}`
+}
+
+export function formatUSDPerMillionFromMicros(micros: number): string {
+  if (!Number.isFinite(micros) || micros <= 0) return ''
+  const whole = Math.floor(micros / 1_000_000)
+  const fraction = Math.trunc(micros % 1_000_000)
+  if (fraction === 0) return String(whole)
+  return `${whole}.${String(fraction).padStart(6, '0').replace(/0+$/, '')}`
+}
+
+export function parseUSDPerMillionToMicros(value: string): number | null {
+  const trimmed = value.trim()
+  if (trimmed === '') return 0
+  if (!/^\d+(\.\d{1,6})?$/.test(trimmed)) return null
+  const [whole, fraction = ''] = trimmed.split('.')
+  const micros = Number(whole) * 1_000_000 + Number(fraction.padEnd(6, '0'))
+  return Number.isSafeInteger(micros) ? micros : null
+}
+
+export function parseLimitInteger(value: string, minimum: number, maximum: number): number | null {
+  const trimmed = value.trim()
+  if (trimmed === '') return minimum
+  if (!/^\d+$/.test(trimmed)) return null
+  const parsed = Number(trimmed)
+  if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) return null
+  return parsed
+}
+
+export function formatUTCReset(iso: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso)
+  if (!match) return iso
+  return `${match[1]} ${match[2]} UTC`
+}
+
+export function budgetState(usage: AIBudgetUsage | null | undefined): AIBudgetState {
+  if (!usage) return 'ok'
+  if (usage.unresolvedOverage || usage.blockReason === 'overage_unresolved') return 'overage_unresolved'
+  if (usage.blockReason === 'unknown_charges_held') return 'unknown_held'
+  if (usage.blocked) return 'cap_exceeded'
+  return 'ok'
+}
+
+export function budgetUsageItems(usage: AIBudgetUsage | null | undefined): AIBudgetLineItem[] {
+  if (!usage) return []
+  const items: AIBudgetLineItem[] = [
+    { key: 'actual', cents: usage.actualCents },
+    { key: 'estimated', cents: usage.estimatedCents },
+  ]
+  for (const [key, cents] of [['reserved', usage.reservedCents], ['unknown', usage.unknownCents], ['overage', usage.overageCents]] as const) {
+    if (cents > 0) items.push({ key, cents })
+  }
+  return items
 }

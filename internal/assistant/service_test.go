@@ -106,6 +106,10 @@ func newFixture(t *testing.T) *fixture {
 	settings := workspaceai.NewService(db, config.SQLite, auth, secrets, true)
 	saved, err := settings.Save(ctx, owner, boot.WorkspaceID, workspaceai.SaveInput{
 		Provider: workspaceai.ProviderOpenAI, Model: "gpt-approved",
+		Models: []workspaceai.ModelInput{{
+			Model: "gpt-approved", MaxInputTokens: 1_000_000,
+			InputPriceMicrosPerMillion: 1000, OutputPriceMicrosPerMillion: 1000,
+		}},
 		WorkspaceMonthlyBudgetCents: 5000, UserMonthlyBudgetCents: 1000, APIKey: "sk-provider-secret-key",
 	}, identity.AuditContext{})
 	if err != nil {

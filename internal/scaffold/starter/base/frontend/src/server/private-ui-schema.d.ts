@@ -3734,6 +3734,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/assistant/budget/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Owner reconciliation of a held or unknown AI budget reservation
+         * @description Owner-only atomic reconciliation of a held or unknown reservation, or documented provider billing correction. Records a redacted audit event.
+         */
+        post: operations["reconcileAssistantBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4218,6 +4238,15 @@ export interface components {
             models: components["schemas"]["WorkspaceAIModelOption"][];
             roleGrants: components["schemas"]["WorkspaceAIRoleGrant"][];
             members: components["schemas"]["WorkspaceAIMemberAccess"][];
+            /** Format: int64 */
+            userRequestsPerMinute: number;
+            /** Format: int64 */
+            workspaceRequestsPerMinute: number;
+            /** Format: int64 */
+            maxOutputTokens: number;
+            usage: components["schemas"]["WorkspaceAIBudgetUsage"];
+            memberUsage: components["schemas"]["WorkspaceAIMemberUsage"][];
+            pendingCharges: components["schemas"]["WorkspaceAIPendingCharge"][];
         };
         SaveWorkspaceAISettingsRequest: {
             /** Format: int64 */
@@ -4241,6 +4270,21 @@ export interface components {
             memberGrants?: number[];
             /** @description Required when the save revokes AI access from a previously allowed member; cancels active work and pending approvals. */
             confirmRevocation?: boolean;
+            /**
+             * Format: int64
+             * @description Per-user model requests per minute. 0 selects the server default (20); owners may lower.
+             */
+            userRequestsPerMinute?: number;
+            /**
+             * Format: int64
+             * @description Workspace model requests per minute. 0 selects the server default (100); owners may lower.
+             */
+            workspaceRequestsPerMinute?: number;
+            /**
+             * Format: int64
+             * @description Maximum output tokens per model request. 0 selects the server default (4096); owners may lower.
+             */
+            maxOutputTokens?: number;
         };
         EnableWorkspaceAISettingsRequest: {
             /** Format: int64 */
@@ -6567,6 +6611,7 @@ export interface components {
             /** @enum {string} */
             modelState: "available" | "unavailable";
             models: components["schemas"]["WorkspaceAIModelOption"][];
+            budget?: components["schemas"]["WorkspaceAIBudgetUsage"];
         };
         AssistantConversationSummary: {
             id: string;
@@ -6713,6 +6758,21 @@ export interface components {
         WorkspaceAIModelOption: {
             model: string;
             reasoningLevels: ("low" | "medium" | "high")[];
+            /**
+             * Format: int64
+             * @description Approved model input/context token bound; 0 is unknown and fails closed.
+             */
+            maxInputTokens: number;
+            /**
+             * Format: int64
+             * @description Approved input price in micro-USD per million tokens; 0 is unknown and fails closed.
+             */
+            inputPriceMicrosPerMillion: number;
+            /**
+             * Format: int64
+             * @description Approved output price in micro-USD per million tokens; 0 is unknown and fails closed.
+             */
+            outputPriceMicrosPerMillion: number;
         };
         WorkspaceAIRoleGrant: {
             /** @enum {string} */
@@ -6776,6 +6836,103 @@ export interface components {
         };
         AssistantReferenceResolveResponse: {
             references: components["schemas"]["AssistantReferenceView"][];
+        };
+        WorkspaceAIBudgetUsage: {
+            /** @enum {string} */
+            currency: "USD";
+            /** @description UTC calendar month start, 00:00 UTC on the first day. */
+            periodStart: string;
+            /** @description Next UTC monthly reset, 00:00 UTC on the first day of the next month. */
+            resetsAt: string;
+            /** Format: int64 */
+            capCents: number;
+            /**
+             * Format: int64
+             * @description Authoritative billed usage recorded for the current UTC period.
+             */
+            actualCents: number;
+            /**
+             * Format: int64
+             * @description Token-usage cost expected before an authoritative bill is recorded.
+             */
+            estimatedCents: number;
+            /**
+             * Format: int64
+             * @description Worst-case held charges for pending model requests.
+             */
+            reservedCents: number;
+            /**
+             * Format: int64
+             * @description Held charges whose provider outcome is unknown, including prior periods until reconciled.
+             */
+            unknownCents: number;
+            /** Format: int64 */
+            overageCents: number;
+            /** Format: int64 */
+            committedCents: number;
+            /** Format: int64 */
+            remainingCents: number;
+            blocked: boolean;
+            blockReason?: string;
+            unresolvedOverage?: boolean;
+        };
+        WorkspaceAIMemberUsage: {
+            /** Format: int64 */
+            userId: number;
+            email: string;
+            displayName: string;
+            role: string;
+            usage: components["schemas"]["WorkspaceAIBudgetUsage"];
+        };
+        WorkspaceAIPendingCharge: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            userId: number;
+            /** Format: int64 */
+            runId: number;
+            requestKey: string;
+            model: string;
+            /** Format: int64 */
+            reservedCents: number;
+            /** Format: int64 */
+            heldCents: number;
+            /** @enum {string} */
+            status: "held" | "unknown";
+            reason?: string;
+            periodStart: string;
+            createdAt: string;
+        };
+        ReconcileAssistantBudgetRequest: {
+            /** Format: int64 */
+            reservationId: number;
+            /** @enum {string} */
+            outcome: "success" | "failed_no_charge" | "correction";
+            /** Format: int64 */
+            inputTokens?: number;
+            /** Format: int64 */
+            outputTokens?: number;
+            /** Format: int64 */
+            actualCents?: number;
+            actualKnown?: boolean;
+            reason: string;
+        };
+        AssistantBudgetReconciliation: {
+            /** Format: int64 */
+            reservationId: number;
+            /** @enum {string} */
+            status: "held" | "unknown" | "settled" | "released";
+            outcome: string;
+            /** Format: int64 */
+            reservedCents: number;
+            /** Format: int64 */
+            estimatedCents: number;
+            /** Format: int64 */
+            actualCents: number;
+            /** Format: int64 */
+            releasedCents: number;
+            /** Format: int64 */
+            overageCents: number;
         };
     };
     responses: {
@@ -15297,6 +15454,42 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    reconcileAssistantBudget: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileAssistantBudgetRequest"];
+            };
+        };
+        responses: {
+            /** @description Reconciled reservation state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantBudgetReconciliation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };

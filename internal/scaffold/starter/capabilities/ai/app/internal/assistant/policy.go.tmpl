@@ -728,6 +728,9 @@ func (s *Service) stopRunForPolicyTx(ctx context.Context, tx *sql.Tx, workspaceI
 	if err := s.resolvePendingToolsTx(ctx, tx, workspaceID, conversationKey, runKey, reason, "The run paused before this tool reported a result.", now); err != nil {
 		return err
 	}
+	if err := s.settings.MarkRunBudgetUnknownTx(ctx, tx, workspaceID, runKey, reason, identity.Principal{AuthMethod: "system"}, identity.AuditContext{}, now); err != nil {
+		return err
+	}
 	if _, err := s.exec(ctx, tx, `
 		UPDATE ai_action_approvals SET state = ?, cancel_reason = ?, decided_at = ?
 		WHERE workspace_id = ? AND run_id = ? AND state = ?

@@ -52,6 +52,16 @@ type ProviderConfig struct {
 	ReasoningLevel  string
 	APIKey          string
 	MaxOutputTokens int
+	RequestKey      string
+}
+
+// UsageBackend is the optional budget-aware extension implemented by the
+// HTTP backend. When present, each model request obtains its own held budget
+// reservation before provider credentials are returned and reports the
+// authoritative provider outcome afterwards.
+type UsageBackend interface {
+	ReserveModelRequest(ctx context.Context, ref RunRef, delegation, requestKey string, promptBytes int64) (ProviderConfig, error)
+	SettleModelRequest(ctx context.Context, ref RunRef, delegation, requestKey, outcome string, usage provider.Usage, actualCents *int64, reason string) error
 }
 
 // Backend is the authenticated private-boundary client used by activities.

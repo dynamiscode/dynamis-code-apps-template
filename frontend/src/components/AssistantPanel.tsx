@@ -30,6 +30,7 @@ import {
   toAssistantReferenceInput,
   type AssistantReferenceDraft,
 } from '../lib/assistant-references'
+import { budgetState, formatCentsUSD, formatUTCReset } from '../lib/ai-settings'
 
 const LABELS = createLabels({
   toggle: 'Ask AI', title: 'Ask AI', close: 'Close', closeAssistant: 'Close assistant',
@@ -84,6 +85,14 @@ const LABELS = createLabels({
   approvalAnnounceApproved: 'Approval recorded. The change outcome is shown on the card.',
   approvalAnnounceRejected: 'Change rejected. Nothing ran.',
   status_awaiting_approval: 'Waiting for approval',
+  budgetTitle: 'Your AI budget', budgetRemainingOf: 'remaining of', budgetActual: 'Actual billed', budgetEstimated: 'Estimated', budgetReserved: 'Reserved pending', budgetUnknown: 'Unknown held', budgetReset: 'Resets', budgetOwnerAction: 'Ask a workspace owner to increase the cap.',
+  budgetAtLimit: 'Your AI budget limit is reached. New requests are blocked until the UTC reset on {reset} or until a workspace owner raises your cap. Existing tool actions already running are not interrupted.',
+  budgetUnknownHeld: 'Unknown held charges block new requests until they are reconciled or a workspace owner raises the cap. Existing tool actions already running are not interrupted.',
+  budgetOverage: 'An AI charge exceeded its approved bound. New requests are blocked until the reconciliation completes or a workspace owner raises the cap. Existing tool actions already running are not interrupted.',
+  budgetWorkspaceLimit: 'The workspace AI budget is at its limit. New requests are blocked until the UTC reset on {reset} or until a workspace owner raises the cap. Existing tool actions already running are not interrupted.',
+  budgetRateLimited: 'Too many AI requests in a short time. Wait a moment and try again; your draft is kept.',
+  budgetPriceUnknown: 'The approved model pricing or input limit is not configured. Requests fail closed until a workspace owner completes the model catalog. Your draft is kept.',
+  budgetUnavailable: 'The AI budget configuration is unavailable. Requests fail closed until a workspace owner completes the configuration. Your draft is kept.',
 }, {
   toggle: 'Preguntar a IA', title: 'Preguntar a IA', close: 'Cerrar', closeAssistant: 'Cerrar asistente',
   newConversation: 'Nueva conversación', conversations: 'Conversaciones',
@@ -137,6 +146,14 @@ const LABELS = createLabels({
   approvalAnnounceApproved: 'Aprobación registrada. El resultado del cambio se muestra en la tarjeta.',
   approvalAnnounceRejected: 'Cambio rechazado. No se ejecutó nada.',
   status_awaiting_approval: 'Esperando aprobación',
+  budgetTitle: 'Tu presupuesto de IA', budgetRemainingOf: 'restante de', budgetActual: 'Facturado real', budgetEstimated: 'Estimado', budgetReserved: 'Reservado pendiente', budgetUnknown: 'Desconocido retenido', budgetReset: 'Se reinicia', budgetOwnerAction: 'Pide al propietario del espacio que aumente el límite.',
+  budgetAtLimit: 'Se alcanzó tu límite de presupuesto de IA. Las nuevas solicitudes se bloquean hasta el reinicio UTC el {reset} o hasta que un propietario del espacio aumente tu límite. Las acciones de herramientas ya en ejecución no se interrumpen.',
+  budgetUnknownHeld: 'Los cargos desconocidos retenidos bloquean nuevas solicitudes hasta conciliarlos o hasta que un propietario del espacio aumente el límite. Las acciones de herramientas ya en ejecución no se interrumpen.',
+  budgetOverage: 'Un cargo de IA superó su límite aprobado. Las nuevas solicitudes se bloquean hasta completar la conciliación o hasta que un propietario del espacio aumente el límite. Las acciones de herramientas ya en ejecución no se interrumpen.',
+  budgetWorkspaceLimit: 'El presupuesto de IA del espacio alcanzó su límite. Las nuevas solicitudes se bloquean hasta el reinicio UTC el {reset} o hasta que un propietario del espacio aumente el límite. Las acciones de herramientas ya en ejecución no se interrumpen.',
+  budgetRateLimited: 'Demasiadas solicitudes de IA en poco tiempo. Espera un momento e inténtalo de nuevo; tu borrador se conserva.',
+  budgetPriceUnknown: 'El precio o el límite de entrada del modelo aprobado no está configurado. Las solicitudes se bloquean hasta que un propietario del espacio complete el catálogo de modelos. Tu borrador se conserva.',
+  budgetUnavailable: 'La configuración del presupuesto de IA no está disponible. Las solicitudes se bloquean hasta que un propietario del espacio complete la configuración. Tu borrador se conserva.',
 })
 
 const ACTIVE_STATUSES: Record<string, boolean> = {
@@ -312,6 +329,17 @@ export function AssistantPanel({
 
   refreshRef.current = refreshConversation
 
+  const refreshContext = useCallback(async () => {
+    try {
+      const result = await loadContext({ data: { workspaceId } })
+      if (result.status === 'ok') setContext(result.context)
+    } catch {
+      // Keep the last loaded budget while a refresh is unavailable.
+    }
+  }, [workspaceId, loadContext])
+  const refreshContextRef = useRef(refreshContext)
+  refreshContextRef.current = refreshContext
+
   useEffect(() => {
     setOpenToolDetail(null)
     setToolDetails({})
@@ -427,6 +455,7 @@ export function AssistantPanel({
     })
     source.addEventListener('run.status', () => {
       void refreshRef.current()
+      void refreshContextRef.current()
     })
     for (const toolEvent of ['tool.pending', 'tool.awaiting_approval', 'tool.completed', 'tool.failed', 'tool.unknown']) {
       source.addEventListener(toolEvent, () => {
@@ -455,7 +484,47 @@ export function AssistantPanel({
   const activeStatus = streamReconnecting && active ? labels.reconnecting
     : run ? labels[`status_${run.status}` as keyof typeof labels] ?? labels.idle : labels.idle
 
+  const budget = context?.budget
+  const budgetBlocked = Boolean(budget?.blocked)
+  const budgetResetText = budget ? formatUTCReset(budget.resetsAt) : ''
+  const budgetProblemText = useCallback((code: string | undefined) => {
+    switch (code) {
+      case 'assistant-budget-user-exceeded':
+        return labels.budgetAtLimit.replace('{reset}', budgetResetText || '00:00 UTC on the first day of the month')
+      case 'assistant-budget-workspace-exceeded':
+        return labels.budgetWorkspaceLimit.replace('{reset}', budgetResetText || '00:00 UTC on the first day of the month')
+      case 'assistant-budget-user-rate-limited':
+      case 'assistant-budget-workspace-rate-limited':
+        return labels.budgetRateLimited
+      case 'assistant-budget-overage-unresolved':
+        return labels.budgetOverage
+      case 'assistant-budget-unknown-held':
+      case 'assistant-budget-unavailable':
+      case 'assistant-budget-cap-unknown':
+      case 'assistant-budget-rate-bound-unknown':
+        return labels.budgetUnknownHeld
+      case 'assistant-budget-price-unknown':
+      case 'assistant-budget-input-limit-unknown':
+      case 'assistant-budget-output-bound-unknown':
+      case 'assistant-budget-context-exceeded':
+        return labels.budgetPriceUnknown
+      default:
+        return null
+    }
+  }, [labels, budgetResetText])
+  const budgetBlockMessage = (() => {
+    if (!budget?.blocked) return ''
+    switch (budgetState(budget)) {
+      case 'overage_unresolved': return labels.budgetOverage
+      case 'unknown_held': return labels.budgetUnknownHeld
+      default: return labels.budgetAtLimit.replace('{reset}', budgetResetText || '00:00 UTC on the first day of the month')
+    }
+  })()
+
   const problemText = useCallback((code: string | undefined) => {
+    if (code?.startsWith('assistant-budget-')) {
+      return budgetProblemText(code) ?? labels.unableSend
+    }
     switch (code) {
       case 'assistant-invalid': return labels.invalid
       case 'assistant-run-active': return labels.runActive
@@ -470,12 +539,12 @@ export function AssistantPanel({
       case 'assistant-reference-unavailable': return labels.referenceUnavailable
       default: return labels.unableSend
     }
-  }, [labels])
+  }, [labels, budgetProblemText])
 
   const onSend = useCallback(async () => {
     const levels: string[] = (context?.models ?? []).find((option) => option.model === selectionModel)?.reasoningLevels ?? []
     const selectionValid = Boolean(selectionModel && (context?.models ?? []).some((option) => option.model === selectionModel) && (levels.length === 0 || levels.includes(selectionReasoning)))
-    if (busy || selectionBusy || !draft.trim() || !context?.canUse || !csrf || !selectionValid) return
+    if (busy || selectionBusy || !draft.trim() || !context?.canUse || budgetBlocked || !csrf || !selectionValid) return
     const hasUnavailable = references.some((reference) => {
       const view = referenceViews[reference.key]
       return (view ? view.available : reference.available) === false
@@ -515,6 +584,7 @@ export function AssistantPanel({
       }
       setView(outcome.view)
       setStreamReconnecting(false)
+      void refreshContext()
       onDraftChange('')
       if (references.length > 0) {
         onReferencesChange([])
@@ -526,7 +596,7 @@ export function AssistantPanel({
     } finally {
       setBusy(null)
     }
-  }, [busy, selectionBusy, selectionModel, selectionReasoning, draft, context, csrf, sendMessage, workspaceId, conversationId, onDraftChange, onReferencesChange, onConversationChange, problemText, labels.unableSend, labels.referenceUnavailable, labels.referenceResolveFailed, references, referenceViews, referenceError])
+  }, [busy, selectionBusy, selectionModel, selectionReasoning, draft, context, budgetBlocked, csrf, sendMessage, workspaceId, conversationId, onDraftChange, onReferencesChange, onConversationChange, problemText, refreshContext, labels.unableSend, labels.referenceUnavailable, labels.referenceResolveFailed, references, referenceViews, referenceError])
 
   const onStop = useCallback(async () => {
     if (busy || !view?.run || !conversationId || !csrf) return
@@ -545,12 +615,13 @@ export function AssistantPanel({
         return
       }
       setView(outcome.view)
+      void refreshContext()
     } catch {
       setError(labels.unableStop)
     } finally {
       setBusy(null)
     }
-  }, [busy, view, conversationId, csrf, stopRun, workspaceId, labels.unableStop])
+  }, [busy, view, conversationId, csrf, stopRun, workspaceId, refreshContext, labels.unableStop])
 
   const onResume = useCallback(async () => {
     if (busy || !view?.run || !conversationId || !csrf) return
@@ -569,12 +640,13 @@ export function AssistantPanel({
         return
       }
       setView(outcome.view)
+      void refreshContext()
     } catch {
       setError(labels.unableResume)
     } finally {
       setBusy(null)
     }
-  }, [busy, view, conversationId, csrf, resumeRun, workspaceId, labels.unableResume])
+  }, [busy, view, conversationId, csrf, resumeRun, workspaceId, refreshContext, labels.unableResume])
 
   const onToggleToolDetail = useCallback(async (call: AssistantToolCall) => {
     if (openToolDetail === call.callId) {
@@ -775,7 +847,7 @@ export function AssistantPanel({
     }
   }
   const hasUnavailableReference = references.some((reference) => referenceDisplay(reference).available === false)
-  const canSend = Boolean(context?.canUse && selectionReady && draft.trim() && csrf && busy !== 'send' && selectionBusy !== true && !active)
+  const canSend = Boolean(context?.canUse && selectionReady && draft.trim() && csrf && busy !== 'send' && selectionBusy !== true && !active && !budgetBlocked)
   const messages = view?.messages ?? []
   const conversationModelUnavailable = Boolean(view && view.conversation.modelState === 'unavailable')
   const newConversationSelectionRequired = Boolean(!view && context?.canUse && context.modelState === 'unavailable' && !selectionReady)
@@ -876,6 +948,17 @@ export function AssistantPanel({
           ) : null}
         </div>
       ) : null}
+      {budget ? (
+        <div role="group" aria-label={labels.budgetTitle} className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
+          <p className="font-medium text-foreground">{labels.budgetTitle}: {formatCentsUSD(budget.remainingCents)} {labels.budgetRemainingOf} {formatCentsUSD(budget.capCents)}</p>
+          <p className="mt-1 break-words">
+            {labels.budgetActual}: {formatCentsUSD(budget.actualCents)} · {labels.budgetEstimated}: {formatCentsUSD(budget.estimatedCents)}
+            {budget.reservedCents > 0 ? <> · {labels.budgetReserved}: {formatCentsUSD(budget.reservedCents)}</> : null}
+            {budget.unknownCents > 0 ? <> · {labels.budgetUnknown}: {formatCentsUSD(budget.unknownCents)}</> : null}
+          </p>
+          <p className="mt-1 break-words">{labels.budgetReset}: {formatUTCReset(budget.resetsAt)}</p>
+        </div>
+      ) : null}
       <p role="status" aria-live="polite" aria-atomic="true" className="border-b border-border px-3 py-2 text-sm">
         <span>{activeStatus}</span>
       </p>
@@ -885,6 +968,9 @@ export function AssistantPanel({
       {error ? <Alert role="alert" variant="destructive" className="m-3"><span>{error}</span></Alert> : null}
       {hasUnavailableReference ? <Alert role="alert" variant="warning" className="m-3"><span>{labels.referenceUnavailable}</span></Alert> : null}
       {referenceError ? <Alert role="alert" variant="destructive" className="m-3"><span>{referenceError}</span></Alert> : null}
+      {context?.canUse && budgetBlocked ? (
+        <Alert variant="warning" role="status" className="m-3"><span>{budgetBlockMessage} {labels.budgetOwnerAction}</span></Alert>
+      ) : null}
       {context && !context.canUse ? (
         <Alert role="status" className="m-3">
           <span>{context.reason === 'access_denied' ? `${labels.accessDenied} ${labels.accessDeniedBody}` : context.reason === 'activation_blocked' ? labels.activationBlocked : `${labels.unavailable} ${labels.unavailableReason}`}</span>

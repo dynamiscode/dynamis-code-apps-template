@@ -251,3 +251,4 @@ It does not accept OAuth access tokens; bearer API tokens remain the only
 OTLP exporter authentication headers use the standard
 `OTEL_EXPORTER_OTLP_HEADERS` deployment secret. The endpoint is a base URL;
 the application appends `/v1/traces` and `/v1/metrics`.
+The optional AI capability applies server-side budget defaults independent of environment configuration: USD 50 per workspace per month and USD 10 per user per month reset at 00:00 UTC on the first day of each month, 20 requests per user per minute, 100 requests per workspace per minute, and 4,096 maximum output tokens per model request. Owners may lower these bounds; approved model input limits and prices come from the workspace-approved model catalog and fail closed when unknown. OpenAI project spending controls are a second boundary and do not guarantee against delayed or unknown provider overages. Keep `AI_ACTIVATION_VERIFIED=false` until DCS-504 accepts the deployment and provider evidence.

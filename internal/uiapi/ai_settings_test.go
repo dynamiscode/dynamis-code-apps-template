@@ -50,6 +50,15 @@ func (f *fakeAISettings) Save(_ context.Context, _ identity.Principal, _ identit
 	f.settings.Model = input.Model
 	f.settings.WorkspaceMonthlyBudgetCents = input.WorkspaceMonthlyBudgetCents
 	f.settings.UserMonthlyBudgetCents = input.UserMonthlyBudgetCents
+	if input.UserRequestsPerMinute > 0 {
+		f.settings.UserRequestsPerMinute = input.UserRequestsPerMinute
+	}
+	if input.WorkspaceRequestsPerMinute > 0 {
+		f.settings.WorkspaceRequestsPerMinute = input.WorkspaceRequestsPerMinute
+	}
+	if input.MaxOutputTokens > 0 {
+		f.settings.MaxOutputTokens = input.MaxOutputTokens
+	}
 	if input.APIKey != "" || f.settings.APIKeySet {
 		f.settings.APIKeySet = true
 	}
@@ -396,5 +405,45 @@ func TestWorkspaceAISkillsOwnerOnlyExplicitSaveAndStale(t *testing.T) {
 	without := newAIFixture(t, false)
 	if resp := without.request(http.MethodGet, without.path(without.workspaceID)+"/skills", without.ownerSecret, "", ""); resp.Code != http.StatusNotFound {
 		t.Fatalf("skills route without AI = %d, want 404", resp.Code)
+	}
+}
+
+func TestWorkspaceAISettingsBudgetFieldsAndUsage(t *testing.T) {
+	f := newAIFixture(t, true)
+	f.fake.settings.WorkspaceMonthlyBudgetCents = 250
+	f.fake.settings.UserMonthlyBudgetCents = 125
+	f.fake.settings.UserRequestsPerMinute = 5
+	f.fake.settings.WorkspaceRequestsPerMinute = 50
+	f.fake.settings.MaxOutputTokens = 1024
+	f.fake.settings.Usage = workspaceai.BudgetUsage{
+		Currency: "USD", PeriodStart: "2026-12-01T00:00:00Z", ResetsAt: "2027-01-01T00:00:00Z",
+		CapCents: 250, ActualCents: 40, EstimatedCents: 5, ReservedCents: 2, UnknownCents: 3,
+		OverageCents: 1, CommittedCents: 50, RemainingCents: 200, Blocked: true, BlockReason: "unknown_charges_held", UnresolvedOverage: true,
+	}
+	f.fake.settings.MemberUsage = []workspaceai.MemberBudgetUsage{{UserID: 7, Email: "m@example.com", DisplayName: "Member", Role: "member", Usage: workspaceai.BudgetUsage{Currency: "USD", CapCents: 125, ActualCents: 40}}}
+	f.fake.settings.PendingCharges = []workspaceai.PendingCharge{{ID: 9, UserID: 7, RunID: 3, RequestKey: "run:3:request:1", Model: "gpt-a", ReservedCents: 5, HeldCents: 5, Status: "unknown", Reason: "provider_timeout", PeriodStart: "2026-12-01T00:00:00Z", CreatedAt: "2026-12-16T00:00:00Z"}}
+	target := f.path(f.workspaceID)
+	read := f.request(http.MethodGet, target, f.ownerSecret, "", "")
+	for _, want := range []string{`"userRequestsPerMinute":5`, `"workspaceRequestsPerMinute":50`, `"maxOutputTokens":1024`, `"resetsAt":"2027-01-01T00:00:00Z"`, `"actualCents":40`, `"estimatedCents":5`, `"reservedCents":2`, `"unknownCents":3`, `"overageCents":1`, `"blocked":true`, `"memberUsage"`, `"pendingCharges"`} {
+		if read.Code != http.StatusOK || !strings.Contains(read.Body.String(), want) {
+			t.Fatalf("owner budget read missing %s: %d %s", want, read.Code, read.Body.String())
+		}
+	}
+	if strings.Contains(read.Body.String(), "sk-") {
+		t.Fatalf("settings response leaked a secret: %s", read.Body.String())
+	}
+	body := `{"revision":2,"provider":"openai","model":"gpt-a","models":[{"model":"gpt-a","reasoningLevels":[],"maxInputTokens":1000,"inputPriceMicrosPerMillion":100,"outputPriceMicrosPerMillion":200}],"workspaceMonthlyBudgetCents":250,"userMonthlyBudgetCents":125,"userRequestsPerMinute":5,"workspaceRequestsPerMinute":50,"maxOutputTokens":1024,"apiKey":""}`
+	resp := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("budget settings save = %d: %s", resp.Code, resp.Body.String())
+	}
+	if f.fake.saved == nil || f.fake.saved.UserRequestsPerMinute != 5 || f.fake.saved.WorkspaceRequestsPerMinute != 50 || f.fake.saved.MaxOutputTokens != 1024 ||
+		len(f.fake.saved.Models) != 1 || f.fake.saved.Models[0].MaxInputTokens != 1000 ||
+		f.fake.saved.Models[0].InputPriceMicrosPerMillion != 100 || f.fake.saved.Models[0].OutputPriceMicrosPerMillion != 200 {
+		t.Fatalf("saved budget input = %+v", f.fake.saved)
+	}
+	memberRead := f.request(http.MethodGet, target, f.adminSecret, "", "")
+	if memberRead.Code != http.StatusForbidden {
+		t.Fatalf("non-owner budget read = %d, want 403", memberRead.Code)
 	}
 }

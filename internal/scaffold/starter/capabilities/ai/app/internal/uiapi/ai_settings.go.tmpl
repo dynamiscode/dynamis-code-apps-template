@@ -29,23 +29,29 @@ func WithAI(service aiSettingsService) Option {
 }
 
 type workspaceAISettingsJSON struct {
-	WorkspaceID                 int64                      `json:"workspaceId"`
-	WorkspaceName               string                     `json:"workspaceName"`
-	Role                        identity.Role              `json:"role"`
-	CanManage                   bool                       `json:"canManage"`
-	Configured                  bool                       `json:"configured"`
-	Provider                    string                     `json:"provider"`
-	Model                       string                     `json:"model"`
-	Models                      []workspaceai.ModelOption  `json:"models"`
-	APIKeySet                   bool                       `json:"apiKeySet"`
-	WorkspaceMonthlyBudgetCents int64                      `json:"workspaceMonthlyBudgetCents"`
-	UserMonthlyBudgetCents      int64                      `json:"userMonthlyBudgetCents"`
-	SavedEnabled                bool                       `json:"savedEnabled"`
-	Revision                    int64                      `json:"revision"`
-	Status                      workspaceai.Status         `json:"status"`
-	ActivationGateOpen          bool                       `json:"activationGateOpen"`
-	RoleGrants                  []workspaceai.RoleGrant    `json:"roleGrants"`
-	Members                     []workspaceai.MemberAccess `json:"members"`
+	WorkspaceID                 int64                           `json:"workspaceId"`
+	WorkspaceName               string                          `json:"workspaceName"`
+	Role                        identity.Role                   `json:"role"`
+	CanManage                   bool                            `json:"canManage"`
+	Configured                  bool                            `json:"configured"`
+	Provider                    string                          `json:"provider"`
+	Model                       string                          `json:"model"`
+	Models                      []workspaceai.ModelOption       `json:"models"`
+	APIKeySet                   bool                            `json:"apiKeySet"`
+	WorkspaceMonthlyBudgetCents int64                           `json:"workspaceMonthlyBudgetCents"`
+	UserMonthlyBudgetCents      int64                           `json:"userMonthlyBudgetCents"`
+	UserRequestsPerMinute       int64                           `json:"userRequestsPerMinute"`
+	WorkspaceRequestsPerMinute  int64                           `json:"workspaceRequestsPerMinute"`
+	MaxOutputTokens             int64                           `json:"maxOutputTokens"`
+	SavedEnabled                bool                            `json:"savedEnabled"`
+	Revision                    int64                           `json:"revision"`
+	Status                      workspaceai.Status              `json:"status"`
+	ActivationGateOpen          bool                            `json:"activationGateOpen"`
+	RoleGrants                  []workspaceai.RoleGrant         `json:"roleGrants"`
+	Members                     []workspaceai.MemberAccess      `json:"members"`
+	Usage                       workspaceai.BudgetUsage         `json:"usage"`
+	MemberUsage                 []workspaceai.MemberBudgetUsage `json:"memberUsage"`
+	PendingCharges              []workspaceai.PendingCharge     `json:"pendingCharges"`
 }
 
 type updateWorkspaceAISettingsRequest struct {
@@ -56,6 +62,9 @@ type updateWorkspaceAISettingsRequest struct {
 	Models                      []workspaceai.ModelInput     `json:"models"`
 	WorkspaceMonthlyBudgetCents int64                        `json:"workspaceMonthlyBudgetCents"`
 	UserMonthlyBudgetCents      int64                        `json:"userMonthlyBudgetCents"`
+	UserRequestsPerMinute       int64                        `json:"userRequestsPerMinute"`
+	WorkspaceRequestsPerMinute  int64                        `json:"workspaceRequestsPerMinute"`
+	MaxOutputTokens             int64                        `json:"maxOutputTokens"`
 	APIKey                      string                       `json:"apiKey"`
 	RoleGrants                  []workspaceai.RoleGrantInput `json:"roleGrants"`
 	MemberGrants                []int64                      `json:"memberGrants"`
@@ -107,15 +116,27 @@ func (h *Handler) aiSettingsJSON(w http.ResponseWriter, r *http.Request, session
 	if members == nil {
 		members = []workspaceai.MemberAccess{}
 	}
+	memberUsage := settings.MemberUsage
+	if memberUsage == nil {
+		memberUsage = []workspaceai.MemberBudgetUsage{}
+	}
+	pendingCharges := settings.PendingCharges
+	if pendingCharges == nil {
+		pendingCharges = []workspaceai.PendingCharge{}
+	}
 	return workspaceAISettingsJSON{
 		WorkspaceID: int64(workspaceID), WorkspaceName: name, Role: principal.Role, CanManage: true,
 		Configured: settings.Configured, Provider: settings.Provider, Model: settings.Model,
 		Models: models, APIKeySet: settings.APIKeySet,
 		WorkspaceMonthlyBudgetCents: settings.WorkspaceMonthlyBudgetCents,
 		UserMonthlyBudgetCents:      settings.UserMonthlyBudgetCents,
+		UserRequestsPerMinute:       settings.UserRequestsPerMinute,
+		WorkspaceRequestsPerMinute:  settings.WorkspaceRequestsPerMinute,
+		MaxOutputTokens:             settings.MaxOutputTokens,
 		SavedEnabled:                settings.SavedEnabled, Revision: settings.Revision,
 		Status: settings.Status, ActivationGateOpen: settings.ActivationGateOpen,
 		RoleGrants: roleGrants, Members: members,
+		Usage: settings.Usage, MemberUsage: memberUsage, PendingCharges: pendingCharges,
 	}, true
 }
 
@@ -170,6 +191,9 @@ func (h *Handler) updateWorkspaceAISettings(w http.ResponseWriter, r *http.Reque
 		ReasoningLevels: input.ReasoningLevels, Models: input.Models,
 		WorkspaceMonthlyBudgetCents: input.WorkspaceMonthlyBudgetCents,
 		UserMonthlyBudgetCents:      input.UserMonthlyBudgetCents,
+		UserRequestsPerMinute:       input.UserRequestsPerMinute,
+		WorkspaceRequestsPerMinute:  input.WorkspaceRequestsPerMinute,
+		MaxOutputTokens:             input.MaxOutputTokens,
 		APIKey:                      input.APIKey,
 		RoleGrants:                  input.RoleGrants,
 		MemberGrants:                input.MemberGrants,

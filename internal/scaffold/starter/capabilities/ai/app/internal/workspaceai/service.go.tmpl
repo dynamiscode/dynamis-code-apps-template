@@ -40,10 +40,15 @@ const (
 
 	DefaultWorkspaceMonthlyBudgetCents int64 = 5000
 	DefaultUserMonthlyBudgetCents      int64 = 1000
+	DefaultUserRequestsPerMinute       int64 = 20
+	DefaultWorkspaceRequestsPerMinute  int64 = 100
+	DefaultMaxOutputTokens             int64 = 4096
 	maxBudgetCents                           = 100_000_000
 	maxModelLength                           = 100
 	maxModels                                = 50
 	maxAPIKeyLength                          = 1024
+	maxInputTokens                           = 10_000_000
+	maxPriceMicrosPerMillion                 = 100_000_000_000
 )
 
 type Status string
@@ -76,13 +81,26 @@ func (e *InvalidError) Unwrap() error { return ErrInvalidInput }
 // for it. An empty ReasoningLevels list means the model exposes no separate
 // reasoning choice.
 type ModelOption struct {
-	Model           string   `json:"model"`
-	ReasoningLevels []string `json:"reasoningLevels"`
+	Model                       string   `json:"model"`
+	ReasoningLevels             []string `json:"reasoningLevels"`
+	MaxInputTokens              int64    `json:"maxInputTokens"`
+	InputPriceMicrosPerMillion  int64    `json:"inputPriceMicrosPerMillion"`
+	OutputPriceMicrosPerMillion int64    `json:"outputPriceMicrosPerMillion"`
+}
+
+// BillingConfigured reports whether the approved model catalog has a bounded
+// input limit and both prices required before any model request may be sent.
+// Unknown values fail closed.
+func (o ModelOption) BillingConfigured() bool {
+	return o.MaxInputTokens > 0 && o.InputPriceMicrosPerMillion > 0 && o.OutputPriceMicrosPerMillion > 0
 }
 
 type ModelInput struct {
-	Model           string   `json:"model"`
-	ReasoningLevels []string `json:"reasoningLevels"`
+	Model                       string   `json:"model"`
+	ReasoningLevels             []string `json:"reasoningLevels"`
+	MaxInputTokens              int64    `json:"maxInputTokens"`
+	InputPriceMicrosPerMillion  int64    `json:"inputPriceMicrosPerMillion"`
+	OutputPriceMicrosPerMillion int64    `json:"outputPriceMicrosPerMillion"`
 }
 
 type RoleGrant struct {
@@ -126,6 +144,9 @@ type Policy struct {
 	ActivationGateOpen          bool
 	WorkspaceMonthlyBudgetCents int64
 	UserMonthlyBudgetCents      int64
+	UserRequestsPerMinute       int64
+	WorkspaceRequestsPerMinute  int64
+	MaxOutputTokens             int64
 }
 
 func (p Policy) ModelOption(model string) (ModelOption, bool) {
@@ -169,19 +190,25 @@ func (p Policy) DefaultReasoning(model string) string {
 // Settings is the masked view shown to a workspace owner. The provider key is
 // write-only and only its presence is reported.
 type Settings struct {
-	Configured                  bool           `json:"configured"`
-	Provider                    string         `json:"provider"`
-	Model                       string         `json:"model"`
-	Models                      []ModelOption  `json:"models"`
-	APIKeySet                   bool           `json:"apiKeySet"`
-	WorkspaceMonthlyBudgetCents int64          `json:"workspaceMonthlyBudgetCents"`
-	UserMonthlyBudgetCents      int64          `json:"userMonthlyBudgetCents"`
-	SavedEnabled                bool           `json:"savedEnabled"`
-	Revision                    int64          `json:"revision"`
-	Status                      Status         `json:"status"`
-	ActivationGateOpen          bool           `json:"activationGateOpen"`
-	RoleGrants                  []RoleGrant    `json:"roleGrants"`
-	Members                     []MemberAccess `json:"members"`
+	Configured                  bool                `json:"configured"`
+	Provider                    string              `json:"provider"`
+	Model                       string              `json:"model"`
+	Models                      []ModelOption       `json:"models"`
+	APIKeySet                   bool                `json:"apiKeySet"`
+	WorkspaceMonthlyBudgetCents int64               `json:"workspaceMonthlyBudgetCents"`
+	UserMonthlyBudgetCents      int64               `json:"userMonthlyBudgetCents"`
+	UserRequestsPerMinute       int64               `json:"userRequestsPerMinute"`
+	WorkspaceRequestsPerMinute  int64               `json:"workspaceRequestsPerMinute"`
+	MaxOutputTokens             int64               `json:"maxOutputTokens"`
+	SavedEnabled                bool                `json:"savedEnabled"`
+	Revision                    int64               `json:"revision"`
+	Status                      Status              `json:"status"`
+	ActivationGateOpen          bool                `json:"activationGateOpen"`
+	RoleGrants                  []RoleGrant         `json:"roleGrants"`
+	Members                     []MemberAccess      `json:"members"`
+	Usage                       BudgetUsage         `json:"usage"`
+	MemberUsage                 []MemberBudgetUsage `json:"memberUsage"`
+	PendingCharges              []PendingCharge     `json:"pendingCharges"`
 }
 
 // SaveInput is the owner's configuration form. A blank APIKey keeps the stored
@@ -195,6 +222,9 @@ type SaveInput struct {
 	Models                      []ModelInput
 	WorkspaceMonthlyBudgetCents int64
 	UserMonthlyBudgetCents      int64
+	UserRequestsPerMinute       int64
+	WorkspaceRequestsPerMinute  int64
+	MaxOutputTokens             int64
 	APIKey                      string
 	RoleGrants                  []RoleGrantInput
 	MemberGrants                []int64
@@ -208,6 +238,9 @@ type stored struct {
 	keyVersion                  int
 	workspaceMonthlyBudgetCents int64
 	userMonthlyBudgetCents      int64
+	userRequestsPerMinute       int64
+	workspaceRequestsPerMinute  int64
+	maxOutputTokens             int64
 	enabled                     bool
 	revision                    int64
 	updatedAt                   time.Time
@@ -249,6 +282,13 @@ func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service
 
 func (s *Service) SetPolicyEffects(effects PolicyEffects) { s.effects = effects }
 
+// SetClock overrides the UTC clock used for budget periods and audit stamps.
+func (s *Service) SetClock(now func() time.Time) {
+	if now != nil {
+		s.now = now
+	}
+}
+
 func (s *Service) ActivationGateOpen() bool { return s.activationVerified }
 
 // SetDisableHook registers the in-transaction callback that cancels dependent
@@ -279,6 +319,9 @@ type Runtime struct {
 	APIKey                      string
 	WorkspaceMonthlyBudgetCents int64
 	UserMonthlyBudgetCents      int64
+	UserRequestsPerMinute       int64
+	WorkspaceRequestsPerMinute  int64
+	MaxOutputTokens             int64
 }
 
 // PolicyFor returns the current stored policy without decrypting the provider
@@ -305,6 +348,9 @@ func (s *Service) policyFor(ctx context.Context, queryer queryer, workspaceID id
 		ActivationGateOpen:          s.activationVerified,
 		WorkspaceMonthlyBudgetCents: state.row.workspaceMonthlyBudgetCents,
 		UserMonthlyBudgetCents:      state.row.userMonthlyBudgetCents,
+		UserRequestsPerMinute:       state.row.userRequestsPerMinute,
+		WorkspaceRequestsPerMinute:  state.row.workspaceRequestsPerMinute,
+		MaxOutputTokens:             state.row.maxOutputTokens,
 	}
 	if !state.found {
 		policy.Provider = ""
@@ -440,6 +486,9 @@ func (s *Service) runtimeFromPolicy(ctx context.Context, workspaceID identity.Wo
 		Provider: row.provider, Model: model, ReasoningLevel: reasoning, APIKey: key,
 		WorkspaceMonthlyBudgetCents: row.workspaceMonthlyBudgetCents,
 		UserMonthlyBudgetCents:      row.userMonthlyBudgetCents,
+		UserRequestsPerMinute:       row.userRequestsPerMinute,
+		WorkspaceRequestsPerMinute:  row.workspaceRequestsPerMinute,
+		MaxOutputTokens:             row.maxOutputTokens,
 	}, nil
 }
 
@@ -461,11 +510,14 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 	if err != nil {
 		return Settings{}, err
 	}
+	settings := s.settings(state, state.found)
+	settings.Members = members
+	if err := s.decorateUsageTx(ctx, tx, workspaceID, &settings, s.now().UTC(), state); err != nil {
+		return Settings{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Settings{}, err
 	}
-	settings := s.settings(state, state.found)
-	settings.Members = members
 	return settings, nil
 }
 
@@ -531,10 +583,12 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 			UPDATE workspace_ai_settings SET
 				provider = ?, model = ?, encrypted_api_key = ?, secret_key_version = ?,
 				workspace_monthly_budget_cents = ?, user_monthly_budget_cents = ?,
+				user_requests_per_minute = ?, workspace_requests_per_minute = ?, max_output_tokens = ?,
 				updated_at = ?, revision = ?
 			WHERE workspace_id = ? AND revision = ?
 		`, normalized.Provider, normalized.Model, ciphertext, keyVersion,
 			normalized.WorkspaceMonthlyBudgetCents, normalized.UserMonthlyBudgetCents,
+			normalized.UserRequestsPerMinute, normalized.WorkspaceRequestsPerMinute, normalized.MaxOutputTokens,
 			stamp(now), nextRevision, workspaceID, before.row.revision)
 		if err != nil {
 			return Settings{}, err
@@ -550,12 +604,14 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 		result, err := s.exec(ctx, tx, `
 			INSERT INTO workspace_ai_settings (
 				workspace_id, provider, model, encrypted_api_key, secret_key_version,
-				workspace_monthly_budget_cents, user_monthly_budget_cents, enabled, revision,
-				created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				workspace_monthly_budget_cents, user_monthly_budget_cents,
+				user_requests_per_minute, workspace_requests_per_minute, max_output_tokens,
+				enabled, revision, created_at, updated_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (workspace_id) DO NOTHING
 		`, workspaceID, normalized.Provider, normalized.Model, ciphertext, keyVersion,
 			normalized.WorkspaceMonthlyBudgetCents, normalized.UserMonthlyBudgetCents,
+			normalized.UserRequestsPerMinute, normalized.WorkspaceRequestsPerMinute, normalized.MaxOutputTokens,
 			boolInt(enabled), nextRevision, stamp(now), stamp(now))
 		if err != nil {
 			return Settings{}, err
@@ -571,12 +627,24 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 	if err := s.storePolicyTx(ctx, tx, workspaceID, before, normalized, now); err != nil {
 		return Settings{}, err
 	}
+	if before.found && (normalized.WorkspaceMonthlyBudgetCents > before.row.workspaceMonthlyBudgetCents ||
+		normalized.UserMonthlyBudgetCents > before.row.userMonthlyBudgetCents) {
+		if _, err := s.exec(ctx, tx, `
+			UPDATE ai_budget_reservations SET overage_resolved_at = ?
+			WHERE workspace_id = ? AND overage_cents > 0 AND overage_resolved_at IS NULL
+		`, stamp(now), workspaceID); err != nil {
+			return Settings{}, err
+		}
+	}
 
 	after.row = stored{
 		provider: normalized.Provider, model: normalized.Model,
 		ciphertext: ciphertext, keyVersion: keyVersion,
 		workspaceMonthlyBudgetCents: normalized.WorkspaceMonthlyBudgetCents,
 		userMonthlyBudgetCents:      normalized.UserMonthlyBudgetCents,
+		userRequestsPerMinute:       normalized.UserRequestsPerMinute,
+		workspaceRequestsPerMinute:  normalized.WorkspaceRequestsPerMinute,
+		maxOutputTokens:             normalized.MaxOutputTokens,
 		enabled:                     enabled, revision: nextRevision, updatedAt: now,
 	}
 	after.found = true
@@ -597,6 +665,9 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 			"models":                      modelNames(after.models),
 			"workspaceMonthlyBudgetCents": normalized.WorkspaceMonthlyBudgetCents,
 			"userMonthlyBudgetCents":      normalized.UserMonthlyBudgetCents,
+			"userRequestsPerMinute":       normalized.UserRequestsPerMinute,
+			"workspaceRequestsPerMinute":  normalized.WorkspaceRequestsPerMinute,
+			"maxOutputTokens":             normalized.MaxOutputTokens,
 			"keyChanged":                  keyChanged, "replaced": before.found,
 			"savedEnabled": enabled, "revision": nextRevision,
 		}),
@@ -832,6 +903,9 @@ func (s *Service) nextState(before policyState, input SaveInput) policyState {
 	after.row.model = input.Model
 	after.row.workspaceMonthlyBudgetCents = input.WorkspaceMonthlyBudgetCents
 	after.row.userMonthlyBudgetCents = input.UserMonthlyBudgetCents
+	after.row.userRequestsPerMinute = input.UserRequestsPerMinute
+	after.row.workspaceRequestsPerMinute = input.WorkspaceRequestsPerMinute
+	after.row.maxOutputTokens = input.MaxOutputTokens
 	if input.Models != nil {
 		after.models = modelOptionsFromInput(input.Models)
 	} else if len(before.models) > 0 || input.Model != "" {
@@ -856,7 +930,7 @@ func normalizedModels(input SaveInput) []ModelOption {
 	if input.Models != nil {
 		models := make([]ModelOption, 0, len(input.Models))
 		for _, option := range input.Models {
-			models = append(models, ModelOption{Model: option.Model, ReasoningLevels: append([]string(nil), option.ReasoningLevels...)})
+			models = append(models, modelOptionFromInput(option))
 		}
 		return models
 	}
@@ -870,9 +944,18 @@ func normalizedModels(input SaveInput) []ModelOption {
 func modelOptionsFromInput(models []ModelInput) []ModelOption {
 	result := make([]ModelOption, 0, len(models))
 	for _, option := range models {
-		result = append(result, ModelOption{Model: option.Model, ReasoningLevels: append([]string(nil), option.ReasoningLevels...)})
+		result = append(result, modelOptionFromInput(option))
 	}
 	return result
+}
+
+func modelOptionFromInput(option ModelInput) ModelOption {
+	return ModelOption{
+		Model: option.Model, ReasoningLevels: append([]string(nil), option.ReasoningLevels...),
+		MaxInputTokens:              option.MaxInputTokens,
+		InputPriceMicrosPerMillion:  option.InputPriceMicrosPerMillion,
+		OutputPriceMicrosPerMillion: option.OutputPriceMicrosPerMillion,
+	}
 }
 
 func (s *Service) storePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, before policyState, input SaveInput, now time.Time) error {
@@ -886,9 +969,12 @@ func (s *Service) storePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID ide
 			return err
 		}
 		if _, err := s.exec(ctx, tx, `
-			INSERT INTO ai_workspace_models (workspace_id, model, reasoning_levels, created_at)
-			VALUES (?, ?, ?, ?)
-		`, workspaceID, option.Model, string(encoded), stamp(now)); err != nil {
+			INSERT INTO ai_workspace_models (
+				workspace_id, model, reasoning_levels, max_input_tokens,
+				input_price_micros_per_million, output_price_micros_per_million, created_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?)
+		`, workspaceID, option.Model, string(encoded), option.MaxInputTokens,
+			option.InputPriceMicrosPerMillion, option.OutputPriceMicrosPerMillion, stamp(now)); err != nil {
 			return err
 		}
 	}
@@ -1022,6 +1108,11 @@ func (s *Service) settings(state policyState, found bool) Settings {
 		settings.Status = StatusDisabled
 		settings.Models = []ModelOption{}
 		settings.Members = []MemberAccess{}
+		settings.WorkspaceMonthlyBudgetCents = DefaultWorkspaceMonthlyBudgetCents
+		settings.UserMonthlyBudgetCents = DefaultUserMonthlyBudgetCents
+		settings.UserRequestsPerMinute = DefaultUserRequestsPerMinute
+		settings.WorkspaceRequestsPerMinute = DefaultWorkspaceRequestsPerMinute
+		settings.MaxOutputTokens = DefaultMaxOutputTokens
 		return settings
 	}
 	settings.Configured = true
@@ -1034,6 +1125,9 @@ func (s *Service) settings(state policyState, found bool) Settings {
 	settings.APIKeySet = state.row.ciphertext != ""
 	settings.WorkspaceMonthlyBudgetCents = state.row.workspaceMonthlyBudgetCents
 	settings.UserMonthlyBudgetCents = state.row.userMonthlyBudgetCents
+	settings.UserRequestsPerMinute = state.row.userRequestsPerMinute
+	settings.WorkspaceRequestsPerMinute = state.row.workspaceRequestsPerMinute
+	settings.MaxOutputTokens = state.row.maxOutputTokens
 	settings.SavedEnabled = state.row.enabled
 	settings.Revision = state.row.revision
 	settings.Status = s.statusFor(state)
@@ -1116,7 +1210,8 @@ func (s *Service) loadState(ctx context.Context, queryer queryer, workspaceID id
 
 func (s *Service) loadModels(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) ([]ModelOption, error) {
 	rows, err := queryer.QueryContext(ctx, s.bind(`
-		SELECT model, reasoning_levels FROM ai_workspace_models
+		SELECT model, reasoning_levels, max_input_tokens, input_price_micros_per_million, output_price_micros_per_million
+		FROM ai_workspace_models
 		WHERE workspace_id = ? ORDER BY created_at, model
 	`), workspaceID)
 	if err != nil {
@@ -1126,7 +1221,8 @@ func (s *Service) loadModels(ctx context.Context, queryer queryer, workspaceID i
 	models := make([]ModelOption, 0)
 	for rows.Next() {
 		var model, levelsJSON string
-		if err := rows.Scan(&model, &levelsJSON); err != nil {
+		var maxInputTokens, inputPrice, outputPrice int64
+		if err := rows.Scan(&model, &levelsJSON, &maxInputTokens, &inputPrice, &outputPrice); err != nil {
 			return nil, err
 		}
 		var levels []string
@@ -1136,7 +1232,12 @@ func (s *Service) loadModels(ctx context.Context, queryer queryer, workspaceID i
 		if levels == nil {
 			levels = []string{}
 		}
-		models = append(models, ModelOption{Model: model, ReasoningLevels: levels})
+		models = append(models, ModelOption{
+			Model: model, ReasoningLevels: levels,
+			MaxInputTokens:              maxInputTokens,
+			InputPriceMicrosPerMillion:  inputPrice,
+			OutputPriceMicrosPerMillion: outputPrice,
+		})
 	}
 	return models, rows.Err()
 }
@@ -1182,10 +1283,14 @@ func (s *Service) loadFrom(ctx context.Context, queryer queryer, workspaceID ide
 	var updated string
 	err := s.queryRow(ctx, queryer, `
 		SELECT provider, model, encrypted_api_key, secret_key_version,
-			workspace_monthly_budget_cents, user_monthly_budget_cents, enabled, revision, updated_at
+			workspace_monthly_budget_cents, user_monthly_budget_cents,
+			user_requests_per_minute, workspace_requests_per_minute, max_output_tokens,
+			enabled, revision, updated_at
 		FROM workspace_ai_settings WHERE workspace_id = ?
 	`, workspaceID).Scan(&row.provider, &row.model, &row.ciphertext, &row.keyVersion,
-		&row.workspaceMonthlyBudgetCents, &row.userMonthlyBudgetCents, &enabled, &row.revision, &updated)
+		&row.workspaceMonthlyBudgetCents, &row.userMonthlyBudgetCents,
+		&row.userRequestsPerMinute, &row.workspaceRequestsPerMinute, &row.maxOutputTokens,
+		&enabled, &row.revision, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return stored{}, false, nil
 	}
@@ -1229,6 +1334,10 @@ func normalizeSave(input SaveInput) (SaveInput, error) {
 				continue
 			}
 			option.ReasoningLevels = levels
+			if !validModelBilling(option) {
+				fields["models"] = "Enter a positive input token limit and positive input and output prices per million tokens, or leave all three at 0 until the model is verified."
+				continue
+			}
 			normalized = append(normalized, option)
 		}
 		input.Models = normalized
@@ -1239,11 +1348,35 @@ func normalizeSave(input SaveInput) (SaveInput, error) {
 			fields["model"] = "The workspace default model must be on the allowlist."
 		}
 	}
+	if input.WorkspaceMonthlyBudgetCents == 0 {
+		input.WorkspaceMonthlyBudgetCents = DefaultWorkspaceMonthlyBudgetCents
+	}
+	if input.UserMonthlyBudgetCents == 0 {
+		input.UserMonthlyBudgetCents = DefaultUserMonthlyBudgetCents
+	}
 	if input.WorkspaceMonthlyBudgetCents < 0 || input.WorkspaceMonthlyBudgetCents > maxBudgetCents {
 		fields["workspaceMonthlyBudgetCents"] = "Enter a workspace budget between 0 and 1000000 USD."
 	}
 	if input.UserMonthlyBudgetCents < 0 || input.UserMonthlyBudgetCents > maxBudgetCents {
 		fields["userMonthlyBudgetCents"] = "Enter a user budget between 0 and 1000000 USD."
+	}
+	if input.UserRequestsPerMinute == 0 {
+		input.UserRequestsPerMinute = DefaultUserRequestsPerMinute
+	}
+	if input.WorkspaceRequestsPerMinute == 0 {
+		input.WorkspaceRequestsPerMinute = DefaultWorkspaceRequestsPerMinute
+	}
+	if input.MaxOutputTokens == 0 {
+		input.MaxOutputTokens = DefaultMaxOutputTokens
+	}
+	if input.UserRequestsPerMinute < 1 || input.UserRequestsPerMinute > DefaultUserRequestsPerMinute {
+		fields["userRequestsPerMinute"] = "Enter a per-user request limit between 1 and 20 per minute."
+	}
+	if input.WorkspaceRequestsPerMinute < 1 || input.WorkspaceRequestsPerMinute > DefaultWorkspaceRequestsPerMinute {
+		fields["workspaceRequestsPerMinute"] = "Enter a workspace request limit between 1 and 100 per minute."
+	}
+	if input.MaxOutputTokens < 1 || input.MaxOutputTokens > DefaultMaxOutputTokens {
+		fields["maxOutputTokens"] = "Enter a maximum output between 1 and 4096 tokens per request."
 	}
 	if input.Revision < 0 {
 		fields["revision"] = "The revision is invalid."
@@ -1285,6 +1418,22 @@ func normalizeSave(input SaveInput) (SaveInput, error) {
 		return SaveInput{}, &InvalidError{Fields: fields}
 	}
 	return input, nil
+}
+
+func validModelBilling(option ModelInput) bool {
+	if option.MaxInputTokens == 0 && option.InputPriceMicrosPerMillion == 0 && option.OutputPriceMicrosPerMillion == 0 {
+		return true
+	}
+	if option.MaxInputTokens < 1 || option.MaxInputTokens > maxInputTokens {
+		return false
+	}
+	if option.InputPriceMicrosPerMillion < 1 || option.InputPriceMicrosPerMillion > maxPriceMicrosPerMillion {
+		return false
+	}
+	if option.OutputPriceMicrosPerMillion < 1 || option.OutputPriceMicrosPerMillion > maxPriceMicrosPerMillion {
+		return false
+	}
+	return true
 }
 
 func validModel(model string, required bool) bool {

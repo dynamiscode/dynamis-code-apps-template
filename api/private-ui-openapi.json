@@ -18041,6 +18041,88 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/assistant/budget/reconcile": {
+      "post": {
+        "operationId": "reconcileAssistantBudget",
+        "summary": "Owner reconciliation of a held or unknown AI budget reservation",
+        "description": "Owner-only atomic reconciliation of a held or unknown reservation, or documented provider billing correction. Records a redacted audit event.",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileAssistantBudgetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reconciled reservation state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantBudgetReconciliation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -19864,7 +19946,13 @@
           "activationGateOpen",
           "models",
           "roleGrants",
-          "members"
+          "members",
+          "userRequestsPerMinute",
+          "workspaceRequestsPerMinute",
+          "maxOutputTokens",
+          "usage",
+          "memberUsage",
+          "pendingCharges"
         ],
         "additionalProperties": false,
         "properties": {
@@ -19941,6 +20029,39 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkspaceAIMemberAccess"
+            }
+          },
+          "userRequestsPerMinute": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "workspaceRequestsPerMinute": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "maxOutputTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 4096
+          },
+          "usage": {
+            "$ref": "#/components/schemas/WorkspaceAIBudgetUsage"
+          },
+          "memberUsage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIMemberUsage"
+            }
+          },
+          "pendingCharges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIPendingCharge"
             }
           }
         }
@@ -20021,6 +20142,27 @@
           "confirmRevocation": {
             "type": "boolean",
             "description": "Required when the save revokes AI access from a previously allowed member; cancels active work and pending approvals."
+          },
+          "userRequestsPerMinute": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 20,
+            "description": "Per-user model requests per minute. 0 selects the server default (20); owners may lower."
+          },
+          "workspaceRequestsPerMinute": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Workspace model requests per minute. 0 selects the server default (100); owners may lower."
+          },
+          "maxOutputTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 4096,
+            "description": "Maximum output tokens per model request. 0 selects the server default (4096); owners may lower."
           }
         }
       },
@@ -29536,6 +29678,9 @@
             "items": {
               "$ref": "#/components/schemas/WorkspaceAIModelOption"
             }
+          },
+          "budget": {
+            "$ref": "#/components/schemas/WorkspaceAIBudgetUsage"
           }
         }
       },
@@ -30126,7 +30271,10 @@
         "additionalProperties": false,
         "required": [
           "model",
-          "reasoningLevels"
+          "reasoningLevels",
+          "maxInputTokens",
+          "inputPriceMicrosPerMillion",
+          "outputPriceMicrosPerMillion"
         ],
         "properties": {
           "model": {
@@ -30142,6 +30290,24 @@
                 "high"
               ]
             }
+          },
+          "maxInputTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Approved model input/context token bound; 0 is unknown and fails closed."
+          },
+          "inputPriceMicrosPerMillion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Approved input price in micro-USD per million tokens; 0 is unknown and fails closed."
+          },
+          "outputPriceMicrosPerMillion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Approved output price in micro-USD per million tokens; 0 is unknown and fails closed."
           }
         }
       },
@@ -30407,6 +30573,286 @@
             "items": {
               "$ref": "#/components/schemas/AssistantReferenceView"
             }
+          }
+        }
+      },
+      "WorkspaceAIBudgetUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "currency",
+          "periodStart",
+          "resetsAt",
+          "capCents",
+          "actualCents",
+          "estimatedCents",
+          "reservedCents",
+          "unknownCents",
+          "overageCents",
+          "committedCents",
+          "remainingCents",
+          "blocked"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD"
+            ]
+          },
+          "periodStart": {
+            "type": "string",
+            "description": "UTC calendar month start, 00:00 UTC on the first day."
+          },
+          "resetsAt": {
+            "type": "string",
+            "description": "Next UTC monthly reset, 00:00 UTC on the first day of the next month."
+          },
+          "capCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "actualCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Authoritative billed usage recorded for the current UTC period."
+          },
+          "estimatedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Token-usage cost expected before an authoritative bill is recorded."
+          },
+          "reservedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Worst-case held charges for pending model requests."
+          },
+          "unknownCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Held charges whose provider outcome is unknown, including prior periods until reconciled."
+          },
+          "overageCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "committedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "remainingCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "blockReason": {
+            "type": "string"
+          },
+          "unresolvedOverage": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAIMemberUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "email",
+          "displayName",
+          "role",
+          "usage"
+        ],
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "email": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/WorkspaceAIBudgetUsage"
+          }
+        }
+      },
+      "WorkspaceAIPendingCharge": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "userId",
+          "runId",
+          "requestKey",
+          "model",
+          "reservedCents",
+          "heldCents",
+          "status",
+          "periodStart",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "runId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestKey": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reservedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "heldCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "held",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "periodStart": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        }
+      },
+      "ReconcileAssistantBudgetRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reservationId",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "reservationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failed_no_charge",
+              "correction"
+            ]
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "actualCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "actualKnown": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 240
+          }
+        }
+      },
+      "AssistantBudgetReconciliation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reservationId",
+          "status",
+          "outcome",
+          "reservedCents",
+          "estimatedCents",
+          "actualCents",
+          "releasedCents",
+          "overageCents"
+        ],
+        "properties": {
+          "reservationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "held",
+              "unknown",
+              "settled",
+              "released"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reservedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "estimatedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "actualCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "releasedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "overageCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       }
