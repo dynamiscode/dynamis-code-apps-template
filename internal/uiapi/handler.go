@@ -357,6 +357,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/resume", h.resumeAssistantRun)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stream", h.streamAssistantConversation)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/tools/{callId}", h.assistantToolDetail)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals", h.assistantApprovals)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals/{approvalId}/decision", h.decideAssistantApproval)
 		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/context", h.workerRunContext)
 		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/provider-config", h.workerProviderConfig)
 		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/renew", h.workerRenew)

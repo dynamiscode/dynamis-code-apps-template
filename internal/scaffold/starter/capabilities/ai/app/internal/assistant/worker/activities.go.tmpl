@@ -136,6 +136,12 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 				cancel()
 				return ActivityOutcome{Status: "failed", ErrorCode: code}, nil
 			}
+			if state.Status == "awaiting_approval" {
+				// Durable human approval pauses the run; no further model
+				// generation happens until the exact proposal is decided.
+				a.Delegations.Delete(ref.RunID)
+				return ActivityOutcome{Status: "awaiting_approval", ErrorCode: "approval_pending"}, nil
+			}
 			messages = append(messages, provider.Message{
 				Role: "tool", ToolCallID: call.CallID, Name: call.Name, Content: toolResultContent(state),
 			})

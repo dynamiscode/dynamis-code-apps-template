@@ -2,6 +2,8 @@ package transactions
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,7 +62,141 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 			Schema:  workspacetools.ObjectSchema(nil),
 			Execute: s.assistantCategories,
 		},
+		{
+			Name: "transactions_update_v1", Title: "Update transaction",
+			Description: "Propose a change to one field of an authorized transaction entry. The change does not run until a member approves this exact proposal.",
+			Permission:  identity.Permission("transactions:update"), Risk: workspacetools.RiskWrite,
+			Schema: workspacetools.ObjectSchema(map[string]any{
+				"entryId":          map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+				"expectedRevision": map[string]any{"type": "integer", "minimum": 1},
+				"field": map[string]any{"type": "string", "enum": []any{
+					"description", "direction", "amount", "currency", "payment_method", "occurred_on", "client_id", "category_id", "note",
+				}},
+				"value": map[string]any{"type": "string", "maxLength": 1000},
+				"kind":  map[string]any{"type": "string", "enum": []any{"refund", "non_refund"}},
+			}, "entryId", "expectedRevision", "field", "value"),
+			Propose: s.assistantProposeUpdateTransaction,
+			Execute: s.assistantUpdateTransaction,
+		},
 	}
+}
+
+type assistantTransactionUpdateArgs struct {
+	EntryID          string `json:"entryId"`
+	ExpectedRevision int64  `json:"expectedRevision"`
+	Field            string `json:"field"`
+	Value            string `json:"value"`
+	Kind             string `json:"kind"`
+}
+
+func decodeTransactionUpdateArgs(raw json.RawMessage) (assistantTransactionUpdateArgs, error) {
+	var args assistantTransactionUpdateArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return assistantTransactionUpdateArgs{}, workspacetools.ErrInvalidArguments
+	}
+	if args.ExpectedRevision < 1 || strings.TrimSpace(args.Field) == "" || args.Value == "" && args.Field != "note" {
+		return assistantTransactionUpdateArgs{}, workspacetools.ErrInvalidArguments
+	}
+	return args, nil
+}
+
+func (s *Service) assistantEntry(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID) (Entry, error) {
+	if entryID <= 0 {
+		return Entry{}, workspacetools.ErrInvalidArguments
+	}
+	entries, total, err := s.ListPage(ctx, actor, workspaceID, ListFilter{Page: 1, Limit: 1, EntryID: entryID})
+	if err != nil {
+		return Entry{}, assistantToolError(err)
+	}
+	if total == 0 || len(entries) == 0 {
+		return Entry{}, workspacetools.ErrNotFound
+	}
+	return entries[0], nil
+}
+
+func transactionPrecondition(entry Entry) (string, string) {
+	hash := sha256.Sum256([]byte(fmt.Sprintf("%d|%d", entry.ID, entry.Revision)))
+	return hex.EncodeToString(hash[:]), fmt.Sprintf("Transaction revision %d.", entry.Revision)
+}
+
+func (s *Service) assistantProposeUpdateTransaction(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Proposal, error) {
+	args, err := decodeTransactionUpdateArgs(raw)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	entryID, err := ParseEntryID(args.EntryID)
+	if err != nil {
+		return workspacetools.Proposal{}, workspacetools.ErrInvalidArguments
+	}
+	entry, err := s.assistantEntry(ctx, actor, workspaceID, entryID)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	kind := "non_refund"
+	if entry.RefundOfEntryID != 0 {
+		kind = "refund"
+	}
+	if args.Kind != "" && args.Kind != kind {
+		return workspacetools.Proposal{}, workspacetools.ErrInvalidArguments
+	}
+	hash, summary := transactionPrecondition(entry)
+	description := strings.TrimSpace(entry.Description)
+	if runes := []rune(description); len(runes) > 80 {
+		description = string(runes[:80])
+	}
+	canonical := map[string]any{
+		"entryId": entry.ID.String(), "expectedRevision": entry.Revision,
+		"field": args.Field, "value": args.Value, "kind": kind,
+	}
+	encoded, err := json.Marshal(canonical)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	return workspacetools.Proposal{
+		TargetType: "transactions_entry", TargetKey: int64(entry.ID),
+		TargetSummary:       fmt.Sprintf("Transaction %s (%s %d %s on %s)", description, entry.Direction, entry.AmountMinor, entry.Currency, entry.OccurredOn),
+		Consequences:        fmt.Sprintf("Changes %s on transaction %s. No other fields change. The entry must still be at revision %d.", args.Field, description, entry.Revision),
+		PreconditionHash:    hash,
+		PreconditionSummary: summary,
+		Arguments:           encoded,
+	}, nil
+}
+
+func (s *Service) assistantUpdateTransaction(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
+	args, err := decodeTransactionUpdateArgs(raw)
+	if err != nil {
+		return workspacetools.Result{}, err
+	}
+	entryID, err := ParseEntryID(args.EntryID)
+	if err != nil {
+		return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+	}
+	entry, err := s.assistantEntry(ctx, actor, workspaceID, entryID)
+	if err != nil {
+		return workspacetools.Result{}, err
+	}
+	kind := "non_refund"
+	if entry.RefundOfEntryID != 0 {
+		kind = "refund"
+	}
+	if args.Kind != "" && args.Kind != kind {
+		return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+	}
+	updated, err := s.Update(ctx, actor, workspaceID, entryID, UpdateInput{
+		ExpectedRevision: args.ExpectedRevision, Field: args.Field, Value: args.Value, Kind: kind,
+	})
+	if err != nil {
+		return workspacetools.Result{}, assistantToolError(err)
+	}
+	description := strings.TrimSpace(updated.Description)
+	if runes := []rune(description); len(runes) > 80 {
+		description = string(runes[:80])
+	}
+	return workspacetools.Result{
+		Output:     updated,
+		Summary:    "Updated transaction " + description + ".",
+		TargetType: "transactions_entry", TargetKey: int64(updated.ID),
+	}, nil
 }
 
 func (s *Service) assistantListTransactions(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
@@ -160,6 +296,8 @@ func assistantToolError(err error) error {
 	switch {
 	case errors.Is(err, identity.ErrForbidden):
 		return identity.ErrForbidden
+	case errors.Is(err, ErrConflict):
+		return fmt.Errorf("%w: %v", workspacetools.ErrPreconditionFailed, err)
 	case errors.Is(err, ErrInvalidInput):
 		return fmt.Errorf("%w: %v", workspacetools.ErrInvalidArguments, err)
 	default:

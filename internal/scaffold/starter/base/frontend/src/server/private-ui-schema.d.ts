@@ -3648,6 +3648,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pending and decided approval cards for the caller's private conversation; no arguments are returned to anyone else */
+        get: operations["listAssistantApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals/{approvalId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicitly approves or rejects one exact proposal. Approval rechecks session, membership, permission, AI policy, mode and record preconditions at decision and dispatch; changed state replaces the proposal and duplicate decisions never execute twice */
+        post: operations["decideAssistantApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/assistant/preferences": {
         parameters: {
             query?: never;
@@ -6580,7 +6614,7 @@ export interface components {
             toolName: string;
             title: string;
             /** @enum {string} */
-            status: "pending" | "completed" | "failed" | "unknown";
+            status: "pending" | "awaiting_approval" | "completed" | "failed" | "unknown";
             summary: string;
             errorCode?: string;
             createdAt: string;
@@ -6592,7 +6626,7 @@ export interface components {
             toolName: string;
             title: string;
             /** @enum {string} */
-            status: "pending" | "completed" | "failed" | "unknown";
+            status: "pending" | "awaiting_approval" | "completed" | "failed" | "unknown";
             summary: string;
             errorCode?: string;
             arguments: Record<string, never>;
@@ -6601,10 +6635,43 @@ export interface components {
             updatedAt: string;
             finishedAt?: string;
         };
+        AssistantApproval: {
+            id: string;
+            operation: string;
+            toolName: string;
+            title: string;
+            arguments: Record<string, never>;
+            targetType?: string;
+            /** Format: int64 */
+            targetKey?: number;
+            targetSummary: string;
+            consequences: string;
+            preconditionSummary: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "canceled" | "superseded" | "completed" | "failed" | "unknown";
+            decision?: string;
+            outcome?: string;
+            /** @enum {string} */
+            outcomeState: "known" | "unknown";
+            errorCode?: string;
+            operationId: string;
+            createdAt: string;
+            updatedAt: string;
+            decidedAt?: string;
+            finishedAt?: string;
+        };
+        AssistantApprovalList: {
+            approvals: components["schemas"]["AssistantApproval"][];
+        };
+        AssistantApprovalDecisionRequest: {
+            /** @enum {string} */
+            decision: "approve" | "reject";
+        };
         AssistantConversationView: {
             conversation: components["schemas"]["AssistantConversationSummary"];
             messages: components["schemas"]["AssistantMessage"][];
             toolCalls: components["schemas"]["AssistantToolCall"][];
+            approvals: components["schemas"]["AssistantApproval"][];
             run?: components["schemas"]["AssistantRun"];
             /** Format: int64 */
             lastEventId: number;
@@ -14979,6 +15046,72 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listAssistantApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approval cards bound to this private conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantApprovalList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    decideAssistantApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+                approvalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantApprovalDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated private conversation with the actual approval decision and outcome state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
                 };
             };
             400: components["responses"]["Problem"];

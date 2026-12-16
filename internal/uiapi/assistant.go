@@ -27,6 +27,8 @@ type assistantService interface {
 	SendMessage(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, int64, assistant.SendInput, identity.AuditContext) (assistant.ConversationView, error)
 	StopRun(context.Context, identity.Principal, identity.WorkspaceID, int64, int64, identity.AuditContext) (assistant.ConversationView, error)
 	ResumeRun(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, int64, int64, identity.AuditContext) (assistant.ConversationView, error)
+	ListApprovals(context.Context, identity.Principal, identity.WorkspaceID, int64) ([]assistant.Approval, error)
+	DecideApproval(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, int64, int64, string, identity.AuditContext) (assistant.ConversationView, error)
 	EventsAfter(context.Context, identity.Principal, identity.WorkspaceID, int64, int64) ([]assistant.RunEvent, error)
 	GetPreferences(context.Context, identity.Principal, identity.WorkspaceID) (assistant.Preferences, error)
 	SavePreferences(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, assistant.PreferencesInput, identity.AuditContext) (assistant.Preferences, error)
@@ -618,6 +620,84 @@ func (h *Handler) streamAssistantConversation(w http.ResponseWriter, r *http.Req
 	}
 }
 
+func parseAssistantApprovalID(raw string) (int64, error) {
+	if key, err := assistant.ParseApprovalID(strings.TrimSpace(raw)); err == nil {
+		return key, nil
+	}
+	if parsed, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64); err == nil && parsed > 0 {
+		return parsed, nil
+	}
+	return 0, assistant.ErrApprovalNotFound
+}
+
+func (h *Handler) assistantApprovals(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	conversationID, ok := parseAssistantConversationID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	approvals, err := h.assistant.ListApprovals(r.Context(), principal, workspaceID, conversationID)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"approvals": approvals})
+}
+
+type assistantApprovalDecisionRequest struct {
+	Decision string `json:"decision"`
+}
+
+func (h *Handler) decideAssistantApproval(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	conversationID, ok := parseAssistantConversationID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	approvalID, err := parseAssistantApprovalID(r.PathValue("approvalId"))
+	if err != nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The approval was not found.", requestID(r))
+		return
+	}
+	var input assistantApprovalDecisionRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	view, err := h.assistant.DecideApproval(r.Context(), principal, session, workspaceID, conversationID, approvalID, input.Decision,
+		identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr})
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 func (h *Handler) assistantToolDetail(w http.ResponseWriter, r *http.Request) {
 	session, ok := h.accountSession(w, r)
 	if !ok {
@@ -896,7 +976,7 @@ func writeAssistantError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
 	case errors.Is(err, identity.ErrForbidden):
 		writeProblem(w, http.StatusForbidden, "assistant-denied", "The assistant is not available for this workspace.", requestID(r))
-	case errors.Is(err, assistant.ErrConversationNotFound), errors.Is(err, assistant.ErrRunNotFound), errors.Is(err, assistant.ErrToolCallNotFound):
+	case errors.Is(err, assistant.ErrConversationNotFound), errors.Is(err, assistant.ErrRunNotFound), errors.Is(err, assistant.ErrToolCallNotFound), errors.Is(err, assistant.ErrApprovalNotFound):
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 	case errors.Is(err, assistant.ErrRunActive):
 		writeProblem(w, http.StatusConflict, "assistant-run-active", "A response is already in progress for this conversation.", requestID(r))
