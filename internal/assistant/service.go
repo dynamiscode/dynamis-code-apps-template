@@ -1120,7 +1120,7 @@ func (s *Service) view(ctx context.Context, queryer interface {
 		ReasoningLevel: reasoning, DeletionState: deletionState, CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
 	}
 	sanitizeConversationSelection(&summary, access, policy)
-	view := ConversationView{Conversation: summary, StopDoesNotUndo: true}
+	view := ConversationView{Conversation: summary, Messages: make([]Message, 0), StopDoesNotUndo: true}
 	messageRows, err := queryer.QueryContext(ctx, s.bind(`
 		SELECT id, role, content, status, created_at FROM ai_messages
 		WHERE conversation_id = ? AND workspace_id = ? ORDER BY id

@@ -117,6 +117,9 @@ func TestRenameConversationValidatesAndAuditsWithoutContent(t *testing.T) {
 	if err != nil || view.Conversation.Title != "New title" {
 		t.Fatalf("persisted title = %+v, %v", view, err)
 	}
+	if view.Messages == nil {
+		t.Fatal("empty conversation messages must serialize as an array")
+	}
 	for _, invalid := range []string{"", "   ", strings.Repeat("a", 81), "line\nbreak"} {
 		_, err := f.service.RenameConversation(ctx, f.owner, f.boot.WorkspaceID, convKey, RenameConversationInput{Title: invalid}, identity.AuditContext{})
 		var invalidErr *InvalidError
