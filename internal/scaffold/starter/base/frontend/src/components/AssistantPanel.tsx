@@ -916,6 +916,17 @@ export function AssistantPanel({
     setConfirmUnrestrictedOpen(false)
   }, [conversationId])
 
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!open || !panel) return
+    const onWheel = (event: WheelEvent) => {
+      if (transcriptRef.current?.contains(event.target as Node)) return
+      event.preventDefault()
+    }
+    panel.addEventListener('wheel', onWheel, { passive: false })
+    return () => panel.removeEventListener('wheel', onWheel)
+  }, [open])
+
   const onModeSelect = useCallback(async (nextMode: 'require_approval' | 'auto' | 'unrestricted') => {
     if (modeBusy) return
     if (nextMode === 'unrestricted') {
@@ -1447,7 +1458,7 @@ export function AssistantPanel({
         onWheel={() => {
           if (!composerRef.current?.contains(document.activeElement)) transcriptRef.current?.focus({ preventScroll: true })
         }}
-        className="flex-1 overflow-y-auto px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="flex-1 overflow-y-auto overscroll-contain px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         aria-label={labels.transcript}
       >
         {messages.length === 0 && toolCalls.length === 0 && approvals.length === 0 ? (
