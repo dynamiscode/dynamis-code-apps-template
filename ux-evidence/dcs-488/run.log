@@ -1,0 +1,26 @@
+owner-preview: member@example.com member@example.com · Member Current: No access — No grant After saving: Granted — Role grant
+screenshot: owner-access-preview-desktop.png
+screenshot: owner-revoke-confirmation-desktop.png
+screenshot: member-ai-preferences-desktop.png
+screenshot: member-ai-preferences-narrow.png
+member-chat-initial: model=gpt-b reasoning=high
+screenshot: member-chat-header-desktop.png
+screenshot: member-chat-conversation-desktop.png
+member-chat-override: model=gpt-a reasoning=low
+screenshot: member-chat-header-override-desktop.png
+member-chat-second: model=gpt-b reasoning=high
+screenshot: owner-model-removed-desktop.png
+member-chat-unavailable: selectValue="" hidesRemovedModel=true
+screenshot: member-conversation-model-unavailable-desktop.png
+screenshot: member-chat-model-reselected-desktop.png
+screenshot: member-chat-header-narrow.png
+keyboard-focus: active=assistant-model-select
+screenshot: member-chat-keyboard-focus-narrow.png
+keyboard-tab: active=assistant-reasoning-select
+member-preferences-selection-required: modelValue=""
+screenshot: member-ai-preferences-selection-required-desktop.png
+screenshot: owner-access-revoked-desktop.png
+screenshot: member-ai-preferences-denied-desktop.png
+member-assistant-denied: modelSelects=0
+screenshot: member-assistant-denied-narrow.png
+RESULT: PASS

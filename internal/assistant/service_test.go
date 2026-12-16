@@ -128,6 +128,7 @@ func newFixture(t *testing.T) *fixture {
 		owner: owner, boot: boot, session: session.Session, now: now,
 	}
 	f.service = NewService(db, config.SQLite, auth, settings, WithDispatcher(dispatcher), WithClock(func() time.Time { return f.now }))
+	settings.SetPolicyEffects(f.service)
 	return f
 }
 

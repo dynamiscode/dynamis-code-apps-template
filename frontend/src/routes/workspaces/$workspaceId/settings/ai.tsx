@@ -1,5 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
+import { Checkbox } from '../../../../components/ui/checkbox'
 import { Dialog } from '../../../../components/ui/dialog'
 import { FIELD_CLASS, NativeSelectField, PasswordField, busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
@@ -9,14 +10,14 @@ import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { useErrorNotice } from '../../../../lib/use-error-notice'
-import { formatCentsAsUSD, parseUSDToCents, reconcileAIPreference, reconcileAISave, type AIReconcileResult, type AISaveDraft } from '../../../../lib/ai-settings'
+import { AI_REASONING_LEVELS, effectiveMemberAccess, formatCentsAsUSD, parseUSDToCents, reconcileAIPreference, reconcileAISave, revokedMembers, type AIReconcileResult, type AIModelChoice, type AIReasoningLevel, type AIRoleGrant, type AISaveDraft } from '../../../../lib/ai-settings'
 import {
   disableWorkspaceAISettings,
   enableWorkspaceAISettings,
   saveWorkspaceAISettings,
   workspaceAISettingsOptions,
 } from '../../../../server/ai-settings'
-import type { WorkspaceAISettings } from '../../../../server/private-ui-types'
+import type { WorkspaceAIMemberAccess, WorkspaceAISettings } from '../../../../server/private-ui-types'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -63,6 +64,21 @@ const LABELS = withCommonLabels({
     ambiguousSaved: 'The save response was interrupted. Re-reading the saved settings confirmed the change was stored.',
     ambiguousNotSaved: 'The save response was interrupted and the change was not stored. Your entries are still here to try again.',
     ambiguousElsewhere: 'The save response was interrupted and the saved settings changed elsewhere. Your entries are still here; review the current saved settings.',
+    modelsSection: 'Allowed models',
+    modelsHelp: 'Choose the model identifiers the workspace approves and which reasoning levels each supports. Members can only choose models and reasoning levels listed here. Removing a model stops active runs that use it; their conversations then require explicit reselection.',
+    addModel: 'Add model', newModel: 'Model identifier', addModelAction: 'Add to allowlist', removeModel: 'Remove', noModels: 'No models are approved yet.',
+    modelIdentifierInvalid: 'Enter a unique model identifier with 100 characters or fewer and no spaces.',
+    reasoningLevels: 'Supported reasoning levels', reasoningLow: 'Low', reasoningMedium: 'Medium', reasoningHigh: 'High',
+    defaultModel: 'Default model', defaultModelHelp: 'Members follow this model until they choose their own default. It must be on the allowlist.', selectDefaultModel: 'Select a default model',
+    accessSection: 'AI access', accessHelp: 'The workspace owner always has access. Grant AI access by role or to individual members. Changes take effect immediately; revoking access stops active work and cancels pending approvals.',
+    roleGrants: 'Role grants', ownerAlways: 'Workspace owner — always has access', roleAdmin: 'Admin', roleMember: 'Member', roleViewer: 'Viewer', roleOwner: 'Owner',
+    memberGrants: 'Individual member grants', members: 'Workspace members', noMembers: 'No workspace members.',
+    currentAccess: 'Current', afterSaving: 'After saving', accessGranted: 'Granted', accessRevoked: 'No access',
+    sourceOwner: 'Owner role', sourceRole: 'Role grant', sourceMember: 'Individual grant', sourceRoleAndMember: 'Role and individual grant', sourceNone: 'No grant',
+    reviewModels: 'Approved models', reviewAccess: 'Effective access', reasoningNone: 'No separate reasoning level',
+    revokeTitle: 'Revoke AI access?', revokeConfirm: 'Revoke access and save', revokeCancel: 'Cancel',
+    revokeExplain: 'Saving this change revokes AI access for the members below. New work is blocked immediately, active runs stop, and pending approvals are canceled in the same transaction. Restoring access later does not bring back canceled approvals or stopped runs.',
+    revokedMembersLabel: 'Members losing access', revocationConfirmation: 'Confirm the access revocation before saving.',
 }, {
     title: 'Asistente de IA', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de IA.',
@@ -105,6 +121,21 @@ const LABELS = withCommonLabels({
     ambiguousSaved: 'La respuesta del guardado se interrumpió. Releer la configuración guardada confirmó que el cambio se almacenó.',
     ambiguousNotSaved: 'La respuesta del guardado se interrumpió y el cambio no se almacenó. Tus datos siguen aquí para intentarlo de nuevo.',
     ambiguousElsewhere: 'La respuesta del guardado se interrumpió y la configuración guardada cambió en otro lugar. Tus datos siguen aquí; revisa la configuración guardada actual.',
+    modelsSection: 'Modelos permitidos',
+    modelsHelp: 'Elige los identificadores de modelo aprobados por el espacio y qué niveles de razonamiento admite cada uno. Los miembros solo pueden elegir modelos y niveles listados aquí. Eliminar un modelo detiene las ejecuciones activas que lo usan; sus conversaciones requerirán una nueva selección explícita.',
+    addModel: 'Añadir modelo', newModel: 'Identificador de modelo', addModelAction: 'Añadir a la lista', removeModel: 'Quitar', noModels: 'Aún no hay modelos aprobados.',
+    modelIdentifierInvalid: 'Escribe un identificador de modelo único de 100 caracteres o menos y sin espacios.',
+    reasoningLevels: 'Niveles de razonamiento admitidos', reasoningLow: 'Bajo', reasoningMedium: 'Medio', reasoningHigh: 'Alto',
+    defaultModel: 'Modelo predeterminado', defaultModelHelp: 'Los miembros siguen este modelo hasta que elijan su propio valor predeterminado. Debe estar en la lista permitida.', selectDefaultModel: 'Selecciona un modelo predeterminado',
+    accessSection: 'Acceso a IA', accessHelp: 'El propietario del espacio siempre tiene acceso. Concede acceso a IA por rol o a miembros individuales. Los cambios surten efecto de inmediato; revocar el acceso detiene el trabajo activo y cancela las aprobaciones pendientes.',
+    roleGrants: 'Concesiones por rol', ownerAlways: 'Propietario del espacio — siempre tiene acceso', roleAdmin: 'Administrador', roleMember: 'Miembro', roleViewer: 'Lector', roleOwner: 'Propietario',
+    memberGrants: 'Concesiones individuales a miembros', members: 'Miembros del espacio', noMembers: 'No hay miembros en el espacio.',
+    currentAccess: 'Actual', afterSaving: 'Tras guardar', accessGranted: 'Concedido', accessRevoked: 'Sin acceso',
+    sourceOwner: 'Rol de propietario', sourceRole: 'Concesión por rol', sourceMember: 'Concesión individual', sourceRoleAndMember: 'Concesión por rol e individual', sourceNone: 'Sin concesión',
+    reviewModels: 'Modelos aprobados', reviewAccess: 'Acceso efectivo', reasoningNone: 'Sin nivel de razonamiento separado',
+    revokeTitle: '¿Revocar el acceso a IA?', revokeConfirm: 'Revocar acceso y guardar', revokeCancel: 'Cancelar',
+    revokeExplain: 'Guardar este cambio revoca el acceso a IA de los miembros indicados. El trabajo nuevo se bloquea de inmediato, las ejecuciones activas se detienen y las aprobaciones pendientes se cancelan en la misma transacción. Restaurar el acceso después no recupera aprobaciones canceladas ni ejecuciones detenidas.',
+    revokedMembersLabel: 'Miembros que pierden el acceso', revocationConfirmation: 'Confirma la revocación de acceso antes de guardar.',
 })
 
 const STATUS_LABEL_KEYS: Record<string, string> = {
@@ -165,19 +196,51 @@ function WorkspaceAISettingsContent({ routeWorkspaceId }: { routeWorkspaceId: nu
   return <WorkspaceAISettingsEditor routeWorkspaceId={routeWorkspaceId} initialSettings={data.settings} csrf={data.csrf ?? ''} />
 }
 
+function normalizeModelChoices(settings: WorkspaceAISettings): AIModelChoice[] {
+  const rows: AIModelChoice[] = (settings.models ?? []).map((option) => ({
+    model: option.model,
+    reasoningLevels: (option.reasoningLevels ?? []).filter((level): level is AIReasoningLevel => (AI_REASONING_LEVELS as readonly string[]).includes(level)),
+  }))
+  if (rows.length === 0 && settings.model) return [{ model: settings.model, reasoningLevels: [] }]
+  return rows
+}
+
+function normalizeRoleGrants(settings: WorkspaceAISettings): AIRoleGrant[] {
+  const roles: Array<'admin' | 'member' | 'viewer'> = ['admin', 'member', 'viewer']
+  return roles.map((role) => ({
+    role,
+    granted: Boolean((settings.roleGrants ?? []).find((grant) => grant.role === role)?.granted),
+  }))
+}
+
 function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; csrf: string }) {
   const labels = useLabels(LABELS)
   const queryClient = useQueryClient()
   const [saved, setSaved] = useState<WorkspaceAISettings>(initialSettings)
+  const [models, setModels] = useState<AIModelChoice[]>(() => normalizeModelChoices(initialSettings))
+  const [roleGrants, setRoleGrants] = useState<AIRoleGrant[]>(() => normalizeRoleGrants(initialSettings))
+  const [memberGrants, setMemberGrants] = useState<Set<number>>(() => new Set(
+    (initialSettings.members ?? []).filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId),
+  ))
+  const [newModel, setNewModel] = useState('')
+  const [modelError, setModelError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false)
+  const [confirmRevokeOpen, setConfirmRevokeOpen] = useState(false)
+  const [pendingDraft, setPendingDraft] = useState<AISaveDraft | null>(null)
   const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
   const loginReturnTo = `/workspaces/${routeWorkspaceId}/settings/ai`
 
   function applySettings(next: WorkspaceAISettings, resetForm: boolean) {
     setSaved(next)
     if (resetForm) {
+      const nextModels = normalizeModelChoices(next)
+      setModels(nextModels)
+      setRoleGrants(normalizeRoleGrants(next))
+      setMemberGrants(new Set((next.members ?? []).filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId)))
+      setNewModel('')
+      setModelError(null)
       form.setFieldValue('provider', next.provider || 'openai')
       form.setFieldValue('model', next.model || '')
       form.setFieldValue('workspaceBudget', formatCentsAsUSD(next.workspaceMonthlyBudgetCents))
@@ -195,6 +258,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: 
       case 'ai-settings-incomplete': return labels.incomplete
       case 'ai-settings-unavailable': return labels.unavailable
       case 'ai-settings-confirmation-required': return labels.confirmationRequired
+      case 'ai-settings-revocation-confirmation': return labels.revocationConfirmation
       case 'ai-settings-denied': return labels.deniedSave
       default: return labels.unableSave
     }
@@ -278,9 +342,41 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: 
     }
   }
 
+  async function submitSave(draft: AISaveDraft, confirmed: boolean) {
+    setConfirmRevokeOpen(false)
+    setPendingDraft(null)
+    setBusy('save')
+    const before = saved
+    try {
+      const outcome = await saveWorkspaceAISettings({
+        data: {
+          workspaceId: routeWorkspaceId, csrf, revision: before.revision,
+          provider: draft.provider as 'openai', model: draft.model,
+          workspaceMonthlyBudgetCents: draft.workspaceMonthlyBudgetCents,
+          userMonthlyBudgetCents: draft.userMonthlyBudgetCents,
+          apiKey: draft.apiKey,
+          models: draft.models,
+          roleGrants: draft.roleGrants,
+          memberGrants: draft.memberGrants,
+          confirmRevocation: confirmed,
+        },
+      })
+      const ok = await handleOutcome(outcome, 'save')
+      if (!ok && outcome.problem?.code === 'ai-settings-revocation-confirmation') {
+        setPendingDraft(draft)
+        setConfirmRevokeOpen(true)
+      }
+    } catch {
+      await reconcileAmbiguous('save', before, draft)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   async function onSave(value: { provider: string; model: string; workspaceBudget: string; userBudget: string; apiKey: string }) {
     clear()
     setFieldErrors({})
+    setModelError(null)
     const workspaceCents = parseUSDToCents(value.workspaceBudget)
     const userCents = parseUSDToCents(value.userBudget)
     const errors: Record<string, string> = {}
@@ -291,28 +387,71 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: 
       setError(labels.invalid)
       return
     }
+    if (models.length > 50) {
+      setModelError(labels.modelIdentifierInvalid)
+      return
+    }
     const draft: AISaveDraft = {
       provider: value.provider || 'openai',
       model: value.model,
       workspaceMonthlyBudgetCents: workspaceCents,
       userMonthlyBudgetCents: userCents,
       apiKey: value.apiKey,
+      models: models.map((option) => ({ model: option.model, reasoningLevels: [...option.reasoningLevels] })),
+      roleGrants: roleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
+      memberGrants: [...memberGrants].sort((a, b) => a - b),
     }
-    const before = saved
-    try {
-      const outcome = await saveWorkspaceAISettings({
-        data: {
-          workspaceId: routeWorkspaceId, csrf, revision: before.revision,
-          provider: draft.provider as 'openai', model: draft.model,
-          workspaceMonthlyBudgetCents: draft.workspaceMonthlyBudgetCents,
-          userMonthlyBudgetCents: draft.userMonthlyBudgetCents,
-          apiKey: draft.apiKey,
-        },
-      })
-      await handleOutcome(outcome, 'save')
-    } catch {
-      await reconcileAmbiguous('save', before, draft)
+    const revoked = revokedMembers(saved.members ?? [], roleGrants, memberGrants)
+    if (revoked.length > 0) {
+      setPendingDraft(draft)
+      setConfirmRevokeOpen(true)
+      return
     }
+    await submitSave(draft, false)
+  }
+
+  function addModel() {
+    setModelError(null)
+    const candidate = newModel.trim()
+    if (!candidate || candidate.length > 100 || /\s/.test(candidate) || models.some((option) => option.model === candidate)) {
+      setModelError(labels.modelIdentifierInvalid)
+      return
+    }
+    setModels((current) => [...current, { model: candidate, reasoningLevels: [...AI_REASONING_LEVELS] }])
+    if (!form.state.values.model) form.setFieldValue('model', candidate)
+    setNewModel('')
+  }
+
+  function removeModel(model: string) {
+    setModelError(null)
+    setModels((current) => {
+      const next = current.filter((option) => option.model !== model)
+      if (form.state.values.model === model) form.setFieldValue('model', next[0]?.model ?? '')
+      return next
+    })
+  }
+
+  function toggleReasoningLevel(model: string, level: AIReasoningLevel, checked: boolean) {
+    setModels((current) => current.map((option) => {
+      if (option.model !== model) return option
+      const levels = new Set(option.reasoningLevels)
+      if (checked) levels.add(level)
+      else levels.delete(level)
+      return { ...option, reasoningLevels: AI_REASONING_LEVELS.filter((candidate) => levels.has(candidate)) }
+    }))
+  }
+
+  function toggleRoleGrant(role: AIRoleGrant['role'], checked: boolean) {
+    setRoleGrants((current) => current.map((grant) => (grant.role === role ? { ...grant, granted: checked } : grant)))
+  }
+
+  function toggleMemberGrant(userId: number, checked: boolean) {
+    setMemberGrants((current) => {
+      const next = new Set(current)
+      if (checked) next.add(userId)
+      else next.delete(userId)
+      return next
+    })
   }
 
   async function onEnable() {
@@ -368,6 +507,32 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: 
     ? `$${formatCentsAsUSD(saved.workspaceMonthlyBudgetCents)} / $${formatCentsAsUSD(saved.userMonthlyBudgetCents)}`
     : labels.notSet
   const fieldError = (key: string) => fieldErrors[key] ?? null
+  const members: WorkspaceAIMemberAccess[] = saved.members ?? []
+  const revokedList = revokedMembers(members, roleGrants, memberGrants)
+  const sourceLabel = (source: string) => {
+    switch (source) {
+      case 'owner': return labels.sourceOwner
+      case 'role': return labels.sourceRole
+      case 'member': return labels.sourceMember
+      case 'role_and_member': return labels.sourceRoleAndMember
+      default: return labels.sourceNone
+    }
+  }
+  const roleLabel = (role: string) => {
+    switch (role) {
+      case 'owner': return labels.roleOwner
+      case 'admin': return labels.roleAdmin
+      case 'member': return labels.roleMember
+      default: return labels.roleViewer
+    }
+  }
+  const reasoningLabel = (level: string) => {
+    switch (level) {
+      case 'low': return labels.reasoningLow
+      case 'medium': return labels.reasoningMedium
+      default: return labels.reasoningHigh
+    }
+  }
 
   return (
     <div className={pageStackClass}>
@@ -429,16 +594,131 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: 
               </section>
 
               <section className="mt-8" aria-labelledby="ai-model-heading">
-                <h3 id="ai-model-heading" className="font-semibold">{labels.modelSection}</h3>
-                <form.AppField name="model">
-                  {(field) => (
-                    <field.TextField
-                      id="ai-model" name="model" label={labels.model} type="text" maxLength={100} autoComplete="off"
-                      help={labels.modelHelp} helpId="ai-model-help"
-                      error={fieldError('model')} className={FIELD_CLASS}
+                <h3 id="ai-model-heading" className="font-semibold">{labels.modelsSection}</h3>
+                <p id="ai-models-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.modelsHelp}</p>
+                {models.length === 0 ? (
+                  <p className="mt-3 text-sm opacity-80">{labels.noModels}</p>
+                ) : (
+                  <ul className="mt-3 flex list-none flex-col gap-3 p-0" aria-label={labels.modelsSection}>
+                    {models.map((option) => (
+                      <li key={option.model} className="rounded-md border border-border bg-surface p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="break-all font-medium">{option.model}</span>
+                          <Button type="button" variant="outline" size="sm" className="min-h-11" aria-label={`${labels.removeModel} ${option.model}`} onClick={() => removeModel(option.model)}>
+                            {labels.removeModel}
+                          </Button>
+                        </div>
+                        <fieldset className="mt-2">
+                          <legend className="text-sm opacity-80">{labels.reasoningLevels}</legend>
+                          <div className="mt-1 flex flex-wrap gap-4">
+                            {AI_REASONING_LEVELS.map((level) => (
+                              <label key={level} htmlFor={`ai-model-${option.model}-${level}`} className="flex min-h-11 items-center gap-2">
+                                <Checkbox
+                                  id={`ai-model-${option.model}-${level}`}
+                                  checked={option.reasoningLevels.includes(level)}
+                                  onCheckedChange={(checked) => toggleReasoningLevel(option.model, level, checked === true)}
+                                />
+                                <span>{reasoningLabel(level)}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-4 flex flex-wrap items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <label htmlFor="ai-new-model" className="block font-medium">{labels.newModel}</label>
+                    <input
+                      id="ai-new-model"
+                      type="text"
+                      value={newModel}
+                      maxLength={100}
+                      autoComplete="off"
+                      onChange={(event) => setNewModel(event.target.value)}
+                      aria-describedby="ai-models-help"
+                      aria-invalid={modelError ? true : undefined}
+                      className="mt-1 min-h-11 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
                     />
+                  </div>
+                  <Button type="button" variant="outline" className="min-h-11" onClick={addModel}>{labels.addModelAction}</Button>
+                </div>
+                {modelError ? <p role="alert" className="mt-2 text-sm text-destructive">{modelError}</p> : null}
+                <form.AppField name="model">
+                  {() => (
+                    <NativeSelectField id="ai-model" name="model" label={labels.defaultModel} help={labels.defaultModelHelp} helpId="ai-model-help" error={fieldError('model')} className={FIELD_CLASS}>
+                      <option value="">{labels.selectDefaultModel}</option>
+                      {models.map((option) => <option key={option.model} value={option.model}>{option.model}</option>)}
+                    </NativeSelectField>
                   )}
                 </form.AppField>
+                {fieldErrors.models ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.models}</p> : null}
+              </section>
+
+              <section className="mt-8" aria-labelledby="ai-access-heading">
+                <h3 id="ai-access-heading" className="font-semibold">{labels.accessSection}</h3>
+                <p id="ai-access-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.accessHelp}</p>
+                <fieldset className="mt-4" aria-describedby="ai-access-help">
+                  <legend className="font-medium">{labels.roleGrants}</legend>
+                  <p className="mt-1 text-sm opacity-80">{labels.ownerAlways}</p>
+                  <div className="mt-2 flex flex-wrap gap-4">
+                    {roleGrants.map((grant) => (
+                      <label key={grant.role} htmlFor={`ai-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
+                        <Checkbox id={`ai-role-${grant.role}`} checked={grant.granted} onCheckedChange={(checked) => toggleRoleGrant(grant.role, checked === true)} />
+                        <span>{roleLabel(grant.role)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="mt-6">
+                  <legend className="font-medium">{labels.memberGrants}</legend>
+                  <p className="mt-1 text-sm opacity-80">{labels.members}</p>
+                  {members.length === 0 ? (
+                    <p className="mt-2 text-sm opacity-80">{labels.noMembers}</p>
+                  ) : (
+                    <ul className="mt-2 flex list-none flex-col gap-3 p-0">
+                      {members.map((member) => {
+                        const preview = effectiveMemberAccess(member, roleGrants, memberGrants)
+                        return (
+                          <li key={member.userId} className="rounded-md border border-border bg-surface p-3">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                {member.role === 'owner' ? (
+                                  <p className="break-words font-medium">{member.displayName || member.email}</p>
+                                ) : (
+                                  <label htmlFor={`ai-member-${member.userId}`} className="flex min-h-11 items-center gap-2 break-words font-medium">
+                                    <Checkbox
+                                      id={`ai-member-${member.userId}`}
+                                      checked={memberGrants.has(member.userId)}
+                                      onCheckedChange={(checked) => toggleMemberGrant(member.userId, checked === true)}
+                                    />
+                                    <span className="break-all">{member.displayName || member.email}</span>
+                                  </label>
+                                )}
+                                <p className="break-all text-sm opacity-80">{member.email} · {roleLabel(member.role)}</p>
+                              </div>
+                              <div className="min-w-0 text-sm">
+                                <p>
+                                  <span className="opacity-80">{labels.currentAccess}: </span>
+                                  <strong>{member.effective ? labels.accessGranted : labels.accessRevoked}</strong>
+                                  <span className="opacity-80"> — {sourceLabel(member.source)}</span>
+                                </p>
+                                <p className="mt-1">
+                                  <span className="opacity-80">{labels.afterSaving}: </span>
+                                  <strong>{preview.effective ? labels.accessGranted : labels.accessRevoked}</strong>
+                                  <span className="opacity-80"> — {sourceLabel(preview.source)}</span>
+                                </p>
+                              </div>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </fieldset>
+                {fieldErrors.roleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.roleGrants}</p> : null}
+                {fieldErrors.memberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.memberGrants}</p> : null}
               </section>
 
               <section className="mt-8" aria-labelledby="ai-spending-heading">
@@ -487,6 +767,34 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: 
             <dd className="break-words font-medium">{savedLimitsLabel}</dd>
           </div>
         </dl>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="min-w-0">
+            <h3 className="font-semibold">{labels.reviewModels}</h3>
+            {normalizeModelChoices(saved).length === 0 ? (
+              <p className="mt-1 text-sm opacity-80">{labels.noModels}</p>
+            ) : (
+              <ul className="mt-2 flex list-none flex-col gap-1 p-0 text-sm">
+                {normalizeModelChoices(saved).map((option) => (
+                  <li key={option.model} className="break-all">
+                    <span className="font-medium">{option.model}</span>
+                    {option.reasoningLevels.length > 0 ? ` — ${option.reasoningLevels.map(reasoningLabel).join(', ')}` : ` — ${labels.reasoningNone}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-semibold">{labels.reviewAccess}</h3>
+            <ul className="mt-2 flex list-none flex-col gap-1 p-0 text-sm">
+              {members.map((member) => (
+                <li key={member.userId} className="break-all">
+                  <span className="font-medium">{member.displayName || member.email}</span>
+                  {`: ${member.effective ? labels.accessGranted : labels.accessRevoked} — ${sourceLabel(member.source)}`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
         <Alert variant="warning" role="note" className="mt-4">
           <span className="break-words">{labels.retentionNotice}</span>
         </Alert>
@@ -505,6 +813,34 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: 
           <p className="mt-2 max-w-xl text-sm opacity-80">{labels.enableBlocked}</p>
         ) : null}
       </section>
+
+      <Dialog
+        open={confirmRevokeOpen}
+        onClose={() => { setConfirmRevokeOpen(false); setPendingDraft(null) }}
+        title={labels.revokeTitle}
+        closeLabel={labels.closeDialog}
+        size="md"
+      >
+        <p className="break-words">{labels.revokeExplain}</p>
+        {revokedList.length > 0 ? (
+          <>
+            <h3 className="mt-3 font-semibold">{labels.revokedMembersLabel}</h3>
+            <ul className="mt-1 list-disc pl-5">
+              {revokedList.map((member) => (
+                <li key={member.userId} className="break-all">
+                  {member.displayName || member.email} ({member.email}) — {labels.currentAccess}: {labels.accessGranted}, {labels.afterSaving}: {labels.accessRevoked}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmRevokeOpen(false); setPendingDraft(null) }}>{labels.revokeCancel}</Button>
+          <Button type="button" variant="destructive" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void submitSave(pendingDraft, true) }}>
+            {busy === 'save' ? labels.saving : labels.revokeConfirm}
+          </Button>
+        </div>
+      </Dialog>
 
       <Dialog
         open={confirmDisableOpen}

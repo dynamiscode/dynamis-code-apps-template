@@ -36,6 +36,7 @@ type Renewal struct {
 type WorkerProviderConfig struct {
 	Provider        string `json:"provider"`
 	Model           string `json:"model"`
+	ReasoningLevel  string `json:"reasoningLevel"`
 	APIKey          string `json:"apiKey"`
 	MaxOutputTokens int    `json:"maxOutputTokens"`
 }
@@ -190,7 +191,22 @@ func (s *Service) precheckDelegation(ctx context.Context, req DelegationRequest)
 		return verifiedContext{}, ErrDelegationExpired
 	}
 	if row.RevokedAt != nil {
-		return verifiedContext{}, ErrDelegationInvalid
+		code, err := s.policyStoppedCode(ctx, row)
+		if err != nil {
+			return verifiedContext{}, err
+		}
+		switch code {
+		case PolicyReasonAIDisabled:
+			return verifiedContext{}, ErrAIUnavailable
+		case PolicyReasonModelChanged:
+			return verifiedContext{}, ErrProviderModelChanged
+		case PolicyReasonAccessRevoked:
+			return verifiedContext{}, ErrAccessNotGranted
+		case "authority_expired":
+			return verifiedContext{}, ErrAuthorityRevoked
+		default:
+			return verifiedContext{}, ErrDelegationInvalid
+		}
 	}
 	session, err := s.auth.ActiveSession(ctx, row.SessionID)
 	if err != nil || session.UserID != row.UserID {
@@ -206,25 +222,34 @@ func (s *Service) precheckDelegation(ctx context.Context, req DelegationRequest)
 		s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, "authority_expired")
 		return verifiedContext{}, ErrAuthorityRevoked
 	}
-	status, err := s.settings.RuntimeStatus(ctx, row.WorkspaceID)
+	policy, err := s.settings.PolicyFor(ctx, row.WorkspaceID)
 	if err != nil {
 		return verifiedContext{}, err
 	}
-	if status.Status != workspaceai.StatusEnabled || !status.Enabled || !status.ActivationGateOpen {
-		s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, "ai_disabled")
-		if !status.ActivationGateOpen {
-			return verifiedContext{}, ErrActivationBlocked
-		}
+	if !policy.ActivationGateOpen || policy.Status == workspaceai.StatusActivationBlocked {
+		s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, PolicyReasonAIDisabled)
+		return verifiedContext{}, ErrActivationBlocked
+	}
+	if !policy.Enabled || policy.Status != workspaceai.StatusEnabled {
+		s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, PolicyReasonAIDisabled)
 		return verifiedContext{}, ErrAIUnavailable
+	}
+	access, err := s.settings.AccessFor(ctx, row.WorkspaceID, row.UserID, principal.Role)
+	if err != nil {
+		return verifiedContext{}, err
+	}
+	if !access.Allowed {
+		s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, PolicyReasonAccessRevoked)
+		return verifiedContext{}, ErrAccessNotGranted
 	}
 	var run runRow
 	err = s.queryRow(ctx, s.db, `
 		SELECT id, workspace_id, conversation_id, author_user_id, session_id, assistant_message_id,
-			status, error_code, provider_model, start_intent_id, outcome_state, budget_state, reserved_budget_cents
+			status, error_code, provider_model, provider_reasoning, start_intent_id, outcome_state, budget_state, reserved_budget_cents
 		FROM ai_runs WHERE id = ? AND workspace_id = ? AND conversation_id = ?
 	`, req.RunID, req.WorkspaceID, req.ConversationID).Scan(
 		&run.ID, &run.WorkspaceID, &run.ConversationID, &run.AuthorUserID, &run.SessionID,
-		&run.AssistantMessageID, &run.Status, &run.ErrorCode, &run.ProviderModel, &run.StartIntentID,
+		&run.AssistantMessageID, &run.Status, &run.ErrorCode, &run.ProviderModel, &run.ProviderReasoning, &run.StartIntentID,
 		&run.OutcomeState, &run.BudgetState, &run.ReservedBudget,
 	)
 	if err != nil || run.AuthorUserID != row.UserID {
@@ -233,15 +258,30 @@ func (s *Service) precheckDelegation(ctx context.Context, req DelegationRequest)
 	if !activeRunStatuses[run.Status] {
 		return verifiedContext{}, ErrRunNotActive
 	}
-	if run.ProviderModel != "" && run.ProviderModel != status.Model {
-		s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, "model_changed")
+	if run.ProviderModel == "" || !policy.Allows(run.ProviderModel, run.ProviderReasoning) {
+		s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, PolicyReasonModelChanged)
 		return verifiedContext{}, ErrProviderModelChanged
 	}
 	if run.SessionID != row.SessionID {
 		s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, "authority_expired")
 		return verifiedContext{}, ErrAuthorityRevoked
 	}
-	return verifiedContext{delegation: row, principal: principal, runtime: status}, nil
+	return verifiedContext{delegation: row, principal: principal, runtime: workspaceai.RuntimeStatus{
+		Configured: policy.Configured, Provider: policy.Provider, Model: policy.DefaultModel,
+		Models: policy.Models, Enabled: policy.Enabled, ActivationGateOpen: policy.ActivationGateOpen, Status: policy.Status,
+	}}, nil
+}
+
+func (s *Service) policyStoppedCode(ctx context.Context, row delegationRow) (string, error) {
+	var code string
+	err := s.queryRow(ctx, s.db, `SELECT error_code FROM ai_runs WHERE id = ? AND workspace_id = ? AND conversation_id = ?`, row.RunID, row.WorkspaceID, row.ConversationID).Scan(&code)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrDelegationInvalid
+	}
+	if err != nil {
+		return "", err
+	}
+	return code, nil
 }
 
 // verifyDelegationTx rechecks every authority dimension inside the protected
@@ -295,14 +335,19 @@ func (s *Service) verifyDelegationTx(ctx context.Context, tx *sql.Tx, req Delega
 	if !s.settings.ActivationGateOpen() {
 		return delegationRow{}, runRow{}, ErrActivationBlocked
 	}
-	var enabled int
-	var model, key string
-	err = s.queryRow(ctx, tx, `SELECT enabled, model, encrypted_api_key FROM workspace_ai_settings WHERE workspace_id = ?`, row.WorkspaceID).Scan(&enabled, &model, &key)
-	if errors.Is(err, sql.ErrNoRows) || enabled == 0 || key == "" || model == "" {
-		return delegationRow{}, runRow{}, ErrAIUnavailable
-	}
+	policy, err := s.settings.PolicyForTx(ctx, tx, row.WorkspaceID)
 	if err != nil {
 		return delegationRow{}, runRow{}, err
+	}
+	if !policy.Enabled || policy.Status != workspaceai.StatusEnabled {
+		return delegationRow{}, runRow{}, ErrAIUnavailable
+	}
+	access, err := s.settings.AccessForTx(ctx, tx, row.WorkspaceID, row.UserID, identity.Role(role))
+	if err != nil {
+		return delegationRow{}, runRow{}, err
+	}
+	if !access.Allowed {
+		return delegationRow{}, runRow{}, ErrAccessNotGranted
 	}
 	var convAuthor int64
 	err = s.queryRow(ctx, tx, `SELECT author_user_id FROM ai_conversations WHERE id = ? AND workspace_id = ?`, row.ConversationID, row.WorkspaceID).Scan(&convAuthor)
@@ -322,7 +367,7 @@ func (s *Service) verifyDelegationTx(ctx context.Context, tx *sql.Tx, req Delega
 	if !activeRunStatuses[run.Status] {
 		return delegationRow{}, runRow{}, ErrRunNotActive
 	}
-	if run.ProviderModel != "" && run.ProviderModel != model {
+	if run.ProviderModel == "" || !policy.Allows(run.ProviderModel, run.ProviderReasoning) {
 		return delegationRow{}, runRow{}, ErrProviderModelChanged
 	}
 	return row, run, nil
@@ -531,8 +576,8 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 	if err != nil {
 		return WorkerRunContext{}, err
 	}
-	var model, mode string
-	if err := s.queryRow(ctx, s.db, `SELECT provider_model FROM ai_runs WHERE id = ?`, req.RunID).Scan(&model); err != nil {
+	var model, reasoning, mode string
+	if err := s.queryRow(ctx, s.db, `SELECT provider_model, provider_reasoning FROM ai_runs WHERE id = ?`, req.RunID).Scan(&model, &reasoning); err != nil {
 		return WorkerRunContext{}, err
 	}
 	if err := s.queryRow(ctx, s.db, `SELECT mode FROM ai_conversations WHERE id = ?`, req.ConversationID).Scan(&mode); err != nil {
@@ -564,7 +609,7 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 	_ = verified
 	return WorkerRunContext{
 		WorkspaceID: int64(req.WorkspaceID), ConversationID: ConversationIDString(req.ConversationID),
-		RunID: RunIDString(req.RunID), Model: model, Messages: messages, Mode: mode,
+		RunID: RunIDString(req.RunID), Model: model, ReasoningLevel: reasoning, Messages: messages, Mode: mode,
 	}, nil
 }
 
@@ -573,11 +618,19 @@ func (s *Service) WorkerProviderConfig(ctx context.Context, req DelegationReques
 	if _, err := s.precheckDelegation(ctx, req); err != nil {
 		return WorkerProviderConfig{}, err
 	}
-	runtime, err := s.settings.Runtime(ctx, req.WorkspaceID)
+	var model, reasoning string
+	if err := s.queryRow(ctx, s.db, `SELECT provider_model, provider_reasoning FROM ai_runs WHERE id = ? AND workspace_id = ? AND conversation_id = ?`,
+		req.RunID, req.WorkspaceID, req.ConversationID).Scan(&model, &reasoning); err != nil {
+		return WorkerProviderConfig{}, err
+	}
+	runtime, err := s.settings.RuntimeFor(ctx, req.WorkspaceID, model, reasoning)
 	if err != nil {
 		return WorkerProviderConfig{}, mapRuntimeError(err)
 	}
-	return WorkerProviderConfig{Provider: runtime.Provider, Model: runtime.Model, APIKey: runtime.APIKey, MaxOutputTokens: 4096}, nil
+	return WorkerProviderConfig{
+		Provider: runtime.Provider, Model: runtime.Model, ReasoningLevel: runtime.ReasoningLevel,
+		APIKey: runtime.APIKey, MaxOutputTokens: 4096,
+	}, nil
 }
 
 func (s *Service) WorkerAppendText(ctx context.Context, req DelegationRequest, text string) error {
@@ -721,8 +774,10 @@ func (s *Service) pauseIfAuthorityError(ctx context.Context, req DelegationReque
 		s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, "authority_expired")
 	case errors.Is(err, ErrAIUnavailable), errors.Is(err, ErrActivationBlocked):
 		s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, "ai_disabled")
-	case errors.Is(err, ErrProviderModelChanged):
-		s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, "model_changed")
+	case errors.Is(err, ErrAccessNotGranted):
+		s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, PolicyReasonAccessRevoked)
+	case errors.Is(err, ErrProviderModelChanged), errors.Is(err, ErrModelUnavailable):
+		s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, PolicyReasonModelChanged)
 	}
 }
 
@@ -748,6 +803,12 @@ func (s *Service) pauseAuthority(ctx context.Context, workspaceID identity.Works
 		return
 	}
 	if err := s.revokeDelegationsTx(ctx, tx, runKey, now); err != nil {
+		return
+	}
+	if _, err := s.exec(ctx, tx, `
+		UPDATE ai_action_approvals SET state = ?, cancel_reason = ?, decided_at = ?
+		WHERE workspace_id = ? AND run_id = ? AND state = ?
+	`, ApprovalStateCanceled, reason, stamp(now), workspaceID, runKey, ApprovalStatePending); err != nil {
 		return
 	}
 	if err := s.insertEventTx(ctx, tx, workspaceID, conversationKey, runKey, "run.status", map[string]any{

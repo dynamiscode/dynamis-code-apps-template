@@ -27,6 +27,7 @@ type ConversationContext struct {
 type ProviderConfig struct {
 	Provider        string
 	Model           string
+	ReasoningLevel  string
 	APIKey          string
 	MaxOutputTokens int
 }

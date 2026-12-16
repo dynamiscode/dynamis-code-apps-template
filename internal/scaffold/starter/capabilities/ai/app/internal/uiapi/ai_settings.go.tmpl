@@ -27,29 +27,37 @@ func WithAI(service aiSettingsService) Option {
 }
 
 type workspaceAISettingsJSON struct {
-	WorkspaceID                 int64              `json:"workspaceId"`
-	WorkspaceName               string             `json:"workspaceName"`
-	Role                        identity.Role      `json:"role"`
-	CanManage                   bool               `json:"canManage"`
-	Configured                  bool               `json:"configured"`
-	Provider                    string             `json:"provider"`
-	Model                       string             `json:"model"`
-	APIKeySet                   bool               `json:"apiKeySet"`
-	WorkspaceMonthlyBudgetCents int64              `json:"workspaceMonthlyBudgetCents"`
-	UserMonthlyBudgetCents      int64              `json:"userMonthlyBudgetCents"`
-	SavedEnabled                bool               `json:"savedEnabled"`
-	Revision                    int64              `json:"revision"`
-	Status                      workspaceai.Status `json:"status"`
-	ActivationGateOpen          bool               `json:"activationGateOpen"`
+	WorkspaceID                 int64                      `json:"workspaceId"`
+	WorkspaceName               string                     `json:"workspaceName"`
+	Role                        identity.Role              `json:"role"`
+	CanManage                   bool                       `json:"canManage"`
+	Configured                  bool                       `json:"configured"`
+	Provider                    string                     `json:"provider"`
+	Model                       string                     `json:"model"`
+	Models                      []workspaceai.ModelOption  `json:"models"`
+	APIKeySet                   bool                       `json:"apiKeySet"`
+	WorkspaceMonthlyBudgetCents int64                      `json:"workspaceMonthlyBudgetCents"`
+	UserMonthlyBudgetCents      int64                      `json:"userMonthlyBudgetCents"`
+	SavedEnabled                bool                       `json:"savedEnabled"`
+	Revision                    int64                      `json:"revision"`
+	Status                      workspaceai.Status         `json:"status"`
+	ActivationGateOpen          bool                       `json:"activationGateOpen"`
+	RoleGrants                  []workspaceai.RoleGrant    `json:"roleGrants"`
+	Members                     []workspaceai.MemberAccess `json:"members"`
 }
 
 type updateWorkspaceAISettingsRequest struct {
-	Revision                    int64  `json:"revision"`
-	Provider                    string `json:"provider"`
-	Model                       string `json:"model"`
-	WorkspaceMonthlyBudgetCents int64  `json:"workspaceMonthlyBudgetCents"`
-	UserMonthlyBudgetCents      int64  `json:"userMonthlyBudgetCents"`
-	APIKey                      string `json:"apiKey"`
+	Revision                    int64                        `json:"revision"`
+	Provider                    string                       `json:"provider"`
+	Model                       string                       `json:"model"`
+	ReasoningLevels             []string                     `json:"reasoningLevels"`
+	Models                      []workspaceai.ModelInput     `json:"models"`
+	WorkspaceMonthlyBudgetCents int64                        `json:"workspaceMonthlyBudgetCents"`
+	UserMonthlyBudgetCents      int64                        `json:"userMonthlyBudgetCents"`
+	APIKey                      string                       `json:"apiKey"`
+	RoleGrants                  []workspaceai.RoleGrantInput `json:"roleGrants"`
+	MemberGrants                []int64                      `json:"memberGrants"`
+	ConfirmRevocation           bool                         `json:"confirmRevocation"`
 }
 
 type workspaceAIPreferenceRequest struct {
@@ -85,14 +93,27 @@ func (h *Handler) aiSettingsJSON(w http.ResponseWriter, r *http.Request, session
 			}
 		}
 	}
+	models := settings.Models
+	if models == nil {
+		models = []workspaceai.ModelOption{}
+	}
+	roleGrants := settings.RoleGrants
+	if roleGrants == nil {
+		roleGrants = []workspaceai.RoleGrant{}
+	}
+	members := settings.Members
+	if members == nil {
+		members = []workspaceai.MemberAccess{}
+	}
 	return workspaceAISettingsJSON{
 		WorkspaceID: int64(workspaceID), WorkspaceName: name, Role: principal.Role, CanManage: true,
 		Configured: settings.Configured, Provider: settings.Provider, Model: settings.Model,
-		APIKeySet:                   settings.APIKeySet,
+		Models: models, APIKeySet: settings.APIKeySet,
 		WorkspaceMonthlyBudgetCents: settings.WorkspaceMonthlyBudgetCents,
 		UserMonthlyBudgetCents:      settings.UserMonthlyBudgetCents,
 		SavedEnabled:                settings.SavedEnabled, Revision: settings.Revision,
 		Status: settings.Status, ActivationGateOpen: settings.ActivationGateOpen,
+		RoleGrants: roleGrants, Members: members,
 	}, true
 }
 
@@ -144,9 +165,13 @@ func (h *Handler) updateWorkspaceAISettings(w http.ResponseWriter, r *http.Reque
 	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
 	if _, err := h.ai.Save(r.Context(), principal, workspaceID, workspaceai.SaveInput{
 		Revision: input.Revision, Provider: input.Provider, Model: input.Model,
+		ReasoningLevels: input.ReasoningLevels, Models: input.Models,
 		WorkspaceMonthlyBudgetCents: input.WorkspaceMonthlyBudgetCents,
 		UserMonthlyBudgetCents:      input.UserMonthlyBudgetCents,
 		APIKey:                      input.APIKey,
+		RoleGrants:                  input.RoleGrants,
+		MemberGrants:                input.MemberGrants,
+		ConfirmRevocation:           input.ConfirmRevocation,
 	}, audit); err != nil {
 		writeAIError(w, r, err)
 		return
@@ -228,6 +253,12 @@ func writeAIError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-unavailable", "The saved provider credential cannot be read with the configured encryption keys.", requestID(r))
 	case errors.Is(err, workspaceai.ErrConfirmationRequired):
 		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-confirmation-required", "Confirm that you want to disable AI.", requestID(r))
+	case errors.Is(err, workspaceai.ErrRevocationConfirmation):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-revocation-confirmation", "Confirm the access revocation before saving.", requestID(r))
+	case errors.Is(err, workspaceai.ErrAccessNotGranted):
+		writeProblem(w, http.StatusForbidden, "ai-access-denied", "AI access is not granted for this workspace.", requestID(r))
+	case errors.Is(err, workspaceai.ErrModelUnavailable):
+		writeProblem(w, http.StatusConflict, "ai-model-unavailable", "The selected model is not approved or is unavailable.", requestID(r))
 	default:
 		writeProblem(w, http.StatusInternalServerError, "ai-settings-failed", "Unable to save workspace AI settings.", requestID(r))
 	}

@@ -73,7 +73,8 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 		return ActivityOutcome{Status: "failed", ErrorCode: code}, nil
 	}
 	request := provider.Request{
-		Model: config.Model, Messages: conversation.Messages, Credential: config.APIKey,
+		Model: config.Model, ReasoningLevel: config.ReasoningLevel,
+		Messages: conversation.Messages, Credential: config.APIKey,
 		MaxOutputTokens: config.MaxOutputTokens,
 	}
 	var accumulated string

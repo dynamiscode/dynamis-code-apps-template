@@ -30,7 +30,7 @@ const LABELS = createLabels({
     scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
-    askAI: 'Ask AI',
+    askAI: 'Ask AI', ai: 'AI preferences',
   }, {
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
     accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
@@ -42,7 +42,7 @@ const LABELS = createLabels({
     scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
-    askAI: 'Preguntar a IA',
+    askAI: 'Preguntar a IA', ai: 'Preferencias de IA',
   })
 
 // Segment -> label key, derived from the en label keys (URL segments are
@@ -310,6 +310,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
 
   const accountLinks = [
     { to: '/account' as const, label: labels.account!, icon: User },
+    { to: '/account/ai' as const, label: labels.ai!, icon: Sparkles },
     { to: '/notifications' as const, label: labels.notifications!, icon: Bell },
     { to: '/account/language' as const, label: labels.language!, icon: Languages },
     { to: '/account/security' as const, label: labels.security!, icon: ShieldCheck },

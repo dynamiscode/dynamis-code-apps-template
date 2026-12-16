@@ -288,3 +288,32 @@ func TestSettingsLandingReportsAIFeatureWhenComposed(t *testing.T) {
 		t.Fatalf("settings landing without AI = %d: %s", response.Code, response.Body.String())
 	}
 }
+
+func TestWorkspaceAISettingsForwardsModelsGrantsAndRevocationConfirmation(t *testing.T) {
+	f := newAIFixture(t, true)
+	f.fake.settings.Models = []workspaceai.ModelOption{{Model: "gpt-a", ReasoningLevels: []string{"low", "high"}}}
+	f.fake.settings.RoleGrants = []workspaceai.RoleGrant{{Role: identity.Member, Granted: true}, {Role: identity.Admin, Granted: false}, {Role: identity.Viewer, Granted: false}}
+	f.fake.settings.Members = []workspaceai.MemberAccess{{UserID: 7, Email: "member@example.com", DisplayName: "Member", Role: identity.Member, Effective: true, Source: workspaceai.AccessSourceRole}}
+	target := f.path(f.workspaceID)
+	read := f.request(http.MethodGet, target, f.ownerSecret, "", "")
+	if read.Code != http.StatusOK || !strings.Contains(read.Body.String(), `"models"`) || !strings.Contains(read.Body.String(), `"source":"role"`) || !strings.Contains(read.Body.String(), `"roleGrants"`) {
+		t.Fatalf("owner read extended settings = %d: %s", read.Code, read.Body.String())
+	}
+	body := `{"revision":2,"provider":"openai","model":"gpt-a","models":[{"model":"gpt-a","reasoningLevels":["low","high"]}],"workspaceMonthlyBudgetCents":5000,"userMonthlyBudgetCents":1000,"roleGrants":[{"role":"member","granted":false}],"memberGrants":[],"confirmRevocation":false}`
+	response := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body)
+	if response.Code != http.StatusOK {
+		t.Fatalf("owner save allowlist/grants = %d: %s", response.Code, response.Body.String())
+	}
+	if f.fake.saved == nil || len(f.fake.saved.Models) != 1 || len(f.fake.saved.Models[0].ReasoningLevels) != 2 || len(f.fake.saved.RoleGrants) != 1 || f.fake.saved.ConfirmRevocation {
+		t.Fatalf("saved input = %+v", f.fake.saved)
+	}
+	confirmBody := `{"revision":2,"provider":"openai","model":"gpt-a","models":[{"model":"gpt-a","reasoningLevels":["low"]}],"workspaceMonthlyBudgetCents":5000,"userMonthlyBudgetCents":1000,"roleGrants":[],"memberGrants":[],"confirmRevocation":true}`
+	if resp := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, confirmBody); resp.Code != http.StatusOK || f.fake.saved == nil || !f.fake.saved.ConfirmRevocation {
+		t.Fatalf("revocation confirmation save = %d, saved=%+v", resp.Code, f.fake.saved)
+	}
+	f.fake.saveErr = workspaceai.ErrRevocationConfirmation
+	response = f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body)
+	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "ai-settings-revocation-confirmation") {
+		t.Fatalf("unconfirmed revocation = %d: %s", response.Code, response.Body.String())
+	}
+}

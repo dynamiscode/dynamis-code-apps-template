@@ -76,31 +76,58 @@ func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service
 }
 
 func (s *Service) Context(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID) (Context, error) {
-	if _, err := s.authorizeMember(ctx, actor, session, workspaceID); err != nil {
+	principal, err := s.authorizeMember(ctx, actor, session, workspaceID)
+	if err != nil {
 		return Context{}, err
 	}
-	status, err := s.settings.RuntimeStatus(ctx, workspaceID)
+	policy, err := s.settings.PolicyFor(ctx, workspaceID)
+	if err != nil {
+		return Context{}, err
+	}
+	access, err := s.settings.AccessFor(ctx, workspaceID, actor.UserID, principal.Role)
 	if err != nil {
 		return Context{}, err
 	}
 	result := Context{
-		Available: true, Provider: status.Provider, Model: status.Model,
-		Mode: ModeRequireApproval, Status: status.Status,
-		ActivationGateOpen: status.ActivationGateOpen,
-		CanUse:             status.Status == workspaceai.StatusEnabled && status.Enabled && status.ActivationGateOpen,
+		Available: true, Models: []workspaceai.ModelOption{}, ModelState: ModelStateUnavailable,
+		Mode: ModeRequireApproval, Status: policy.Status, ActivationGateOpen: policy.ActivationGateOpen,
+	}
+	if !access.Allowed {
+		result.Reason = "access_denied"
+		return result, nil
+	}
+	if policy.Configured {
+		result.Provider = policy.Provider
+		result.Models = append([]workspaceai.ModelOption{}, policy.Models...)
+	}
+	result.CanUse = policy.Enabled && policy.Status == workspaceai.StatusEnabled && policy.ActivationGateOpen
+	model, reasoning, state, selectionErr := s.effectiveUserSelectionTx(ctx, s.db, workspaceID, actor.UserID, policy)
+	if selectionErr == nil {
+		result.Model = model
+		result.ReasoningLevel = reasoning
+		result.ModelState = state
 	}
 	if !result.CanUse {
-		result.Reason = string(status.Status)
+		result.Reason = policyReason(policy)
 	}
 	return result, nil
 }
 
 func (s *Service) ListConversations(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) ([]ConversationSummary, error) {
-	if _, err := s.auth.Authorize(ctx, actor.UserID, workspaceID, identity.WorkspaceRead); err != nil {
+	principal, err := s.auth.Authorize(ctx, actor.UserID, workspaceID, identity.WorkspaceRead)
+	if err != nil {
+		return nil, err
+	}
+	policy, err := s.settings.PolicyFor(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	access, err := s.settings.AccessFor(ctx, workspaceID, actor.UserID, principal.Role)
+	if err != nil {
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, s.bind(`
-		SELECT id, title, mode, model, created_at, updated_at, last_activity_at
+		SELECT id, title, mode, model, reasoning_level, created_at, updated_at, last_activity_at
 		FROM ai_conversations
 		WHERE workspace_id = ? AND author_user_id = ?
 		ORDER BY updated_at DESC, id DESC
@@ -109,28 +136,43 @@ func (s *Service) ListConversations(ctx context.Context, actor identity.Principa
 		return nil, err
 	}
 	defer rows.Close()
-	summaries := make([]ConversationSummary, 0)
+	type listedConversation struct {
+		key     int64
+		summary ConversationSummary
+	}
+	listed := make([]listedConversation, 0)
 	for rows.Next() {
 		var key int64
-		var title, mode, model, createdAt, updatedAt, lastActivity string
-		if err := rows.Scan(&key, &title, &mode, &model, &createdAt, &updatedAt, &lastActivity); err != nil {
+		var title, mode, model, reasoning, createdAt, updatedAt, lastActivity string
+		if err := rows.Scan(&key, &title, &mode, &model, &reasoning, &createdAt, &updatedAt, &lastActivity); err != nil {
 			return nil, err
 		}
 		summary := ConversationSummary{
 			ID: ConversationIDString(key), Title: title, Mode: mode, Model: model,
-			CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
+			ReasoningLevel: reasoning, CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
 		}
-		runID, status, found, err := s.latestActiveRun(ctx, workspaceID, key, actor.UserID)
+		sanitizeConversationSelection(&summary, access, policy)
+		listed = append(listed, listedConversation{key: key, summary: summary})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	summaries := make([]ConversationSummary, 0, len(listed))
+	for _, item := range listed {
+		runID, status, found, err := s.latestActiveRun(ctx, workspaceID, item.key, actor.UserID)
 		if err != nil {
 			return nil, err
 		}
 		if found {
-			summary.ActiveRunID = RunIDString(runID)
-			summary.ActiveStatus = status
+			item.summary.ActiveRunID = RunIDString(runID)
+			item.summary.ActiveStatus = status
 		}
-		summaries = append(summaries, summary)
+		summaries = append(summaries, item.summary)
 	}
-	return summaries, rows.Err()
+	return summaries, nil
 }
 
 func (s *Service) CreateConversation(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, input CreateConversationInput) (ConversationSummary, error) {
@@ -145,10 +187,6 @@ func (s *Service) CreateConversation(ctx context.Context, actor identity.Princip
 	if strings.ContainsFunc(title, func(r rune) bool { return r < 0x20 && r != '\n' && r != '\t' }) || len(title) > 512 {
 		return ConversationSummary{}, &InvalidError{Fields: map[string]string{"title": "The conversation title is invalid."}}
 	}
-	status, err := s.settings.RuntimeStatus(ctx, workspaceID)
-	if err != nil {
-		return ConversationSummary{}, err
-	}
 	now := s.now().UTC()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
@@ -158,7 +196,25 @@ func (s *Service) CreateConversation(ctx context.Context, actor identity.Princip
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, principal, workspaceID, identity.WorkspaceRead); err != nil {
 		return ConversationSummary{}, err
 	}
-	key, err := s.insertConversationTx(ctx, tx, workspaceID, actor.UserID, title, status.Model, now)
+	access, err := s.authAccessTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
+	if err != nil {
+		return ConversationSummary{}, err
+	}
+	if !access.Allowed {
+		return ConversationSummary{}, ErrAccessNotGranted
+	}
+	policy, err := s.settings.PolicyForTx(ctx, tx, workspaceID)
+	if err != nil {
+		return ConversationSummary{}, err
+	}
+	if err := policyRuntimeError(policy); err != nil {
+		return ConversationSummary{}, err
+	}
+	model, reasoning, err := s.resolveRunSelectionTx(ctx, tx, workspaceID, actor.UserID, policy, input.Model, input.ReasoningLevel)
+	if err != nil {
+		return ConversationSummary{}, err
+	}
+	key, err := s.insertConversationTx(ctx, tx, workspaceID, actor.UserID, title, model, reasoning, now)
 	if err != nil {
 		return ConversationSummary{}, err
 	}
@@ -169,7 +225,8 @@ func (s *Service) CreateConversation(ctx context.Context, actor identity.Princip
 		return ConversationSummary{}, err
 	}
 	return ConversationSummary{
-		ID: ConversationIDString(key), Title: title, Mode: ModeRequireApproval, Model: status.Model,
+		ID: ConversationIDString(key), Title: title, Mode: ModeRequireApproval, Model: model,
+		ReasoningLevel: reasoning, ModelState: ModelStateAvailable,
 		CreatedAt: stamp(now), UpdatedAt: stamp(now), LastActivityAt: stamp(now),
 	}, nil
 }
@@ -190,13 +247,6 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 	if err != nil {
 		return ConversationView{}, err
 	}
-	if _, err := s.settings.Runtime(ctx, workspaceID); err != nil {
-		return ConversationView{}, mapRuntimeError(err)
-	}
-	status, err := s.settings.RuntimeStatus(ctx, workspaceID)
-	if err != nil {
-		return ConversationView{}, err
-	}
 	now := s.now().UTC()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
@@ -204,6 +254,20 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 	}
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, principal, workspaceID, identity.WorkspaceRead); err != nil {
+		return ConversationView{}, err
+	}
+	access, err := s.authAccessTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	if !access.Allowed {
+		return ConversationView{}, ErrAccessNotGranted
+	}
+	policy, err := s.settings.PolicyForTx(ctx, tx, workspaceID)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	if err := policyRuntimeError(policy); err != nil {
 		return ConversationView{}, err
 	}
 	if requestID != "" {
@@ -223,16 +287,20 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 		}
 	}
 	var conversationID int64
-	var mode, model string
+	var mode, model, reasoning string
 	if conversationKey == 0 {
 		title := titleFromContent(content)
-		conversationID, err = s.insertConversationTx(ctx, tx, workspaceID, actor.UserID, title, status.Model, now)
+		model, reasoning, err = s.resolveRunSelectionTx(ctx, tx, workspaceID, actor.UserID, policy, input.Model, input.ReasoningLevel)
 		if err != nil {
 			return ConversationView{}, err
 		}
-		mode, model = ModeRequireApproval, status.Model
+		conversationID, err = s.insertConversationTx(ctx, tx, workspaceID, actor.UserID, title, model, reasoning, now)
+		if err != nil {
+			return ConversationView{}, err
+		}
+		mode = ModeRequireApproval
 	} else {
-		err = s.queryRow(ctx, tx, `SELECT mode, model FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ?`, conversationKey, workspaceID, actor.UserID).Scan(&mode, &model)
+		err = s.queryRow(ctx, tx, `SELECT mode, model, reasoning_level FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ?`, conversationKey, workspaceID, actor.UserID).Scan(&mode, &model, &reasoning)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ConversationView{}, ErrConversationNotFound
 		}
@@ -240,6 +308,15 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 			return ConversationView{}, err
 		}
 		conversationID = conversationKey
+		explicit := strings.TrimSpace(input.Model) != "" || strings.TrimSpace(input.ReasoningLevel) != ""
+		if explicit {
+			model, reasoning, err = s.resolveRunSelectionTx(ctx, tx, workspaceID, actor.UserID, policy, input.Model, input.ReasoningLevel)
+			if err != nil {
+				return ConversationView{}, err
+			}
+		} else if !policy.Allows(model, reasoning) {
+			return ConversationView{}, ErrModelSelectionRequired
+		}
 	}
 	if mode != ModeRequireApproval {
 		return ConversationView{}, ErrModeNotGranted
@@ -267,16 +344,15 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 	if requestID != "" {
 		clientRequest = requestID
 	}
-	model = status.Model
 	var runID int64
 	query := `INSERT INTO ai_runs (
 		workspace_id, conversation_id, author_user_id, session_id, user_message_id, assistant_message_id,
-		status, dispatch_state, start_intent_id, idempotency_key, client_request_id, provider_model,
+		status, dispatch_state, start_intent_id, idempotency_key, client_request_id, provider_model, provider_reasoning,
 		error_code, outcome_state, budget_state, reserved_budget_cents, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
 	if err := s.queryRow(ctx, tx, query,
 		workspaceID, conversationID, actor.UserID, session.ID, userMessageID, assistantMessageID,
-		RunStatusConnecting, DispatchPending, startIntent, clientRequest, clientRequest, model,
+		RunStatusConnecting, DispatchPending, startIntent, clientRequest, clientRequest, model, reasoning,
 		"", OutcomeKnown, BudgetNone, int64(0), stamp(now), stamp(now),
 	).Scan(&runID); err != nil {
 		return ConversationView{}, err
@@ -288,7 +364,7 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 	if err := s.insertEventTx(ctx, tx, workspaceID, conversationID, runID, "run.status", map[string]any{"status": RunStatusConnecting}, now); err != nil {
 		return ConversationView{}, err
 	}
-	if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET model = ?, updated_at = ?, last_activity_at = ? WHERE id = ?`, model, stamp(now), stamp(now), conversationID); err != nil {
+	if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET model = ?, reasoning_level = ?, updated_at = ?, last_activity_at = ? WHERE id = ?`, model, reasoning, stamp(now), stamp(now), conversationID); err != nil {
 		return ConversationView{}, err
 	}
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
@@ -379,13 +455,6 @@ func (s *Service) ResumeRun(ctx context.Context, actor identity.Principal, sessi
 	if err != nil {
 		return ConversationView{}, err
 	}
-	if _, err := s.settings.Runtime(ctx, workspaceID); err != nil {
-		return ConversationView{}, mapRuntimeError(err)
-	}
-	status, err := s.settings.RuntimeStatus(ctx, workspaceID)
-	if err != nil {
-		return ConversationView{}, err
-	}
 	now := s.now().UTC()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
@@ -411,7 +480,21 @@ func (s *Service) ResumeRun(ctx context.Context, actor identity.Principal, sessi
 	if run.SessionID == session.ID {
 		return ConversationView{}, ErrRunNotResumable
 	}
-	if run.ProviderModel != "" && status.Model != run.ProviderModel {
+	access, err := s.authAccessTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	if !access.Allowed {
+		return ConversationView{}, ErrAccessNotGranted
+	}
+	policy, err := s.settings.PolicyForTx(ctx, tx, workspaceID)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	if err := policyRuntimeError(policy); err != nil {
+		return ConversationView{}, err
+	}
+	if !policy.Allows(run.ProviderModel, run.ProviderReasoning) {
 		return ConversationView{}, ErrProviderModelChanged
 	}
 	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, dispatch_state = ?, error_code = '', finished_at = NULL, session_id = ?, updated_at = ? WHERE id = ?`,
@@ -574,24 +657,38 @@ func (s *Service) view(ctx context.Context, queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, userID identity.UserID, workspaceID identity.WorkspaceID, conversationKey int64) (ConversationView, error) {
-	var title, mode, model, createdAt, updatedAt, lastActivity string
+	var title, mode, model, reasoning, createdAt, updatedAt, lastActivity string
 	err := s.queryRowQ(ctx, queryer, `
-		SELECT title, mode, model, created_at, updated_at, last_activity_at
+		SELECT title, mode, model, reasoning_level, created_at, updated_at, last_activity_at
 		FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ?
-	`, conversationKey, workspaceID, userID).Scan(&title, &mode, &model, &createdAt, &updatedAt, &lastActivity)
+	`, conversationKey, workspaceID, userID).Scan(&title, &mode, &model, &reasoning, &createdAt, &updatedAt, &lastActivity)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ConversationView{}, ErrConversationNotFound
 	}
 	if err != nil {
 		return ConversationView{}, err
 	}
-	view := ConversationView{
-		Conversation: ConversationSummary{
-			ID: ConversationIDString(conversationKey), Title: title, Mode: mode, Model: model,
-			CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
-		},
-		StopDoesNotUndo: true,
+	policy, err := s.settings.PolicyFor(ctx, workspaceID)
+	if err != nil {
+		return ConversationView{}, err
 	}
+	var role identity.Role
+	var roleText string
+	_ = s.queryRowQ(ctx, queryer, `SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&roleText)
+	role = identity.Role(roleText)
+	access := workspaceai.AccessDecision{Allowed: false, Source: workspaceai.AccessSourceNone}
+	if role != "" {
+		access, err = s.settings.AccessFor(ctx, workspaceID, userID, role)
+		if err != nil {
+			return ConversationView{}, err
+		}
+	}
+	summary := ConversationSummary{
+		ID: ConversationIDString(conversationKey), Title: title, Mode: mode, Model: model,
+		ReasoningLevel: reasoning, CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
+	}
+	sanitizeConversationSelection(&summary, access, policy)
+	view := ConversationView{Conversation: summary, StopDoesNotUndo: true}
 	messageRows, err := queryer.QueryContext(ctx, s.bind(`
 		SELECT id, role, content, status, created_at FROM ai_messages
 		WHERE conversation_id = ? AND workspace_id = ? ORDER BY id
@@ -601,12 +698,12 @@ func (s *Service) view(ctx context.Context, queryer interface {
 	}
 	for messageRows.Next() {
 		var key int64
-		var role, content, status, created string
-		if err := messageRows.Scan(&key, &role, &content, &status, &created); err != nil {
+		var msgRole, content, status, created string
+		if err := messageRows.Scan(&key, &msgRole, &content, &status, &created); err != nil {
 			messageRows.Close()
 			return ConversationView{}, err
 		}
-		view.Messages = append(view.Messages, Message{ID: MessageIDString(key), Role: role, Content: content, Status: status, CreatedAt: created})
+		view.Messages = append(view.Messages, Message{ID: MessageIDString(key), Role: msgRole, Content: content, Status: status, CreatedAt: created})
 	}
 	if err := messageRows.Close(); err != nil {
 		return ConversationView{}, err
@@ -693,12 +790,12 @@ func (s *Service) authorizeMember(ctx context.Context, actor identity.Principal,
 	return s.auth.Authorize(ctx, session.UserID, workspaceID, identity.WorkspaceRead)
 }
 
-func (s *Service) insertConversationTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, title, model string, now time.Time) (int64, error) {
+func (s *Service) insertConversationTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, title, model, reasoning string, now time.Time) (int64, error) {
 	var key int64
 	err := s.queryRow(ctx, tx, `
-		INSERT INTO ai_conversations (workspace_id, author_user_id, title, mode, model, created_at, updated_at, last_activity_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
-	`, workspaceID, userID, title, ModeRequireApproval, model, stamp(now), stamp(now), stamp(now)).Scan(&key)
+		INSERT INTO ai_conversations (workspace_id, author_user_id, title, mode, model, reasoning_level, created_at, updated_at, last_activity_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+	`, workspaceID, userID, title, ModeRequireApproval, model, reasoning, stamp(now), stamp(now), stamp(now)).Scan(&key)
 	return key, err
 }
 
@@ -760,6 +857,7 @@ type runRow struct {
 	Status             string
 	ErrorCode          string
 	ProviderModel      string
+	ProviderReasoning  string
 	StartIntentID      string
 	OutcomeState       string
 	BudgetState        string
@@ -770,11 +868,11 @@ func (s *Service) loadRunTx(ctx context.Context, tx *sql.Tx, workspaceID identit
 	var row runRow
 	err := s.queryRow(ctx, tx, `
 		SELECT id, workspace_id, conversation_id, author_user_id, session_id, assistant_message_id,
-			status, error_code, provider_model, start_intent_id, outcome_state, budget_state, reserved_budget_cents
+			status, error_code, provider_model, provider_reasoning, start_intent_id, outcome_state, budget_state, reserved_budget_cents
 		FROM ai_runs WHERE id = ? AND workspace_id = ? AND conversation_id = ?
 	`, runKey, workspaceID, conversationKey).Scan(
 		&row.ID, &row.WorkspaceID, &row.ConversationID, &row.AuthorUserID, &row.SessionID,
-		&row.AssistantMessageID, &row.Status, &row.ErrorCode, &row.ProviderModel, &row.StartIntentID,
+		&row.AssistantMessageID, &row.Status, &row.ErrorCode, &row.ProviderModel, &row.ProviderReasoning, &row.StartIntentID,
 		&row.OutcomeState, &row.BudgetState, &row.ReservedBudget,
 	)
 	if errors.Is(err, sql.ErrNoRows) {

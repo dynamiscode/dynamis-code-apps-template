@@ -4,8 +4,11 @@ import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import type {
   AssistantContext,
   AssistantConversationList,
+  AssistantConversationModelRequest,
   AssistantConversationSummary,
   AssistantConversationView,
+  AssistantPreferences,
+  AssistantPreferencesRequest,
   AssistantRunActionRequest,
   CreateAssistantConversationRequest,
   Problem,
@@ -23,6 +26,8 @@ export type AssistantContextLoadResult = { status: 'ok'; context: AssistantConte
 export type AssistantConversationsLoadResult = { status: 'ok'; conversations: AssistantConversationSummary[]; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }
 export type AssistantConversationLoadResult = { status: 'ok'; view: AssistantConversationView; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' } | { status: 'not-found' }
 export type AssistantMutationResult = { status: number; view: AssistantConversationView | null; conversation: AssistantConversationSummary | null; problem: Problem | null }
+export type AssistantPreferencesLoadResult = { status: 'ok'; preferences: AssistantPreferences; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }
+export type AssistantPreferencesMutationResult = { status: number; preferences: AssistantPreferences | null; problem: Problem | null }
 
 export const loadAssistantContext = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -82,6 +87,51 @@ export const sendAssistantMessage = createServerFn({ method: 'POST' }).middlewar
     const outcome = await mutateAuthed<AssistantConversationView>(
       context,
       { path: target, method: 'POST', csrf, body },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
+  })
+
+export const loadAssistantPreferences = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data, context }): Promise<AssistantPreferencesLoadResult> => {
+    const result = await loadAuthedGet<AssistantPreferences>(
+      context,
+      { path: `${basePath(data.workspaceId)}/preferences`, deniedStatuses: [403], errorMessage: 'Unable to load AI preferences' },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', preferences: result.data, csrf: context.csrfCookie }
+  })
+
+export function assistantPreferencesOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['assistant-preferences', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadAssistantPreferences({ data: { workspaceId: query.workspaceId } }),
+    select: (result) => result,
+  })
+}
+
+export const saveAssistantPreferences = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: AssistantPreferencesRequest & { workspaceId: number; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantPreferencesMutationResult> => {
+    const { workspaceId, csrf, ...body } = data
+    const outcome = await mutateAuthed<AssistantPreferences>(
+      context,
+      { path: `${basePath(workspaceId)}/preferences`, method: 'PATCH', csrf, body },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, preferences: outcome.result, problem: outcome.problem }
+  })
+
+export const setAssistantConversationModel = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: AssistantConversationModelRequest & { workspaceId: number; conversationId: string; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantMutationResult> => {
+    const { workspaceId, conversationId, csrf, model, reasoningLevel } = data
+    const outcome = await mutateAuthed<AssistantConversationView>(
+      context,
+      { path: `${conversationPath(workspaceId, conversationId)}/model`, method: 'POST', csrf, body: { model, reasoningLevel } },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }

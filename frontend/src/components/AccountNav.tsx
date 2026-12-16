@@ -1,7 +1,7 @@
 import { Link, getRouteApi, useLocation } from '@tanstack/react-router'
 import { createLabels, useLabels } from '../lib/locale'
 import { navHeadingClass, navListClass, navMenuLinkClass } from '../lib/table-classes'
-import { ArrowLeft, Bell, Languages, LayoutGrid, Monitor, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Bell, Languages, LayoutGrid, Monitor, ShieldCheck, Sparkles } from 'lucide-react'
 import { cn } from '../lib/utils'
 
 const rootApi = getRouteApi('__root__')
@@ -13,6 +13,7 @@ const LABELS = createLabels({
   security: 'Security',
   sessions: 'Sessions',
   notifications: 'Notifications',
+  ai: 'AI preferences',
 }, {
   nav: 'Cuenta', backToWorkspace: 'Volver al espacio de trabajo',
   overview: 'Resumen',
@@ -20,18 +21,20 @@ const LABELS = createLabels({
   security: 'Seguridad',
   sessions: 'Sesiones',
   notifications: 'Notificaciones',
+  ai: 'Preferencias de IA',
 })
 
 // T7 slot: personal tokens page mounts at /account/tokens; add
 // { to: '/account/tokens', key: 'tokens', exact: false } here (plus labels).
 const NAV = [
-  { to: '/account', key: 'overview', exact: true, icon: LayoutGrid },
-  { to: '/account/language', key: 'language', exact: false, icon: Languages },
-  { to: '/account/security', key: 'security', exact: false, icon: ShieldCheck },
-  { to: '/account/sessions', key: 'sessions', exact: false, icon: Monitor },
+  { to: '/account', requiresAI: false, key: 'overview', exact: true, icon: LayoutGrid },
+  { to: '/account/ai', key: 'ai', exact: false, icon: Sparkles, requiresAI: true },
+  { to: '/account/language', requiresAI: false, key: 'language', exact: false, icon: Languages },
+  { to: '/account/security', requiresAI: false, key: 'security', exact: false, icon: ShieldCheck },
+  { to: '/account/sessions', requiresAI: false, key: 'sessions', exact: false, icon: Monitor },
   // Notifications stays top-level (/notifications, account-scoped feed);
   // linked as-is, it is not moved under this layout.
-  { to: '/notifications', key: 'notifications', exact: false, icon: Bell },
+  { to: '/notifications', requiresAI: false, key: 'notifications', exact: false, icon: Bell },
 ]
 
 export function AccountNav({ onSelect, variant = 'sidebar' }: { onSelect?: () => void; variant?: 'sidebar' | 'compact' }) {
@@ -39,6 +42,8 @@ export function AccountNav({ onSelect, variant = 'sidebar' }: { onSelect?: () =>
   const pathname = useLocation({ select: (location) => location.pathname })
   const compact = variant === 'compact'
   const shell = rootApi.useLoaderData()?.shell
+  const hasAI = shell?.workspaces?.some((workspace) => workspace.features?.includes('ai')) ?? false
+  const navItems = NAV.filter((item) => !item.requiresAI || hasAI)
   const backHref = shell?.currentWorkspace ? `/workspaces/${shell.currentWorkspace.id}` : null
   const backLink = backHref ? (
     <Link
@@ -58,7 +63,7 @@ export function AccountNav({ onSelect, variant = 'sidebar' }: { onSelect?: () =>
       {backLink}
       {!compact && <h2 className={navHeadingClass}>{labels.nav}</h2>}
       <ul className={compact ? 'flex list-none gap-1 overflow-x-auto p-0' : cn('w-full list-none p-0', navListClass)}>
-        {NAV.map((item) => {
+        {navItems.map((item) => {
           const active = item.exact
             ? pathname === item.to
             : pathname === item.to || pathname.startsWith(`${item.to}/`)

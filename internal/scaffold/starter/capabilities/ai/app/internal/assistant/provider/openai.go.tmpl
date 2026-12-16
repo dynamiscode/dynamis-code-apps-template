@@ -48,6 +48,9 @@ func (o *OpenAI) Stream(ctx context.Context, request Request, emit func(Event) e
 		"input":             responsesInput(request.Messages),
 		"tool_choice":       "auto",
 	}
+	if request.ReasoningLevel != "" {
+		body["reasoning"] = map[string]any{"effort": request.ReasoningLevel}
+	}
 	if len(request.Tools) > 0 {
 		tools := make([]map[string]any, 0, len(request.Tools))
 		for _, tool := range request.Tools {

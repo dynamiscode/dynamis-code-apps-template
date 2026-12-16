@@ -36,6 +36,7 @@ type Usage struct {
 
 type Request struct {
 	Model           string    `json:"model"`
+	ReasoningLevel  string    `json:"reasoningLevel,omitempty"`
 	Messages        []Message `json:"messages"`
 	Tools           []ToolDef `json:"tools,omitempty"`
 	MaxOutputTokens int       `json:"maxOutputTokens,omitempty"`

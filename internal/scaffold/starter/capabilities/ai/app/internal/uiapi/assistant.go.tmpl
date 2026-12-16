@@ -26,6 +26,9 @@ type assistantService interface {
 	StopRun(context.Context, identity.Principal, identity.WorkspaceID, int64, int64, identity.AuditContext) (assistant.ConversationView, error)
 	ResumeRun(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, int64, int64, identity.AuditContext) (assistant.ConversationView, error)
 	EventsAfter(context.Context, identity.Principal, identity.WorkspaceID, int64, int64) ([]assistant.RunEvent, error)
+	GetPreferences(context.Context, identity.Principal, identity.WorkspaceID) (assistant.Preferences, error)
+	SavePreferences(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, assistant.PreferencesInput, identity.AuditContext) (assistant.Preferences, error)
+	SetConversationSelection(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, int64, assistant.ConversationSelectionInput, identity.AuditContext) (assistant.ConversationView, error)
 	VerifyDelegation(context.Context, assistant.DelegationRequest) (assistant.Delegation, error)
 	RenewDelegation(context.Context, assistant.DelegationRequest) (assistant.Renewal, error)
 	WorkerRunContext(context.Context, assistant.DelegationRequest) (assistant.WorkerRunContext, error)
@@ -179,6 +182,8 @@ func (h *Handler) assistantConversation(w http.ResponseWriter, r *http.Request) 
 type assistantSendRequest struct {
 	Content         string `json:"content"`
 	ClientRequestID string `json:"clientRequestId"`
+	Model           string `json:"model"`
+	ReasoningLevel  string `json:"reasoningLevel"`
 	UserID          *int64 `json:"userId"`
 	ActorUserID     *int64 `json:"actorUserId"`
 	ActorID         *int64 `json:"actorId"`
@@ -225,6 +230,106 @@ func (h *Handler) sendAssistantMessage(w http.ResponseWriter, r *http.Request) {
 	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
 	view, err := h.assistant.SendMessage(r.Context(), principal, session, workspaceID, conversationID, assistant.SendInput{
 		Content: input.Content, ClientRequestID: input.ClientRequestID,
+		Model: input.Model, ReasoningLevel: input.ReasoningLevel,
+	}, audit)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) assistantPreferences(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	preferences, err := h.assistant.GetPreferences(r.Context(), principal, workspaceID)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, preferences)
+}
+
+type assistantPreferencesRequest struct {
+	Model          string `json:"model"`
+	ReasoningLevel string `json:"reasoningLevel"`
+}
+
+func (h *Handler) saveAssistantPreferences(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input assistantPreferencesRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	preferences, err := h.assistant.SavePreferences(r.Context(), principal, session, workspaceID, assistant.PreferencesInput{
+		Model: input.Model, ReasoningLevel: input.ReasoningLevel,
+	}, audit)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, preferences)
+}
+
+type assistantConversationModelRequest struct {
+	Model          string `json:"model"`
+	ReasoningLevel string `json:"reasoningLevel"`
+}
+
+func (h *Handler) setAssistantConversationModel(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	conversationID, ok := parseAssistantConversationID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input assistantConversationModelRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	view, err := h.assistant.SetConversationSelection(r.Context(), principal, session, workspaceID, conversationID, assistant.ConversationSelectionInput{
+		Model: input.Model, ReasoningLevel: input.ReasoningLevel,
 	}, audit)
 	if err != nil {
 		writeAssistantError(w, r, err)
@@ -610,7 +715,17 @@ func writeAssistantError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, assistant.ErrRunNotResumable):
 		writeProblem(w, http.StatusConflict, "assistant-run-not-resumable", "The run cannot be resumed from this session.", requestID(r))
 	case errors.Is(err, assistant.ErrProviderModelChanged):
-		writeProblem(w, http.StatusConflict, "assistant-model-changed", "The workspace model changed. Start a new conversation.", requestID(r))
+		writeProblem(w, http.StatusConflict, "assistant-model-changed", "The conversation model is no longer approved. Start a new conversation.", requestID(r))
+	case errors.Is(err, assistant.ErrAccessNotGranted):
+		writeProblem(w, http.StatusForbidden, "assistant-access-denied", "AI access is not granted for this workspace.", requestID(r))
+	case errors.Is(err, assistant.ErrModelSelectionRequired):
+		writeProblem(w, http.StatusConflict, "assistant-model-selection-required", "Select an approved model and supported reasoning level.", requestID(r))
+	case errors.Is(err, assistant.ErrModelUnavailable):
+		writeProblem(w, http.StatusConflict, "assistant-model-unavailable", "The selected model is not approved or is unavailable.", requestID(r))
+	case errors.Is(err, assistant.ErrRunModelLocked):
+		writeProblem(w, http.StatusConflict, "assistant-model-locked", "The conversation model cannot change while a run is active.", requestID(r))
+	case errors.Is(err, assistant.ErrApprovalNotPending):
+		writeProblem(w, http.StatusConflict, "assistant-approval-not-pending", "The approval is no longer pending.", requestID(r))
 	case errors.Is(err, assistant.ErrModeNotGranted):
 		writeProblem(w, http.StatusForbidden, "assistant-mode-not-granted", "This assistant mode is not granted.", requestID(r))
 	case errors.Is(err, assistant.ErrActivationBlocked):

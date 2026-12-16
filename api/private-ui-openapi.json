@@ -2929,7 +2929,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Owner-only masked workspace AI settings, truthful status, saved preference and installation activation gate; provider keys are never returned",
+            "description": "Owner-only masked workspace AI settings, model allowlist, role and individual grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned",
             "content": {
               "application/json": {
                 "schema": {
@@ -2998,7 +2998,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved masked workspace AI settings; the provider key is write-only and no external provider is contacted",
+            "description": "Saved masked workspace AI settings; access revocation requires confirmation and cancels active work and pending approvals in the same transaction",
             "content": {
               "application/json": {
                 "schema": {
@@ -17200,6 +17200,235 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/assistant/preferences": {
+      "get": {
+        "operationId": "getAssistantPreferences",
+        "description": "Member's own default model and supported reasoning preference for this workspace; unauthorized members see no model details and unavailable selections require explicit reselection",
+        "security": [
+          {
+            "ServiceCredential": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "saveAssistantPreferences",
+        "description": "Saves the member's own default model and supported reasoning level after rechecking live membership, access and workspace allowlist",
+        "security": [
+          {
+            "ServiceCredential": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantPreferencesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/model": {
+      "post": {
+        "operationId": "setAssistantConversationModel",
+        "description": "Explicitly overrides one conversation's model and supported reasoning level after rechecking live access and allowlist; rejects disallowed/unavailable models and active-run changes, never substituting silently",
+        "security": [
+          {
+            "ServiceCredential": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantConversationModelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -19020,7 +19249,10 @@
           "savedEnabled",
           "revision",
           "status",
-          "activationGateOpen"
+          "activationGateOpen",
+          "models",
+          "roleGrants",
+          "members"
         ],
         "additionalProperties": false,
         "properties": {
@@ -19080,6 +19312,24 @@
           },
           "activationGateOpen": {
             "type": "boolean"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIModelOption"
+            }
+          },
+          "roleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIMemberAccess"
+            }
           }
         }
       },
@@ -19121,6 +19371,44 @@
           "apiKey": {
             "type": "string",
             "description": "OpenAI provider key. Write-only; blank keeps the stored key and it is never returned."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIModelOption"
+            },
+            "description": "Owner-approved model allowlist with configured reasoning levels."
+          },
+          "reasoningLevels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            "description": "Legacy single-model reasoning levels when models is omitted."
+          },
+          "roleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Role-level grants separate from individual member grants."
+          },
+          "memberGrants": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Individual workspace member user IDs with explicit AI access."
+          },
+          "confirmRevocation": {
+            "type": "boolean",
+            "description": "Required when the save revokes AI access from a previously allowed member; cancels active work and pending approvals."
           }
         }
       },
@@ -28485,7 +28773,10 @@
           "model",
           "mode",
           "status",
-          "activationGateOpen"
+          "activationGateOpen",
+          "reasoningLevel",
+          "modelState",
+          "models"
         ],
         "properties": {
           "available": {
@@ -28522,6 +28813,22 @@
           },
           "reason": {
             "type": "string"
+          },
+          "reasoningLevel": {
+            "type": "string"
+          },
+          "modelState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIModelOption"
+            }
           }
         }
       },
@@ -28535,7 +28842,9 @@
           "model",
           "createdAt",
           "updatedAt",
-          "lastActivityAt"
+          "lastActivityAt",
+          "reasoningLevel",
+          "modelState"
         ],
         "properties": {
           "id": {
@@ -28567,6 +28876,16 @@
           },
           "lastActivityAt": {
             "type": "string"
+          },
+          "reasoningLevel": {
+            "type": "string"
+          },
+          "modelState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ]
           }
         }
       },
@@ -28712,6 +29031,12 @@
         "properties": {
           "title": {
             "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reasoningLevel": {
+            "type": "string"
           }
         }
       },
@@ -28727,6 +29052,12 @@
           },
           "clientRequestId": {
             "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reasoningLevel": {
+            "type": "string"
           }
         }
       },
@@ -28738,6 +29069,188 @@
         ],
         "properties": {
           "runId": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceAIModelOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model",
+          "reasoningLevels"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "reasoningLevels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            }
+          }
+        }
+      },
+      "WorkspaceAIRoleGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "granted"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member",
+              "viewer"
+            ]
+          },
+          "granted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAIMemberAccess": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "email",
+          "displayName",
+          "role",
+          "explicitGrant",
+          "effective",
+          "source"
+        ],
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "email": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "explicitGrant": {
+            "type": "boolean"
+          },
+          "effective": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "role",
+              "member",
+              "role_and_member",
+              "none"
+            ]
+          }
+        }
+      },
+      "AssistantPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workspaceId",
+          "accessGranted",
+          "accessSource",
+          "canUse",
+          "models",
+          "defaultModel",
+          "defaultReasoningLevel",
+          "model",
+          "reasoningLevel",
+          "selectionState"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accessGranted": {
+            "type": "boolean"
+          },
+          "accessSource": {
+            "type": "string"
+          },
+          "canUse": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIModelOption"
+            }
+          },
+          "defaultModel": {
+            "type": "string"
+          },
+          "defaultReasoningLevel": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "description": "Empty when no preference is saved or the saved preference requires explicit reselection; disallowed models are never echoed."
+          },
+          "reasoningLevel": {
+            "type": "string"
+          },
+          "selectionState": {
+            "type": "string",
+            "enum": [
+              "unset",
+              "ok",
+              "selection_required"
+            ]
+          }
+        }
+      },
+      "AssistantPreferencesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model",
+          "reasoningLevel"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "reasoningLevel": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantConversationModelRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model",
+          "reasoningLevel"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "reasoningLevel": {
             "type": "string"
           }
         }

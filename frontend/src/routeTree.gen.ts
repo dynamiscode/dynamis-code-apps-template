@@ -18,6 +18,7 @@ import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as PasswordResetRouteImport } from './routes/password-reset'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
+import { Route as AccountAiRouteImport } from './routes/account/ai'
 import { Route as AccountLanguageRouteImport } from './routes/account/language'
 import { Route as AccountSecurityRouteImport } from './routes/account/security'
 import { Route as AccountSessionsRouteImport } from './routes/account/sessions'
@@ -149,6 +150,11 @@ const SetupRoute = SetupRouteImport.update({
 const AccountIndexRoute = AccountIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AccountRouteRoute,
+} as any)
+const AccountAiRoute = AccountAiRouteImport.update({
+  id: '/ai',
+  path: '/ai',
   getParentRoute: () => AccountRouteRoute,
 } as any)
 const AccountLanguageRoute = AccountLanguageRouteImport.update({
@@ -693,6 +699,7 @@ export interface FileRoutesByFullPath {
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteRouteWithChildren
+  '/account/ai': typeof AccountAiRoute
   '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
@@ -789,6 +796,7 @@ export interface FileRoutesByTo {
   '/notifications': typeof NotificationsRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
+  '/account/ai': typeof AccountAiRoute
   '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
@@ -882,6 +890,7 @@ export interface FileRoutesById {
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteRouteWithChildren
+  '/account/ai': typeof AccountAiRoute
   '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
@@ -982,6 +991,7 @@ export interface FileRouteTypes {
     | '/password-reset'
     | '/setup'
     | '/workspaces/$workspaceId'
+    | '/account/ai'
     | '/account/language'
     | '/account/security'
     | '/account/sessions'
@@ -1078,6 +1088,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/password-reset'
     | '/setup'
+    | '/account/ai'
     | '/account/language'
     | '/account/security'
     | '/account/sessions'
@@ -1170,6 +1181,7 @@ export interface FileRouteTypes {
     | '/password-reset'
     | '/setup'
     | '/workspaces/$workspaceId'
+    | '/account/ai'
     | '/account/language'
     | '/account/security'
     | '/account/sessions'
@@ -1346,6 +1358,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/account/'
       preLoaderRoute: typeof AccountIndexRouteImport
+      parentRoute: typeof AccountRouteRoute
+    }
+    '/account/ai': {
+      id: '/account/ai'
+      path: '/ai'
+      fullPath: '/account/ai'
+      preLoaderRoute: typeof AccountAiRouteImport
       parentRoute: typeof AccountRouteRoute
     }
     '/account/language': {
@@ -1961,6 +1980,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AccountRouteRouteChildren {
+  AccountAiRoute: typeof AccountAiRoute
   AccountLanguageRoute: typeof AccountLanguageRoute
   AccountSecurityRoute: typeof AccountSecurityRoute
   AccountSessionsRoute: typeof AccountSessionsRoute
@@ -1969,6 +1989,7 @@ interface AccountRouteRouteChildren {
 }
 
 const AccountRouteRouteChildren: AccountRouteRouteChildren = {
+  AccountAiRoute: AccountAiRoute,
   AccountLanguageRoute: AccountLanguageRoute,
   AccountSecurityRoute: AccountSecurityRoute,
   AccountSessionsRoute: AccountSessionsRoute,
