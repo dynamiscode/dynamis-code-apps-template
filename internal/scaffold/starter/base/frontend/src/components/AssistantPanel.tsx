@@ -35,9 +35,16 @@ import {
   type AssistantReferenceDraft,
 } from '../lib/assistant-references'
 import { budgetState, formatCentsUSD, formatUTCReset } from '../lib/ai-settings'
+import {
+  ASSISTANT_PANEL_WIDTH_DEFAULT,
+  clampAssistantPanelWidth,
+  readAssistantPanelWidth,
+  storeAssistantPanelWidth,
+} from '../lib/assistant-panel-width'
 
 const LABELS = createLabels({
-  toggle: 'Ask AI', title: 'Ask AI', close: 'Close', closeAssistant: 'Close assistant',
+  toggle: 'Ask AI', title: 'Ask AI', close: 'Close', closeAssistant: 'Close assistant', resizePanel: 'Resize assistant panel',
+  thinking: 'Thinking', showThinking: 'Show thinking', hideThinking: 'Hide thinking',
   newConversation: 'New conversation', conversations: 'Conversations',
   mode: 'Mode', model: 'Model', reasoning: 'Reasoning', modeRequireApproval: 'Require approval', modeAuto: 'Auto', modeUnrestricted: 'Unrestricted',
   modeHelp: 'Require approval asks before every change. Auto runs server-classified ordinary allowed changes without confirmation; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.',
@@ -134,7 +141,8 @@ const LABELS = createLabels({
   budgetPriceUnknown: 'The approved model pricing or input limit is not configured. Requests fail closed until a workspace owner completes the model catalog. Your draft is kept.',
   budgetUnavailable: 'The AI budget configuration is unavailable. Requests fail closed until a workspace owner completes the configuration. Your draft is kept.',
 }, {
-  toggle: 'Preguntar a IA', title: 'Preguntar a IA', close: 'Cerrar', closeAssistant: 'Cerrar asistente',
+  toggle: 'Preguntar a IA', title: 'Preguntar a IA', close: 'Cerrar', closeAssistant: 'Cerrar asistente', resizePanel: 'Cambiar ancho del asistente',
+  thinking: 'Razonamiento', showThinking: 'Mostrar razonamiento', hideThinking: 'Ocultar razonamiento',
   newConversation: 'Nueva conversación', conversations: 'Conversaciones',
   mode: 'Modo', model: 'Modelo', reasoning: 'Razonamiento', modeRequireApproval: 'Requiere aprobación', modeAuto: 'Automático', modeUnrestricted: 'Sin restricciones',
   modeHelp: 'Requiere aprobación pregunta antes de cada cambio. El modo automático ejecuta cambios ordinarios permitidos clasificados por el servidor sin confirmación; los cambios de alto riesgo y no clasificados siguen necesitando tu aprobación. Tus permisos y la política del espacio siempre se aplican.',
@@ -267,6 +275,8 @@ export function AssistantPanel({
   const labels = useLabels(LABELS)
   const panelRef = useRef<HTMLDivElement>(null)
   const transcriptRef = useRef<HTMLDivElement>(null)
+  const [panelWidth, setPanelWidth] = useState(ASSISTANT_PANEL_WIDTH_DEFAULT)
+  const resizeState = useRef<{ startX: number; startWidth: number } | null>(null)
   const [context, setContext] = useState<AssistantContext | null>(null)
   const [view, setView] = useState<AssistantConversationView | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -287,7 +297,8 @@ export function AssistantPanel({
   const [referenceError, setReferenceError] = useState<string | null>(null)
   const [referenceResolving, setReferenceResolving] = useState(false)
   const [referenceResolveNonce, setReferenceResolveNonce] = useState(0)
-  const composerRef = useRef<HTMLTextAreaElement>(null)
+  const composerRef = useRef<HTMLDivElement>(null)
+  const [openThinking, setOpenThinking] = useState<Record<string, boolean>>({})
   const chipRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
   const [decisionBusy, setDecisionBusy] = useState<string | null>(null)
   const [approvalError, setApprovalError] = useState<string | null>(null)
@@ -321,6 +332,22 @@ export function AssistantPanel({
       panelRef.current?.focus()
     }
   }, [open])
+
+  useEffect(() => {
+    const sync = () => setPanelWidth(readAssistantPanelWidth(window.innerWidth))
+    sync()
+    window.addEventListener('resize', sync)
+    return () => window.removeEventListener('resize', sync)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const el = composerRef.current
+    if (!el) return
+    if (el.textContent !== draft) el.textContent = draft
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(160, Math.max(44, el.scrollHeight))}px`
+  }, [draft, open])
 
   useEffect(() => {
     if (!open || references.length === 0) {
@@ -1111,6 +1138,214 @@ export function AssistantPanel({
               ? `${labels.modeHelp} ${labels.modeUnavailableUnrestricted}`
               : labels.modeHelp
 
+  const parseTime = (value: string | undefined) => {
+    const parsed = value ? Date.parse(value) : NaN
+    return Number.isFinite(parsed) ? parsed : 0
+  }
+  const userMessages = messages.filter((message) => message.role === 'user')
+  const inlineActivity = [
+    ...toolCalls.map((call) => ({ kind: 'tool' as const, id: call.callId, at: parseTime(call.createdAt), call })),
+    ...approvals.map((approval) => ({ kind: 'approval' as const, id: approval.id, at: parseTime(approval.createdAt), approval })),
+  ]
+  const turns = userMessages.length === 0
+    ? [{ user: null, activities: [...inlineActivity].sort((a, b) => a.at - b.at), responses: messages }]
+    : userMessages.map((user, index) => {
+      const start = parseTime(user.createdAt)
+      const nextStart = index + 1 < userMessages.length ? parseTime(userMessages[index + 1].createdAt) : Number.POSITIVE_INFINITY
+      const inTurn = (at: number) => index === userMessages.length - 1 ? at >= start : at >= start && at < nextStart
+      const activities = inlineActivity.filter((item) => inTurn(item.at)).sort((a, b) => a.at - b.at)
+      const responses = messages.filter((message) => message.role !== 'user' && inTurn(parseTime(message.createdAt)))
+      return { user, activities, responses }
+    })
+  const renderToolCall = (call: AssistantToolCall) => {
+    const detailsOpen = openToolDetail === call.callId
+    const detail = toolDetails[call.callId]
+    const detailRegionId = `tool-detail-${call.callId}`
+    return (
+      <li key={`tool-${call.callId}`} className="border-b border-border/60 py-1 last:border-b-0">
+        <details open={detailsOpen} onToggle={(event) => {
+          const nextOpen = event.currentTarget.open
+          if (nextOpen !== detailsOpen) void onToggleToolDetail(call)
+        }}>
+          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 text-xs text-muted-foreground">
+            <span className={cn('inline-block size-1.5 shrink-0 rounded-full', call.status === 'completed' ? 'bg-success' : call.status === 'failed' || call.status === 'unknown' ? 'bg-destructive' : 'bg-primary')} aria-hidden="true" />
+            <span className="min-w-0 truncate font-medium text-foreground">{call.title || call.toolName}</span>
+            <span className="shrink-0">{toolStatusLabel(call.status)}</span>
+            <span className="ml-auto shrink-0">{detailsOpen ? labels.hideDetails : labels.toolDetails}</span>
+          </summary>
+          <div id={detailRegionId} role="region" aria-label={`${labels.toolDetails}: ${call.title || call.toolName}`} className="flex flex-col gap-2 pb-2">
+            {toolDetailLoading === call.callId ? (
+              <p role="status" className="text-xs text-muted-foreground">{labels.toolLoading}</p>
+            ) : toolDetailError?.callId === call.callId ? (
+              <Alert role="alert" variant="destructive"><span>{toolDetailError.message}</span></Alert>
+            ) : detail ? (
+              <>
+                <p className="break-words text-xs text-muted-foreground">{labels.toolName}: {detail.toolName}</p>
+                <p className="break-words text-xs text-muted-foreground">{labels.toolDetailsNote}</p>
+                <div>
+                  <p className="text-xs font-semibold">{labels.toolArguments}</p>
+                  <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{formatDetail(detail.arguments)}</pre>
+                </div>
+                {detail.detail ? (
+                  <div>
+                    <p className="text-xs font-semibold">{labels.toolResult}</p>
+                    <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{formatDetail(detail.detail)}</pre>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-xs text-muted-foreground">{labels.toolUnavailable}</p>
+            )}
+          </div>
+        </details>
+      </li>
+    )
+  }
+  const renderApproval = (approval: AssistantApproval) => {
+    const pending = approval.status === 'pending'
+    const decisionAllowed = pending && Boolean(context?.canUse && csrf) && decisionBusy === null
+    const note = approval.status === 'superseded'
+      ? labels.approvalReplacedNote
+      : approval.status === 'unknown'
+        ? labels.approvalUnknownNote
+        : approval.status === 'canceled'
+          ? labels.approvalCanceledNote
+          : null
+    const titleId = `approval-title-${approval.id}`
+    if (!pending) {
+      return (
+        <li key={`approval-${approval.id}`} className="rounded-md border border-border bg-surface px-3 py-2 text-sm">
+          <details>
+            <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-xs">
+              <span className="font-medium text-foreground">{approval.title}</span>
+              <span className="text-muted-foreground">{approvalStatusLabel(approval)}</span>
+              <span className="ml-auto break-words text-muted-foreground">{approvalModeNote(approval)}</span>
+            </summary>
+            <div className="mt-2 flex flex-col gap-1 border-t border-border pt-2 text-xs text-muted-foreground">
+              <p className="break-words">{labels.approvalTarget}: {approval.targetSummary}</p>
+              <p className="break-words">{labels.approvalConsequences}: {approval.consequences}</p>
+              <p className="break-words">{labels.approvalPrecondition}: {approval.preconditionSummary}</p>
+              {note ? <p role={approval.status === 'unknown' ? 'alert' : 'status'}>{note}</p> : null}
+              <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{formatDetail(approval.arguments)}</pre>
+            </div>
+          </details>
+        </li>
+      )
+    }
+    return (
+      <li
+        key={`approval-${approval.id}`}
+        ref={(node) => { approvalCardRefs.current[approval.id] = node }}
+        tabIndex={-1}
+        aria-labelledby={titleId}
+        className="rounded-md border border-border bg-surface p-3 text-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 id={titleId} className="min-w-0 break-words font-semibold">{approval.title}</h4>
+          <span className={cn(
+            'ml-auto rounded-full border border-border px-2 py-0.5 text-xs',
+            approval.status === 'completed' ? 'bg-muted' : approval.status === 'failed' || approval.status === 'unknown' || approval.status === 'canceled' ? 'bg-destructive/10' : 'bg-background',
+          )}>
+            {decisionBusy === approval.id ? labels.approving : approvalStatusLabel(approval)}
+          </span>
+        </div>
+        <dl className="mt-2 flex flex-col gap-1">
+          <div>
+            <dt className="text-xs font-semibold text-muted-foreground">{labels.approvalTarget}</dt>
+            <dd className="break-words">{approval.targetSummary}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold text-muted-foreground">{labels.approvalConsequences}</dt>
+            <dd className="break-words">{approval.consequences}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold text-muted-foreground">{labels.approvalPrecondition}</dt>
+            <dd className="break-words">{approval.preconditionSummary}</dd>
+          </div>
+        </dl>
+        <p className="mt-2 break-words text-xs text-muted-foreground">{approvalModeNote(approval)}</p>
+        <div className="mt-2">
+          <p className="text-xs font-semibold text-muted-foreground">{labels.approvalArguments}</p>
+          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{formatDetail(approval.arguments)}</pre>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            className="min-h-11"
+            disabled={!decisionAllowed}
+            aria-label={`${labels.approve}: ${approval.title} — ${approval.targetSummary}`}
+            onClick={() => void onApprovalDecision(approval, 'approve')}
+          >
+            {decisionBusy === approval.id ? labels.approving : labels.approve}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={!decisionAllowed}
+            aria-label={`${labels.reject}: ${approval.title} — ${approval.targetSummary}`}
+            onClick={() => void onApprovalDecision(approval, 'reject')}
+          >
+            {labels.reject}
+          </Button>
+        </div>
+        {!context?.canUse ? <p className="mt-2 text-xs text-muted-foreground">{labels.approvalUnavailableNote}</p> : null}
+        {note ? <p role={approval.status === 'unknown' ? 'alert' : 'status'} className="mt-2 break-words text-xs text-muted-foreground">{note}</p> : null}
+      </li>
+    )
+  }
+  const renderMessage = (message: (typeof messages)[number]) => {
+    const thinking = message.role === 'thinking'
+    const user = message.role === 'user'
+    const thinkingOpen = Boolean(openThinking[message.id])
+    return (
+      <div key={message.id} className={user ? 'rounded-lg bg-muted px-3 py-2' : thinking ? 'py-1' : 'py-1'}>
+        {thinking ? (
+          <details open={thinkingOpen} onToggle={(event) => {
+            const next = event.currentTarget.open
+            if (next !== thinkingOpen) setOpenThinking((current) => ({ ...current, [message.id]: next }))
+          }}>
+            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">{labels.thinking}</span>
+              <span className="ml-auto">{thinkingOpen ? labels.hideThinking : labels.showThinking}</span>
+            </summary>
+            <p className="whitespace-pre-wrap break-words pb-2 text-xs text-muted-foreground">{message.content}</p>
+          </details>
+        ) : user ? (
+          <>
+            <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
+            {message.references && message.references.length > 0 ? (
+              <ul className="mt-2 flex list-none flex-wrap gap-2 p-0" aria-label={labels.references}>
+                {message.references.map((reference, index) => (
+                  <li
+                    key={`${reference.kind}-${reference.type}-${index}`}
+                    className={cn(
+                      'flex max-w-full min-w-0 flex-col rounded-full border px-3 py-1 text-xs',
+                      reference.available ? 'border-border bg-background' : 'border-destructive/50 bg-destructive/10 text-destructive',
+                    )}
+                  >
+                    <span className="min-w-0 break-words font-medium">
+                      {reference.available ? (reference.label || labels.referencePending) : labels.referenceUnavailableShort}
+                    </span>
+                    {reference.available && reference.summary ? (
+                      <span className="min-w-0 break-words text-muted-foreground">{reference.summary}</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {message.content ? <MarkdownContent content={message.content} /> : message.status === 'generating' ? <p className="text-xs text-muted-foreground">{activeStatus}</p> : null}
+            {message.status !== 'complete' && message.content ? (
+              <p className="mt-2 text-xs text-muted-foreground">{labels[`status_${message.status}` as keyof typeof labels] ?? ''}</p>
+            ) : null}
+          </>
+        )}
+      </div>
+    )
+  }
   return (
     <aside
       ref={panelRef}
@@ -1124,11 +1359,33 @@ export function AssistantPanel({
           onClose()
         }
       }}
+      style={{ ['--assistant-panel-width' as string]: `${panelWidth}px` }}
       className={cn(
         'fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-foreground outline-none',
-        'lg:left-auto lg:top-(--topbar-h) lg:right-0 lg:bottom-0 lg:z-20 lg:w-96 lg:border-l lg:border-border',
+        'lg:left-auto lg:top-(--topbar-h) lg:right-0 lg:bottom-0 lg:z-20 lg:w-[var(--assistant-panel-width)] lg:max-w-[50vw] lg:border-l lg:border-border',
       )}
     >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={labels.resizePanel}
+        className="absolute inset-y-0 left-0 z-10 hidden w-2 -translate-x-1/2 cursor-col-resize touch-none lg:block"
+        onPointerDown={(event) => {
+          resizeState.current = { startX: event.clientX, startWidth: panelWidth }
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={(event) => {
+          if (!resizeState.current) return
+          const next = clampAssistantPanelWidth(resizeState.current.startWidth + resizeState.current.startX - event.clientX, window.innerWidth)
+          setPanelWidth(next)
+          storeAssistantPanelWidth(next)
+        }}
+        onPointerUp={(event) => {
+          resizeState.current = null
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+        }}
+        onPointerCancel={() => { resizeState.current = null }}
+      />
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         <h2 className="mr-auto min-w-0 truncate text-base font-semibold">{labels.title}</h2>
         <span role="status" aria-live="polite" aria-atomic="true" className="truncate text-xs text-muted-foreground">{activeStatus}</span>
@@ -1187,43 +1444,21 @@ export function AssistantPanel({
             <p className="text-sm text-muted-foreground">{labels.emptyBody}</p>
           </div>
         ) : (
-          <ol className="flex list-none flex-col gap-3 p-0">
-            {messages.map((message) => (
-              <li key={message.id} className={message.role === 'user' ? 'rounded-md bg-muted p-3' : 'rounded-md border border-border bg-surface p-3'}>
-                <p className="mb-1 text-xs font-semibold text-muted-foreground">{message.role === 'user' ? labels.you : labels.assistant}</p>
-                {message.role === 'assistant' ? (
-                  <MarkdownContent content={message.content} />
-                ) : (
-                  <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
-                )}
-                {message.references && message.references.length > 0 ? (
-                  <ul className="mt-2 flex list-none flex-wrap gap-2 p-0" aria-label={labels.references}>
-                    {message.references.map((reference, index) => (
-                      <li
-                        key={`${reference.kind}-${reference.type}-${index}`}
-                        className={cn(
-                          'flex max-w-full min-w-0 flex-col rounded-full border px-3 py-1 text-xs',
-                          reference.available ? 'border-border bg-background' : 'border-destructive/50 bg-destructive/10 text-destructive',
-                        )}
-                      >
-                        <span className="min-w-0 break-words font-medium">
-                          {reference.available ? (reference.label || labels.referencePending) : labels.referenceUnavailableShort}
-                        </span>
-                        {reference.available && reference.summary ? (
-                          <span className="min-w-0 break-words text-muted-foreground">{reference.summary}</span>
-                        ) : null}
-                      </li>
-                    ))}
+          <ol className="flex list-none flex-col gap-4 p-0">
+            {turns.map((turn, index) => (
+              <li key={turn.user ? turn.user.id : `turn-${index}`} className="flex list-none flex-col gap-2">
+                {turn.user ? renderMessage(turn.user) : null}
+                {turn.activities.length > 0 ? (
+                  <ul className="flex list-none flex-col gap-1 border-l-2 border-border/70 pl-3 p-0">
+                    {turn.activities.map((activity) => activity.kind === 'tool' ? renderToolCall(activity.call) : renderApproval(activity.approval))}
                   </ul>
                 ) : null}
-                {message.role === 'assistant' && message.status !== 'complete' && message.content ? (
-                  <p className="mt-2 text-xs text-muted-foreground">{labels[`status_${message.status}` as keyof typeof labels] ?? ''}</p>
-                ) : null}
+                {turn.responses.map((message) => renderMessage(message))}
               </li>
             ))}
           </ol>
         )}
-        {approvals.length > 0 ? (
+        {false && approvals.length > 0 ? (
           <section aria-label={labels.approvalsTitle} className="mt-4 flex flex-col gap-2">
             <h3 className="text-sm font-semibold">{labels.approvalsTitle}</h3>
             <ul className="flex list-none flex-col gap-2 p-0">
@@ -1325,7 +1560,7 @@ export function AssistantPanel({
             </ul>
           </section>
         ) : null}
-        {toolCalls.length > 0 ? (
+        {false && toolCalls.length > 0 ? (
           <section aria-label={labels.toolActivity} className="mt-4 flex flex-col gap-2">
             <h3 className="text-sm font-semibold">{labels.toolActivity}</h3>
             <ul className="flex list-none flex-col gap-2 p-0">
@@ -1440,95 +1675,107 @@ export function AssistantPanel({
             </ul>
           </div>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <label htmlFor="assistant-mode-select" className="sr-only">{labels.mode}</label>
-          <Select
-            id="assistant-mode-select"
-            value={effectiveMode}
-            disabled={!context?.canUse || modeBusy || busy !== null || active}
-            aria-describedby="assistant-mode-help"
-            aria-label={labels.mode}
-            onValueChange={(next) => {
-              if (typeof next === 'string') void onModeSelect(next as 'require_approval' | 'auto' | 'unrestricted')
+        <div className="rounded-xl border border-border bg-background p-2 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
+          <label htmlFor="assistant-composer" className="sr-only">{labels.composer}</label>
+          <div
+            ref={composerRef}
+            id="assistant-composer"
+            role="textbox"
+            aria-multiline="true"
+            aria-label={labels.composer}
+            aria-describedby="assistant-stop-note"
+            aria-disabled={!context?.canUse}
+            contentEditable={context?.canUse ? 'plaintext-only' : false}
+            suppressContentEditableWarning
+            data-placeholder={labels.composerPlaceholder}
+            onInput={(event) => {
+              const el = event.currentTarget
+              onDraftChange(el.textContent ?? '')
+              el.style.height = 'auto'
+              el.style.height = `${Math.min(160, Math.max(44, el.scrollHeight))}px`
             }}
-            items={[
-              { value: 'require_approval', label: labels.modeRequireApproval },
-              { value: 'auto', label: labels.modeAuto, disabled: !autoAllowed },
-              { value: 'unrestricted', label: labels.modeUnrestricted, disabled: !unrestrictedAllowed || !view || !conversationId },
-            ]}
-            className="min-h-11 min-w-0 w-auto max-w-48 text-xs"
+            onPaste={(event) => {
+              event.preventDefault()
+              const text = event.clipboardData.getData('text/plain')
+              if (text) document.execCommand('insertText', false, text)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                void onSend()
+              }
+            }}
+            className="min-h-11 max-h-40 w-full overflow-y-auto whitespace-pre-wrap break-words px-1 py-1 text-sm outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"
           />
-          {context?.canUse && allowedModels.length > 0 ? (
-            <>
-              <label htmlFor="assistant-model-select" className="sr-only">{labels.model}</label>
-              <Select
-                id="assistant-model-select"
-                value={selectValue}
-                disabled={selectionBusy || busy !== null || active}
-                aria-label={labels.model}
-                onValueChange={(next) => {
-                  if (typeof next === 'string') onModelSelect(next)
-                }}
-                items={[
-                  { value: '', label: labels.selectModel },
-                  ...allowedModels.map((option) => {
-                    const meta = option as typeof option & { displayName?: string; provider?: string }
-                    return { value: option.model, label: meta.displayName ? `${meta.displayName}${meta.provider ? ` · ${meta.provider}` : ''}` : option.model }
-                  }),
-                ]}
-                className="min-h-11 min-w-0 w-auto max-w-48 text-xs"
-              />
-              {selectedOption && selectedLevels.length > 0 ? (
+          <div className="mt-1 flex min-w-0 items-center gap-0.5">
+            {context?.canUse && allowedModels.length > 0 ? (
+              <>
+                <label htmlFor="assistant-model-select" className="sr-only">{labels.model}</label>
                 <Select
-                  id="assistant-reasoning-select"
-                  value={selectedLevels.includes(selectionReasoning) ? selectionReasoning : ''}
+                  id="assistant-model-select"
+                  value={selectValue}
                   disabled={selectionBusy || busy !== null || active}
-                  aria-label={labels.reasoning}
+                  aria-label={labels.model}
                   onValueChange={(next) => {
-                    if (typeof next === 'string') onReasoningSelect(next)
+                    if (typeof next === 'string') onModelSelect(next)
                   }}
                   items={[
-                    { value: '', label: labels.selectReasoning },
-                    ...selectedLevels.map((level) => ({ value: level, label: reasoningLabel(level) })),
+                    { value: '', label: labels.selectModel },
+                    ...allowedModels.map((option) => {
+                      const meta = option as typeof option & { displayName?: string; provider?: string }
+                      return { value: option.model, label: meta.displayName ? `${meta.displayName}${meta.provider ? ` · ${meta.provider}` : ''}` : option.model }
+                    }),
                   ]}
-                  className="min-h-11 min-w-0 w-auto max-w-40 text-xs"
+                  className="min-h-8 min-w-0 w-auto max-w-36 border-0 bg-transparent px-2 py-1 text-xs shadow-none hover:bg-muted disabled:bg-transparent"
                 />
-              ) : selectedOption ? <span className="text-xs text-muted-foreground">{labels.standardReasoning}</span> : null}
-            </>
-          ) : null}
+                {selectedOption && selectedLevels.length > 0 ? (
+                  <Select
+                    id="assistant-reasoning-select"
+                    value={selectedLevels.includes(selectionReasoning) ? selectionReasoning : ''}
+                    disabled={selectionBusy || busy !== null || active}
+                    aria-label={labels.reasoning}
+                    onValueChange={(next) => {
+                      if (typeof next === 'string') onReasoningSelect(next)
+                    }}
+                    items={[
+                      { value: '', label: labels.selectReasoning },
+                      ...selectedLevels.map((level) => ({ value: level, label: reasoningLabel(level) })),
+                    ]}
+                    className="min-h-8 min-w-0 w-auto max-w-28 border-0 bg-transparent px-2 py-1 text-xs shadow-none hover:bg-muted disabled:bg-transparent"
+                  />
+                ) : selectedOption ? <span className="sr-only">{labels.standardReasoning}</span> : null}
+              </>
+            ) : null}
+            <label htmlFor="assistant-mode-select" className="sr-only">{labels.mode}</label>
+            <Select
+              id="assistant-mode-select"
+              value={effectiveMode}
+              disabled={!context?.canUse || modeBusy || busy !== null || active}
+              aria-describedby="assistant-mode-help"
+              aria-label={labels.mode}
+              onValueChange={(next) => {
+                if (typeof next === 'string') void onModeSelect(next as 'require_approval' | 'auto' | 'unrestricted')
+              }}
+              items={[
+                { value: 'require_approval', label: labels.modeRequireApproval },
+                { value: 'auto', label: labels.modeAuto, disabled: !autoAllowed },
+                { value: 'unrestricted', label: labels.modeUnrestricted, disabled: !unrestrictedAllowed || !view || !conversationId },
+              ]}
+              className="min-h-8 min-w-0 w-auto max-w-36 border-0 bg-transparent px-2 py-1 text-xs shadow-none hover:bg-muted disabled:bg-transparent"
+            />
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              {active ? (
+                <Button type="button" variant="ghost" size="sm" className="min-h-9 px-2" onClick={() => void onStop()} disabled={busy !== null}>
+                  {busy === 'stop' ? labels.stopping : labels.stop}
+                </Button>
+              ) : null}
+              <Button type="submit" size="sm" className="min-h-9 px-3" disabled={!canSend}>
+                {busy === 'send' ? labels.sending : labels.send}
+              </Button>
+            </div>
+          </div>
         </div>
-        <label htmlFor="assistant-composer" className="sr-only">{labels.composer}</label>
-        <textarea
-          ref={composerRef}
-          id="assistant-composer"
-          value={draft}
-          onChange={(event) => onDraftChange(event.target.value)}
-          placeholder={labels.composerPlaceholder}
-          rows={3}
-          disabled={!context?.canUse}
-          aria-describedby="assistant-stop-note"
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault()
-              void onSend()
-            }
-          }}
-          className={cn(
-            'min-h-20 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none',
-            focusRingClass,
-          )}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" className="min-h-11" disabled={!canSend}>
-            {busy === 'send' ? labels.sending : labels.send}
-          </Button>
-          {active ? (
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => void onStop()} disabled={busy !== null}>
-              {busy === 'stop' ? labels.stopping : labels.stop}
-            </Button>
-          ) : null}
-        </div>
-        <p id="assistant-stop-note" className="text-xs text-muted-foreground">{labels.stopNote}</p>
+        <p id="assistant-stop-note" className="sr-only">{labels.stopNote}</p>
       </form>
       <Dialog
         open={confirmUnrestrictedOpen}

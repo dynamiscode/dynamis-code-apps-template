@@ -372,3 +372,10 @@ h2,
     break-inside: avoid;
   }
 }
+
+@media (min-width: 1024px) {
+  .assistant-main-frame {
+    margin-right: var(--assistant-panel-width, 400px);
+    transition: margin-right 150ms ease;
+  }
+}

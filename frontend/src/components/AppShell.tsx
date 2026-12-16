@@ -20,6 +20,11 @@ import { AssistantPanel } from './AssistantPanel'
 import { assistantDraftFor, assistantDraftKey, safeConversationsReturnHref, withAssistantDraft } from '../lib/assistant-drafts'
 import { AssistantLauncherContext } from '../lib/assistant-launcher'
 import {
+  ASSISTANT_PANEL_WIDTH_EVENT,
+  ASSISTANT_PANEL_WIDTH_DEFAULT,
+  readAssistantPanelWidth,
+} from '../lib/assistant-panel-width'
+import {
   appendAssistantReference,
   assistantReferencesFor,
   newAssistantReferenceKey,
@@ -319,7 +324,22 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     return () => document.removeEventListener('click', onClick)
   }, [navigate])
   const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, AssistantWorkspaceState>>({})
+  const [assistantWidth, setAssistantWidth] = useState(ASSISTANT_PANEL_WIDTH_DEFAULT)
   const assistantToggleRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const sync = () => setAssistantWidth(readAssistantPanelWidth(window.innerWidth))
+    const onWidth = (event: Event) => {
+      const detail = (event as CustomEvent<number>).detail
+      if (typeof detail === 'number') setAssistantWidth(detail)
+    }
+    sync()
+    window.addEventListener('resize', sync)
+    window.addEventListener(ASSISTANT_PANEL_WIDTH_EVENT, onWidth)
+    return () => {
+      window.removeEventListener('resize', sync)
+      window.removeEventListener(ASSISTANT_PANEL_WIDTH_EVENT, onWidth)
+    }
+  }, [])
   const assistantWorkspaceKey = current ? String(current.id) : ''
   const assistantState = assistantWorkspaceKey
     ? assistantByWorkspace[assistantWorkspaceKey] ?? emptyAssistantState
@@ -557,7 +577,10 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         </div>
       </header>
 
-      <div className={cn('flex items-start', current && features.has('ai') && assistantState.open && 'lg:mr-96')}>
+      <div
+        className={cn('flex items-start', current && features.has('ai') && assistantState.open && 'assistant-main-frame')}
+        style={current && features.has('ai') && assistantState.open ? { ['--assistant-panel-width' as string]: `${assistantWidth}px` } : undefined}
+      >
         <aside
           id="app-sidebar"
           className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-64 max-w-[85vw] overflow-y-auto bg-background pt-14 shadow-lg lg:sticky lg:top-(--topbar-h) lg:pt-3 lg:z-0 lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:shadow-none')}
