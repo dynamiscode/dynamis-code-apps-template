@@ -324,7 +324,8 @@ const EXTRA_EN = {
     tabsLabel: 'AI settings sections',
     tabOverview: 'Overview', tabConnection: 'Connection & models', tabAccess: 'Access & modes', tabBudget: 'Budget & usage', tabSkills: 'Skills', tabExceptions: 'Exceptions',
     overviewTitle: 'Overview', setupChecklist: 'Setup checklist', setupProviderKey: 'Save a provider API key', setupModels: 'Add at least one allowed model',
-    setupDefaultModel: 'Choose a default model', setupBudgets: 'Set workspace and user monthly budgets', setupComplete: 'Core configuration is complete.',
+    setupDefaultModel: 'Choose a default model', setupModelPricing: 'Complete the default model input limit and pricing', setupBudgets: 'Set workspace and user monthly budgets', setupComplete: 'Core configuration is complete.',
+    pricingIncomplete: 'Incomplete pricing',
     goToTab: 'Go to', overviewUnsaved: 'You have unsaved configuration changes.', saveChanges: 'Save changes', saveAndEnable: 'Save and enable',
     completeSetup: 'Complete setup', manageAccess: 'Manage access', discardChanges: 'Discard changes', unsavedBadge: 'Unsaved changes',
     discardTitle: 'Discard changes?', discardBody: 'Discard the unsaved configuration changes on this page?', discardConfirm: 'Discard changes', discardCancel: 'Keep editing',
@@ -357,7 +358,8 @@ const EXTRA_ES: Partial<Record<keyof typeof EXTRA_EN, string>> = {
     cancel: 'Cancelar',
     tabsLabel: 'Secciones de configuración de IA', tabOverview: 'Resumen', tabConnection: 'Conexión y modelos', tabAccess: 'Acceso y modos', tabBudget: 'Presupuesto y uso', tabSkills: 'Habilidades', tabExceptions: 'Excepciones',
     overviewTitle: 'Resumen', setupChecklist: 'Lista de configuración', setupProviderKey: 'Guarda una clave de API del proveedor', setupModels: 'Añade al menos un modelo permitido',
-    setupDefaultModel: 'Elige un modelo predeterminado', setupBudgets: 'Define presupuestos mensuales del espacio y por usuario', setupComplete: 'La configuración principal está completa.',
+    setupDefaultModel: 'Elige un modelo predeterminado', setupModelPricing: 'Completa el límite de entrada y los precios del modelo predeterminado', setupBudgets: 'Define presupuestos mensuales del espacio y por usuario', setupComplete: 'La configuración principal está completa.',
+    pricingIncomplete: 'Precios incompletos',
     goToTab: 'Ir a', overviewUnsaved: 'Tienes cambios de configuración sin guardar.', saveChanges: 'Guardar cambios', saveAndEnable: 'Guardar y activar',
     completeSetup: 'Completar configuración', manageAccess: 'Gestionar acceso', discardChanges: 'Descartar cambios', unsavedBadge: 'Cambios sin guardar',
     discardTitle: '¿Descartar cambios?', discardBody: '¿Descartar los cambios de configuración sin guardar de esta página?', discardConfirm: 'Descartar cambios', discardCancel: 'Seguir editando',
@@ -1128,7 +1130,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
   const setupMissing: Array<{ tab: AISettingsTab; label: string }> = []
   if (!saved.apiKeySet && formValues.apiKey.trim() === '') setupMissing.push({ tab: 'connection', label: labels.setupProviderKey })
   if (models.length === 0) setupMissing.push({ tab: 'connection', label: labels.setupModels })
-  if (!formValues.model || !models.some((option) => option.model === formValues.model)) setupMissing.push({ tab: 'connection', label: labels.setupDefaultModel })
+  const defaultModelOption = models.find((option) => option.model === formValues.model)
+  if (!formValues.model || !defaultModelOption) setupMissing.push({ tab: 'connection', label: labels.setupDefaultModel })
+  else if (defaultModelOption.maxInputTokens <= 0 || defaultModelOption.inputPriceMicrosPerMillion <= 0 || defaultModelOption.outputPriceMicrosPerMillion <= 0) setupMissing.push({ tab: 'connection', label: labels.setupModelPricing })
   if (parsedWorkspaceBudget === null || parsedWorkspaceBudget <= 0 || parsedUserBudget === null || parsedUserBudget <= 0) setupMissing.push({ tab: 'budget', label: labels.setupBudgets })
   const stagedComplete = setupMissing.length === 0 && parsedUserRate !== null && parsedWorkspaceRate !== null && parsedMaxOutput !== null
   const effectiveMemberCount = savedMembers.filter((member) => member.effective).length
@@ -1377,6 +1381,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                                   <th scope="row" className={RESPONSIVE_ROW_HEADER}>
                                     <span className={MOBILE_LABEL}>{labels.modelColumn}</span>
                                     <span className="break-all font-medium">{option.model}</span>
+                                    {option.maxInputTokens <= 0 || option.inputPriceMicrosPerMillion <= 0 || option.outputPriceMicrosPerMillion <= 0 ? (
+                                      <Badge variant="warning" className="mt-1">{labels.pricingIncomplete}</Badge>
+                                    ) : null}
                                     {option.reasoningLevels.length > 0 ? (
                                       <span className="mt-1 flex flex-wrap gap-1">
                                         {option.reasoningLevels.map((level) => <Badge key={level} variant="outline">{reasoningLabel(level)}</Badge>)}
