@@ -107,3 +107,108 @@ test('budget state distinguishes actual, estimate, reserved, unknown and overage
     { key: 'overage', cents: 7 },
   ])
 })
+
+test('Auto preview composes access, role and individual Auto grants and lists affected users', async () => {
+  const { autoAccessChanges, effectiveMemberAutoAccess } = await import('./ai-settings.ts')
+  const roleGrants = [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }]
+  const memberGrants = new Set([7, 8])
+  const autoRoleGrants = [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }]
+  const autoMemberGrants = new Set([7])
+  assert.deepEqual(effectiveMemberAutoAccess({ role: 'member', userId: 7 }, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants), { effective: true, source: 'role_and_member' })
+  assert.deepEqual(effectiveMemberAutoAccess({ role: 'member', userId: 8 }, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants), { effective: true, source: 'role' })
+  assert.deepEqual(effectiveMemberAutoAccess({ role: 'admin', userId: 7 }, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants), { effective: true, source: 'member' })
+  // Auto requires current AI access.
+  assert.deepEqual(effectiveMemberAutoAccess({ role: 'viewer', userId: 9 }, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants), { effective: false, source: 'none' })
+  const viewerAuto = [{ role: 'viewer', granted: true }]
+  assert.deepEqual(effectiveMemberAutoAccess({ role: 'viewer', userId: 9 }, roleGrants, memberGrants, viewerAuto, new Set()), { effective: false, source: 'none' })
+  const members = [
+    { userId: 1, email: 'owner@example.com', displayName: 'Owner', role: 'owner', explicitGrant: false, effective: true, source: 'owner' },
+    { userId: 7, email: 'm@example.com', displayName: 'M', role: 'member', explicitGrant: false, effective: true, source: 'role' },
+    { userId: 9, email: 'v@example.com', displayName: 'V', role: 'viewer', explicitGrant: false, effective: false, source: 'none' },
+  ]
+  const before = { roleGrants, memberGrants, autoRoleGrants: [{ role: 'admin', granted: false }, { role: 'member', granted: false }, { role: 'viewer', granted: false }], autoMemberGrants: new Set() }
+  const after = { roleGrants, memberGrants, autoRoleGrants: [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }], autoMemberGrants: new Set([1]) }
+  const changes = autoAccessChanges(members, before, after)
+  assert.deepEqual(changes.map((change) => [change.member.userId, change.direction, change.afterSource]), [[1, 'granted', 'member'], [7, 'granted', 'role']])
+  assert.deepEqual(autoAccessChanges(members, after, before).map((change) => [change.member.userId, change.direction]), [[1, 'revoked'], [7, 'revoked']])
+})
+
+test('Auto fields participate in ambiguous save reconciliation', async () => {
+  const { reconcileAISave } = await import('./ai-settings.ts')
+  const draft = {
+    provider: 'openai', model: 'gpt-approved', workspaceMonthlyBudgetCents: 5000, userMonthlyBudgetCents: 1000, apiKey: '',
+    autoRoleGrants: [{ role: 'member', granted: true }], autoMemberGrants: [7],
+  }
+  const before = snapshot({ revision: 3, autoRoleGrants: [{ role: 'member', granted: false }], members: [] })
+  const after = snapshot({
+    revision: 4,
+    autoRoleGrants: [{ role: 'member', granted: true }],
+    members: [{ userId: 7, email: 'm@example.com', displayName: 'M', role: 'member', explicitGrant: false, effective: true, source: 'role', explicitAutoGrant: true, autoEffective: true, autoSource: 'role_and_member' }],
+  })
+  assert.equal(reconcileAISave(draft, before, after), 'saved')
+  assert.equal(reconcileAISave(draft, before, { ...after, autoRoleGrants: [{ role: 'member', granted: false }] }), 'changed_elsewhere')
+  assert.equal(reconcileAISave(draft, before, { ...after, members: [{ ...after.members[0], explicitAutoGrant: false }] }), 'changed_elsewhere')
+})
+
+test('Unrestricted preview requires both Auto and Unrestricted grants and lists affected users', async () => {
+  const { effectiveMemberUnrestrictedAccess, unrestrictedAccessChanges } = await import('./ai-settings.ts')
+  const roleGrants = [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }]
+  const memberGrants = new Set([7, 8])
+  const autoRoleGrants = [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }]
+  const autoMemberGrants = new Set([7])
+  const unrestrictedRoleGrants = [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }]
+  const unrestrictedMemberGrants = new Set([7])
+  assert.deepEqual(
+    effectiveMemberUnrestrictedAccess({ role: 'member', userId: 7 }, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants, unrestrictedRoleGrants, unrestrictedMemberGrants),
+    { effective: true, source: 'role_and_member' },
+  )
+  assert.deepEqual(
+    effectiveMemberUnrestrictedAccess({ role: 'member', userId: 8 }, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants, unrestrictedRoleGrants, unrestrictedMemberGrants),
+    { effective: true, source: 'role' },
+  )
+  // Unrestricted requires Auto: without Auto it is never effective.
+  const noAutoRole = [{ role: 'admin', granted: false }, { role: 'member', granted: false }, { role: 'viewer', granted: false }]
+  assert.deepEqual(
+    effectiveMemberUnrestrictedAccess({ role: 'member', userId: 7 }, roleGrants, memberGrants, noAutoRole, new Set(), unrestrictedRoleGrants, unrestrictedMemberGrants),
+    { effective: false, source: 'none' },
+  )
+  // Individual Unrestricted grant requires live Auto too.
+  assert.deepEqual(
+    effectiveMemberUnrestrictedAccess({ role: 'member', userId: 7 }, roleGrants, memberGrants, noAutoRole, new Set(), [{ role: 'admin', granted: false }, { role: 'member', granted: false }, { role: 'viewer', granted: false }], unrestrictedMemberGrants),
+    { effective: false, source: 'none' },
+  )
+  const members = [
+    { userId: 1, email: 'owner@example.com', displayName: 'Owner', role: 'owner', explicitGrant: false, effective: true, source: 'owner' },
+    { userId: 7, email: 'm@example.com', displayName: 'M', role: 'member', explicitGrant: false, effective: true, source: 'role' },
+    { userId: 9, email: 'v@example.com', displayName: 'V', role: 'viewer', explicitGrant: false, effective: false, source: 'none' },
+  ]
+  const before = {
+    roleGrants, memberGrants, autoRoleGrants: noAutoRole, autoMemberGrants: new Set(),
+    unrestrictedRoleGrants: [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }],
+    unrestrictedMemberGrants: new Set(),
+  }
+  const after = {
+    roleGrants, memberGrants, autoRoleGrants, autoMemberGrants: new Set(),
+    unrestrictedRoleGrants, unrestrictedMemberGrants: new Set(),
+  }
+  const changes = unrestrictedAccessChanges(members, before, after)
+  assert.deepEqual(changes.map((change) => [change.member.userId, change.direction, change.afterSource]), [[7, 'granted', 'role']])
+  assert.deepEqual(unrestrictedAccessChanges(members, after, before).map((change) => [change.member.userId, change.direction]), [[7, 'revoked']])
+})
+
+test('Unrestricted fields participate in ambiguous save reconciliation', async () => {
+  const { reconcileAISave } = await import('./ai-settings.ts')
+  const draft = {
+    provider: 'openai', model: 'gpt-approved', workspaceMonthlyBudgetCents: 5000, userMonthlyBudgetCents: 1000, apiKey: '',
+    unrestrictedRoleGrants: [{ role: 'member', granted: true }], unrestrictedMemberGrants: [7],
+  }
+  const before = snapshot({ revision: 3, unrestrictedRoleGrants: [{ role: 'member', granted: false }], members: [] })
+  const after = snapshot({
+    revision: 4,
+    unrestrictedRoleGrants: [{ role: 'member', granted: true }],
+    members: [{ userId: 7, email: 'm@example.com', displayName: 'M', role: 'member', explicitGrant: false, effective: true, source: 'role', explicitUnrestrictedGrant: true, unrestrictedEffective: true, unrestrictedSource: 'role_and_member' }],
+  })
+  assert.equal(reconcileAISave(draft, before, after), 'saved')
+  assert.equal(reconcileAISave(draft, before, { ...after, unrestrictedRoleGrants: [{ role: 'member', granted: false }] }), 'changed_elsewhere')
+  assert.equal(reconcileAISave(draft, before, { ...after, members: [{ ...after.members[0], explicitUnrestrictedGrant: false }] }), 'changed_elsewhere')
+})

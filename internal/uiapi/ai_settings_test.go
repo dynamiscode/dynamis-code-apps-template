@@ -447,3 +447,75 @@ func TestWorkspaceAISettingsBudgetFieldsAndUsage(t *testing.T) {
 		t.Fatalf("non-owner budget read = %d, want 403", memberRead.Code)
 	}
 }
+
+func TestWorkspaceAISettingsForwardsAutoGrantsAndConfirmation(t *testing.T) {
+	f := newAIFixture(t, true)
+	f.fake.settings.AutoRoleGrants = []workspaceai.RoleGrant{{Role: identity.Member, Granted: true}, {Role: identity.Admin, Granted: false}, {Role: identity.Viewer, Granted: false}}
+	f.fake.settings.Members = []workspaceai.MemberAccess{{
+		UserID: 7, Email: "member@example.com", DisplayName: "Member", Role: identity.Member,
+		Effective: true, Source: workspaceai.AccessSourceRole,
+		ExplicitAutoGrant: true, AutoEffective: true, AutoSource: workspaceai.AccessSourceRoleAndMember,
+	}}
+	target := f.path(f.workspaceID)
+	read := f.request(http.MethodGet, target, f.ownerSecret, "", "")
+	if read.Code != http.StatusOK || !strings.Contains(read.Body.String(), `"autoRoleGrants"`) ||
+		!strings.Contains(read.Body.String(), `"explicitAutoGrant":true`) ||
+		!strings.Contains(read.Body.String(), `"autoEffective":true`) ||
+		!strings.Contains(read.Body.String(), `"autoSource":"role_and_member"`) {
+		t.Fatalf("owner read auto settings = %d: %s", read.Code, read.Body.String())
+	}
+	body := `{"revision":2,"provider":"openai","model":"gpt-approved","workspaceMonthlyBudgetCents":5000,"userMonthlyBudgetCents":1000,"autoRoleGrants":[{"role":"member","granted":true}],"autoMemberGrants":[7],"confirmAutoChange":true}`
+	response := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body)
+	if response.Code != http.StatusOK {
+		t.Fatalf("owner save Auto grants = %d: %s", response.Code, response.Body.String())
+	}
+	if f.fake.saved == nil || len(f.fake.saved.AutoRoleGrants) != 1 || f.fake.saved.AutoRoleGrants[0].Role != identity.Member ||
+		len(f.fake.saved.AutoMemberGrants) != 1 || f.fake.saved.AutoMemberGrants[0] != 7 || !f.fake.saved.ConfirmAutoChange {
+		t.Fatalf("saved Auto input = %+v", f.fake.saved)
+	}
+	f.fake.saveErr = workspaceai.ErrAutoConfirmation
+	rejected := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body)
+	if rejected.Code != http.StatusUnprocessableEntity || !strings.Contains(rejected.Body.String(), "ai-settings-auto-confirmation") {
+		t.Fatalf("unconfirmed Auto change = %d: %s", rejected.Code, rejected.Body.String())
+	}
+	if resp := f.request(http.MethodPatch, target, f.adminSecret, "admin-csrf", body); resp.Code != http.StatusForbidden {
+		t.Fatalf("admin Auto save = %d, want 403", resp.Code)
+	}
+}
+
+func TestWorkspaceAISettingsForwardsUnrestrictedGrantsAndConfirmation(t *testing.T) {
+	f := newAIFixture(t, true)
+	f.fake.settings.AutoRoleGrants = []workspaceai.RoleGrant{{Role: identity.Member, Granted: true}, {Role: identity.Admin, Granted: false}, {Role: identity.Viewer, Granted: false}}
+	f.fake.settings.UnrestrictedRoleGrants = []workspaceai.RoleGrant{{Role: identity.Member, Granted: true}, {Role: identity.Admin, Granted: false}, {Role: identity.Viewer, Granted: false}}
+	f.fake.settings.Members = []workspaceai.MemberAccess{{
+		UserID: 7, Email: "member@example.com", DisplayName: "Member", Role: identity.Member,
+		Effective: true, Source: workspaceai.AccessSourceRole,
+		ExplicitAutoGrant: true, AutoEffective: true, AutoSource: workspaceai.AccessSourceRoleAndMember,
+		ExplicitUnrestrictedGrant: true, UnrestrictedEffective: true, UnrestrictedSource: workspaceai.AccessSourceRoleAndMember,
+	}}
+	target := f.path(f.workspaceID)
+	read := f.request(http.MethodGet, target, f.ownerSecret, "", "")
+	if read.Code != http.StatusOK || !strings.Contains(read.Body.String(), `"unrestrictedRoleGrants"`) ||
+		!strings.Contains(read.Body.String(), `"explicitUnrestrictedGrant":true`) ||
+		!strings.Contains(read.Body.String(), `"unrestrictedEffective":true`) ||
+		!strings.Contains(read.Body.String(), `"unrestrictedSource":"role_and_member"`) {
+		t.Fatalf("owner read unrestricted settings = %d: %s", read.Code, read.Body.String())
+	}
+	body := `{"revision":2,"provider":"openai","model":"gpt-approved","workspaceMonthlyBudgetCents":5000,"userMonthlyBudgetCents":1000,"unrestrictedRoleGrants":[{"role":"member","granted":true}],"unrestrictedMemberGrants":[7],"confirmUnrestrictedChange":true}`
+	response := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body)
+	if response.Code != http.StatusOK {
+		t.Fatalf("owner save Unrestricted grants = %d: %s", response.Code, response.Body.String())
+	}
+	if f.fake.saved == nil || len(f.fake.saved.UnrestrictedRoleGrants) != 1 || f.fake.saved.UnrestrictedRoleGrants[0].Role != identity.Member ||
+		len(f.fake.saved.UnrestrictedMemberGrants) != 1 || f.fake.saved.UnrestrictedMemberGrants[0] != 7 || !f.fake.saved.ConfirmUnrestrictedChange {
+		t.Fatalf("saved Unrestricted input = %+v", f.fake.saved)
+	}
+	f.fake.saveErr = workspaceai.ErrUnrestrictedConfirmation
+	rejected := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, body)
+	if rejected.Code != http.StatusUnprocessableEntity || !strings.Contains(rejected.Body.String(), "ai-settings-unrestricted-confirmation") {
+		t.Fatalf("unconfirmed Unrestricted change = %d: %s", rejected.Code, rejected.Body.String())
+	}
+	if resp := f.request(http.MethodPatch, target, f.adminSecret, "admin-csrf", body); resp.Code != http.StatusForbidden {
+		t.Fatalf("admin Unrestricted save = %d, want 403", resp.Code)
+	}
+}

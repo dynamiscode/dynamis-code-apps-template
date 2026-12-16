@@ -1,0 +1,193 @@
+{
+  "results": [
+    {
+      "name": "owner-ai-enabled",
+      "at": "2026-12-16T09:22:15.960Z",
+      "status": "AI status\n\nEnabled — Your saved preference is enabled and installation verification is open.\n\nSaved preference\nEnabled\nInstallation activation\nOpen"
+    },
+    {
+      "name": "pending-proposal-visible",
+      "at": "2026-12-16T09:22:16.842Z",
+      "excerpt": "Proposed changes\nUpdate client\nWaiting for your decision\nTarget\nClient Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table . No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRequire approval: this change waits for your explicit approval.\n\nExact arguments\n"
+    },
+    {
+      "name": "rejected-proposal",
+      "at": "2026-12-16T09:22:17.122Z",
+      "excerpt": "Proposed changes\nUpdate client\nRejected\nTarget\nClient Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table . No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRequire approval: this change waits for your explicit approval.\n\nExact arguments\n\n{\n  \"clientId\": "
+    },
+    {
+      "name": "invalid-argument-failed",
+      "at": "2026-12-16T09:22:17.477Z",
+      "panel": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nAuto mode is not granted for your account. Require approval stays active.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nComplete\n\nYou\n\ninvalid arguments PROMPT-BODY-DCS497-SECRET\n\nAssistant\n\nThe invalid update was rejected before execution.\n\nTool activity\nUpdate client\nFailed\nDetails\n\nTool arguments were invalid; nothing was proposed.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "ambiguous-unknown",
+      "at": "2026-12-16T09:22:17.722Z",
+      "panel": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nAuto mode is not granted for your account. Require approval stays active.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nOutcome unknown\n\nYou\n\nambiguous outcome PROMPT-BODY-DCS497-SECRET\n\nAssistant\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "approved-completed",
+      "at": "2026-12-16T09:22:18.013Z",
+      "excerpt": "Proposed changes\nUpdate client\nCompleted\nTarget\nClient Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table . No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRequire approval: this change waits for your explicit approval.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"DCS497-ARGUMENT-SECRET\",\n  \"expectedVersion\": 1\n}"
+    },
+    {
+      "name": "00-owner-assistant-approval.png",
+      "at": "2026-12-16T09:22:18.113Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-ai-assistant/ux-evidence/dcs-497/00-owner-assistant-approval.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/ai"
+    },
+    {
+      "name": "conversation-deleted-audit-preserved",
+      "at": "2026-12-16T09:22:18.547Z",
+      "conversationId": "3",
+      "auditBeforeDelete": "14",
+      "auditAfterDelete": "15",
+      "messagesAfterDelete": "0"
+    },
+    {
+      "name": "owner-audit-desktop",
+      "at": "2026-12-16T09:22:18.672Z",
+      "rows": 22,
+      "focused": true,
+      "regionMetrics": {
+        "scrollWidth": 984,
+        "clientWidth": 984,
+        "focused": true,
+        "tabIndex": 0
+      },
+      "excerpt": "DATA & ACTIVITY\n\nAudit history\n\nShows up to 100 recent workspace events, including AI actions and approval outcomes. Payment method IDs are shown; conversation text, sensitive arguments, other target IDs, metadata, request details, and source addresses are hidden.\n\nShowing 22 recent audit events.\n\nScroll horizontally, or focus the table and use the arrow keys.\n\nAudit history\nTime (UTC)\tEvent\tActor\tAuthentication\tAction\tOutcome\tTarget\nDec 16, 2026, 9:22 AM\tassistant.conversation.deleted\tdcs497-owner@example.invalid\tlocal\t\n\nAI action\n\nassistant.conversation.delete\tSuccessful\tai_conversation\nDec 16, 2026, 9:22 AM\tassistant.approval.executed\tdcs497-owner@example.invalid\tlocal\t\n\nAI action\n\nclients_update_v1\n\nApproval decision: Approved\n\nMode: Require approval\n\n\tSuccessful\tai_approval Client Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table (hdsy)\nDec 16, 2026, 9:22 AM\tclient.updated\tdcs497-owner@example.invalid\tlocal\tclient.update\tSuccessful\tclient\nDec 16, 2026, 9:22 AM\tassistant.approval.decided\tdcs497-owner@example.invalid\tsession\t\n\nAI action\n\nclients_update_v1\n\nApproval decision: Approved\n\nMode: Require approval\n\n\tPending\tai_approval Client Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table (hdsy)\nDec 16, 2026, 9:22 AM\tassistant.approval.proposed\tdcs497-owner@example.invalid\tsession\t\n\nAI action\n\nclients_update_v1\n\nApproval decision: Pending\n\nMode: Require approval\n\n\tPending\tai_approval Client Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table (hdsy)\nDec 16, 2026, 9:22 AM\tassistant.run.started\tdcs497-owner@example.invalid\tlocal\t\n\nAI action\n\nassistant.run.start\n\nMode: Require approval\n\n\tSuccessful\tai_run\nDec 16, 2026, 9:22 AM\tassistant.run.failed\tdcs497-owner@example.invalid\tsession\t\n\nAI"
+    },
+    {
+      "name": "01-owner-audit-desktop.png",
+      "at": "2026-12-16T09:22:18.866Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-ai-assistant/ux-evidence/dcs-497/01-owner-audit-desktop.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/audit"
+    },
+    {
+      "name": "owner-audit-narrow",
+      "at": "2026-12-16T09:22:19.360Z",
+      "overflow": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390
+      },
+      "cellOverflow": [],
+      "narrowRegion": {
+        "scrollWidth": 928,
+        "clientWidth": 366,
+        "focused": true
+      },
+      "narrowFocused": true
+    },
+    {
+      "name": "02-owner-audit-narrow.png",
+      "at": "2026-12-16T09:22:19.553Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-ai-assistant/ux-evidence/dcs-497/02-owner-audit-narrow.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/audit"
+    },
+    {
+      "name": "02b-owner-audit-narrow-actions.png",
+      "at": "2026-12-16T09:22:19.753Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-ai-assistant/ux-evidence/dcs-497/02b-owner-audit-narrow-actions.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/audit"
+    },
+    {
+      "name": "workspace-isolation-empty",
+      "at": "2026-12-16T09:22:19.845Z",
+      "excerpt": "DATA & ACTIVITY\n\nAudit history\n\nShows up to 100 recent workspace events, including AI actions and approval outcomes. Payment method IDs are shown; conversation text, sensitive arguments, other target IDs, metadata, request details, and source addresses are hidden.\n\nNo audit events."
+    },
+    {
+      "name": "03-workspace-isolation-empty.png",
+      "at": "2026-12-16T09:22:19.880Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-ai-assistant/ux-evidence/dcs-497/03-workspace-isolation-empty.png",
+      "url": "http://127.0.0.1:19890/workspaces/2/settings/audit"
+    },
+    {
+      "name": "04-error-state.png",
+      "at": "2026-12-16T09:22:23.044Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-ai-assistant/ux-evidence/dcs-497/04-error-state.png",
+      "url": "http://127.0.0.1:19890/workspaces/2/settings/audit"
+    },
+    {
+      "name": "audit-error-state",
+      "at": "2026-12-16T09:22:23.044Z",
+      "excerpt": "Unable to load this page\n\nCheck your connection and try again.\n\nTry again"
+    },
+    {
+      "name": "audit-error-recovered",
+      "at": "2026-12-16T09:22:23.889Z",
+      "excerpt": "DATA & ACTIVITY\n\nAudit history\n\nShows up to 100 recent workspace events, including AI actions and approval outcomes. Payment method IDs are shown; conversation text, sensitive arguments, other target IDs, metadata, request details, and source addresses are hidden.\n\nNo audit events."
+    },
+    {
+      "name": "owner-audit-spanish-narrow",
+      "at": "2026-12-16T09:22:24.470Z",
+      "overflow": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390
+      },
+      "excerpt": "DATOS Y ACTIVIDAD\n\nHistorial de auditoría\n\nMuestra hasta 100 eventos recientes del espacio de trabajo, incluidas las acciones de IA y las decisiones de aprobación. Se muestran los identificadores de métodos de pago; se ocultan el texto de las conversaciones, los argumentos sensibles, otros identificadores de destino, los metadatos, los detalles de solicitud y las direcciones de origen.\n\nSe muestran 22 eventos recientes de auditoría.\n\nDesplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.\n\nHistorial de auditoría\nHora (UTC)\tEvento\tActor\tAutenticación\tAcción\tResultado\tDestino\n16 de diciembre de 2026 09:22\tassistant.conversation.deleted\tdcs497-owner@example.invalid\tlocal\t\n\nAcción de IA\n\nassistant.conversation.delete\tCorrecto\tai_conversation\n16 de diciembre de 2026 09:22\tassistant.approval.executed\tdcs497-owner@example.invalid\tlocal\t\n\nAcción de IA\n\nclients_update_v1\n\nDecisión de aprobación: Aprobado\n\nModo: Requiere aprobación\n\n\tCorrecto\tai_approval Client Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table (hdsy)\n16 de diciembre de 2026 09:22\tclient.updated\tdcs497-owner@example.invalid\tlocal\tclient.update\tCorrecto\tclient\n16 de diciembre de 2"
+    },
+    {
+      "name": "05-owner-audit-spanish-narrow.png",
+      "at": "2026-12-16T09:22:24.668Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-ai-assistant/ux-evidence/dcs-497/05-owner-audit-spanish-narrow.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/audit"
+    },
+    {
+      "name": "denied-member",
+      "at": "2026-12-16T09:22:25.292Z",
+      "excerpt": "Audit history not available\n\nAudit history is not available with your current permissions."
+    },
+    {
+      "name": "06-denied-member.png",
+      "at": "2026-12-16T09:22:25.332Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-ai-assistant/ux-evidence/dcs-497/06-denied-member.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/audit"
+    },
+    {
+      "name": "reader-audit",
+      "at": "2026-12-16T09:22:25.977Z",
+      "rows": 22,
+      "excerpt": "DATA & ACTIVITY\n\nAudit history\n\nShows up to 100 recent workspace events, including AI actions and approval outcomes. Payment method IDs are shown; conversation text, sensitive arguments, other target IDs, metadata, request details, and source addresses are hidden.\n\nShowing 22 recent audit events.\n\nScroll horizontally, or focus the table and use the arrow keys.\n\nAudit history\nTime (UTC)\tEvent\tActor\tAuthentication\tAction\tOutcome\tTarget\nDec 16, 2026, 9:22 AM\tassistant.conversation.deleted\tdcs497-owner@example.invalid\tlocal\t\n\nAI action\n\nassistant.conversation.delete\tSuccessful\tai_conversation\nDec 16, 2026, 9:22 AM\tassistant.approval.executed\tdcs497-owner@example.invalid\tlocal\t\n\nAI action\n\nclients_update_v1\n\nApproval decision: Approved\n\nMode: Require approval\n\n\tSuccessful\tai_approval Client Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table (hdsy)\nDec 16, 2026, 9:22 AM\tclient.updated\tdcs497-owner@example.invalid\tlocal\tclient.update\tSuccessful\tclient\nDec 16, 2026, 9:22 AM\tassistant.approval.decided\tdcs497-owner@example.invalid\tsession\t\n\nAI action\n\nclients_update_v1\n\nApproval decision: Approved\n\nMode: Require approval\n\n\tPending\tai_approval Client Synthetic Client Long Audit Display Name For Wrapping Across Narrow Audit Table (hdsy)\nDec 16, 2026, 9:22 AM\tassistant.approval.proposed\tdcs497-owner@example.invalid\tsession\t\n\nAI action\n\nclients_update_v1\n\nApproval decision: Pending\n\nMode: Require approval\n\n\tPending\tai_approval Client Synthetic Client Long Audit"
+    },
+    {
+      "name": "07-reader-audit-desktop.png",
+      "at": "2026-12-16T09:22:26.045Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-ai-assistant/ux-evidence/dcs-497/07-reader-audit-desktop.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/audit"
+    },
+    {
+      "name": "reader-cross-workspace",
+      "at": "2026-12-16T09:22:26.112Z",
+      "excerpt": "Skip to content\nDynamis Code\nDCS 497 Audit\nAsk AI\nTheme\nLanguage\n⌘K\nHelp\nAR\nAccount: Audit Reader\nOVERVIEW\nHome\nCONFIGURE\nSettings\nDCS 497 Audit\nSettings\nAudit history\n\n404\n\nPage not found\n\nThe requested page is not available in this shell yet.\n\nGo to home"
+    },
+    {
+      "name": "08-reader-cross-workspace.png",
+      "at": "2026-12-16T09:22:26.145Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-ai-assistant/ux-evidence/dcs-497/08-reader-cross-workspace.png",
+      "url": "http://127.0.0.1:19890/workspaces/2/settings/audit"
+    },
+    {
+      "name": "db-verification",
+      "at": "2026-12-16T09:22:26.236Z",
+      "clientAfterApproval": "DCS497-ARGUMENT-SECRET|2",
+      "auditBeforeDelete": "14",
+      "auditAfterDelete": "15",
+      "messagesAfterDelete": "0",
+      "leakedAudit": "0",
+      "approvalsDB": "1|clients_update_v1|pending|||known|\n2|clients_update_v1|rejected|reject|rejected|known|rejected\n3|clients_update_v1|completed|approve|succeeded|known|",
+      "runsDB": "1|awaiting_approval|known|\n2|stopped|known|approval_rejected\n4|outcome_unknown|unknown|provider_outcome_unknown\n5|completed|known|",
+      "toolCallsDB": "call-1|clients_update_v1|awaiting_approval|\ncall-2|clients_update_v1|failed|rejected\ncall-5|clients_update_v1|completed|",
+      "auditCounts": "assistant.approval.decided|2\nassistant.approval.executed|1\nassistant.approval.proposed|3\nassistant.conversation.deleted|1\nassistant.run.completed|1\nassistant.run.failed|1\nassistant.run.started|5\nassistant.tool.executed|1"
+    },
+    {
+      "name": "complete",
+      "at": "2026-12-16T09:22:26.236Z",
+      "results": 27,
+      "errors": []
+    }
+  ],
+  "errors": [],
+  "testedAt": "2026-12-16T09:22:26.236Z"
+}

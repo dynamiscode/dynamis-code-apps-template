@@ -225,15 +225,20 @@ func (s *Service) recordToolEventAuditTx(ctx context.Context, tx *sql.Tx, worksp
 	if err := s.insertEventTx(ctx, tx, workspaceID, conversationID, runID, "tool."+status, toolEventPayload(row, status, summary, errorCode), now); err != nil {
 		return err
 	}
+	outcome := toolAuditOutcome(status, errorCode)
+	metadata := map[string]any{
+		"conversationId": conversationID, "runId": runID, "callId": row.CallID,
+		"operation": row.ToolName, "toolName": row.ToolName, "status": status,
+		"outcome": outcome, "errorCode": errorCode,
+	}
+	var mode string
+	if err := s.queryRow(ctx, tx, `SELECT mode FROM ai_runs WHERE id = ? AND workspace_id = ?`, runID, workspaceID).Scan(&mode); err == nil && mode != "" {
+		metadata["mode"] = mode
+	}
 	return s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 		EventType: "assistant.tool.executed", ActorUserID: actorID, AuthMethod: authMethod,
 		WorkspaceID: workspaceID, TargetType: "ai_tool_call", TargetKey: row.ID,
-		Action: row.ToolName, Outcome: toolAuditOutcome(status, errorCode),
-		Metadata: auditMetadata(map[string]any{
-			"conversationId": conversationID, "runId": runID, "callId": row.CallID,
-			"toolName": row.ToolName, "status": status, "errorCode": errorCode,
-		}),
-		CreatedAt: now,
+		Action: row.ToolName, Outcome: outcome, Metadata: auditMetadata(metadata), CreatedAt: now,
 	})
 }
 
@@ -288,12 +293,38 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 		return ToolCallResult{}, err
 	}
 	defer tx.Rollback()
-	if _, _, err := s.verifyDelegationTx(ctx, tx, req, verified.principal.Role, now); err != nil {
+	_, run, err := s.verifyDelegationTx(ctx, tx, req, verified.principal.Role, now)
+	if err != nil {
 		tx.Rollback()
 		s.pauseIfAuthorityError(ctx, req, err)
 		return ToolCallResult{}, err
 	}
 	if existing, err := s.loadToolCallTx(ctx, tx, req.WorkspaceID, req.RunID, callID); err == nil {
+		if existing.Status == ToolStatusPending {
+			var approvalKey int64
+			approvalErr := s.queryRow(ctx, tx, `
+				SELECT id FROM ai_approvals
+				WHERE workspace_id = ? AND run_id = ? AND call_id = ?
+				ORDER BY id DESC LIMIT 1
+			`, req.WorkspaceID, req.RunID, callID).Scan(&approvalKey)
+			if approvalErr == nil {
+				approval, loadErr := loadApprovalRow(ctx, tx, s.bind, req.WorkspaceID, req.ConversationID, approvalKey)
+				if loadErr == nil && approval.Decision == ApprovalDecisionAuto {
+					switch {
+					case approval.Status == ApprovalStatusApproved && approval.DispatchState == DispatchStatePrepared:
+						if err := tx.Commit(); err != nil {
+							return ToolCallResult{}, err
+						}
+						return s.dispatchAutomaticApproval(ctx, req, approvalKey, verified, identity.AuditContext{})
+					case approval.Status == ApprovalStatusDispatching:
+						if err := tx.Commit(); err != nil {
+							return ToolCallResult{}, err
+						}
+						return ToolCallResult{CallID: callID, ToolName: existing.ToolName, Status: ToolStatusUnknown, Summary: "The action did not report a result; its outcome is unknown.", ErrorCode: "outcome_unknown"}, nil
+					}
+				}
+			}
+		}
 		if err := tx.Commit(); err != nil {
 			return ToolCallResult{}, err
 		}
@@ -348,6 +379,35 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 		if err != nil {
 			return ToolCallResult{}, err
 		}
+		classification := tool.Classify()
+		if (run.Mode == ModeAuto || run.Mode == ModeUnrestricted) && classification.Class == workspacetools.ActionClassOrdinary {
+			autoSummary := "Running automatically in Auto mode."
+			if run.Mode == ModeUnrestricted {
+				autoSummary = "Running automatically in Unrestricted mode."
+			}
+			toolCallID, err := s.insertToolCallTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, callID, toolName, tool.Title, canonical, ToolStatusPending, autoSummary, "", "", now)
+			if err != nil {
+				return ToolCallResult{}, err
+			}
+			row := toolCallRow{ID: toolCallID, CallID: callID, ToolName: toolName, Title: tool.Title}
+			approvalRow, err := s.insertApprovalTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, verified.delegation.UserID, toolCallID, callID, tool, canonical, argsHash, proposal, run.Mode, true, now)
+			if err != nil {
+				return ToolCallResult{}, err
+			}
+			if err := s.recordAutoApprovalTx(ctx, tx, approvalRow, verified.delegation.UserID, verified.principal.AuthMethod, now); err != nil {
+				return ToolCallResult{}, err
+			}
+			if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, "tool.pending", toolEventPayload(row, ToolStatusPending, autoSummary, ""), now); err != nil {
+				return ToolCallResult{}, err
+			}
+			if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET updated_at = ? WHERE id = ?`, stamp(now), req.ConversationID); err != nil {
+				return ToolCallResult{}, err
+			}
+			if err := tx.Commit(); err != nil {
+				return ToolCallResult{}, err
+			}
+			return s.dispatchAutomaticApproval(ctx, req, approvalRow.ID, verified, identity.AuditContext{})
+		}
 		toolCallID, err := s.insertToolCallTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, callID, toolName, tool.Title, canonical, ToolStatusAwaitingApproval, "Waiting for your approval.", "", "", now)
 		if err != nil {
 			return ToolCallResult{}, err
@@ -360,7 +420,7 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 		if err := s.revokeDelegationsTx(ctx, tx, req.RunID, now); err != nil {
 			return ToolCallResult{}, err
 		}
-		approvalRow, err := s.insertApprovalTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, verified.delegation.UserID, toolCallID, callID, tool, canonical, argsHash, proposal, now)
+		approvalRow, err := s.insertApprovalTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, verified.delegation.UserID, toolCallID, callID, tool, canonical, argsHash, proposal, run.Mode, false, now)
 		if err != nil {
 			return ToolCallResult{}, err
 		}

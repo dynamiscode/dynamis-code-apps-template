@@ -122,6 +122,16 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, workspaceID, "webhook.delivery", strconv.FormatInt(deliveryID, 10), "{}", "succeeded", 1, old, old, old)
 	exec(`INSERT INTO audit_events (event_type, auth_method, target_type, action, outcome, metadata, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`, "old", "system", "instance", "test", "success", "{}", old)
+	// Assistant audit rows follow the same 365-day audit retention, separate
+	// from conversation inactivity retention: a 400-day-old AI event is pruned
+	// while a 100-day-old one remains even though it is older than 90 days.
+	exec(`INSERT INTO audit_events (event_type, auth_method, target_type, action, outcome, metadata, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, "assistant.tool.executed", "session", "ai_tool_call", "clients_update_v1", "success",
+		`{"operation":"clients_update_v1","prompt":"PROMPT-BODY-SECRET"}`, old)
+	recentAI := stamp(now.Add(-100 * 24 * time.Hour))
+	exec(`INSERT INTO audit_events (event_type, auth_method, target_type, action, outcome, metadata, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, "assistant.approval.executed", "session", "ai_approval", "clients_update_v1", "success",
+		`{"operation":"clients_update_v1","decision":"approve"}`, recentAI)
 
 	result, err := Run(ctx, db, driver, now, 365*24*time.Hour)
 	if err != nil {
@@ -172,5 +182,15 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		"SELECT COUNT(*) FROM audit_events WHERE event_type = ? AND created_at = ?"),
 		"maintenance.retention_pruned", stamp(now)).Scan(&auditCount); err != nil || auditCount != 1 {
 		t.Fatalf("retention audit count = %d, error = %v", auditCount, err)
+	}
+	if err := db.QueryRowContext(ctx, database.Rebind(driver,
+		"SELECT COUNT(*) FROM audit_events WHERE event_type = ? AND created_at = ?"),
+		"assistant.tool.executed", old).Scan(&auditCount); err != nil || auditCount != 0 {
+		t.Fatalf("old assistant audit count = %d, error = %v", auditCount, err)
+	}
+	if err := db.QueryRowContext(ctx, database.Rebind(driver,
+		"SELECT COUNT(*) FROM audit_events WHERE event_type = ? AND created_at = ?"),
+		"assistant.approval.executed", recentAI).Scan(&auditCount); err != nil || auditCount != 1 {
+		t.Fatalf("recent assistant audit count = %d, error = %v", auditCount, err)
 	}
 }

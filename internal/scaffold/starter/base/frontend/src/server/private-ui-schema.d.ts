@@ -3717,6 +3717,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Select Require approval, Auto, or Unrestricted for one conversation after rechecking live access and grants; Unrestricted requires both Auto and Unrestricted grants and confirmed activation, locks active runs and records a truthful audit event */
+        post: operations["setAssistantConversationMode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/assistant/references/resolve": {
         parameters: {
             query?: never;
@@ -4237,6 +4254,10 @@ export interface components {
             activationGateOpen: boolean;
             models: components["schemas"]["WorkspaceAIModelOption"][];
             roleGrants: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Role-level Auto mode grants separate from individual member Auto grants. */
+            autoRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Role-level Unrestricted mode grants separate from individual member Unrestricted grants; effective only with AI access and a live Auto grant. */
+            unrestrictedRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
             members: components["schemas"]["WorkspaceAIMemberAccess"][];
             /** Format: int64 */
             userRequestsPerMinute: number;
@@ -4285,6 +4306,18 @@ export interface components {
              * @description Maximum output tokens per model request. 0 selects the server default (4096); owners may lower.
              */
             maxOutputTokens?: number;
+            /** @description Owner-managed role-level Auto mode grants. */
+            autoRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Individual workspace member user IDs with an explicit Auto mode grant. */
+            autoMemberGrants?: number[];
+            /** @description Required after reviewing affected users when saving changes that add or remove effective Auto mode access. */
+            confirmAutoChange?: boolean;
+            /** @description Owner-managed role-level Unrestricted mode grants; granting requires a live Auto grant for the role. */
+            unrestrictedRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Individual workspace member user IDs with an explicit Unrestricted mode grant; granting requires a live Auto grant. */
+            unrestrictedMemberGrants?: number[];
+            /** @description Required after reviewing affected users when saving changes that add or remove effective Unrestricted mode access. */
+            confirmUnrestrictedChange?: boolean;
         };
         EnableWorkspaceAISettingsRequest: {
             /** Format: int64 */
@@ -5481,6 +5514,16 @@ export interface components {
             categoryName: string;
             categoryPreviousName: string;
             categoryNewName: string;
+            /** @description True for assistant.* events; AI fields are projected from allowlisted, sanitized metadata. */
+            aiAction: boolean;
+            /** @description Sanitized AI operation or tool identifier; empty for non-AI events or missing legacy metadata. */
+            operation: string;
+            /** @description Sanitized approval decision: approved, rejected, auto, pending, canceled, superseded, or empty. */
+            approvalDecision: string;
+            /** @description Sanitized assistant mode: require_approval, auto, unrestricted, or empty. */
+            actionMode: string;
+            /** @description True only when sanitized metadata records an assistant action exception use. */
+            exceptionUsed: boolean;
         };
         AuditHistoryContext: {
             workspaceId: number;
@@ -6603,6 +6646,14 @@ export interface components {
             model: string;
             /** @enum {string} */
             mode: "require_approval";
+            /** @description Whether the caller currently holds a live Auto mode grant and AI access. */
+            autoAllowed?: boolean;
+            /** @description Safe explanation when Auto mode is unavailable to the caller. */
+            autoReason?: string;
+            /** @description Whether the caller currently holds live Auto and Unrestricted mode grants and AI access. */
+            unrestrictedAllowed?: boolean;
+            /** @description Safe explanation when Unrestricted mode is unavailable to the caller. */
+            unrestrictedReason?: string;
             /** @enum {string} */
             status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
             activationGateOpen: boolean;
@@ -6617,7 +6668,9 @@ export interface components {
             id: string;
             title: string;
             /** @enum {string} */
-            mode: "require_approval";
+            mode: "require_approval" | "auto" | "unrestricted";
+            /** @description Why a conversation returned to Require approval, such as auto_revoked, unrestricted_revoked, unrestricted_switched, access_revoked, or ai_disabled. */
+            modeReason?: string;
             model: string;
             activeRunId?: string;
             /** @enum {string} */
@@ -6713,6 +6766,11 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "approved" | "rejected" | "canceled" | "superseded" | "completed" | "failed" | "unknown";
             decision?: string;
+            /** @enum {string} */
+            mode?: "require_approval" | "auto" | "unrestricted";
+            /** @enum {string} */
+            riskClass?: "ordinary" | "high_risk" | "unclassified";
+            riskCategory?: string;
             outcome?: string;
             /** @enum {string} */
             outcomeState: "known" | "unknown";
@@ -6744,13 +6802,23 @@ export interface components {
             title?: string;
             model?: string;
             reasoningLevel?: string;
+            /** @enum {string} */
+            mode?: "require_approval" | "auto";
         };
         SendAssistantMessageRequest: {
             content: string;
             clientRequestId?: string;
             model?: string;
             reasoningLevel?: string;
+            /** @enum {string} */
+            mode?: "require_approval" | "auto" | "unrestricted";
             references?: components["schemas"]["AssistantReferenceInput"][];
+        };
+        AssistantConversationModeRequest: {
+            /** @enum {string} */
+            mode: "require_approval" | "auto" | "unrestricted";
+            /** @description Required true when activating Unrestricted mode after the confirmation warning naming the conversation and its consequences. */
+            confirmed?: boolean;
         };
         AssistantRunActionRequest: {
             runId: string;
@@ -6789,6 +6857,14 @@ export interface components {
             effective: boolean;
             /** @enum {string} */
             source: "owner" | "role" | "member" | "role_and_member" | "none";
+            explicitAutoGrant?: boolean;
+            autoEffective?: boolean;
+            /** @enum {string} */
+            autoSource?: "role" | "member" | "role_and_member" | "none";
+            explicitUnrestrictedGrant?: boolean;
+            unrestrictedEffective?: boolean;
+            /** @enum {string} */
+            unrestrictedSource?: "role" | "member" | "role_and_member" | "none";
         };
         AssistantPreferences: {
             /** Format: int64 */
@@ -8536,7 +8612,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Owner-only masked workspace AI settings, model allowlist, role and individual grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned */
+            /** @description Owner-only masked workspace AI settings, model allowlist, role and individual access and autonomy grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11933,7 +12009,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Bounded newest-first audit history for an audit:read holder; actor emails only when the caller can read members */
+            /** @description Bounded newest-first audit history for an audit:read holder, including sanitized AI action and approval outcome metadata without conversation content; actor emails only when the caller can read members */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15407,6 +15483,43 @@ export interface operations {
         };
         responses: {
             /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setAssistantConversationMode: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantConversationModeRequest"];
+            };
+        };
+        responses: {
+            /** @description Conversation with the selected action mode */
             200: {
                 headers: {
                     [name: string]: unknown;

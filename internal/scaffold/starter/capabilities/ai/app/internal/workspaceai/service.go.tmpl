@@ -54,19 +54,21 @@ const (
 type Status string
 
 var (
-	ErrInvalidInput           = errors.New("workspace AI settings are invalid")
-	ErrSettingsStale          = errors.New("workspace AI settings changed; review and save again")
-	ErrSecretKey              = errors.New("workspace AI encryption key is unavailable")
-	ErrNotConfigured          = errors.New("workspace AI settings are not configured")
-	ErrIncomplete             = errors.New("workspace AI configuration is incomplete")
-	ErrUnavailable            = errors.New("workspace AI credential is unavailable")
-	ErrConfirmationRequired   = errors.New("disabling workspace AI requires confirmation")
-	ErrRevocationConfirmation = errors.New("revoking AI access requires confirmation")
-	ErrDisabled               = errors.New("workspace AI is disabled")
-	ErrActivationBlocked      = errors.New("workspace AI activation is blocked pending verification")
-	ErrAccessNotGranted       = errors.New("workspace AI access is not granted")
-	ErrModelUnavailable       = errors.New("the selected model is not approved or is unavailable")
-	ErrModelSelectionRequired = errors.New("select an approved model and supported reasoning level")
+	ErrInvalidInput             = errors.New("workspace AI settings are invalid")
+	ErrSettingsStale            = errors.New("workspace AI settings changed; review and save again")
+	ErrSecretKey                = errors.New("workspace AI encryption key is unavailable")
+	ErrNotConfigured            = errors.New("workspace AI settings are not configured")
+	ErrIncomplete               = errors.New("workspace AI configuration is incomplete")
+	ErrUnavailable              = errors.New("workspace AI credential is unavailable")
+	ErrConfirmationRequired     = errors.New("disabling workspace AI requires confirmation")
+	ErrRevocationConfirmation   = errors.New("revoking AI access requires confirmation")
+	ErrAutoConfirmation         = errors.New("changing Auto mode access requires confirmation")
+	ErrUnrestrictedConfirmation = errors.New("changing Unrestricted mode access requires confirmation")
+	ErrDisabled                 = errors.New("workspace AI is disabled")
+	ErrActivationBlocked        = errors.New("workspace AI activation is blocked pending verification")
+	ErrAccessNotGranted         = errors.New("workspace AI access is not granted")
+	ErrModelUnavailable         = errors.New("the selected model is not approved or is unavailable")
+	ErrModelSelectionRequired   = errors.New("select an approved model and supported reasoning level")
 )
 
 // InvalidError names the fields that failed validation without echoing values.
@@ -116,17 +118,38 @@ type RoleGrantInput struct {
 // MemberAccess reports one workspace member's saved or effective AI access and
 // where it comes from. It is only returned to the workspace owner.
 type MemberAccess struct {
-	UserID        int64         `json:"userId"`
-	Email         string        `json:"email"`
-	DisplayName   string        `json:"displayName"`
-	Role          identity.Role `json:"role"`
-	ExplicitGrant bool          `json:"explicitGrant"`
-	Effective     bool          `json:"effective"`
-	Source        string        `json:"source"`
+	UserID                    int64         `json:"userId"`
+	Email                     string        `json:"email"`
+	DisplayName               string        `json:"displayName"`
+	Role                      identity.Role `json:"role"`
+	ExplicitGrant             bool          `json:"explicitGrant"`
+	Effective                 bool          `json:"effective"`
+	Source                    string        `json:"source"`
+	ExplicitAutoGrant         bool          `json:"explicitAutoGrant"`
+	AutoEffective             bool          `json:"autoEffective"`
+	AutoSource                string        `json:"autoSource"`
+	ExplicitUnrestrictedGrant bool          `json:"explicitUnrestrictedGrant"`
+	UnrestrictedEffective     bool          `json:"unrestrictedEffective"`
+	UnrestrictedSource        string        `json:"unrestrictedSource"`
 }
 
 // AccessDecision is the live effective access for one workspace member.
 type AccessDecision struct {
+	Allowed bool   `json:"allowed"`
+	Source  string `json:"source"`
+}
+
+// AutoDecision is the live effective Auto mode grant for one workspace member.
+// Auto also requires current AI access.
+type AutoDecision struct {
+	Allowed bool   `json:"allowed"`
+	Source  string `json:"source"`
+}
+
+// UnrestrictedDecision is the live effective Unrestricted mode grant for one
+// workspace member. Unrestricted also requires current AI access and a live
+// Auto grant.
+type UnrestrictedDecision struct {
 	Allowed bool   `json:"allowed"`
 	Source  string `json:"source"`
 }
@@ -205,6 +228,8 @@ type Settings struct {
 	Status                      Status              `json:"status"`
 	ActivationGateOpen          bool                `json:"activationGateOpen"`
 	RoleGrants                  []RoleGrant         `json:"roleGrants"`
+	AutoRoleGrants              []RoleGrant         `json:"autoRoleGrants"`
+	UnrestrictedRoleGrants      []RoleGrant         `json:"unrestrictedRoleGrants"`
 	Members                     []MemberAccess      `json:"members"`
 	Usage                       BudgetUsage         `json:"usage"`
 	MemberUsage                 []MemberBudgetUsage `json:"memberUsage"`
@@ -229,6 +254,12 @@ type SaveInput struct {
 	RoleGrants                  []RoleGrantInput
 	MemberGrants                []int64
 	ConfirmRevocation           bool
+	AutoRoleGrants              []RoleGrantInput
+	AutoMemberGrants            []int64
+	ConfirmAutoChange           bool
+	UnrestrictedRoleGrants      []RoleGrantInput
+	UnrestrictedMemberGrants    []int64
+	ConfirmUnrestrictedChange   bool
 }
 
 type stored struct {
@@ -247,11 +278,15 @@ type stored struct {
 }
 
 type policyState struct {
-	row          stored
-	found        bool
-	models       []ModelOption
-	roleGrants   map[identity.Role]bool
-	memberGrants map[identity.UserID]bool
+	row                      stored
+	found                    bool
+	models                   []ModelOption
+	roleGrants               map[identity.Role]bool
+	memberGrants             map[identity.UserID]bool
+	autoRoleGrants           map[identity.Role]bool
+	autoMemberGrants         map[identity.UserID]bool
+	unrestrictedRoleGrants   map[identity.Role]bool
+	unrestrictedMemberGrants map[identity.UserID]bool
 }
 
 // PolicyEffects receives policy changes in the same transaction as the owner
@@ -369,6 +404,105 @@ func (s *Service) AccessFor(ctx context.Context, workspaceID identity.WorkspaceI
 // AccessForTx computes live effective access inside a transaction.
 func (s *Service) AccessForTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (AccessDecision, error) {
 	return s.accessFor(ctx, tx, workspaceID, userID, role)
+}
+
+// UnrestrictedFor computes the live effective Unrestricted mode grant. It
+// requires current AI access, a live Auto grant and a separate role or
+// individual Unrestricted grant.
+func (s *Service) UnrestrictedFor(ctx context.Context, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (UnrestrictedDecision, error) {
+	return s.unrestrictedFor(ctx, s.db, workspaceID, userID, role)
+}
+
+// UnrestrictedForTx computes the live effective Unrestricted mode grant inside
+// a transaction.
+func (s *Service) UnrestrictedForTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (UnrestrictedDecision, error) {
+	return s.unrestrictedFor(ctx, tx, workspaceID, userID, role)
+}
+
+func (s *Service) unrestrictedFor(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (UnrestrictedDecision, error) {
+	auto, err := s.autoFor(ctx, queryer, workspaceID, userID, role)
+	if err != nil {
+		return UnrestrictedDecision{}, err
+	}
+	if !auto.Allowed {
+		return UnrestrictedDecision{Allowed: false, Source: AccessSourceNone}, nil
+	}
+	var granted int
+	err = s.queryRow(ctx, queryer, `SELECT granted FROM ai_unrestricted_role_grants WHERE workspace_id = ? AND role = ?`, workspaceID, string(role)).Scan(&granted)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return UnrestrictedDecision{}, err
+	}
+	roleGranted := err == nil && granted != 0
+	var member int
+	err = s.queryRow(ctx, queryer, `SELECT 1 FROM ai_unrestricted_member_grants WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&member)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return UnrestrictedDecision{}, err
+	}
+	memberGranted := err == nil
+	return unrestrictedDecision(roleGranted, memberGranted), nil
+}
+
+func unrestrictedDecision(roleGranted, memberGranted bool) UnrestrictedDecision {
+	switch {
+	case roleGranted && memberGranted:
+		return UnrestrictedDecision{Allowed: true, Source: AccessSourceRoleAndMember}
+	case roleGranted:
+		return UnrestrictedDecision{Allowed: true, Source: AccessSourceRole}
+	case memberGranted:
+		return UnrestrictedDecision{Allowed: true, Source: AccessSourceMember}
+	default:
+		return UnrestrictedDecision{Allowed: false, Source: AccessSourceNone}
+	}
+}
+
+// AutoFor computes the live effective Auto mode grant from current AI access,
+// role, individual Auto grants and the current role's Auto grant.
+func (s *Service) AutoFor(ctx context.Context, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (AutoDecision, error) {
+	return s.autoFor(ctx, s.db, workspaceID, userID, role)
+}
+
+// AutoForTx computes the live effective Auto mode grant inside a transaction.
+func (s *Service) AutoForTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (AutoDecision, error) {
+	return s.autoFor(ctx, tx, workspaceID, userID, role)
+}
+
+func (s *Service) autoFor(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (AutoDecision, error) {
+	access, err := s.accessFor(ctx, queryer, workspaceID, userID, role)
+	if err != nil {
+		return AutoDecision{}, err
+	}
+	if !access.Allowed {
+		return AutoDecision{Allowed: false, Source: AccessSourceNone}, nil
+	}
+	var granted int
+	err = s.queryRow(ctx, queryer, `SELECT granted FROM ai_auto_role_grants WHERE workspace_id = ? AND role = ?`, workspaceID, string(role)).Scan(&granted)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return AutoDecision{}, err
+	}
+	roleGranted := err == nil && granted != 0
+	var member int
+	err = s.queryRow(ctx, queryer, `SELECT 1 FROM ai_auto_member_grants WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&member)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return AutoDecision{}, err
+	}
+	memberGranted := err == nil
+	return autoDecision(role, access, roleGranted, memberGranted), nil
+}
+
+func autoDecision(role identity.Role, access AccessDecision, roleGranted, memberGranted bool) AutoDecision {
+	if !access.Allowed {
+		return AutoDecision{Allowed: false, Source: AccessSourceNone}
+	}
+	switch {
+	case roleGranted && memberGranted:
+		return AutoDecision{Allowed: true, Source: AccessSourceRoleAndMember}
+	case roleGranted:
+		return AutoDecision{Allowed: true, Source: AccessSourceRole}
+	case memberGranted:
+		return AutoDecision{Allowed: true, Source: AccessSourceMember}
+	default:
+		return AutoDecision{Allowed: false, Source: AccessSourceNone}
+	}
 }
 
 func (s *Service) accessFor(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (AccessDecision, error) {
@@ -553,8 +687,29 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 	if err := s.validateMemberGrants(ctx, tx, workspaceID, normalized.MemberGrants); err != nil {
 		return Settings{}, err
 	}
+	if err := s.validateAutoMemberGrants(ctx, tx, workspaceID, normalized.AutoMemberGrants); err != nil {
+		return Settings{}, err
+	}
+	if err := s.validateUnrestrictedMemberGrants(ctx, tx, workspaceID, normalized.UnrestrictedMemberGrants); err != nil {
+		return Settings{}, err
+	}
 	if err := s.confirmAccessRevocation(ctx, tx, workspaceID, before, after, normalized.ConfirmRevocation); err != nil {
 		return Settings{}, err
+	}
+	members, err := s.listMembers(ctx, tx, workspaceID)
+	if err != nil {
+		return Settings{}, err
+	}
+	autoChanged := autoAccessChanged(before, after, members)
+	if autoChanged && !normalized.ConfirmAutoChange {
+		return Settings{}, ErrAutoConfirmation
+	}
+	if err := s.validateUnrestrictedGrants(before, after, members); err != nil {
+		return Settings{}, err
+	}
+	unrestrictedChanged := unrestrictedAccessChanged(before, after, members)
+	if unrestrictedChanged && !normalized.ConfirmUnrestrictedChange {
+		return Settings{}, ErrUnrestrictedConfirmation
 	}
 
 	ciphertext, keyVersion := before.row.ciphertext, before.row.keyVersion
@@ -655,6 +810,16 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 			return Settings{}, err
 		}
 	}
+	autoMemberIDs := make([]int64, 0, len(after.autoMemberGrants))
+	unrestrictedMemberIDs := make([]int64, 0, len(after.unrestrictedMemberGrants))
+	for _, member := range members {
+		if after.autoMemberGrants[member.userID] {
+			autoMemberIDs = append(autoMemberIDs, int64(member.userID))
+		}
+		if after.unrestrictedMemberGrants[member.userID] {
+			unrestrictedMemberIDs = append(unrestrictedMemberIDs, int64(member.userID))
+		}
+	}
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 		EventType: "workspace_ai.updated", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
 		WorkspaceID: workspaceID, TargetType: "workspace", TargetKey: int64(workspaceID),
@@ -670,6 +835,10 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 			"maxOutputTokens":             normalized.MaxOutputTokens,
 			"keyChanged":                  keyChanged, "replaced": before.found,
 			"savedEnabled": enabled, "revision": nextRevision,
+			"autoChanged": autoChanged, "autoRoleGrants": roleGrantList(after.autoRoleGrants),
+			"autoMemberGrants":    autoMemberIDs,
+			"unrestrictedChanged": unrestrictedChanged, "unrestrictedRoleGrants": roleGrantList(after.unrestrictedRoleGrants),
+			"unrestrictedMemberGrants": unrestrictedMemberIDs,
 		}),
 		CreatedAt: now,
 	}); err != nil {
@@ -681,12 +850,12 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 	if s.effects != nil {
 		s.effects.CancelRuns(ctx, workspaceID, cancelRuns)
 	}
-	members, err := s.memberAccess(ctx, s.db, workspaceID, after)
+	accessMembers, err := s.memberAccess(ctx, s.db, workspaceID, after)
 	if err != nil {
 		return Settings{}, err
 	}
 	settings := s.settings(after, true)
-	settings.Members = members
+	settings.Members = accessMembers
 	return settings, nil
 }
 
@@ -895,9 +1064,13 @@ func (s *Service) authorizeOwnerTx(ctx context.Context, tx *sql.Tx, actor identi
 func (s *Service) nextState(before policyState, input SaveInput) policyState {
 	after := policyState{
 		row: before.row, found: before.found,
-		models:       append([]ModelOption(nil), before.models...),
-		roleGrants:   cloneRoleGrants(before.roleGrants),
-		memberGrants: cloneMemberGrants(before.memberGrants),
+		models:                   append([]ModelOption(nil), before.models...),
+		roleGrants:               cloneRoleGrants(before.roleGrants),
+		memberGrants:             cloneMemberGrants(before.memberGrants),
+		autoRoleGrants:           cloneRoleGrants(before.autoRoleGrants),
+		autoMemberGrants:         cloneMemberGrants(before.autoMemberGrants),
+		unrestrictedRoleGrants:   cloneRoleGrants(before.unrestrictedRoleGrants),
+		unrestrictedMemberGrants: cloneMemberGrants(before.unrestrictedMemberGrants),
 	}
 	after.row.provider = input.Provider
 	after.row.model = input.Model
@@ -921,6 +1094,30 @@ func (s *Service) nextState(before policyState, input SaveInput) policyState {
 		after.memberGrants = make(map[identity.UserID]bool, len(input.MemberGrants))
 		for _, id := range input.MemberGrants {
 			after.memberGrants[identity.UserID(id)] = true
+		}
+	}
+	if input.AutoRoleGrants != nil {
+		after.autoRoleGrants = make(map[identity.Role]bool)
+		for _, grant := range input.AutoRoleGrants {
+			after.autoRoleGrants[grant.Role] = grant.Granted
+		}
+	}
+	if input.AutoMemberGrants != nil {
+		after.autoMemberGrants = make(map[identity.UserID]bool, len(input.AutoMemberGrants))
+		for _, id := range input.AutoMemberGrants {
+			after.autoMemberGrants[identity.UserID(id)] = true
+		}
+	}
+	if input.UnrestrictedRoleGrants != nil {
+		after.unrestrictedRoleGrants = make(map[identity.Role]bool)
+		for _, grant := range input.UnrestrictedRoleGrants {
+			after.unrestrictedRoleGrants[grant.Role] = grant.Granted
+		}
+	}
+	if input.UnrestrictedMemberGrants != nil {
+		after.unrestrictedMemberGrants = make(map[identity.UserID]bool, len(input.UnrestrictedMemberGrants))
+		for _, id := range input.UnrestrictedMemberGrants {
+			after.unrestrictedMemberGrants[identity.UserID(id)] = true
 		}
 	}
 	return after
@@ -1005,23 +1202,116 @@ func (s *Service) storePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID ide
 			}
 		}
 	}
+	if input.AutoRoleGrants != nil {
+		if _, err := s.exec(ctx, tx, `DELETE FROM ai_auto_role_grants WHERE workspace_id = ?`, workspaceID); err != nil {
+			return err
+		}
+		for _, grant := range input.AutoRoleGrants {
+			if !grant.Granted {
+				continue
+			}
+			if _, err := s.exec(ctx, tx, `
+				INSERT INTO ai_auto_role_grants (workspace_id, role, granted) VALUES (?, ?, 1)
+			`, workspaceID, string(grant.Role)); err != nil {
+				return err
+			}
+		}
+	}
+	if input.AutoMemberGrants != nil {
+		if _, err := s.exec(ctx, tx, `DELETE FROM ai_auto_member_grants WHERE workspace_id = ?`, workspaceID); err != nil {
+			return err
+		}
+		for _, userID := range input.AutoMemberGrants {
+			if _, err := s.exec(ctx, tx, `
+				INSERT INTO ai_auto_member_grants (workspace_id, user_id, created_at) VALUES (?, ?, ?)
+			`, workspaceID, userID, stamp(now)); err != nil {
+				return err
+			}
+		}
+	}
+	if input.UnrestrictedRoleGrants != nil {
+		if _, err := s.exec(ctx, tx, `DELETE FROM ai_unrestricted_role_grants WHERE workspace_id = ?`, workspaceID); err != nil {
+			return err
+		}
+		for _, grant := range input.UnrestrictedRoleGrants {
+			if !grant.Granted {
+				continue
+			}
+			if _, err := s.exec(ctx, tx, `
+				INSERT INTO ai_unrestricted_role_grants (workspace_id, role, granted) VALUES (?, ?, 1)
+			`, workspaceID, string(grant.Role)); err != nil {
+				return err
+			}
+		}
+	}
+	if input.UnrestrictedMemberGrants != nil {
+		if _, err := s.exec(ctx, tx, `DELETE FROM ai_unrestricted_member_grants WHERE workspace_id = ?`, workspaceID); err != nil {
+			return err
+		}
+		for _, userID := range input.UnrestrictedMemberGrants {
+			if _, err := s.exec(ctx, tx, `
+				INSERT INTO ai_unrestricted_member_grants (workspace_id, user_id, created_at) VALUES (?, ?, ?)
+			`, workspaceID, userID, stamp(now)); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
 func (s *Service) validateMemberGrants(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userIDs []int64) error {
+	return s.validateMemberIDs(ctx, tx, workspaceID, userIDs, "memberGrants", "Only current workspace members can receive AI access.")
+}
+
+func (s *Service) validateAutoMemberGrants(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userIDs []int64) error {
+	return s.validateMemberIDs(ctx, tx, workspaceID, userIDs, "autoMemberGrants", "Only current workspace members can receive Auto mode.")
+}
+
+func (s *Service) validateUnrestrictedMemberGrants(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userIDs []int64) error {
+	return s.validateMemberIDs(ctx, tx, workspaceID, userIDs, "unrestrictedMemberGrants", "Only current workspace members can receive Unrestricted mode.")
+}
+
+// validateUnrestrictedGrants rejects a newly granted Unrestricted entry unless
+// the same member or role already has an effective Auto grant. Existing grants
+// may remain stored when Auto is later revoked; they are simply ineffective.
+func (s *Service) validateUnrestrictedGrants(before, after policyState, members []memberRow) error {
+	for role, granted := range after.unrestrictedRoleGrants {
+		if granted && !before.unrestrictedRoleGrants[role] && !after.autoRoleGrants[role] {
+			return &InvalidError{Fields: map[string]string{"unrestrictedRoleGrants": "Grant Auto mode before Unrestricted mode."}}
+		}
+	}
+	for _, member := range members {
+		access := decision(member.role, after.roleGrants[member.role], after.memberGrants[member.userID])
+		auto := autoDecision(member.role, access, after.autoRoleGrants[member.role], after.autoMemberGrants[member.userID])
+		roleGranted := after.unrestrictedRoleGrants[member.role]
+		memberGranted := after.unrestrictedMemberGrants[member.userID]
+		newRole := roleGranted && !before.unrestrictedRoleGrants[member.role]
+		newMember := memberGranted && !before.unrestrictedMemberGrants[member.userID]
+		if !auto.Allowed && (newRole || newMember) {
+			field := "unrestrictedMemberGrants"
+			if newRole && !newMember {
+				field = "unrestrictedRoleGrants"
+			}
+			return &InvalidError{Fields: map[string]string{field: "Grant Auto mode before Unrestricted mode."}}
+		}
+	}
+	return nil
+}
+
+func (s *Service) validateMemberIDs(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userIDs []int64, field, message string) error {
 	if userIDs == nil {
 		return nil
 	}
 	seen := make(map[int64]bool, len(userIDs))
 	for _, userID := range userIDs {
 		if userID <= 0 || seen[userID] {
-			return &InvalidError{Fields: map[string]string{"memberGrants": "Select current workspace members without duplicates."}}
+			return &InvalidError{Fields: map[string]string{field: "Select current workspace members without duplicates."}}
 		}
 		seen[userID] = true
 		var found int64
 		err := s.queryRow(ctx, tx, `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&found)
 		if errors.Is(err, sql.ErrNoRows) {
-			return &InvalidError{Fields: map[string]string{"memberGrants": "Only current workspace members can receive AI access."}}
+			return &InvalidError{Fields: map[string]string{field: message}}
 		}
 		if err != nil {
 			return err
@@ -1093,9 +1383,16 @@ func (s *Service) memberAccess(ctx context.Context, queryer queryer, workspaceID
 	for _, member := range members {
 		access := decision(member.role, state.roleGrants[member.role], state.memberGrants[member.userID])
 		explicit := state.memberGrants[member.userID]
+		auto := autoDecision(member.role, access, state.autoRoleGrants[member.role], state.autoMemberGrants[member.userID])
+		unrestricted := UnrestrictedDecision{Allowed: false, Source: AccessSourceNone}
+		if auto.Allowed {
+			unrestricted = unrestrictedDecision(state.unrestrictedRoleGrants[member.role], state.unrestrictedMemberGrants[member.userID])
+		}
 		result = append(result, MemberAccess{
 			UserID: int64(member.userID), Email: member.email, DisplayName: member.displayName,
 			Role: member.role, ExplicitGrant: explicit, Effective: access.Allowed, Source: access.Source,
+			ExplicitAutoGrant: state.autoMemberGrants[member.userID], AutoEffective: auto.Allowed, AutoSource: auto.Source,
+			ExplicitUnrestrictedGrant: state.unrestrictedMemberGrants[member.userID], UnrestrictedEffective: unrestricted.Allowed, UnrestrictedSource: unrestricted.Source,
 		})
 	}
 	return result, nil
@@ -1104,6 +1401,8 @@ func (s *Service) memberAccess(ctx context.Context, queryer queryer, workspaceID
 func (s *Service) settings(state policyState, found bool) Settings {
 	settings := Settings{ActivationGateOpen: s.activationVerified}
 	settings.RoleGrants = roleGrantList(state.roleGrants)
+	settings.AutoRoleGrants = roleGrantList(state.autoRoleGrants)
+	settings.UnrestrictedRoleGrants = roleGrantList(state.unrestrictedRoleGrants)
 	if !found {
 		settings.Status = StatusDisabled
 		settings.Models = []ModelOption{}
@@ -1183,9 +1482,13 @@ func (s *Service) loadState(ctx context.Context, queryer queryer, workspaceID id
 	}
 	state := policyState{
 		row: row, found: found,
-		models:       []ModelOption{},
-		roleGrants:   map[identity.Role]bool{},
-		memberGrants: map[identity.UserID]bool{},
+		models:                   []ModelOption{},
+		roleGrants:               map[identity.Role]bool{},
+		memberGrants:             map[identity.UserID]bool{},
+		autoRoleGrants:           map[identity.Role]bool{},
+		autoMemberGrants:         map[identity.UserID]bool{},
+		unrestrictedRoleGrants:   map[identity.Role]bool{},
+		unrestrictedMemberGrants: map[identity.UserID]bool{},
 	}
 	if !found {
 		return state, nil
@@ -1205,6 +1508,26 @@ func (s *Service) loadState(ctx context.Context, queryer queryer, workspaceID id
 		return policyState{}, err
 	}
 	state.memberGrants = memberGrants
+	autoRoleGrants, err := s.loadAutoRoleGrants(ctx, queryer, workspaceID)
+	if err != nil {
+		return policyState{}, err
+	}
+	state.autoRoleGrants = autoRoleGrants
+	autoMemberGrants, err := s.loadAutoMemberGrants(ctx, queryer, workspaceID)
+	if err != nil {
+		return policyState{}, err
+	}
+	state.autoMemberGrants = autoMemberGrants
+	unrestrictedRoleGrants, err := s.loadUnrestrictedRoleGrants(ctx, queryer, workspaceID)
+	if err != nil {
+		return policyState{}, err
+	}
+	state.unrestrictedRoleGrants = unrestrictedRoleGrants
+	unrestrictedMemberGrants, err := s.loadUnrestrictedMemberGrants(ctx, queryer, workspaceID)
+	if err != nil {
+		return policyState{}, err
+	}
+	state.unrestrictedMemberGrants = unrestrictedMemberGrants
 	return state, nil
 }
 
@@ -1262,6 +1585,76 @@ func (s *Service) loadRoleGrants(ctx context.Context, queryer queryer, workspace
 
 func (s *Service) loadMemberGrants(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) (map[identity.UserID]bool, error) {
 	rows, err := queryer.QueryContext(ctx, s.bind(`SELECT user_id FROM ai_member_grants WHERE workspace_id = ?`), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	grants := map[identity.UserID]bool{}
+	for rows.Next() {
+		var userID int64
+		if err := rows.Scan(&userID); err != nil {
+			return nil, err
+		}
+		grants[identity.UserID(userID)] = true
+	}
+	return grants, rows.Err()
+}
+
+func (s *Service) loadAutoRoleGrants(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) (map[identity.Role]bool, error) {
+	rows, err := queryer.QueryContext(ctx, s.bind(`SELECT role, granted FROM ai_auto_role_grants WHERE workspace_id = ?`), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	grants := map[identity.Role]bool{}
+	for rows.Next() {
+		var role string
+		var granted int
+		if err := rows.Scan(&role, &granted); err != nil {
+			return nil, err
+		}
+		grants[identity.Role(role)] = granted != 0
+	}
+	return grants, rows.Err()
+}
+
+func (s *Service) loadAutoMemberGrants(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) (map[identity.UserID]bool, error) {
+	rows, err := queryer.QueryContext(ctx, s.bind(`SELECT user_id FROM ai_auto_member_grants WHERE workspace_id = ?`), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	grants := map[identity.UserID]bool{}
+	for rows.Next() {
+		var userID int64
+		if err := rows.Scan(&userID); err != nil {
+			return nil, err
+		}
+		grants[identity.UserID(userID)] = true
+	}
+	return grants, rows.Err()
+}
+
+func (s *Service) loadUnrestrictedRoleGrants(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) (map[identity.Role]bool, error) {
+	rows, err := queryer.QueryContext(ctx, s.bind(`SELECT role, granted FROM ai_unrestricted_role_grants WHERE workspace_id = ?`), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	grants := map[identity.Role]bool{}
+	for rows.Next() {
+		var role string
+		var granted int
+		if err := rows.Scan(&role, &granted); err != nil {
+			return nil, err
+		}
+		grants[identity.Role(role)] = granted != 0
+	}
+	return grants, rows.Err()
+}
+
+func (s *Service) loadUnrestrictedMemberGrants(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) (map[identity.UserID]bool, error) {
+	rows, err := queryer.QueryContext(ctx, s.bind(`SELECT user_id FROM ai_unrestricted_member_grants WHERE workspace_id = ?`), workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -1414,6 +1807,58 @@ func normalizeSave(input SaveInput) (SaveInput, error) {
 		}
 		input.MemberGrants = normalized
 	}
+	if input.AutoRoleGrants != nil {
+		seen := make(map[identity.Role]bool, len(input.AutoRoleGrants))
+		normalized := make([]RoleGrantInput, 0, len(input.AutoRoleGrants))
+		for _, grant := range input.AutoRoleGrants {
+			if grant.Role != identity.Admin && grant.Role != identity.Member && grant.Role != identity.Viewer || seen[grant.Role] {
+				fields["autoRoleGrants"] = "Choose Admin, Member, or Viewer once each."
+				continue
+			}
+			seen[grant.Role] = true
+			normalized = append(normalized, grant)
+		}
+		input.AutoRoleGrants = normalized
+	}
+	if input.AutoMemberGrants != nil {
+		seen := make(map[int64]bool, len(input.AutoMemberGrants))
+		normalized := make([]int64, 0, len(input.AutoMemberGrants))
+		for _, id := range input.AutoMemberGrants {
+			if id <= 0 || seen[id] {
+				fields["autoMemberGrants"] = "Select current workspace members without duplicates."
+				continue
+			}
+			seen[id] = true
+			normalized = append(normalized, id)
+		}
+		input.AutoMemberGrants = normalized
+	}
+	if input.UnrestrictedRoleGrants != nil {
+		seen := make(map[identity.Role]bool, len(input.UnrestrictedRoleGrants))
+		normalized := make([]RoleGrantInput, 0, len(input.UnrestrictedRoleGrants))
+		for _, grant := range input.UnrestrictedRoleGrants {
+			if grant.Role != identity.Admin && grant.Role != identity.Member && grant.Role != identity.Viewer || seen[grant.Role] {
+				fields["unrestrictedRoleGrants"] = "Choose Admin, Member, or Viewer once each."
+				continue
+			}
+			seen[grant.Role] = true
+			normalized = append(normalized, grant)
+		}
+		input.UnrestrictedRoleGrants = normalized
+	}
+	if input.UnrestrictedMemberGrants != nil {
+		seen := make(map[int64]bool, len(input.UnrestrictedMemberGrants))
+		normalized := make([]int64, 0, len(input.UnrestrictedMemberGrants))
+		for _, id := range input.UnrestrictedMemberGrants {
+			if id <= 0 || seen[id] {
+				fields["unrestrictedMemberGrants"] = "Select current workspace members without duplicates."
+				continue
+			}
+			seen[id] = true
+			normalized = append(normalized, id)
+		}
+		input.UnrestrictedMemberGrants = normalized
+	}
 	if len(fields) > 0 {
 		return SaveInput{}, &InvalidError{Fields: fields}
 	}
@@ -1492,6 +1937,34 @@ func cloneMemberGrants(input map[identity.UserID]bool) map[identity.UserID]bool 
 		result[key] = value
 	}
 	return result
+}
+
+func autoAccessChanged(before, after policyState, members []memberRow) bool {
+	for _, member := range members {
+		beforeAccess := decision(member.role, before.roleGrants[member.role], before.memberGrants[member.userID])
+		afterAccess := decision(member.role, after.roleGrants[member.role], after.memberGrants[member.userID])
+		beforeAuto := autoDecision(member.role, beforeAccess, before.autoRoleGrants[member.role], before.autoMemberGrants[member.userID]).Allowed
+		afterAuto := autoDecision(member.role, afterAccess, after.autoRoleGrants[member.role], after.autoMemberGrants[member.userID]).Allowed
+		if beforeAuto != afterAuto {
+			return true
+		}
+	}
+	return false
+}
+
+func unrestrictedAccessChanged(before, after policyState, members []memberRow) bool {
+	for _, member := range members {
+		beforeAccess := decision(member.role, before.roleGrants[member.role], before.memberGrants[member.userID])
+		afterAccess := decision(member.role, after.roleGrants[member.role], after.memberGrants[member.userID])
+		beforeAuto := autoDecision(member.role, beforeAccess, before.autoRoleGrants[member.role], before.autoMemberGrants[member.userID])
+		afterAuto := autoDecision(member.role, afterAccess, after.autoRoleGrants[member.role], after.autoMemberGrants[member.userID])
+		beforeUnrestricted := beforeAuto.Allowed && unrestrictedDecision(before.unrestrictedRoleGrants[member.role], before.unrestrictedMemberGrants[member.userID]).Allowed
+		afterUnrestricted := afterAuto.Allowed && unrestrictedDecision(after.unrestrictedRoleGrants[member.role], after.unrestrictedMemberGrants[member.userID]).Allowed
+		if beforeUnrestricted != afterUnrestricted {
+			return true
+		}
+	}
+	return false
 }
 
 func modelNames(models []ModelOption) []string {

@@ -48,6 +48,8 @@ type workspaceAISettingsJSON struct {
 	Status                      workspaceai.Status              `json:"status"`
 	ActivationGateOpen          bool                            `json:"activationGateOpen"`
 	RoleGrants                  []workspaceai.RoleGrant         `json:"roleGrants"`
+	AutoRoleGrants              []workspaceai.RoleGrant         `json:"autoRoleGrants"`
+	UnrestrictedRoleGrants      []workspaceai.RoleGrant         `json:"unrestrictedRoleGrants"`
 	Members                     []workspaceai.MemberAccess      `json:"members"`
 	Usage                       workspaceai.BudgetUsage         `json:"usage"`
 	MemberUsage                 []workspaceai.MemberBudgetUsage `json:"memberUsage"`
@@ -69,6 +71,12 @@ type updateWorkspaceAISettingsRequest struct {
 	RoleGrants                  []workspaceai.RoleGrantInput `json:"roleGrants"`
 	MemberGrants                []int64                      `json:"memberGrants"`
 	ConfirmRevocation           bool                         `json:"confirmRevocation"`
+	AutoRoleGrants              []workspaceai.RoleGrantInput `json:"autoRoleGrants"`
+	AutoMemberGrants            []int64                      `json:"autoMemberGrants"`
+	ConfirmAutoChange           bool                         `json:"confirmAutoChange"`
+	UnrestrictedRoleGrants      []workspaceai.RoleGrantInput `json:"unrestrictedRoleGrants"`
+	UnrestrictedMemberGrants    []int64                      `json:"unrestrictedMemberGrants"`
+	ConfirmUnrestrictedChange   bool                         `json:"confirmUnrestrictedChange"`
 }
 
 type workspaceAIPreferenceRequest struct {
@@ -112,6 +120,14 @@ func (h *Handler) aiSettingsJSON(w http.ResponseWriter, r *http.Request, session
 	if roleGrants == nil {
 		roleGrants = []workspaceai.RoleGrant{}
 	}
+	autoRoleGrants := settings.AutoRoleGrants
+	if autoRoleGrants == nil {
+		autoRoleGrants = []workspaceai.RoleGrant{}
+	}
+	unrestrictedRoleGrants := settings.UnrestrictedRoleGrants
+	if unrestrictedRoleGrants == nil {
+		unrestrictedRoleGrants = []workspaceai.RoleGrant{}
+	}
 	members := settings.Members
 	if members == nil {
 		members = []workspaceai.MemberAccess{}
@@ -135,7 +151,7 @@ func (h *Handler) aiSettingsJSON(w http.ResponseWriter, r *http.Request, session
 		MaxOutputTokens:             settings.MaxOutputTokens,
 		SavedEnabled:                settings.SavedEnabled, Revision: settings.Revision,
 		Status: settings.Status, ActivationGateOpen: settings.ActivationGateOpen,
-		RoleGrants: roleGrants, Members: members,
+		RoleGrants: roleGrants, AutoRoleGrants: autoRoleGrants, UnrestrictedRoleGrants: unrestrictedRoleGrants, Members: members,
 		Usage: settings.Usage, MemberUsage: memberUsage, PendingCharges: pendingCharges,
 	}, true
 }
@@ -198,6 +214,12 @@ func (h *Handler) updateWorkspaceAISettings(w http.ResponseWriter, r *http.Reque
 		RoleGrants:                  input.RoleGrants,
 		MemberGrants:                input.MemberGrants,
 		ConfirmRevocation:           input.ConfirmRevocation,
+		AutoRoleGrants:              input.AutoRoleGrants,
+		AutoMemberGrants:            input.AutoMemberGrants,
+		ConfirmAutoChange:           input.ConfirmAutoChange,
+		UnrestrictedRoleGrants:      input.UnrestrictedRoleGrants,
+		UnrestrictedMemberGrants:    input.UnrestrictedMemberGrants,
+		ConfirmUnrestrictedChange:   input.ConfirmUnrestrictedChange,
 	}, audit); err != nil {
 		writeAIError(w, r, err)
 		return
@@ -397,6 +419,10 @@ func writeAIError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-confirmation-required", "Confirm that you want to disable AI.", requestID(r))
 	case errors.Is(err, workspaceai.ErrRevocationConfirmation):
 		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-revocation-confirmation", "Confirm the access revocation before saving.", requestID(r))
+	case errors.Is(err, workspaceai.ErrAutoConfirmation):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-auto-confirmation", "Review the affected users and confirm the Auto mode change before saving.", requestID(r))
+	case errors.Is(err, workspaceai.ErrUnrestrictedConfirmation):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-unrestricted-confirmation", "Review the affected users and confirm the Unrestricted mode change before saving.", requestID(r))
 	case errors.Is(err, workspaceai.ErrAccessNotGranted):
 		writeProblem(w, http.StatusForbidden, "ai-access-denied", "AI access is not granted for this workspace.", requestID(r))
 	case errors.Is(err, workspaceai.ErrModelUnavailable):

@@ -1,0 +1,308 @@
+{
+  "ticket": "DCS-494",
+  "title": "Grant and use Unrestricted mode",
+  "branch": "dcs-494-unrestricted-mode",
+  "testedRevision": "3c1048614fe86f7914ae696d34627dd2c5fa42c4",
+  "mergedIntegrationRevision": "e9afc5c6a5a9db3e0f2ac3454e7b1e933b889400",
+  "testedAt": "2026-12-16T09:10:41.872Z",
+  "environment": {
+    "kind": "disposable local stack with synthetic users, memberships, client and transaction",
+    "database": "SQLite /tmp/dcs494-drive/data/app.db",
+    "backend": "Go server on http://127.0.0.1:19780 with AI_ACTIVATION_VERIFIED=true only for this disposable run",
+    "frontend": "built TanStack Start SSR server on http://127.0.0.1:19790",
+    "worker": "deterministic local fake worker on http://127.0.0.1:19791 calling the real Go worker protocol; deterministic fake provider configuration for model gpt-approved; no real provider, network, money or deployment calls",
+    "accounts": {
+      "owner": "dcs494-owner@example.invalid",
+      "eligibleMember": "dcs494-member1@example.invalid (Unrestricted Member, Role Member AI access, individual Auto and Unrestricted grants)",
+      "ineligibleMember": "dcs494-member2@example.invalid (No Auto Member, Role Member AI access only)"
+    },
+    "viewports": {
+      "desktop": {
+        "width": 1280,
+        "height": 900
+      },
+      "narrow": {
+        "width": 390,
+        "height": 844
+      }
+    }
+  },
+  "browser": {
+    "engine": "Playwright Chromium (Google Chrome executable)",
+    "errors": [],
+    "stepCount": 38
+  },
+  "steps": [
+    {
+      "name": "owner-unrestricted-disabled-without-auto",
+      "at": "2026-12-16T09:10:41.872Z",
+      "member1UnrestrictedDisabled": true,
+      "member2UnrestrictedDisabled": true,
+      "roleUnrestrictedDisabled": true,
+      "help": "Unrestricted mode requires both a live Auto grant and a separate Unrestricted grant. Members explicitly activate it per conversation after a confirmation warning naming the conversation and consequences. Switching conversations, losing Auto or Unrestricted access, demotion, membership loss or disabling AI returns to Require approval. High-risk, unclassified and existing mandatory approvals remain binding; no approval exceptions are enabled."
+    },
+    {
+      "name": "01-owner-unrestricted-disabled-until-auto.png",
+      "at": "2026-12-16T09:10:41.979Z",
+      "file": "ux-evidence/dcs-494/01-owner-unrestricted-disabled-until-auto.png",
+      "url": "http://127.0.0.1:19790/workspaces/1/settings/ai"
+    },
+    {
+      "name": "owner-auto-review-dialog",
+      "at": "2026-12-16T09:10:42.069Z",
+      "autoReviewText": "Review Auto mode changes?\n\nReview the members whose effective Auto mode access changes. Require approval remains the default for everyone else.\n\nAuto mode access changes\nUnrestricted Member (dcs494-member1@example.invalid) — Gains Auto mode (Individual Auto grant)\n\nSaving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.\n\nCancel\nConfirm Auto mode changes and save",
+      "focusInDialog": true
+    },
+    {
+      "name": "owner-unrestricted-review-dialog",
+      "at": "2026-12-16T09:10:42.257Z",
+      "unrestrictedReviewText": "Review Unrestricted mode changes?\n\nReview the members whose effective Unrestricted mode access changes. Unrestricted requires both Auto and Unrestricted grants and explicit per-conversation activation. High-risk, unclassified and existing mandatory approvals remain binding; no approval exceptions are enabled.\n\nUnrestricted mode access changes\nUnrestricted Member (dcs494-member1@example.invalid) — Gains Unrestricted mode (Individual Unrestricted grant)\n\nSaving applies this immediately. Losing Unrestricted mode (including by losing Auto) returns affected conversations to Require approval, stops active runs and cancels pending approvals. Restoring access later does not revive stopped runs or canceled approvals.\n\nCancel\nConfirm Unrestricted mode changes and save",
+      "focusInDialog": true
+    },
+    {
+      "name": "02-owner-unrestricted-review-dialog.png",
+      "at": "2026-12-16T09:10:42.336Z",
+      "file": "ux-evidence/dcs-494/02-owner-unrestricted-review-dialog.png",
+      "url": "http://127.0.0.1:19790/workspaces/1/settings/ai"
+    },
+    {
+      "name": "03-owner-unrestricted-granted.png",
+      "at": "2026-12-16T09:10:42.625Z",
+      "file": "ux-evidence/dcs-494/03-owner-unrestricted-granted.png",
+      "url": "http://127.0.0.1:19790/workspaces/1/settings/ai"
+    },
+    {
+      "name": "owner-unrestricted-granted",
+      "at": "2026-12-16T09:10:42.628Z",
+      "autoSection": "Auto mode\n\nRequire approval is the default: every change needs explicit approval. Auto mode lets granted members run only server-classified ordinary, low-risk permitted actions without per-action confirmation. High-risk, destructive, financial, external-delivery, credential, access-policy and unclassified actions still require approval. Current role, AI access and workspace policy always apply.\n\nAuto mode role grants\nAdmin\nMember\nViewer\nIndividual Auto mode grants\nUnrestricted Member\n\ndcs494-member1@example.invalid · Member\n\nCurrent: Auto granted — Individual Auto grant\n\nAfter saving: Auto granted — Individual Auto grant\n\nNo Auto Member\n\ndcs494-member2@example.invalid · Member\n\nCurrent: No Auto — No Auto grant\n\nAfter saving: No Auto — No Auto grant\n\ndcs494-owner@example.invalid\n\ndcs494-owner@example.invalid · Owner\n\nCurrent: No Auto — No Auto grant\n\nAfter saving: No Auto — No Auto grant",
+      "unrestrictedSection": "Unrestricted mode\n\nUnrestricted mode requires both a live Auto grant and a separate Unrestricted grant. Members explicitly activate it per conversation after a confirmation warning naming the conversation and consequences. Switching conversations, losing Auto or Unrestricted access, demotion, membership loss or disabling AI returns to Require approval. High-risk, unclassified and existing mandatory approvals remain binding; no approval exceptions are enabled.\n\nUnrestricted mode role grants\nAdmin\nMember\nViewer\n\nRequires Auto mode for this grant\n\nIndividual Unrestricted mode grants\nUnrestricted Member\n\ndcs494-member1@example.invalid · Member\n\nCurrent: Unrestricted granted — Individual Unrestricted grant\n\nAfter saving: Unrestricted granted — Individual Unrestricted grant\n\nNo Auto Member\n\ndcs494-member2@example.invalid · Member\n\nCurrent: No Unrestricted — No Unrestricted grant\n\nAfter saving: No Unrestricted — No Unrestricted grant\n\nRequires Auto mode for this grant\n\ndcs494-owner@example.invalid\n\ndcs494-owner@example.invalid · Owner\n\nCurrent: No Unrestricted — No Unrestricted grant\n\nAfter saving: No Unrestricted — No Unrestricted grant\n\nRequires Auto mode for this grant"
+    },
+    {
+      "name": "04-member-new-conversation-require-approval.png",
+      "at": "2026-12-16T09:10:43.333Z",
+      "file": "ux-evidence/dcs-494/04-member-new-conversation-require-approval.png",
+      "url": "http://127.0.0.1:19790/workspaces/1"
+    },
+    {
+      "name": "member-activation-warning",
+      "at": "2026-12-16T09:10:44.224Z",
+      "activationText": "Activate Unrestricted mode?\n\nActivate Unrestricted mode for this conversation? Ordinary permitted changes can run automatically without per-action confirmation. High-risk, unclassified and mandatory approvals — including destructive actions — still require your explicit approval. Your current permissions, owner policy and provider limits always apply. Switching conversations returns to Require approval.\n\nConversation: Start an unrestricted conversation\n\nCancel\nActivate Unrestricted mode",
+      "focusInDialog": true,
+      "modeName": "Mode"
+    },
+    {
+      "name": "05-member-unrestricted-activation-warning.png",
+      "at": "2026-12-16T09:10:44.292Z",
+      "file": "ux-evidence/dcs-494/05-member-unrestricted-activation-warning.png",
+      "url": "http://127.0.0.1:19790/workspaces/1"
+    },
+    {
+      "name": "member-unrestricted-active",
+      "at": "2026-12-16T09:10:44.401Z",
+      "mode": "unrestricted",
+      "help": "Unrestricted mode is active for this conversation: ordinary allowed changes may run automatically without confirmation. High-risk, unclassified and mandatory approvals still require your approval. Your permissions, grants and workspace policy always apply."
+    },
+    {
+      "name": "06-member-unrestricted-active.png",
+      "at": "2026-12-16T09:10:44.471Z",
+      "file": "ux-evidence/dcs-494/06-member-unrestricted-active.png",
+      "url": "http://127.0.0.1:19790/workspaces/1"
+    },
+    {
+      "name": "member-unrestricted-ordinary-completed",
+      "at": "2026-12-16T09:10:44.634Z",
+      "excerpt": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nUnrestricted mode is active for this conversation: ordinary allowed changes may run automatically without confirmation. High-risk, unclassified and mandatory approvals still require your approval. Your permissions, grants and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nComplete\n\nYou\n\nStart an unrestricted conversation\n\nAssistant\n\nScripted synthetic assistant response.\n\nYou\n\nRun an ordinary permitted client update\n\nAssistant\n\nUpdated client Synthetic Client Unrestricted Updated 1. Unrestricted mode applied this permitted ordinary change.\n\nProposed changes\nUpdate client\nRan automatically — completed\nTarget\nClient Synthetic Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan automatically in Unrestricted mode by server classification; your permissions, grants and workspace policy were rechecked. Mandatory approvals still applied.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Client Unrestricted Updated 1\",\n  \"expectedVersion\": 1\n}\nTool activity\nUpdate client\nCompleted\nDetails\n\nUpdated client Synthetic Client Unrestricted Updated 1.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "07-member-unrestricted-ordinary-completed.png",
+      "at": "2026-12-16T09:10:44.698Z",
+      "file": "ux-evidence/dcs-494/07-member-unrestricted-ordinary-completed.png",
+      "url": "http://127.0.0.1:19790/workspaces/1"
+    },
+    {
+      "name": "member-unrestricted-highrisk-pending",
+      "at": "2026-12-16T09:10:44.786Z",
+      "pendingText": "Proposed changes\nUpdate client\nRan automatically — completed\nTarget\nClient Synthetic Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan automatically in Unrestricted mode by server classification; your permissions, grants and workspace policy were rechecked. Mandatory approvals still applied.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Client Unrestricted Updated 1\",\n  \"expectedVersion\": 1\n}\nUpdate transaction\nWaiting for your decision\nTarget\nTransaction Synthetic description (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic description. No other fields change. The entry must still be at revision 1.\nState check\nTransaction revision 1.\n\nHigh-risk action (financial) — approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 1,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 1\"\n}\nApprove\nReject"
+    },
+    {
+      "name": "08-member-unrestricted-highrisk-pending.png",
+      "at": "2026-12-16T09:10:44.881Z",
+      "file": "ux-evidence/dcs-494/08-member-unrestricted-highrisk-pending.png",
+      "url": "http://127.0.0.1:19790/workspaces/1"
+    },
+    {
+      "name": "member-unrestricted-highrisk-approved",
+      "at": "2026-12-16T09:10:45.338Z",
+      "approveName": "Approve: Update transaction — Transaction Synthetic description (out 1200 USD on 2026-12-16)",
+      "approvalText": "Proposed changes\nUpdate client\nRan automatically — completed\nTarget\nClient Synthetic Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan automatically in Unrestricted mode by server classification; your permissions, grants and workspace policy were rechecked. Mandatory approvals still applied.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Client Unrestricted Updated 1\",\n  \"expectedVersion\": 1\n}\nUpdate transaction\nCompleted\nTarget\nTransaction Synthetic description (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic description. No other fields change. The entry must still be at revision 1.\nState check\nTransaction revision 1.\n\nHigh-risk action (financial) — approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 1,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 1\"\n}"
+    },
+    {
+      "name": "09-member-unrestricted-highrisk-approved.png",
+      "at": "2026-12-16T09:10:45.402Z",
+      "file": "ux-evidence/dcs-494/09-member-unrestricted-highrisk-approved.png",
+      "url": "http://127.0.0.1:19790/workspaces/1"
+    },
+    {
+      "name": "member-conversation-switch-reset",
+      "at": "2026-12-16T09:10:45.680Z",
+      "mode": "require_approval",
+      "help": "You switched conversations. This conversation returned to Require approval.",
+      "transcriptStillPresent": true
+    },
+    {
+      "name": "10-member-conversation-switch-require-approval.png",
+      "at": "2026-12-16T09:10:45.730Z",
+      "file": "ux-evidence/dcs-494/10-member-conversation-switch-require-approval.png",
+      "url": "http://127.0.0.1:19790/workspaces/1?assistantConversation=anz5&assistantReturn=%2Fworkspaces%2F1%2Fconversations"
+    },
+    {
+      "name": "member-second-highrisk-pending",
+      "at": "2026-12-16T09:10:46.169Z",
+      "approvalText": "Proposed changes\nUpdate client\nRan automatically — completed\nTarget\nClient Synthetic Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan automatically in Unrestricted mode by server classification; your permissions, grants and workspace policy were rechecked. Mandatory approvals still applied.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Client Unrestricted Updated 1\",\n  \"expectedVersion\": 1\n}\nUpdate transaction\nCompleted\nTarget\nTransaction Synthetic description (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic description. No other fields change. The entry must still be at revision 1.\nState check\nTransaction revision 1.\n\nHigh-risk action (financial) — approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 1,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 1\"\n}\nUpdate transaction\nWaiting for your decision\nTarget\nTransaction Synthetic high risk change 1 (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic high risk change 1. No other fields change. The entry must still be at revision 2.\nState check\nTransaction revision 2.\n\nHigh-risk action (financial) — approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 2,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 2\"\n}\nApprove\nReject"
+    },
+    {
+      "name": "owner-auto-revocation-review",
+      "at": "2026-12-16T09:10:46.246Z",
+      "autoRevokeText": "Review Auto mode changes?\n\nReview the members whose effective Auto mode access changes. Require approval remains the default for everyone else.\n\nAuto mode access changes\nUnrestricted Member (dcs494-member1@example.invalid) — Loses Auto mode (No Auto grant)\n\nSaving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.\n\nCancel\nConfirm Auto mode changes and save"
+    },
+    {
+      "name": "11-owner-auto-revocation-review.png",
+      "at": "2026-12-16T09:10:46.319Z",
+      "file": "ux-evidence/dcs-494/11-owner-auto-revocation-review.png",
+      "url": "http://127.0.0.1:19790/workspaces/1/settings/ai"
+    },
+    {
+      "name": "owner-auto-revocation-cascade-unrestricted-review",
+      "at": "2026-12-16T09:10:46.364Z",
+      "cascadeText": "Review Unrestricted mode changes?\n\nReview the members whose effective Unrestricted mode access changes. Unrestricted requires both Auto and Unrestricted grants and explicit per-conversation activation. High-risk, unclassified and existing mandatory approvals remain binding; no approval exceptions are enabled.\n\nUnrestricted mode access changes\nUnrestricted Member (dcs494-member1@example.invalid) — Loses Unrestricted mode (No Unrestricted grant)\n\nSaving applies this immediately. Losing Unrestricted mode (including by losing Auto) returns affected conversations to Require approval, stops active runs and cancels pending approvals. Restoring access later does not revive stopped runs or canceled approvals.\n\nCancel\nConfirm Unrestricted mode changes and save"
+    },
+    {
+      "name": "12-owner-auto-revoke-cascade-unrestricted-review.png",
+      "at": "2026-12-16T09:10:46.437Z",
+      "file": "ux-evidence/dcs-494/12-owner-auto-revoke-cascade-unrestricted-review.png",
+      "url": "http://127.0.0.1:19790/workspaces/1/settings/ai"
+    },
+    {
+      "name": "13-owner-auto-revoked-unrestricted-inactive.png",
+      "at": "2026-12-16T09:10:46.744Z",
+      "file": "ux-evidence/dcs-494/13-owner-auto-revoked-unrestricted-inactive.png",
+      "url": "http://127.0.0.1:19790/workspaces/1/settings/ai"
+    },
+    {
+      "name": "owner-auto-revoked-cascade",
+      "at": "2026-12-16T09:10:46.746Z",
+      "autoSection": "Auto mode\n\nRequire approval is the default: every change needs explicit approval. Auto mode lets granted members run only server-classified ordinary, low-risk permitted actions without per-action confirmation. High-risk, destructive, financial, external-delivery, credential, access-policy and unclassified actions still require approval. Current role, AI access and workspace policy always apply.\n\nAuto mode role grants\nAdmin\nMember\nViewer\nIndividual Auto mode grants\nUnrestricted Member\n\ndcs494-member1@example.invalid · Member\n\nCurrent: No Auto — No Auto grant\n\nAfter saving: No Auto — No Auto grant\n\nNo Auto Member\n\ndcs494-member2@example.invalid · Member\n\nCurrent: No Auto — No Auto grant\n\nAfter saving: No Auto — No Auto grant\n\ndcs494-owner@example.invalid\n\ndcs494-owner@example.invalid · Owner\n\nCurrent: No Auto — No Auto grant\n\nAfter saving: No Auto — No Auto grant",
+      "unrestrictedSection": "Unrestricted mode\n\nUnrestricted mode requires both a live Auto grant and a separate Unrestricted grant. Members explicitly activate it per conversation after a confirmation warning naming the conversation and consequences. Switching conversations, losing Auto or Unrestricted access, demotion, membership loss or disabling AI returns to Require approval. High-risk, unclassified and existing mandatory approvals remain binding; no approval exceptions are enabled.\n\nUnrestricted mode role grants\nAdmin\nMember\nViewer\n\nRequires Auto mode for this grant\n\nIndividual Unrestricted mode grants\nUnrestricted Member\n\ndcs494-member1@example.invalid · Member\n\nCurrent: No Unrestricted — No Unrestricted grant\n\nAfter saving: No Unrestricted — No Unrestricted grant\n\nRequires Auto mode for this grant\n\nNo Auto Member\n\ndcs494-member2@example.invalid · Member\n\nCurrent: No Unrestricted — No Unrestricted grant\n\nAfter saving: No Unrestricted — No Unrestricted grant\n\nRequires Auto mode for this grant\n\ndcs494-owner@example.invalid\n\ndcs494-owner@example.invalid · Owner\n\nCurrent: No Unrestricted — No Unrestricted grant\n\nAfter saving: No Unrestricted — No Unrestricted grant\n\nRequires Auto mode for this grant"
+    },
+    {
+      "name": "member-unrestricted-revoked-safe-mode",
+      "at": "2026-12-16T09:10:46.793Z",
+      "mode": "require_approval",
+      "help": "Auto mode was revoked for this conversation. It returned to Require approval. Auto mode is not granted for your account. Require approval stays active. Unrestricted mode requires both Auto and Unrestricted grants. Require approval stays active.",
+      "excerpt": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nAuto mode was revoked for this conversation. It returned to Require approval. Auto mode is not granted for your account. Require approval stays active. Unrestricted mode requires both Auto and Unrestricted grants. Require approval stays active.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nStopped\n\nYou\n\nStart an unrestricted conversation\n\nAssistant\n\nScripted synthetic assistant response.\n\nYou\n\nRun an ordinary permitted client update\n\nAssistant\n\nUpdated client Synthetic Client Unrestricted Updated 1. Unrestricted mode applied this permitted ordinary change.\n\nYou\n\nRun a high-risk transaction update\n\nAssistant\n\nYou\n\nRun another high-risk update while Unrestricted is active\n\nAssistant\n\nProposed changes\nUpdate client\nRan automatically — completed\nTarget\nClient Synthetic Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan automatically in Unrestricted mode by server classification; your permissions, grants and workspace policy were rechecked. Mandatory approvals still applied.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Client Unrestricted Updated 1\",\n  \"expectedVersion\": 1\n}\nUpdate transaction\nCompleted\nTarget\nTransaction Synthetic description (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic description. No other fields change. The entry must still be at revision 1.\nState check\nTransaction revision 1.\n\nHigh-risk action (financial) — approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 1,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 1\"\n}\nUpdate transaction\nCanceled\nTarget\nTransaction Synthetic high risk change 1 (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic high risk change 1. No other fields change. The entry must still be at revision 2.\nState check\nTransaction revision 2.\n\nHigh-risk action (financial) — approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 2,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 2\"\n}\n\nThis approval cannot run. Ask again, or sign in again if your ac"
+    },
+    {
+      "name": "14-member-unrestricted-revoked-safe-mode.png",
+      "at": "2026-12-16T09:10:46.848Z",
+      "file": "ux-evidence/dcs-494/14-member-unrestricted-revoked-safe-mode.png",
+      "url": "http://127.0.0.1:19790/workspaces/1?assistantConversation=anz5&assistantReturn=%2Fworkspaces%2F1%2Fconversations"
+    },
+    {
+      "name": "member-revoked-narrow-layout",
+      "at": "2026-12-16T09:10:47.394Z",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "overflow": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "panelScrollWidth": 390
+      }
+    },
+    {
+      "name": "15-member-revoked-narrow.png",
+      "at": "2026-12-16T09:10:47.439Z",
+      "file": "ux-evidence/dcs-494/15-member-revoked-narrow.png",
+      "url": "http://127.0.0.1:19790/workspaces/1?assistantConversation=anz5&assistantReturn=%2Fworkspaces%2F1%2Fconversations"
+    },
+    {
+      "name": "member-ineligible-controls",
+      "at": "2026-12-16T09:10:48.049Z",
+      "autoDisabled": true,
+      "unrestrictedDisabled": true,
+      "mode": "require_approval",
+      "help": "Auto mode is not granted for your account. Require approval stays active."
+    },
+    {
+      "name": "16-member-ineligible-require-approval.png",
+      "at": "2026-12-16T09:10:48.101Z",
+      "file": "ux-evidence/dcs-494/16-member-ineligible-require-approval.png",
+      "url": "http://127.0.0.1:19790/workspaces/1"
+    },
+    {
+      "name": "member-ineligible-denied",
+      "at": "2026-12-16T09:10:48.178Z",
+      "forced": {
+        "wasDisabled": true
+      },
+      "modeAfter": "require_approval",
+      "panel": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nAuto mode is not granted for your account. Require approval stays active.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nComplete\n\nUnrestricted mode requires both Auto and Unrestricted grants. Require approval stays active.\n\nYou\n\nhello\n\nAssistant\n\nScripted synthetic assistant response.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "17-member-ineligible-denied-unrestricted.png",
+      "at": "2026-12-16T09:10:48.233Z",
+      "file": "ux-evidence/dcs-494/17-member-ineligible-denied-unrestricted.png",
+      "url": "http://127.0.0.1:19790/workspaces/1"
+    },
+    {
+      "name": "member-ineligible-spanish-narrow",
+      "at": "2026-12-16T09:10:48.576Z",
+      "help": "El modo automático no está concedido para tu cuenta. Requiere aprobación sigue activo.",
+      "modeLabels": [
+        "Requiere aprobación",
+        "Automático",
+        "Sin restricciones"
+      ],
+      "modeAccessible": "Modo",
+      "unrestrictedDisabled": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "overflow": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "panelScrollWidth": 390
+      },
+      "panelAria": "Preguntar a IA"
+    },
+    {
+      "name": "18-member-ineligible-spanish-narrow.png",
+      "at": "2026-12-16T09:10:48.606Z",
+      "file": "ux-evidence/dcs-494/18-member-ineligible-spanish-narrow.png",
+      "url": "http://127.0.0.1:19790/workspaces/1"
+    },
+    {
+      "name": "complete",
+      "at": "2026-12-16T09:10:48.606Z",
+      "results": 37,
+      "errors": []
+    }
+  ],
+  "database": [
+    {
+      "id": 1,
+      "display_name": "Synthetic Client Unrestricted Updated 1",
+      "version": 2
+    }
+  ],
+  "limits": [
+    "Unclassified and stale-classification tool gating is covered by focused Go tests; the current deployed catalog has no unclassified real tool.",
+    "Destructive high-risk mandatory approval is covered by focused Go tests and unchanged MCP contract tests; browser drive exercised a real high-risk financial transaction action.",
+    "No real OpenAI provider, credential, deployment, activation gate opening for real users, or money is claimed; DCS-496 approval exceptions remain disabled and DCS-504 deployment verification remains open.",
+    "Only 1280x900 desktop and 390x844 narrow viewports were exercised."
+  ]
+}

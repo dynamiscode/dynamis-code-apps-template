@@ -2929,7 +2929,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Owner-only masked workspace AI settings, model allowlist, role and individual grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned",
+            "description": "Owner-only masked workspace AI settings, model allowlist, role and individual access and autonomy grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned",
             "content": {
               "application/json": {
                 "schema": {
@@ -9981,7 +9981,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Bounded newest-first audit history for an audit:read holder; actor emails only when the caller can read members",
+            "description": "Bounded newest-first audit history for an audit:read holder, including sanitized AI action and approval outcome metadata without conversation content; actor emails only when the caller can read members",
             "content": {
               "application/json": {
                 "schema": {
@@ -17967,6 +17967,97 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/mode": {
+      "post": {
+        "operationId": "setAssistantConversationMode",
+        "description": "Select Require approval, Auto, or Unrestricted for one conversation after rechecking live access and grants; Unrestricted requires both Auto and Unrestricted grants and confirmed activation, locks active runs and records a truthful audit event",
+        "security": [
+          {
+            "ServiceCredential": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantConversationModeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conversation with the selected action mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/assistant/references/resolve": {
       "post": {
         "operationId": "resolveAssistantReferences",
@@ -20025,6 +20116,20 @@
               "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
             }
           },
+          "autoRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Role-level Auto mode grants separate from individual member Auto grants."
+          },
+          "unrestrictedRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Role-level Unrestricted mode grants separate from individual member Unrestricted grants; effective only with AI access and a live Auto grant."
+          },
           "members": {
             "type": "array",
             "items": {
@@ -20163,6 +20268,44 @@
             "minimum": 0,
             "maximum": 4096,
             "description": "Maximum output tokens per model request. 0 selects the server default (4096); owners may lower."
+          },
+          "autoRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Owner-managed role-level Auto mode grants."
+          },
+          "autoMemberGrants": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Individual workspace member user IDs with an explicit Auto mode grant."
+          },
+          "confirmAutoChange": {
+            "type": "boolean",
+            "description": "Required after reviewing affected users when saving changes that add or remove effective Auto mode access."
+          },
+          "unrestrictedRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Owner-managed role-level Unrestricted mode grants; granting requires a live Auto grant for the role."
+          },
+          "unrestrictedMemberGrants": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Individual workspace member user IDs with an explicit Unrestricted mode grant; granting requires a live Auto grant."
+          },
+          "confirmUnrestrictedChange": {
+            "type": "boolean",
+            "description": "Required after reviewing affected users when saving changes that add or remove effective Unrestricted mode access."
           }
         }
       },
@@ -24992,7 +25135,12 @@
           "targetLabel",
           "categoryName",
           "categoryPreviousName",
-          "categoryNewName"
+          "categoryNewName",
+          "aiAction",
+          "operation",
+          "approvalDecision",
+          "actionMode",
+          "exceptionUsed"
         ],
         "properties": {
           "createdAt": {
@@ -25030,6 +25178,26 @@
           },
           "categoryNewName": {
             "type": "string"
+          },
+          "aiAction": {
+            "type": "boolean",
+            "description": "True for assistant.* events; AI fields are projected from allowlisted, sanitized metadata."
+          },
+          "operation": {
+            "type": "string",
+            "description": "Sanitized AI operation or tool identifier; empty for non-AI events or missing legacy metadata."
+          },
+          "approvalDecision": {
+            "type": "string",
+            "description": "Sanitized approval decision: approved, rejected, auto, pending, canceled, superseded, or empty."
+          },
+          "actionMode": {
+            "type": "string",
+            "description": "Sanitized assistant mode: require_approval, auto, unrestricted, or empty."
+          },
+          "exceptionUsed": {
+            "type": "boolean",
+            "description": "True only when sanitized metadata records an assistant action exception use."
           }
         }
       },
@@ -29646,6 +29814,22 @@
               "require_approval"
             ]
           },
+          "autoAllowed": {
+            "type": "boolean",
+            "description": "Whether the caller currently holds a live Auto mode grant and AI access."
+          },
+          "autoReason": {
+            "type": "string",
+            "description": "Safe explanation when Auto mode is unavailable to the caller."
+          },
+          "unrestrictedAllowed": {
+            "type": "boolean",
+            "description": "Whether the caller currently holds live Auto and Unrestricted mode grants and AI access."
+          },
+          "unrestrictedReason": {
+            "type": "string",
+            "description": "Safe explanation when Unrestricted mode is unavailable to the caller."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -29709,8 +29893,14 @@
           "mode": {
             "type": "string",
             "enum": [
-              "require_approval"
+              "require_approval",
+              "auto",
+              "unrestricted"
             ]
+          },
+          "modeReason": {
+            "type": "string",
+            "description": "Why a conversation returned to Require approval, such as auto_revoked, unrestricted_revoked, unrestricted_switched, access_revoked, or ai_disabled."
           },
           "model": {
             "type": "string"
@@ -30104,6 +30294,25 @@
           "decision": {
             "type": "string"
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto",
+              "unrestricted"
+            ]
+          },
+          "riskClass": {
+            "type": "string",
+            "enum": [
+              "ordinary",
+              "high_risk",
+              "unclassified"
+            ]
+          },
+          "riskCategory": {
+            "type": "string"
+          },
           "outcome": {
             "type": "string"
           },
@@ -30223,6 +30432,13 @@
           },
           "reasoningLevel": {
             "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto"
+            ]
           }
         }
       },
@@ -30245,12 +30461,41 @@
           "reasoningLevel": {
             "type": "string"
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto",
+              "unrestricted"
+            ]
+          },
           "references": {
             "type": "array",
             "maxItems": 8,
             "items": {
               "$ref": "#/components/schemas/AssistantReferenceInput"
             }
+          }
+        }
+      },
+      "AssistantConversationModeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto",
+              "unrestricted"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "Required true when activating Unrestricted mode after the confirmation warning naming the conversation and its consequences."
           }
         }
       },
@@ -30368,6 +30613,36 @@
             "type": "string",
             "enum": [
               "owner",
+              "role",
+              "member",
+              "role_and_member",
+              "none"
+            ]
+          },
+          "explicitAutoGrant": {
+            "type": "boolean"
+          },
+          "autoEffective": {
+            "type": "boolean"
+          },
+          "autoSource": {
+            "type": "string",
+            "enum": [
+              "role",
+              "member",
+              "role_and_member",
+              "none"
+            ]
+          },
+          "explicitUnrestrictedGrant": {
+            "type": "boolean"
+          },
+          "unrestrictedEffective": {
+            "type": "boolean"
+          },
+          "unrestrictedSource": {
+            "type": "string",
+            "enum": [
               "role",
               "member",
               "role_and_member",
