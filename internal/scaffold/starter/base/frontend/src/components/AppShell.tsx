@@ -297,6 +297,27 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   // itself) is open, replacing the old `dialog[open]` check, which never
   // matched SDK Dialogs. `when` preserves the off-while-open short-circuit.
   // Delta: SDK preventDefaults '/' even when no search field exists.
+  // Plain same-origin <a> links (no-JS list/record links) keep the shell, active
+  // assistant conversation, draft and reference chips by navigating client-side.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
+      if (!(anchor instanceof HTMLAnchorElement)) return
+      if (anchor.target || anchor.hasAttribute('download') || anchor.getAttribute('rel') === 'external') return
+      const raw = anchor.getAttribute('href') ?? ''
+      if (raw === '' || raw.startsWith('#') || raw.startsWith('mailto:') || raw.startsWith('tel:')) return
+      let url: URL
+      try { url = new URL(raw, window.location.href) } catch { return }
+      if (url.origin !== window.location.origin) return
+      if (url.pathname.startsWith('/_internal/') || /\/(?:download|stream)$/.test(url.pathname) || /\/(?:login|logout|auth|oauth)(?:\/|$)/.test(url.pathname)) return
+      if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash === '') return
+      event.preventDefault()
+      void navigate({ href: `${url.pathname}${url.search}${url.hash}` })
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [navigate])
   const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, AssistantWorkspaceState>>({})
   const assistantToggleRef = useRef<HTMLButtonElement>(null)
   const assistantWorkspaceKey = current ? String(current.id) : ''

@@ -880,11 +880,25 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 		status, dispatch_state, start_intent_id, idempotency_key, client_request_id, provider_model, provider_reasoning,
 		mode, error_code, outcome_state, budget_state, reserved_budget_cents, created_at, updated_at
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
-	if err := s.queryRow(ctx, tx, query,
+	args := []any{
 		workspaceID, conversationID, actor.UserID, session.ID, userMessageID, assistantMessageID,
 		RunStatusConnecting, DispatchPending, startIntent, clientRequest, clientRequest, model, reasoning,
 		mode, "", OutcomeKnown, BudgetNone, int64(0), stamp(now), stamp(now),
-	).Scan(&runID); err != nil {
+	}
+	if s.driver == config.SQLite {
+		// SQLite can reuse a deleted max rowid; retained budget and audit rows
+		// reference run IDs, so allocate from the durable sequence.
+		if err := s.queryRow(ctx, tx, `INSERT INTO ai_run_id_sequence (id) VALUES (NULL) RETURNING id`).Scan(&runID); err != nil {
+			return ConversationView{}, err
+		}
+		query = `INSERT INTO ai_runs (
+			id, workspace_id, conversation_id, author_user_id, session_id, user_message_id, assistant_message_id,
+			status, dispatch_state, start_intent_id, idempotency_key, client_request_id, provider_model, provider_reasoning,
+			mode, error_code, outcome_state, budget_state, reserved_budget_cents, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+		args = append([]any{runID}, args...)
+	}
+	if err := s.queryRow(ctx, tx, query, args...).Scan(&runID); err != nil {
 		return ConversationView{}, err
 	}
 	if _, err := s.settings.ReserveBudgetTx(ctx, tx, workspaceID, actor.UserID, runID, ModelRequestKey(runID, 1), model,
