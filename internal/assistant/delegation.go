@@ -266,16 +266,20 @@ func (s *Service) precheckDelegation(ctx context.Context, req DelegationRequest)
 		s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, "authority_expired")
 		return verifiedContext{}, ErrAuthorityRevoked
 	}
-	if run.Mode != ModeRequireApproval && run.Mode != ModeAuto {
+	if run.Mode != ModeRequireApproval && run.Mode != ModeAuto && run.Mode != ModeUnrestricted {
 		return verifiedContext{}, ErrModeNotGranted
 	}
-	if run.Mode == ModeAuto {
+	if run.Mode == ModeAuto || run.Mode == ModeUnrestricted {
 		auto, err := s.settings.AutoFor(ctx, row.WorkspaceID, row.UserID, principal.Role)
 		if err != nil {
 			return verifiedContext{}, err
 		}
-		if !auto.Allowed {
-			s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, PolicyReasonAutoRevoked)
+		unrestricted, err := s.settings.UnrestrictedFor(ctx, row.WorkspaceID, row.UserID, principal.Role)
+		if err != nil {
+			return verifiedContext{}, err
+		}
+		if reason := modeFallbackReason(run.Mode, auto, unrestricted); reason != "" {
+			s.pauseAuthority(ctx, row.WorkspaceID, row.ConversationID, row.RunID, reason)
 			return verifiedContext{}, ErrModeNotGranted
 		}
 	}
@@ -384,18 +388,22 @@ func (s *Service) verifyDelegationTx(ctx context.Context, tx *sql.Tx, req Delega
 	if run.ProviderModel == "" || !policy.Allows(run.ProviderModel, run.ProviderReasoning) {
 		return delegationRow{}, runRow{}, ErrProviderModelChanged
 	}
-	if run.Mode != ModeRequireApproval && run.Mode != ModeAuto {
+	if run.Mode != ModeRequireApproval && run.Mode != ModeAuto && run.Mode != ModeUnrestricted {
 		return delegationRow{}, runRow{}, ErrModeNotGranted
 	}
-	if run.Mode == ModeAuto {
-		if convMode != ModeAuto {
+	if run.Mode == ModeAuto || run.Mode == ModeUnrestricted {
+		if convMode != run.Mode {
 			return delegationRow{}, runRow{}, ErrModeNotGranted
 		}
 		auto, err := s.settings.AutoForTx(ctx, tx, row.WorkspaceID, row.UserID, identity.Role(role))
 		if err != nil {
 			return delegationRow{}, runRow{}, err
 		}
-		if !auto.Allowed {
+		unrestricted, err := s.settings.UnrestrictedForTx(ctx, tx, row.WorkspaceID, row.UserID, identity.Role(role))
+		if err != nil {
+			return delegationRow{}, runRow{}, err
+		}
+		if modeFallbackReason(run.Mode, auto, unrestricted) != "" {
 			return delegationRow{}, runRow{}, ErrModeNotGranted
 		}
 	}
@@ -612,16 +620,20 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 	if err := s.queryRow(ctx, s.db, `SELECT mode FROM ai_conversations WHERE id = ?`, req.ConversationID).Scan(&mode); err != nil {
 		return WorkerRunContext{}, err
 	}
-	if runMode != ModeRequireApproval && runMode != ModeAuto || mode != runMode {
+	if runMode != ModeRequireApproval && runMode != ModeAuto && runMode != ModeUnrestricted || mode != runMode {
 		return WorkerRunContext{}, ErrModeNotGranted
 	}
-	if runMode == ModeAuto {
+	if runMode == ModeAuto || runMode == ModeUnrestricted {
 		auto, err := s.settings.AutoFor(ctx, req.WorkspaceID, verified.delegation.UserID, verified.principal.Role)
 		if err != nil {
 			return WorkerRunContext{}, err
 		}
-		if !auto.Allowed {
-			s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, PolicyReasonAutoRevoked)
+		unrestricted, err := s.settings.UnrestrictedFor(ctx, req.WorkspaceID, verified.delegation.UserID, verified.principal.Role)
+		if err != nil {
+			return WorkerRunContext{}, err
+		}
+		if reason := modeFallbackReason(runMode, auto, unrestricted); reason != "" {
+			s.pauseAuthority(ctx, req.WorkspaceID, req.ConversationID, req.RunID, reason)
 			return WorkerRunContext{}, ErrModeNotGranted
 		}
 	}
@@ -877,10 +889,10 @@ func (s *Service) pauseAuthority(ctx context.Context, workspaceID identity.Works
 		return
 	}
 	defer tx.Rollback()
-	var status, authorSession string
+	var status, authorSession, runMode string
 	var assistantMessageID int64
-	err = s.queryRow(ctx, tx, `SELECT status, session_id, assistant_message_id FROM ai_runs WHERE id = ? AND workspace_id = ? AND conversation_id = ?`,
-		runKey, workspaceID, conversationKey).Scan(&status, &authorSession, &assistantMessageID)
+	err = s.queryRow(ctx, tx, `SELECT status, session_id, assistant_message_id, mode FROM ai_runs WHERE id = ? AND workspace_id = ? AND conversation_id = ?`,
+		runKey, workspaceID, conversationKey).Scan(&status, &authorSession, &assistantMessageID, &runMode)
 	if err != nil || !activeRunStatuses[status] {
 		return
 	}
@@ -900,9 +912,12 @@ func (s *Service) pauseAuthority(ctx context.Context, workspaceID identity.Works
 	`, ApprovalStateCanceled, reason, stamp(now), workspaceID, runKey, ApprovalStatePending); err != nil {
 		return
 	}
-	if reason == PolicyReasonAutoRevoked || reason == PolicyReasonAccessRevoked || reason == PolicyReasonAIDisabled {
+	if runMode != ModeAuto && runMode != ModeUnrestricted {
+		runMode = ModeAuto
+	}
+	if reason == PolicyReasonAutoRevoked || reason == PolicyReasonUnrestrictedRevoked || reason == PolicyReasonUnrestrictedSwitched || reason == PolicyReasonAccessRevoked || reason == PolicyReasonAIDisabled {
 		if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND mode = ?`,
-			ModeRequireApproval, reason, stamp(now), conversationKey, workspaceID, ModeAuto); err != nil {
+			ModeRequireApproval, reason, stamp(now), conversationKey, workspaceID, runMode); err != nil {
 			return
 		}
 	}

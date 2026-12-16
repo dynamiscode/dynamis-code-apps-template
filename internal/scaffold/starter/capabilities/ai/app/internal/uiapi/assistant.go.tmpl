@@ -495,7 +495,8 @@ func (h *Handler) setAssistantConversationModel(w http.ResponseWriter, r *http.R
 }
 
 type assistantConversationModeRequest struct {
-	Mode string `json:"mode"`
+	Mode      string `json:"mode"`
+	Confirmed bool   `json:"confirmed"`
 }
 
 func (h *Handler) setAssistantConversationMode(w http.ResponseWriter, r *http.Request) {
@@ -525,7 +526,7 @@ func (h *Handler) setAssistantConversationMode(w http.ResponseWriter, r *http.Re
 	}
 	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
 	view, err := h.assistant.SetConversationMode(r.Context(), principal, session, workspaceID, conversationID, assistant.ConversationModeInput{
-		Mode: input.Mode,
+		Mode: input.Mode, Confirmed: input.Confirmed,
 	}, audit)
 	if err != nil {
 		writeAssistantError(w, r, err)
@@ -1082,6 +1083,8 @@ func writeAssistantError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusConflict, "assistant-approval-not-pending", "The approval is no longer pending.", requestID(r))
 	case errors.Is(err, assistant.ErrModeNotGranted):
 		writeProblem(w, http.StatusForbidden, "assistant-mode-not-granted", "This assistant mode is not granted.", requestID(r))
+	case errors.Is(err, assistant.ErrModeConfirmationRequired):
+		writeProblem(w, http.StatusUnprocessableEntity, "assistant-mode-confirmation-required", "Confirm the warning before activating Unrestricted mode.", requestID(r))
 	case errors.Is(err, assistant.ErrActivationBlocked):
 		writeProblem(w, http.StatusForbidden, "assistant-activation-blocked", "AI is not activated for this installation yet.", requestID(r))
 	case errors.Is(err, assistant.ErrAIUnavailable):

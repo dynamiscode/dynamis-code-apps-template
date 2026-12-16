@@ -375,20 +375,24 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 			return ToolCallResult{}, err
 		}
 		classification := tool.Classify()
-		if run.Mode == ModeAuto && classification.Class == workspacetools.ActionClassOrdinary {
-			toolCallID, err := s.insertToolCallTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, callID, toolName, tool.Title, canonical, ToolStatusPending, "Running automatically in Auto mode.", "", "", now)
+		if (run.Mode == ModeAuto || run.Mode == ModeUnrestricted) && classification.Class == workspacetools.ActionClassOrdinary {
+			autoSummary := "Running automatically in Auto mode."
+			if run.Mode == ModeUnrestricted {
+				autoSummary = "Running automatically in Unrestricted mode."
+			}
+			toolCallID, err := s.insertToolCallTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, callID, toolName, tool.Title, canonical, ToolStatusPending, autoSummary, "", "", now)
 			if err != nil {
 				return ToolCallResult{}, err
 			}
 			row := toolCallRow{ID: toolCallID, CallID: callID, ToolName: toolName, Title: tool.Title}
-			approvalRow, err := s.insertApprovalTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, verified.delegation.UserID, toolCallID, callID, tool, canonical, argsHash, proposal, ModeAuto, true, now)
+			approvalRow, err := s.insertApprovalTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, verified.delegation.UserID, toolCallID, callID, tool, canonical, argsHash, proposal, run.Mode, true, now)
 			if err != nil {
 				return ToolCallResult{}, err
 			}
 			if err := s.recordAutoApprovalTx(ctx, tx, approvalRow, verified.delegation.UserID, verified.principal.AuthMethod, now); err != nil {
 				return ToolCallResult{}, err
 			}
-			if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, "tool.pending", toolEventPayload(row, ToolStatusPending, "Running automatically in Auto mode.", ""), now); err != nil {
+			if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, "tool.pending", toolEventPayload(row, ToolStatusPending, autoSummary, ""), now); err != nil {
 				return ToolCallResult{}, err
 			}
 			if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET updated_at = ? WHERE id = ?`, stamp(now), req.ConversationID); err != nil {

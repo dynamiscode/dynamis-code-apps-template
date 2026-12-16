@@ -2929,7 +2929,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Owner-only masked workspace AI settings, model allowlist, role and individual grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned",
+            "description": "Owner-only masked workspace AI settings, model allowlist, role and individual access and autonomy grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned",
             "content": {
               "application/json": {
                 "schema": {
@@ -17970,7 +17970,7 @@
     "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/mode": {
       "post": {
         "operationId": "setAssistantConversationMode",
-        "description": "Select Require approval or Auto for one conversation after rechecking live access and the owner Auto grant; locks active runs and records an audit event",
+        "description": "Select Require approval, Auto, or Unrestricted for one conversation after rechecking live access and grants; Unrestricted requires both Auto and Unrestricted grants and confirmed activation, locks active runs and records a truthful audit event",
         "security": [
           {
             "ServiceCredential": []
@@ -20035,6 +20035,13 @@
             },
             "description": "Role-level Auto mode grants separate from individual member Auto grants."
           },
+          "unrestrictedRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Role-level Unrestricted mode grants separate from individual member Unrestricted grants; effective only with AI access and a live Auto grant."
+          },
           "members": {
             "type": "array",
             "items": {
@@ -20138,6 +20145,25 @@
           "confirmAutoChange": {
             "type": "boolean",
             "description": "Required after reviewing affected users when saving changes that add or remove effective Auto mode access."
+          },
+          "unrestrictedRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Owner-managed role-level Unrestricted mode grants; granting requires a live Auto grant for the role."
+          },
+          "unrestrictedMemberGrants": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Individual workspace member user IDs with an explicit Unrestricted mode grant; granting requires a live Auto grant."
+          },
+          "confirmUnrestrictedChange": {
+            "type": "boolean",
+            "description": "Required after reviewing affected users when saving changes that add or remove effective Unrestricted mode access."
           }
         }
       },
@@ -29629,6 +29655,14 @@
             "type": "string",
             "description": "Safe explanation when Auto mode is unavailable to the caller."
           },
+          "unrestrictedAllowed": {
+            "type": "boolean",
+            "description": "Whether the caller currently holds live Auto and Unrestricted mode grants and AI access."
+          },
+          "unrestrictedReason": {
+            "type": "string",
+            "description": "Safe explanation when Unrestricted mode is unavailable to the caller."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -29690,12 +29724,13 @@
             "type": "string",
             "enum": [
               "require_approval",
-              "auto"
+              "auto",
+              "unrestricted"
             ]
           },
           "modeReason": {
             "type": "string",
-            "description": "Why a conversation returned to Require approval, such as auto_revoked, access_revoked, or ai_disabled."
+            "description": "Why a conversation returned to Require approval, such as auto_revoked, unrestricted_revoked, unrestricted_switched, access_revoked, or ai_disabled."
           },
           "model": {
             "type": "string"
@@ -30093,7 +30128,8 @@
             "type": "string",
             "enum": [
               "require_approval",
-              "auto"
+              "auto",
+              "unrestricted"
             ]
           },
           "riskClass": {
@@ -30259,7 +30295,8 @@
             "type": "string",
             "enum": [
               "require_approval",
-              "auto"
+              "auto",
+              "unrestricted"
             ]
           },
           "references": {
@@ -30282,8 +30319,13 @@
             "type": "string",
             "enum": [
               "require_approval",
-              "auto"
+              "auto",
+              "unrestricted"
             ]
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "Required true when activating Unrestricted mode after the confirmation warning naming the conversation and its consequences."
           }
         }
       },
@@ -30393,6 +30435,21 @@
             "type": "boolean"
           },
           "autoSource": {
+            "type": "string",
+            "enum": [
+              "role",
+              "member",
+              "role_and_member",
+              "none"
+            ]
+          },
+          "explicitUnrestrictedGrant": {
+            "type": "boolean"
+          },
+          "unrestrictedEffective": {
+            "type": "boolean"
+          },
+          "unrestrictedSource": {
             "type": "string",
             "enum": [
               "role",

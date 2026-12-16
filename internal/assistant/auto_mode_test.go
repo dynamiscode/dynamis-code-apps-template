@@ -120,7 +120,13 @@ func TestRequireApprovalDefaultAutoGrantAndModeSwitching(t *testing.T) {
 	if err := f.db.QueryRow(`SELECT metadata FROM audit_events WHERE workspace_id = ? AND event_type = 'assistant.conversation.mode_updated' LIMIT 1`, f.boot.WorkspaceID).Scan(&modeAudit); err != nil || !strings.Contains(modeAudit, `"mode":"auto"`) {
 		t.Fatalf("mode audit = %q, %v", modeAudit, err)
 	}
-	if _, err := f.service.SetConversationMode(ctx, member, memberSession, f.boot.WorkspaceID, convKey, ConversationModeInput{Mode: "unrestricted"}, identity.AuditContext{}); !errors.Is(err, ErrInvalidInput) {
+	if _, err := f.service.SetConversationMode(ctx, member, memberSession, f.boot.WorkspaceID, convKey, ConversationModeInput{Mode: ModeUnrestricted}, identity.AuditContext{}); !errors.Is(err, ErrModeConfirmationRequired) {
+		t.Fatalf("unconfirmed Unrestricted mode error = %v", err)
+	}
+	if _, err := f.service.SetConversationMode(ctx, member, memberSession, f.boot.WorkspaceID, convKey, ConversationModeInput{Mode: ModeUnrestricted, Confirmed: true}, identity.AuditContext{}); !errors.Is(err, ErrModeNotGranted) {
+		t.Fatalf("ungranted Unrestricted mode error = %v", err)
+	}
+	if _, err := f.service.SetConversationMode(ctx, member, memberSession, f.boot.WorkspaceID, convKey, ConversationModeInput{Mode: "bogus"}, identity.AuditContext{}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("unknown mode error = %v", err)
 	}
 	// Mode is locked while a run is active.
