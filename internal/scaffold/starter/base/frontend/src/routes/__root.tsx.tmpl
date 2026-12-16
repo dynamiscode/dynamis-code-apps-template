@@ -1,6 +1,7 @@
+import { type QueryClient } from '@tanstack/react-query'
 import { buttonVariants } from '../components/ui/button'
 import { ToastHost } from '../components/ui/toast'
-import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
+import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
 import { AppShell } from '../components/AppShell'
 import { loadShellContext as loadShell } from '../server/shell'
 import { useWebMCP } from '../webmcp'
@@ -32,7 +33,7 @@ function RootError({ error, reset }: { error: Error; reset?: () => void }) {
   )
 }
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     meta: [{ charSet: 'utf-8' }, { title: 'Cue Ledger' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }],
   }),
