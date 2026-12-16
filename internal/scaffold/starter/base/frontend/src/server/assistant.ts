@@ -2,6 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import type {
+  AssistantApprovalDecisionRequest,
   AssistantContext,
   AssistantConversationDeletion,
   AssistantConversationList,
@@ -208,6 +209,23 @@ export const resumeAssistantRun = createServerFn({ method: 'POST' }).middleware(
     const outcome = await mutateAuthed<AssistantConversationView>(
       context,
       { path: `${conversationPath(workspaceId, conversationId)}/resume`, method: 'POST', csrf, body: { runId } },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
+  })
+
+export const decideAssistantApproval = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: AssistantApprovalDecisionRequest & { workspaceId: number; conversationId: string; approvalId: string; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantMutationResult> => {
+    const { workspaceId, conversationId, approvalId, csrf, decision } = data
+    const outcome = await mutateAuthed<AssistantConversationView>(
+      context,
+      {
+        path: `${conversationPath(workspaceId, conversationId)}/approvals/${encodeURIComponent(approvalId)}/decision`,
+        method: 'POST',
+        csrf,
+        body: { decision },
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }

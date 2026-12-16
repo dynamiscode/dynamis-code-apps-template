@@ -1,0 +1,133 @@
+{
+  "seed": {
+    "approve": {
+      "approvalId": "7qms",
+      "clientDbId": 1,
+      "clientId": "hdsy",
+      "conversationId": "anz5",
+      "version": 1
+    },
+    "lost": {
+      "approvalId": "rcvm",
+      "clientDbId": 4,
+      "clientId": "ykar",
+      "conversationId": "qr7s",
+      "version": 1
+    },
+    "narrow": {
+      "approvalId": "v945",
+      "clientDbId": 6,
+      "clientId": "mpzz",
+      "conversationId": "rsb6",
+      "version": 1
+    },
+    "ownerEmail": "dcs492-owner@example.invalid",
+    "password": "dcs492-approval-password",
+    "reject": {
+      "approvalId": "j9cd",
+      "clientDbId": 2,
+      "clientId": "62nc",
+      "conversationId": "hcra",
+      "version": 1
+    },
+    "stale": {
+      "approvalId": "f7bs",
+      "clientDbId": 3,
+      "clientId": "bd2w",
+      "conversationId": "qh7s",
+      "version": 1
+    },
+    "unknown": {
+      "approvalId": "pngn",
+      "clientDbId": 5,
+      "clientId": "8btm",
+      "conversationId": "ya6z",
+      "version": 1
+    },
+    "workspaceId": 1
+  },
+  "results": {
+    "loginUrl": "http://127.0.0.1:55422/workspaces/1",
+    "approvePendingShot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/01-approve-pending-desktop.png",
+    "approve": {
+      "status": "Update client\nCompleted\nTarget\nClient Synthetic Approve Client (hdsy)\nConsequences\nUpdates displayName on client Synthetic Approve Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T06:29:38Z.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic Approve Client Updated\",\n  \"expectedVersion\": 1\n}",
+      "focusRestored": {
+        "tag": "LI",
+        "labelledby": "approval-title-7qms"
+      },
+      "db": "Synthetic Approve Client Updated|v2",
+      "shot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/02-approve-completed-focus-desktop.png"
+    },
+    "rejectPendingShot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/03-reject-pending-desktop.png",
+    "reconnectPendingText": "Update client\nWaiting for your decision\nTarget\nClient Synthetic Reject Client (62nc)\nConsequences\nUpdates displayName on client Synthetic Reject Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T06:29:38Z.\n\nExact arguments\n\n{\n  \"clientId\": \"62nc\",\n  \"displayName\": \"Synthetic Reject Client Updated\",\n  \"expectedVersion\": 1\n}\nApprove\nReject",
+    "reconnectShot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/04-reconnect-pending-desktop.png",
+    "rejectFocusBefore": "Reject: Update client — Client Synthetic Reject Client (62nc)",
+    "reject": {
+      "status": "Update client\nRejected\nTarget\nClient Synthetic Reject Client (62nc)\nConsequences\nUpdates displayName on client Synthetic Reject Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T06:29:38Z.\n\nExact arguments\n\n{\n  \"clientId\": \"62nc\",\n  \"displayName\": \"Synthetic Reject Client Updated\",\n  \"expectedVersion\": 1\n}",
+      "focusRestored": {
+        "tag": "LI",
+        "labelledby": "approval-title-j9cd"
+      },
+      "db": "Synthetic Reject Client|v1",
+      "shot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/05-rejected-keyboard-focus-desktop.png"
+    },
+    "stalePendingShot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/06-stale-pending-desktop.png",
+    "staleReplacement": {
+      "cards": [
+        "Update client\nReplaced — new approval requested\nTarget\nClient Synthetic Stale Client (bd2w)\nConsequences\nUpdates displayName on client Synthetic Stale Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T06:29:38Z.\n\nExact arguments\n\n{\n  \"clientId\": \"bd2w\",\n  \"displayName\": \"Synthetic Stale Client Updated\",\n  \"expectedVersion\": 1\n}\n\nThis proposal no longer matches the current record. Review the fresh pending request below.",
+        "Update client\nWaiting for your decision\nTarget\nClient Synthetic Stale Client Changed (bd2w)\nConsequences\nUpdates displayName on client Synthetic Stale Client Changed. No other client fields change. The client must still be at version 2.\nState check\nClient version 2, last updated 2026-12-16T06:29:47Z.\n\nExact arguments\n\n{\n  \"clientId\": \"bd2w\",\n  \"displayName\": \"Synthetic Stale Client Updated\",\n  \"expectedVersion\": 2\n}\nApprove\nReject"
+      ],
+      "dbAfterStale": "Synthetic Stale Client Changed|v2",
+      "shot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/07-stale-replaced-fresh-pending-desktop.png"
+    },
+    "staleApproved": {
+      "cards": [
+        "Update client\nReplaced — new approval requested\nTarget\nClient Synthetic Stale Client (bd2w)\nConsequences\nUpdates displayName on client Synthetic Stale Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T06:29:38Z.\n\nExact arguments\n\n{\n  \"clientId\": \"bd2w\",\n  \"displayName\": \"Synthetic Stale Client Updated\",\n  \"expectedVersion\": 1\n}\n\nThis proposal no longer matches the current record. Review the fresh pending request below.",
+        "Update client\nCompleted\nTarget\nClient Synthetic Stale Client Changed (bd2w)\nConsequences\nUpdates displayName on client Synthetic Stale Client Changed. No other client fields change. The client must still be at version 2.\nState check\nClient version 2, last updated 2026-12-16T06:29:47Z.\n\nExact arguments\n\n{\n  \"clientId\": \"bd2w\",\n  \"displayName\": \"Synthetic Stale Client Updated\",\n  \"expectedVersion\": 2\n}"
+      ],
+      "db": "Synthetic Stale Client Updated|v3",
+      "shot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/08-stale-fresh-approved-desktop.png"
+    },
+    "unknown": {
+      "text": "Update client\nOutcome unknown\nTarget\nClient Synthetic Unknown Client (8btm)\nConsequences\nUpdates displayName on client Synthetic Unknown Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T06:29:38Z.\n\nExact arguments\n\n{\n  \"clientId\": \"8btm\",\n  \"displayName\": \"Synthetic Unknown Client Updated\",\n  \"expectedVersion\": 1\n}\n\nThe change may or may not have run. Do not approve again; check the target record before proposing another change.",
+      "shot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/09-unknown-outcome-desktop.png"
+    },
+    "lostPendingShot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/10-lost-authority-pending-desktop.png",
+    "lostCanceled": {
+      "text": "Update client\nCanceled\nTarget\nClient Synthetic Lost Client (ykar)\nConsequences\nUpdates displayName on client Synthetic Lost Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T06:29:38Z.\n\nExact arguments\n\n{\n  \"clientId\": \"ykar\",\n  \"displayName\": \"Synthetic Lost Client Updated\",\n  \"expectedVersion\": 1\n}\n\nThis approval cannot run. Ask again, or sign in again if your access changed.",
+      "db": "canceled|permission_revoked",
+      "client": "Synthetic Lost Client|v1",
+      "shot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/11-lost-authority-canceled-desktop.png"
+    },
+    "lostNoRevival": {
+      "text": "Update client\nCanceled\nTarget\nClient Synthetic Lost Client (ykar)\nConsequences\nUpdates displayName on client Synthetic Lost Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T06:29:38Z.\n\nExact arguments\n\n{\n  \"clientId\": \"ykar\",\n  \"displayName\": \"Synthetic Lost Client Updated\",\n  \"expectedVersion\": 1\n}\n\nThis approval cannot run. Ask again, or sign in again if your access changed.",
+      "shot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/12-lost-restored-no-revival-desktop.png"
+    },
+    "narrow": {
+      "metrics": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "panelWidth": 390,
+        "panelLeft": 0,
+        "panelTop": 0,
+        "panelHeight": 844
+      },
+      "card": "Update client\nWaiting for your decision\nTarget\nClient Synthetic Narrow Client (mpzz)\nConsequences\nUpdates displayName on client Synthetic Narrow Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T06:29:38Z.\n\nExact arguments\n\n{\n  \"clientId\": \"mpzz\",\n  \"displayName\": \"Synthetic Narrow Client Updated\",\n  \"expectedVersion\": 1\n}\nApprove\nReject",
+      "shot": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-492-approve-changes/ux-evidence/dcs-492/13-pending-narrow-fullscreen.png"
+    },
+    "storage": {
+      "local": [],
+      "session": [
+        [
+          "tsr-scroll-restoration-v1_3",
+          "{\"x2df5\":{},\"ufh4n\":{},\"zpbfp\":{\"html:nth-child(1) > body:nth-child(2) > div:nth-child(1) > div:nth-child(3) > aside:nth-child(3) > div:nth-child(6)\":{\"scrollX\":0,\"scrollY\":195}},\"ea064\":{\"html:nth-child(1) > body:nth-child(2) > div:nth-child(1) > div:nth-child(3) > aside:nth-child(3) > div:nth-child(6)\":{\"scrollX\":0,\"scrollY\":195}},\"w020r\":{\"html:nth-child(1) > body:nth-child(2) > div:nth-child(1) > div:nth-child(3) > aside:nth-child(3) > div:nth-child(6)\":{\"scrollX\":0,\"scrollY\":615}},\"n4lus\":{\"html:nth-child(1) > body:nth-child(2) > div:nth-child(1) > div:nth-child(3) > aside:nth-child(3) > div:nth-child(6)\":{\"scrollX\":0,\"scrollY\":373}},\"v1cx8\":{\"html:nth-child(1) > body:nth-child(2) > div:nth-child(1) > div:nth-child(3) > aside:nth-child(3) > div:nth-child(8)\":{\"scrollX\":0,\"scrollY\":415},\"html:nth-child(1) > body:nth-child(2) > div:nth-child(1) > div:nth-child(3) > aside:nth-child(3) > div:nth-child(6)\":{\"scrollX\":0,\"scrollY\":373}}}"
+        ]
+      ]
+    }
+  },
+  "revision": "c5ef1ffeaaf6baa5cfaf2c63ba2a19c2251ae4b7 merged with dcs-483-ai-assistant 08170aff",
+  "viewportDesktop": "1280x900",
+  "viewportNarrow": "390x844",
+  "browser": "chromium headless",
+  "synthetic": true
+}

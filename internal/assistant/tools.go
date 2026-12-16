@@ -58,7 +58,8 @@ func (s *Service) registeredTool(name string) (workspacetools.Tool, bool) {
 }
 
 // discoveredTools filters the registered catalog by the live role, membership,
-// workspace capability, and owner AI policy. Only read tools are exposed.
+// workspace capability, and owner AI policy. Only supported read tools and
+// supported write tools that require explicit approval are exposed.
 func (s *Service) discoveredTools(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID) ([]workspacetools.Tool, error) {
 	if !s.settings.ActivationGateOpen() {
 		return nil, ErrActivationBlocked
@@ -75,7 +76,7 @@ func (s *Service) discoveredTools(ctx context.Context, principal identity.Princi
 	}
 	discovered := make([]workspacetools.Tool, 0, len(s.tools))
 	for _, tool := range s.tools {
-		if !tool.ReadOnly() || tool.Execute == nil || tool.Name == "" || len(tool.Schema) == 0 {
+		if !supportedTool(tool) {
 			continue
 		}
 		if _, err := s.auth.PlanResourceAccess(ctx, principal, workspaceID, tool.Permission); err != nil {
@@ -107,8 +108,12 @@ func skillGuidance(skills []workspaceai.PlatformSkill) []string {
 	return guidance
 }
 
+func supportedTool(tool workspacetools.Tool) bool {
+	return (tool.ReadOnly() && tool.Execute != nil && tool.Name != "" && len(tool.Schema) > 0) || tool.Writable()
+}
+
 func (s *Service) toolAuthorizedTx(ctx context.Context, tx *sql.Tx, principal identity.Principal, workspaceID identity.WorkspaceID, tool workspacetools.Tool) error {
-	if !tool.ReadOnly() {
+	if !supportedTool(tool) {
 		return errToolDenied
 	}
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, workspaceID, tool.Permission); err != nil {
@@ -236,6 +241,21 @@ func (s *Service) recordToolEventAuditTx(ctx context.Context, tx *sql.Tx, worksp
 // after rechecking delegated authority and live tool permission. Invalid or
 // partial arguments and unavailable tools are recorded as failed and never
 // executed. The call ID makes duplicate starts idempotent.
+func writeProposalFailure(err error) (code, summary string) {
+	switch {
+	case errors.Is(err, identity.ErrForbidden):
+		return "denied", "You do not have access to propose this change."
+	case errors.Is(err, workspacetools.ErrNotFound):
+		return "not_found", "The target record was not found."
+	case errors.Is(err, workspacetools.ErrInvalidArguments), errors.Is(err, ErrInvalidInput):
+		return "invalid_tool_arguments", "Tool arguments were invalid; nothing was proposed."
+	case errors.Is(err, workspacetools.ErrPreconditionFailed):
+		return "precondition_failed", "The target record changed; propose the change again."
+	default:
+		return "failed", "The change could not be proposed."
+	}
+}
+
 func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, callID, toolName string, arguments json.RawMessage) (ToolCallResult, error) {
 	if !validToolIdentifier(callID, true) || !validToolIdentifier(toolName, false) {
 		return ToolCallResult{}, &InvalidError{Fields: map[string]string{"tool": "The tool call identity is invalid."}}
@@ -246,6 +266,23 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 		return ToolCallResult{}, err
 	}
 	now := s.now().UTC()
+	rawArgs := strings.TrimSpace(string(arguments))
+	if rawArgs == "" {
+		rawArgs = "{}"
+	}
+	tool, found := s.registeredTool(toolName)
+	var proposal workspacetools.Proposal
+	var proposeErr error
+	proposed := false
+	// Propose reads current records through the workspace-scoped service. It
+	// runs before opening the write transaction so SQLite and Postgres never
+	// share a connection with a nested read transaction.
+	if found && tool.Writable() && len(rawArgs) <= maxToolArgumentBytes && workspacetools.ValidateArguments(tool, json.RawMessage(rawArgs)) == nil {
+		proposeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+		proposal, proposeErr = tool.Propose(proposeCtx, verified.principal, req.WorkspaceID, json.RawMessage(rawArgs))
+		cancel()
+		proposed = true
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return ToolCallResult{}, err
@@ -264,10 +301,6 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 	} else if !errors.Is(err, ErrToolCallNotFound) {
 		return ToolCallResult{}, err
 	}
-	rawArgs := strings.TrimSpace(string(arguments))
-	if rawArgs == "" {
-		rawArgs = "{}"
-	}
 	fail := func(toolName, title, errorCode, summary, outcomeMethod string) (ToolCallResult, error) {
 		row := toolCallRow{CallID: callID, ToolName: toolName, Title: title}
 		id, err := s.insertToolCallTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, callID, toolName, title, "{}", ToolStatusFailed, summary, "", errorCode, now)
@@ -283,8 +316,7 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 		}
 		return ToolCallResult{CallID: callID, ToolName: toolName, Status: ToolStatusFailed, Summary: summary, ErrorCode: errorCode}, nil
 	}
-	tool, found := s.registeredTool(toolName)
-	if !found || !tool.ReadOnly() || tool.Execute == nil {
+	if !found || !supportedTool(tool) || tool.Execute == nil {
 		return fail(toolName, "Unavailable tool", "tool_not_allowed", "Tool is not available for this member.", verified.principal.AuthMethod)
 	}
 	if err := s.toolAuthorizedTx(ctx, tx, verified.principal, req.WorkspaceID, tool); err != nil {
@@ -295,6 +327,61 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 	}
 	if len(rawArgs) > maxToolArgumentBytes || workspacetools.ValidateArguments(tool, json.RawMessage(rawArgs)) != nil {
 		return fail(toolName, tool.Title, "invalid_tool_arguments", "Tool arguments were invalid; nothing ran.", verified.principal.AuthMethod)
+	}
+	if tool.Writable() {
+		if !proposed || proposeErr != nil {
+			code, summary := writeProposalFailure(proposeErr)
+			return fail(toolName, tool.Title, code, summary, verified.principal.AuthMethod)
+		}
+		canonical := rawArgs
+		if len(proposal.Arguments) > 0 {
+			if workspacetools.ValidateArguments(tool, proposal.Arguments) != nil {
+				return fail(toolName, tool.Title, "invalid_tool_arguments", "Tool arguments were invalid; nothing was proposed.", verified.principal.AuthMethod)
+			}
+			if value, ok := canonicalJSON(string(proposal.Arguments)); ok {
+				canonical = value
+			}
+		} else if value, ok := canonicalJSON(rawArgs); ok {
+			canonical = value
+		}
+		argsHash, err := canonicalArgsHash(json.RawMessage(canonical))
+		if err != nil {
+			return ToolCallResult{}, err
+		}
+		toolCallID, err := s.insertToolCallTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, callID, toolName, tool.Title, canonical, ToolStatusAwaitingApproval, "Waiting for your approval.", "", "", now)
+		if err != nil {
+			return ToolCallResult{}, err
+		}
+		row := toolCallRow{ID: toolCallID, CallID: callID, ToolName: toolName, Title: tool.Title}
+		if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, updated_at = ? WHERE id = ? AND workspace_id = ?`,
+			RunStatusAwaitingApproval, stamp(now), req.RunID, req.WorkspaceID); err != nil {
+			return ToolCallResult{}, err
+		}
+		if err := s.revokeDelegationsTx(ctx, tx, req.RunID, now); err != nil {
+			return ToolCallResult{}, err
+		}
+		approvalRow, err := s.insertApprovalTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, verified.delegation.UserID, toolCallID, callID, tool, canonical, argsHash, proposal, now)
+		if err != nil {
+			return ToolCallResult{}, err
+		}
+		if err := s.recordApprovalProposedTx(ctx, tx, approvalRow, verified.delegation.UserID, verified.principal.AuthMethod, now); err != nil {
+			return ToolCallResult{}, err
+		}
+		if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, "tool.awaiting_approval", toolEventPayload(row, ToolStatusAwaitingApproval, "Waiting for your approval.", ""), now); err != nil {
+			return ToolCallResult{}, err
+		}
+		if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, "run.status", map[string]any{
+			"status": RunStatusAwaitingApproval, "reason": "approval_required",
+		}, now); err != nil {
+			return ToolCallResult{}, err
+		}
+		if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET updated_at = ? WHERE id = ?`, stamp(now), req.ConversationID); err != nil {
+			return ToolCallResult{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return ToolCallResult{}, err
+		}
+		return ToolCallResult{CallID: callID, ToolName: toolName, Status: ToolStatusAwaitingApproval, Summary: "Waiting for your approval."}, nil
 	}
 	id, err := s.insertToolCallTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, callID, toolName, tool.Title, rawArgs, ToolStatusPending, "Waiting for tool result.", "", "", now)
 	if err != nil {
@@ -591,7 +678,7 @@ func (s *Service) ToolDetails(ctx context.Context, actor identity.Principal, wor
 		row.Detail = detailSQL.String
 	}
 	tool, found := s.registeredTool(row.ToolName)
-	if !found || !tool.ReadOnly() {
+	if !found || !supportedTool(tool) {
 		return ToolCallDetail{}, identity.ErrForbidden
 	}
 	if _, err := s.auth.PlanResourceAccess(ctx, principal, workspaceID, tool.Permission); err != nil {

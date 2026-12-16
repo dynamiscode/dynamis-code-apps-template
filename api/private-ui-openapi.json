@@ -17584,6 +17584,160 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals": {
+      "get": {
+        "operationId": "listAssistantApprovals",
+        "description": "Pending and decided approval cards for the caller's private conversation; no arguments are returned to anyone else",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approval cards bound to this private conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantApprovalList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals/{approvalId}/decision": {
+      "post": {
+        "operationId": "decideAssistantApproval",
+        "description": "Explicitly approves or rejects one exact proposal. Approval rechecks session, membership, permission, AI policy, mode and record preconditions at decision and dispatch; changed state replaces the proposal and duplicate decisions never execute twice",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "approvalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantApprovalDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated private conversation with the actual approval decision and outcome state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/assistant/preferences": {
       "get": {
         "operationId": "getAssistantPreferences",
@@ -29660,6 +29814,7 @@
             "type": "string",
             "enum": [
               "pending",
+              "awaiting_approval",
               "completed",
               "failed",
               "unknown"
@@ -29709,6 +29864,7 @@
             "type": "string",
             "enum": [
               "pending",
+              "awaiting_approval",
               "completed",
               "failed",
               "unknown"
@@ -29737,6 +29893,133 @@
           }
         }
       },
+      "AssistantApproval": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "operation",
+          "toolName",
+          "title",
+          "arguments",
+          "targetSummary",
+          "consequences",
+          "preconditionSummary",
+          "status",
+          "outcomeState",
+          "operationId",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "arguments": {
+            "type": "object"
+          },
+          "targetType": {
+            "type": "string"
+          },
+          "targetKey": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "targetSummary": {
+            "type": "string"
+          },
+          "consequences": {
+            "type": "string"
+          },
+          "preconditionSummary": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "canceled",
+              "superseded",
+              "completed",
+              "failed",
+              "unknown"
+            ]
+          },
+          "decision": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "outcomeState": {
+            "type": "string",
+            "enum": [
+              "known",
+              "unknown"
+            ]
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantApprovalList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "approvals"
+        ],
+        "properties": {
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantApproval"
+            }
+          }
+        }
+      },
+      "AssistantApprovalDecisionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ]
+          }
+        }
+      },
       "AssistantConversationView": {
         "type": "object",
         "additionalProperties": false,
@@ -29744,6 +30027,7 @@
           "conversation",
           "messages",
           "toolCalls",
+          "approvals",
           "lastEventId",
           "stopDoesNotUndo"
         ],
@@ -29761,6 +30045,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AssistantToolCall"
+            }
+          },
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantApproval"
             }
           },
           "run": {

@@ -43,6 +43,13 @@ type Service struct {
 	// oauthClientLimit bounds MCP OAuth client registrations (see mcp_oauth.go).
 	oauthClientLimit  int
 	presetConnections ManagedPresetConnections
+	membershipRevoked func(context.Context, *sql.Tx, WorkspaceID, UserID, time.Time) error
+}
+
+// SetMembershipRevokedHook registers an in-transaction callback for dependent
+// capabilities that must revoke pending user work when membership is removed.
+func (s *Service) SetMembershipRevokedHook(hook func(context.Context, *sql.Tx, WorkspaceID, UserID, time.Time) error) {
+	s.membershipRevoked = hook
 }
 
 func NewService(db *sql.DB, driver config.DatabaseDriver) (*Service, error) {
@@ -945,6 +952,11 @@ func (s *Service) removeWorkspaceMembershipTx(ctx context.Context, tx *sql.Tx, a
 	}
 	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID); err != nil {
 		return err
+	}
+	if s.membershipRevoked != nil {
+		if err := s.membershipRevoked(ctx, tx, actor.WorkspaceID, userID, now); err != nil {
+			return err
+		}
 	}
 	_, err = s.exec(ctx, tx, `DELETE FROM workspace_notification_preferences WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID)
 	return err

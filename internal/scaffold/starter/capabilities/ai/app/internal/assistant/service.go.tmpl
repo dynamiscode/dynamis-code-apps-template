@@ -37,6 +37,10 @@ var activeRunStatuses = map[string]bool{
 	RunStatusConnecting: true, RunStatusGenerating: true, RunStatusReconnecting: true,
 }
 
+var conversationActiveRunStatuses = map[string]bool{
+	RunStatusConnecting: true, RunStatusGenerating: true, RunStatusReconnecting: true, RunStatusAwaitingApproval: true,
+}
+
 // DispatchRequest contains only opaque identifiers plus the one-time delegation
 // secret delivered over the private service boundary. It must never be put in
 // Temporal workflow history.
@@ -94,6 +98,12 @@ func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service
 	s := &Service{db: db, driver: driver, auth: auth, settings: settings, now: time.Now}
 	for _, opt := range opts {
 		opt(s)
+	}
+	if settings != nil {
+		settings.SetDisableHook(s.cancelPendingForWorkspaceTx)
+	}
+	if auth != nil {
+		auth.SetMembershipRevokedHook(s.cancelPendingForUserTx)
 	}
 	return s
 }
@@ -681,6 +691,7 @@ func (s *Service) GetConversation(ctx context.Context, actor identity.Principal,
 	if _, err := s.auth.Authorize(ctx, actor.UserID, workspaceID, identity.WorkspaceRead); err != nil {
 		return ConversationView{}, err
 	}
+	s.cancelInaccessiblePending(ctx, workspaceID, conversationKey, actor.UserID)
 	return s.view(ctx, s.db, actor.UserID, workspaceID, conversationKey)
 }
 
@@ -916,6 +927,9 @@ func (s *Service) StopRun(ctx context.Context, actor identity.Principal, workspa
 		return ConversationView{}, err
 	}
 	if err := s.resolvePendingToolsTx(ctx, tx, workspaceID, conversationKey, runKey, "run_stopped", "The run stopped before this tool reported a result.", now); err != nil {
+		return ConversationView{}, err
+	}
+	if err := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationKey, runKey, "stopped_by_user", actor.UserID, actor.AuthMethod, now); err != nil {
 		return ConversationView{}, err
 	}
 	if err := s.insertEventTx(ctx, tx, workspaceID, conversationKey, runKey, "run.status", map[string]any{"status": RunStatusStopped, "reason": "stopped_by_user", "undo": false}, now); err != nil {
@@ -1221,6 +1235,11 @@ func (s *Service) view(ctx context.Context, queryer interface {
 		return ConversationView{}, err
 	}
 	view.ToolCalls = toolCalls
+	approvals, err := s.loadApprovals(ctx, queryer, workspaceID, conversationKey)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	view.Approvals = approvals
 	var run Run
 	var runKey int64
 	var finishedAt sql.NullString
@@ -1241,7 +1260,7 @@ func (s *Service) view(ctx context.Context, queryer interface {
 		}
 		view.Run = &run
 		view.Conversation.RunStatus = run.Status
-		if activeRunStatuses[run.Status] {
+		if conversationActiveRunStatuses[run.Status] {
 			view.Conversation.ActiveRunID = run.ID
 			view.Conversation.ActiveStatus = run.Status
 		}
@@ -1283,9 +1302,9 @@ func (s *Service) latestActiveRun(ctx context.Context, workspaceID identity.Work
 	err := s.queryRow(ctx, s.db, `
 		SELECT id, status FROM ai_runs
 		WHERE workspace_id = ? AND conversation_id = ? AND author_user_id = ?
-			AND status IN (?, ?, ?)
+			AND status IN (?, ?, ?, ?)
 		ORDER BY id DESC LIMIT 1
-	`, workspaceID, conversationKey, userID, RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting).Scan(&key, &status)
+	`, workspaceID, conversationKey, userID, RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting, RunStatusAwaitingApproval).Scan(&key, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", false, nil
 	}
@@ -1301,9 +1320,9 @@ func (s *Service) latestActiveRunTx(ctx context.Context, tx *sql.Tx, workspaceID
 	err := s.queryRow(ctx, tx, `
 		SELECT id, status FROM ai_runs
 		WHERE workspace_id = ? AND conversation_id = ? AND author_user_id = ?
-			AND status IN (?, ?, ?)
+			AND status IN (?, ?, ?, ?)
 		ORDER BY id DESC LIMIT 1
-	`, workspaceID, conversationKey, userID, RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting).Scan(&key, &status)
+	`, workspaceID, conversationKey, userID, RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting, RunStatusAwaitingApproval).Scan(&key, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", false, nil
 	}

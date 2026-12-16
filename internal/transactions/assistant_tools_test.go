@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -42,10 +43,30 @@ func TestAssistantToolsCallAuthorizedTransactionsUseCases(t *testing.T) {
 	tools := service.AssistantTools()
 	byName := map[string]workspacetools.Tool{}
 	for _, tool := range tools {
-		if !tool.ReadOnly() {
-			t.Fatalf("tool %s is not read-only", tool.Name)
+		if !tool.ReadOnly() && !tool.Writable() {
+			t.Fatalf("tool %s is neither a read tool nor a supported write tool", tool.Name)
 		}
 		byName[tool.Name] = tool
+	}
+	updateTool, ok := byName["transactions_update_v1"]
+	if !ok || !updateTool.Writable() {
+		t.Fatal("missing supported write tool transactions_update_v1")
+	}
+	entries, _, err := service.ListPage(ctx, actor, owner.WorkspaceID, ListFilter{Page: 1, Limit: 1})
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("seed entries = %+v, %v", entries, err)
+	}
+	updateArgs := `{"entryId":"` + entries[0].ID.String() + `","expectedRevision":` + strconv.FormatInt(entries[0].Revision, 10) + `,"field":"note","value":"Updated note"}`
+	proposal, err := updateTool.Propose(ctx, actor, owner.WorkspaceID, json.RawMessage(updateArgs))
+	if err != nil || proposal.PreconditionHash == "" || !strings.Contains(proposal.TargetSummary, "Payment") {
+		t.Fatalf("transaction update proposal = %+v, %v", proposal, err)
+	}
+	executed, err := updateTool.Execute(ctx, actor, owner.WorkspaceID, json.RawMessage(updateArgs))
+	if err != nil || !strings.Contains(executed.Summary, "Payment") {
+		t.Fatalf("transaction update execute = %+v, %v", executed, err)
+	}
+	if _, err := updateTool.Execute(ctx, actor, owner.WorkspaceID, json.RawMessage(updateArgs)); !errors.Is(err, workspacetools.ErrPreconditionFailed) {
+		t.Fatalf("stale transaction update err = %v", err)
 	}
 	list, err := byName["transactions_list_v1"].Execute(ctx, actor, owner.WorkspaceID, json.RawMessage(`{"limit":5}`))
 	if err != nil {

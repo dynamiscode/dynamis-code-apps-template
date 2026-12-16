@@ -285,8 +285,8 @@ func (s *Service) SetConversationSelection(ctx context.Context, actor identity.P
 	return s.view(ctx, s.db, actor.UserID, workspaceID, conversationKey)
 }
 
-func (s *Service) loadApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, approvalID int64) (Approval, identity.UserID, error) {
-	var approval Approval
+func (s *Service) loadApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, approvalID int64) (ActionApproval, identity.UserID, error) {
+	var approval ActionApproval
 	var userID int64
 	var conversationKey, runKey int64
 	var decidedAt sql.NullString
@@ -298,10 +298,10 @@ func (s *Service) loadApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID id
 		&approval.State, &approval.CancelReason, &approval.CreatedAt, &decidedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Approval{}, 0, ErrConversationNotFound
+		return ActionApproval{}, 0, ErrConversationNotFound
 	}
 	if err != nil {
-		return Approval{}, 0, err
+		return ActionApproval{}, 0, err
 	}
 	approval.ConversationID = ConversationIDString(conversationKey)
 	approval.RunID = RunIDString(runKey)
@@ -314,47 +314,47 @@ func (s *Service) loadApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID id
 
 // RecordPendingApproval stores a durable pending approval for the author's
 // active run after rechecking live membership, access, policy and model.
-func (s *Service) RecordPendingApproval(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, conversationKey, runKey int64, operation, argsHash string) (Approval, error) {
+func (s *Service) RecordPendingApproval(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, conversationKey, runKey int64, operation, argsHash string) (ActionApproval, error) {
 	principal, err := s.authorizeMember(ctx, actor, session, workspaceID)
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	operation = strings.TrimSpace(operation)
 	argsHash = strings.TrimSpace(argsHash)
 	if operation == "" || len(operation) > 128 || len(argsHash) > 128 {
-		return Approval{}, &InvalidError{Fields: map[string]string{"operation": "The approval operation is invalid."}}
+		return ActionApproval{}, &InvalidError{Fields: map[string]string{"operation": "The approval operation is invalid."}}
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, principal, workspaceID, identity.WorkspaceRead); err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	access, err := s.authAccessTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	if !access.Allowed {
-		return Approval{}, ErrAccessNotGranted
+		return ActionApproval{}, ErrAccessNotGranted
 	}
 	policy, err := s.settings.PolicyForTx(ctx, tx, workspaceID)
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	if err := policyRuntimeError(policy); err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	run, err := s.loadRunTx(ctx, tx, workspaceID, conversationKey, runKey)
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	if run.AuthorUserID != actor.UserID || !activeRunStatuses[run.Status] {
-		return Approval{}, ErrRunNotActive
+		return ActionApproval{}, ErrRunNotActive
 	}
 	if !policy.Allows(run.ProviderModel, run.ProviderReasoning) {
-		return Approval{}, ErrModelUnavailable
+		return ActionApproval{}, ErrModelUnavailable
 	}
 	now := s.now().UTC()
 	var id int64
@@ -363,71 +363,71 @@ func (s *Service) RecordPendingApproval(ctx context.Context, actor identity.Prin
 			workspace_id, conversation_id, run_id, user_id, operation, args_hash, state, created_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
 	`, workspaceID, conversationKey, runKey, actor.UserID, operation, argsHash, ApprovalStatePending, stamp(now)).Scan(&id); err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
-	return Approval{ID: id, ConversationID: ConversationIDString(conversationKey), RunID: RunIDString(runKey), Operation: operation, State: ApprovalStatePending, CreatedAt: stamp(now)}, nil
+	return ActionApproval{ID: id, ConversationID: ConversationIDString(conversationKey), RunID: RunIDString(runKey), Operation: operation, State: ApprovalStatePending, CreatedAt: stamp(now)}, nil
 }
 
 // DecideApproval approves or rejects an exact pending approval. A canceled or
 // decided approval cannot be revived, and current authority is rechecked.
-func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, approvalID int64, approve bool, audit identity.AuditContext) (Approval, error) {
+func (s *Service) DecideActionApproval(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, approvalID int64, approve bool, audit identity.AuditContext) (ActionApproval, error) {
 	principal, err := s.authorizeMember(ctx, actor, session, workspaceID)
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	now := s.now().UTC()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, principal, workspaceID, identity.WorkspaceRead); err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	approval, ownerID, err := s.loadApprovalTx(ctx, tx, workspaceID, approvalID)
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	if ownerID != actor.UserID {
-		return Approval{}, ErrConversationNotFound
+		return ActionApproval{}, ErrConversationNotFound
 	}
 	if approval.State != ApprovalStatePending {
-		return Approval{}, ErrApprovalNotPending
+		return ActionApproval{}, ErrApprovalNotPending
 	}
 	access, err := s.authAccessTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	if !access.Allowed {
-		return Approval{}, ErrAccessNotGranted
+		return ActionApproval{}, ErrAccessNotGranted
 	}
 	policy, err := s.settings.PolicyForTx(ctx, tx, workspaceID)
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	if err := policyRuntimeError(policy); err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	runKey, err := ParseRunID(approval.RunID)
 	if err != nil {
-		return Approval{}, ErrRunNotFound
+		return ActionApproval{}, ErrRunNotFound
 	}
 	conversationKey, err := ParseConversationID(approval.ConversationID)
 	if err != nil {
-		return Approval{}, ErrConversationNotFound
+		return ActionApproval{}, ErrConversationNotFound
 	}
 	run, err := s.loadRunTx(ctx, tx, workspaceID, conversationKey, runKey)
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	if run.AuthorUserID != actor.UserID || !activeRunStatuses[run.Status] {
-		return Approval{}, ErrRunNotActive
+		return ActionApproval{}, ErrRunNotActive
 	}
 	if !policy.Allows(run.ProviderModel, run.ProviderReasoning) {
-		return Approval{}, ErrModelUnavailable
+		return ActionApproval{}, ErrModelUnavailable
 	}
 	state := ApprovalStateRejected
 	if approve {
@@ -438,10 +438,10 @@ func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, 
 		WHERE id = ? AND workspace_id = ? AND state = ?
 	`, state, stamp(now), approvalID, workspaceID, ApprovalStatePending)
 	if err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {
-		return Approval{}, ErrApprovalNotPending
+		return ActionApproval{}, ErrApprovalNotPending
 	}
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 		EventType: "assistant.approval.decided", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
@@ -451,13 +451,13 @@ func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, 
 		Metadata:      auditMetadata(map[string]any{"approvalId": approvalID, "conversationId": conversationKey, "runId": runKey, "operation": approval.Operation, "decision": state}),
 		CreatedAt:     now,
 	}); err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return Approval{}, err
+		return ActionApproval{}, err
 	}
 	decided := stamp(now)
-	return Approval{ID: approval.ID, ConversationID: approval.ConversationID, RunID: approval.RunID, Operation: approval.Operation, State: state, CreatedAt: approval.CreatedAt, DecidedAt: &decided}, nil
+	return ActionApproval{ID: approval.ID, ConversationID: approval.ConversationID, RunID: approval.RunID, Operation: approval.Operation, State: state, CreatedAt: approval.CreatedAt, DecidedAt: &decided}, nil
 }
 
 // ReconcilePolicyTx runs inside the owner policy transaction: active runs of
@@ -472,8 +472,8 @@ func (s *Service) ReconcilePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID
 	rows, err := tx.QueryContext(ctx, s.bind(`
 		SELECT id, conversation_id, author_user_id, provider_model, provider_reasoning, assistant_message_id
 		FROM ai_runs
-		WHERE workspace_id = ? AND status IN (?, ?, ?)
-	`), workspaceID, RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting)
+		WHERE workspace_id = ? AND status IN (?, ?, ?, ?)
+	`), workspaceID, RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting, RunStatusAwaitingApproval)
 	if err != nil {
 		return nil, err
 	}
@@ -606,7 +606,88 @@ func (s *Service) ReconcilePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID
 			return nil, err
 		}
 	}
+	if err := s.reconcileRichApprovalsTx(ctx, tx, workspaceID, policy, workspaceReady, stoppedReasons, now); err != nil {
+		return nil, err
+	}
 	return cancelIDs, nil
+}
+
+func (s *Service) reconcileRichApprovalsTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, policy workspaceai.Policy, workspaceReady bool, stoppedReasons map[int64]string, now time.Time) error {
+	rows, err := tx.QueryContext(ctx, s.bind(`
+		SELECT id, workspace_id, conversation_id, run_id, author_user_id, tool_call_id, call_id,
+			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
+			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
+			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
+			error_code, created_at, updated_at, finished_at
+		FROM ai_approvals WHERE workspace_id = ? AND status = ?
+	`), workspaceID, ApprovalStatusPending)
+	if err != nil {
+		return err
+	}
+	pending := make([]approvalRow, 0)
+	for rows.Next() {
+		var row approvalRow
+		if err := rows.Scan(
+			&row.ID, &row.WorkspaceID, &row.ConversationID, &row.RunID, &row.AuthorUserID, &row.ToolCallID, &row.CallID,
+			&row.Operation, &row.ToolName, &row.Title, &row.Arguments, &row.ArgsHash, &row.TargetType, &row.TargetKey, &row.TargetSummary,
+			&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
+			&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
+			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt,
+		); err != nil {
+			rows.Close()
+			return err
+		}
+		pending = append(pending, row)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, row := range pending {
+		reason := stoppedReasons[row.RunID]
+		if reason == "" && !workspaceReady {
+			reason = PolicyReasonAIDisabled
+		}
+		if reason == "" {
+			role, err := s.currentMemberRoleTx(ctx, tx, workspaceID, row.AuthorUserID)
+			if err != nil {
+				return err
+			}
+			if role == "" {
+				reason = PolicyReasonAccessRevoked
+			} else {
+				access, err := s.authAccessTx(ctx, tx, workspaceID, row.AuthorUserID, role)
+				if err != nil {
+					return err
+				}
+				if !access.Allowed {
+					reason = PolicyReasonAccessRevoked
+				}
+			}
+		}
+		if reason == "" {
+			var runStatus, model, reasoning string
+			err := s.queryRow(ctx, tx, `SELECT status, provider_model, provider_reasoning FROM ai_runs WHERE id = ? AND workspace_id = ?`, row.RunID, workspaceID).Scan(&runStatus, &model, &reasoning)
+			if errors.Is(err, sql.ErrNoRows) {
+				reason = "run_not_active"
+			} else if err != nil {
+				return err
+			} else if runStatus != RunStatusAwaitingApproval {
+				reason = "run_not_active"
+			} else if !policy.Allows(model, reasoning) {
+				reason = PolicyReasonModelChanged
+			}
+		}
+		if reason == "" {
+			continue
+		}
+		if err := s.cancelApprovalRowTx(ctx, tx, row, ApprovalStatusPending, reason, 0, "system", now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) currentMemberRoleTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID) (identity.Role, error) {
@@ -629,9 +710,9 @@ func (s *Service) currentMemberRoleTx(ctx context.Context, tx *sql.Tx, workspace
 func (s *Service) stopRunForPolicyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationKey, runKey int64, authorID identity.UserID, assistantMessageID int64, reason string, now time.Time) error {
 	result, err := s.exec(ctx, tx, `
 		UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ?
-		WHERE id = ? AND workspace_id = ? AND conversation_id = ? AND status IN (?, ?, ?)
+		WHERE id = ? AND workspace_id = ? AND conversation_id = ? AND status IN (?, ?, ?, ?)
 	`, RunStatusStopped, reason, stamp(now), stamp(now), runKey, workspaceID, conversationKey,
-		RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting)
+		RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting, RunStatusAwaitingApproval)
 	if err != nil {
 		return err
 	}

@@ -231,7 +231,7 @@ func TestRevocationCancelsActiveRunAndPendingApprovalWithoutResurrection(t *test
 		t.Fatalf("pending approval = %+v, %v", approval, err)
 	}
 	// Another workspace member (including the owner) cannot decide this approval.
-	if _, err := f.service.DecideApproval(ctx, f.owner, f.session, f.boot.WorkspaceID, approval.ID, true, identity.AuditContext{}); !errors.Is(err, ErrConversationNotFound) {
+	if _, err := f.service.DecideActionApproval(ctx, f.owner, f.session, f.boot.WorkspaceID, approval.ID, true, identity.AuditContext{}); !errors.Is(err, ErrConversationNotFound) {
 		t.Fatalf("owner decide other approval error = %v", err)
 	}
 
@@ -301,7 +301,7 @@ func TestRevocationCancelsActiveRunAndPendingApprovalWithoutResurrection(t *test
 	if _, err := f.settings.Save(ctx, f.owner, f.boot.WorkspaceID, restore, identity.AuditContext{}); err != nil {
 		t.Fatalf("restore access: %v", err)
 	}
-	if _, err := f.service.DecideApproval(ctx, member, memberSession, f.boot.WorkspaceID, approval.ID, true, identity.AuditContext{}); !errors.Is(err, ErrApprovalNotPending) {
+	if _, err := f.service.DecideActionApproval(ctx, member, memberSession, f.boot.WorkspaceID, approval.ID, true, identity.AuditContext{}); !errors.Is(err, ErrApprovalNotPending) {
 		t.Fatalf("approve canceled approval error = %v", err)
 	}
 	freshSession, err := f.auth.CreateSession(ctx, member.UserID, "local", "", time.Hour, identity.AuditContext{})
@@ -378,7 +378,7 @@ func TestModelAndWorkspaceChangesWhileRunPendingAreConservative(t *testing.T) {
 			)
 			input.Model = "gpt-a"
 		})
-		if _, err := f.service.DecideApproval(ctx, member, memberSession, f.boot.WorkspaceID, approval.ID, true, identity.AuditContext{}); !errors.Is(err, ErrApprovalNotPending) {
+		if _, err := f.service.DecideActionApproval(ctx, member, memberSession, f.boot.WorkspaceID, approval.ID, true, identity.AuditContext{}); !errors.Is(err, ErrApprovalNotPending) {
 			t.Fatalf("approve after model restore error = %v", err)
 		}
 		if err := f.db.QueryRow(`SELECT status, error_code FROM ai_runs WHERE id = ?`, runKey).Scan(&status, &runError); err != nil || status != RunStatusStopped || runError != PolicyReasonModelChanged {
@@ -419,7 +419,7 @@ func TestModelAndWorkspaceChangesWhileRunPendingAreConservative(t *testing.T) {
 		if _, err := f.settings.Enable(ctx, f.owner, f.boot.WorkspaceID, current.Revision, identity.AuditContext{}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.service.DecideApproval(ctx, f.owner, f.session, f.boot.WorkspaceID, approval.ID, true, identity.AuditContext{}); !errors.Is(err, ErrApprovalNotPending) {
+		if _, err := f.service.DecideActionApproval(ctx, f.owner, f.session, f.boot.WorkspaceID, approval.ID, true, identity.AuditContext{}); !errors.Is(err, ErrApprovalNotPending) {
 			t.Fatalf("approve after re-enable error = %v", err)
 		}
 	})

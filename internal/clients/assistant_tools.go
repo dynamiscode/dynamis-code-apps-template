@@ -2,6 +2,8 @@ package clients
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -79,7 +81,128 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 			}, "clientId"),
 			Execute: s.assistantListTimeline,
 		},
+		{
+			Name: "clients_update_v1", Title: "Update client",
+			Description: "Propose an update to specific fields of one authorized client. The change does not run until a member approves this exact proposal.",
+			Permission:  clientUpdate, Risk: workspacetools.RiskWrite,
+			Schema: workspacetools.ObjectSchema(map[string]any{
+				"clientId":        map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+				"expectedVersion": map[string]any{"type": "integer", "minimum": 1},
+				"displayName":     map[string]any{"type": "string", "maxLength": maxDisplayNameRunes},
+				"email":           map[string]any{"type": "string", "maxLength": maxEmailBytes},
+				"phone":           map[string]any{"type": "string", "maxLength": maxPhoneRunes},
+				"notes":           map[string]any{"type": "string", "maxLength": maxNotesRunes},
+			}, "clientId", "expectedVersion"),
+			Propose: s.assistantProposeUpdateClient,
+			Execute: s.assistantUpdateClient,
+		},
 	}
+}
+
+type assistantClientUpdateArgs struct {
+	ClientID        string  `json:"clientId"`
+	ExpectedVersion int64   `json:"expectedVersion"`
+	DisplayName     *string `json:"displayName"`
+	Email           *string `json:"email"`
+	Phone           *string `json:"phone"`
+	Notes           *string `json:"notes"`
+}
+
+func decodeClientUpdateArgs(raw json.RawMessage) (assistantClientUpdateArgs, error) {
+	var args assistantClientUpdateArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return assistantClientUpdateArgs{}, workspacetools.ErrInvalidArguments
+	}
+	if args.ExpectedVersion < 1 || (args.DisplayName == nil && args.Email == nil && args.Phone == nil && args.Notes == nil) {
+		return assistantClientUpdateArgs{}, workspacetools.ErrInvalidArguments
+	}
+	return args, nil
+}
+
+func clientPrecondition(client Client) (string, string) {
+	hash := sha256.Sum256([]byte(fmt.Sprintf("%d|%d", client.Version, client.UpdatedAt.UTC().UnixNano())))
+	return hex.EncodeToString(hash[:]), fmt.Sprintf("Client version %d, last updated %s.", client.Version, client.UpdatedAt.UTC().Format(time.RFC3339))
+}
+
+func (s *Service) assistantProposeUpdateClient(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Proposal, error) {
+	args, err := decodeClientUpdateArgs(raw)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	clientID := ParseClientIDOrZero(args.ClientID)
+	client, err := s.Get(ctx, actor, workspaceID, clientID)
+	if err != nil {
+		return workspacetools.Proposal{}, assistantToolError(err)
+	}
+	hash, summary := clientPrecondition(client)
+	fields := make([]string, 0, 4)
+	if args.DisplayName != nil {
+		fields = append(fields, "displayName")
+	}
+	if args.Email != nil {
+		fields = append(fields, "email")
+	}
+	if args.Phone != nil {
+		fields = append(fields, "phone")
+	}
+	if args.Notes != nil {
+		fields = append(fields, "notes")
+	}
+	name := strings.TrimSpace(client.DisplayName)
+	if runes := []rune(name); len(runes) > 80 {
+		name = string(runes[:80])
+	}
+	if name == "" {
+		name = client.ID.String()
+	}
+	canonical := map[string]any{"clientId": client.ID.String(), "expectedVersion": client.Version}
+	if args.DisplayName != nil {
+		canonical["displayName"] = *args.DisplayName
+	}
+	if args.Email != nil {
+		canonical["email"] = *args.Email
+	}
+	if args.Phone != nil {
+		canonical["phone"] = *args.Phone
+	}
+	if args.Notes != nil {
+		canonical["notes"] = *args.Notes
+	}
+	encoded, err := json.Marshal(canonical)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	return workspacetools.Proposal{
+		TargetType: "client", TargetKey: int64(client.ID),
+		TargetSummary:       fmt.Sprintf("Client %s (%s)", name, client.ID),
+		Consequences:        fmt.Sprintf("Updates %s on client %s. No other client fields change. The client must still be at version %d.", strings.Join(fields, ", "), name, client.Version),
+		PreconditionHash:    hash,
+		PreconditionSummary: summary,
+		Arguments:           encoded,
+	}, nil
+}
+
+func (s *Service) assistantUpdateClient(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
+	args, err := decodeClientUpdateArgs(raw)
+	if err != nil {
+		return workspacetools.Result{}, err
+	}
+	clientID := ParseClientIDOrZero(args.ClientID)
+	updated, err := s.Update(ctx, actor, workspaceID, clientID, args.ExpectedVersion, UpdateInput{
+		DisplayName: args.DisplayName, Email: args.Email, Phone: args.Phone, Notes: args.Notes,
+	}, identity.AuditContext{})
+	if err != nil {
+		return workspacetools.Result{}, assistantToolError(err)
+	}
+	name := strings.TrimSpace(updated.DisplayName)
+	if name == "" {
+		name = updated.ID.String()
+	}
+	return workspacetools.Result{
+		Output:     map[string]any{"clientId": updated.ID, "version": updated.Version},
+		Summary:    "Updated client " + name + ".",
+		TargetType: "client", TargetKey: int64(updated.ID),
+	}, nil
 }
 
 type assistantClientsArgs struct {
@@ -265,6 +388,8 @@ func assistantToolError(err error) error {
 		return identity.ErrForbidden
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrFieldNotFound), errors.Is(err, ErrOptionNotFound), errors.Is(err, ErrInvalidClientID):
 		return fmt.Errorf("%w: %v", workspacetools.ErrNotFound, err)
+	case errors.Is(err, ErrPreconditionFailed):
+		return fmt.Errorf("%w: %v", workspacetools.ErrPreconditionFailed, err)
 	case errors.Is(err, ErrInvalidInput):
 		return fmt.Errorf("%w: %v", workspacetools.ErrInvalidArguments, err)
 	default:

@@ -236,6 +236,7 @@ type Service struct {
 	secrets            secretbox.Keyring
 	activationVerified bool
 	now                func() time.Time
+	onDisable          func(context.Context, *sql.Tx, identity.WorkspaceID, time.Time) error
 	effects            PolicyEffects
 }
 
@@ -249,6 +250,12 @@ func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service
 func (s *Service) SetPolicyEffects(effects PolicyEffects) { s.effects = effects }
 
 func (s *Service) ActivationGateOpen() bool { return s.activationVerified }
+
+// SetDisableHook registers the in-transaction callback that cancels dependent
+// pending work when an owner disables AI. It must be set at composition time.
+func (s *Service) SetDisableHook(hook func(context.Context, *sql.Tx, identity.WorkspaceID, time.Time) error) {
+	s.onDisable = hook
+}
 
 // RuntimeStatus reports non-secret runtime availability for a workspace. It is
 // called only after the assistant service has authorized the member.
@@ -761,6 +768,11 @@ func (s *Service) Disable(ctx context.Context, actor identity.Principal, workspa
 		return Settings{}, ErrSettingsStale
 	}
 	state.row.enabled, state.row.revision, state.row.updatedAt = false, nextRevision, now
+	if s.onDisable != nil {
+		if err := s.onDisable(ctx, tx, workspaceID, now); err != nil {
+			return Settings{}, err
+		}
+	}
 	var cancelRuns []int64
 	if s.effects != nil {
 		cancelRuns, err = s.effects.ReconcilePolicyTx(ctx, tx, workspaceID, now)

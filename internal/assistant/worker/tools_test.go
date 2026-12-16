@@ -232,6 +232,43 @@ func TestWorkflowToolUnknownOutcomeAndProviderFailureAreHonest(t *testing.T) {
 	})
 }
 
+func TestWorkflowWriteToolAwaitingApprovalPausesWithoutFurtherProviderCall(t *testing.T) {
+	writeTools := append(toolTestTools(), provider.ToolDef{
+		Name: "clients_update_v1", Description: "Update client",
+		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"clientId":{"type":"string"},"expectedVersion":{"type":"integer","minimum":1},"displayName":{"type":"string"}},"required":["clientId","expectedVersion","displayName"]}`),
+	})
+	backend := &toolTestBackend{
+		context: ConversationContext{
+			Model: "gpt-approved", Mode: "require_approval", Tools: writeTools,
+			Messages: []provider.Message{{Role: "user", Content: "Update Acme"}},
+		},
+		config: ProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "key", MaxOutputTokens: 128},
+		beginState: ToolCallState{
+			CallID: "call-1", ToolName: "clients_update_v1", Status: "awaiting_approval",
+			Summary: "Waiting for your approval.",
+		},
+	}
+	fake := provider.NewFake(
+		provider.ScriptedResponse{ToolCalls: []provider.ToolCall{{CallID: "call-1", Name: "clients_update_v1", Arguments: `{"clientId":"acme","expectedVersion":1,"displayName":"Acme Ltd"}`}}},
+		provider.ScriptedResponse{Deltas: []string{"should not run while approval is pending"}},
+	)
+	store := NewDelegationStore()
+	store.Set(13, "delegation")
+	result, err := runWorkflowTest(t, &Activities{Backend: backend, Provider: fake, Delegations: store}, RunWorkflowInput{WorkspaceID: 1, ConversationID: 2, RunID: 13, StartIntentID: "i"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "awaiting_approval" || result.ErrorCode != "approval_pending" {
+		t.Fatalf("result = %+v", result)
+	}
+	if len(backend.executeCalls) != 0 || backend.completed || len(fake.Requests()) != 1 {
+		t.Fatalf("pause executed=%v completed=%v provider requests=%d", backend.executeCalls, backend.completed, len(fake.Requests()))
+	}
+	if _, ok := store.Get(13); ok {
+		t.Fatal("paused worker kept the revoked delegation secret")
+	}
+}
+
 func TestWorkflowToolBackendFailureBecomesUnknownToolOutcome(t *testing.T) {
 	backend := &toolTestBackend{
 		context:    ConversationContext{Model: "gpt-approved", Mode: "require_approval", Tools: toolTestTools(), Messages: []provider.Message{{Role: "user", Content: "Run"}}},
