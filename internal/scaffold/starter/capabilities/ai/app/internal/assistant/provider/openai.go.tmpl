@@ -48,6 +48,9 @@ func (o *OpenAI) Stream(ctx context.Context, request Request, emit func(Event) e
 		"input":             responsesInput(request.Messages),
 		"tool_choice":       "auto",
 	}
+	if request.ReasoningLevel != "" {
+		body["reasoning"] = map[string]any{"effort": request.ReasoningLevel}
+	}
 	if len(request.Tools) > 0 {
 		tools := make([]map[string]any, 0, len(request.Tools))
 		for _, tool := range request.Tools {
@@ -113,8 +116,9 @@ func responsesInput(messages []Message) []map[string]any {
 		}
 		if message.Role == "assistant" && len(message.ToolCalls) > 0 {
 			if message.Content != "" {
+				content := map[string]any{"type": "output_text", "text": message.Content}
 				input = append(input, map[string]any{
-					"role": "assistant", "content": []map[string]any{map[string]any{"type": "output_text", "text": message.Content}},
+					"role": "assistant", "content": []map[string]any{content},
 				})
 			}
 			for _, call := range message.ToolCalls {

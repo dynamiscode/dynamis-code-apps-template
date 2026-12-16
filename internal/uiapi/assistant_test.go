@@ -14,6 +14,7 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/assistant"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/workspaceai"
 )
 
 type fakeAssistant struct {
@@ -34,6 +35,10 @@ type fakeAssistant struct {
 	failCode         string
 	failAmbiguous    bool
 	opResult         assistant.OperationResult
+	preferences      assistant.Preferences
+	preferencesInput assistant.PreferencesInput
+	selectionInput   assistant.ConversationSelectionInput
+	selectionCalled  bool
 	toolDetail       assistant.ToolCallDetail
 	toolBeginResult  assistant.ToolCallResult
 	toolExecResult   assistant.ToolCallResult
@@ -76,6 +81,18 @@ func (f *fakeAssistant) EventsAfter(_ context.Context, _ identity.Principal, _ i
 		}
 	}
 	return result, f.err
+}
+func (f *fakeAssistant) GetPreferences(_ context.Context, _ identity.Principal, _ identity.WorkspaceID) (assistant.Preferences, error) {
+	return f.preferences, f.err
+}
+func (f *fakeAssistant) SavePreferences(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, input assistant.PreferencesInput, _ identity.AuditContext) (assistant.Preferences, error) {
+	f.preferencesInput = input
+	return f.preferences, f.err
+}
+func (f *fakeAssistant) SetConversationSelection(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, _ int64, input assistant.ConversationSelectionInput, _ identity.AuditContext) (assistant.ConversationView, error) {
+	f.selectionCalled = true
+	f.selectionInput = input
+	return f.view, f.err
 }
 func (f *fakeAssistant) VerifyDelegation(_ context.Context, req assistant.DelegationRequest) (assistant.Delegation, error) {
 	f.verifyReq = req
@@ -314,6 +331,49 @@ func TestAssistantRoutesAbsentWithoutComposition(t *testing.T) {
 		t.Fatalf("absent assistant route = %d", response.Code)
 	}
 	_ = url.Values{}
+}
+
+func TestAssistantPreferencesAndConversationModelRequireCSRFAndForwardSelection(t *testing.T) {
+	f := newAssistantHTTPFixture(t, true)
+	f.fake.preferences = assistant.Preferences{
+		WorkspaceID: int64(f.workspaceID), AccessGranted: true, AccessSource: "role", CanUse: true,
+		Models:       []workspaceai.ModelOption{{Model: "gpt-a", ReasoningLevels: []string{"high"}}},
+		DefaultModel: "gpt-a", DefaultReasoningLevel: "high", SelectionState: assistant.PreferenceStateUnset,
+	}
+	base := fmt.Sprintf("/workspaces/%d/assistant", f.workspaceID)
+	if resp := f.request(http.MethodGet, base+"/preferences", "service-secret", f.secret, "", "", ""); resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"accessGranted":true`) {
+		t.Fatalf("preferences read = %d: %s", resp.Code, resp.Body.String())
+	}
+	body := `{"model":"gpt-a","reasoningLevel":"high"}`
+	if resp := f.request(http.MethodPatch, base+"/preferences", "service-secret", f.secret, "", "", body); resp.Code != http.StatusForbidden {
+		t.Fatalf("preferences save without CSRF = %d, want 403", resp.Code)
+	}
+	if f.fake.preferencesInput.Model != "" {
+		t.Fatal("preferences save without CSRF reached the service")
+	}
+	if resp := f.request(http.MethodPatch, base+"/preferences", "service-secret", f.secret, f.csrf, "", body); resp.Code != http.StatusOK {
+		t.Fatalf("preferences save = %d: %s", resp.Code, resp.Body.String())
+	}
+	if f.fake.preferencesInput.Model != "gpt-a" || f.fake.preferencesInput.ReasoningLevel != "high" {
+		t.Fatalf("preferences input = %+v", f.fake.preferencesInput)
+	}
+	modelBody := `{"model":"gpt-a","reasoningLevel":"high"}`
+	if resp := f.request(http.MethodPost, base+"/conversations/"+f.convID+"/model", "service-secret", f.secret, f.csrf, "", modelBody); resp.Code != http.StatusOK || !f.fake.selectionCalled {
+		t.Fatalf("conversation model override = %d: %s", resp.Code, resp.Body.String())
+	}
+	if f.fake.selectionInput.Model != "gpt-a" || f.fake.selectionInput.ReasoningLevel != "high" {
+		t.Fatalf("selection input = %+v", f.fake.selectionInput)
+	}
+	f.fake.err = assistant.ErrModelUnavailable
+	if resp := f.request(http.MethodPost, base+"/conversations/"+f.convID+"/model", "service-secret", f.secret, f.csrf, "", modelBody); resp.Code != http.StatusConflict || !strings.Contains(resp.Body.String(), "assistant-model-unavailable") {
+		t.Fatalf("unavailable model error = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.err = nil
+	noAI := newAssistantHTTPFixture(t, false)
+	if resp := noAI.request(http.MethodGet, base+"/preferences", "service-secret", noAI.secret, "", "", ""); resp.Code != http.StatusNotFound {
+		t.Fatalf("preferences route without assistant = %d, want 404", resp.Code)
+
+	}
 }
 
 func TestAssistantToolDetailAndWorkerToolEndpoints(t *testing.T) {

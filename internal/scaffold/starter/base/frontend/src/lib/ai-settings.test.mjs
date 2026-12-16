@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { formatCentsAsUSD, parseUSDToCents, reconcileAIPreference, reconcileAISave } from './ai-settings.ts'
+import { effectiveMemberAccess, formatCentsAsUSD, parseUSDToCents, reconcileAIPreference, reconcileAISave, revokedMembers } from './ai-settings.ts'
 
 function snapshot(overrides = {}) {
   return {
@@ -44,4 +44,23 @@ test('USD budget conversion is exact and rejects malformed input', () => {
   assert.equal(formatCentsAsUSD(5000), '50')
   assert.equal(formatCentsAsUSD(1025), '10.25')
   assert.equal(formatCentsAsUSD(0), '')
+})
+
+
+test('effective access preview separates role and individual grants and lists revocations', () => {
+  const roleGrants = [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }]
+  const memberGrants = new Set([7])
+  assert.deepEqual(effectiveMemberAccess({ role: 'owner', userId: 1 }, roleGrants, memberGrants), { effective: true, source: 'owner' })
+  assert.deepEqual(effectiveMemberAccess({ role: 'member', userId: 7 }, roleGrants, memberGrants), { effective: true, source: 'role_and_member' })
+  assert.deepEqual(effectiveMemberAccess({ role: 'member', userId: 8 }, roleGrants, memberGrants), { effective: true, source: 'role' })
+  assert.deepEqual(effectiveMemberAccess({ role: 'admin', userId: 7 }, roleGrants, memberGrants), { effective: true, source: 'member' })
+  assert.deepEqual(effectiveMemberAccess({ role: 'viewer', userId: 9 }, roleGrants, memberGrants), { effective: false, source: 'none' })
+  const members = [
+    { userId: 1, email: 'owner@example.com', displayName: 'Owner', role: 'owner', explicitGrant: false, effective: true, source: 'owner' },
+    { userId: 7, email: 'm@example.com', displayName: 'M', role: 'member', explicitGrant: true, effective: true, source: 'role_and_member' },
+    { userId: 8, email: 'n@example.com', displayName: 'N', role: 'member', explicitGrant: false, effective: true, source: 'role' },
+    { userId: 9, email: 'v@example.com', displayName: 'V', role: 'viewer', explicitGrant: false, effective: false, source: 'none' },
+  ]
+  const revoked = revokedMembers(members, [{ role: 'admin', granted: false }, { role: 'member', granted: false }, { role: 'viewer', granted: false }], new Set())
+  assert.deepEqual(revoked.map((m) => m.userId), [7, 8])
 })

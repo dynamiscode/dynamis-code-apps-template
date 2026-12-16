@@ -32,5 +32,6 @@ func Compose(shared *base.Services, cfg config.AIConfig) (*Services, error) {
 		shared.DB, shared.Config.Database.Driver, shared.Identity, settings,
 		assistant.WithDispatcher(dispatcher),
 	)
+	settings.SetPolicyEffects(assistantService)
 	return &Services{Settings: settings, Assistant: assistantService}, nil
 }

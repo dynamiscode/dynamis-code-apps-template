@@ -86,7 +86,8 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 	}
 	messages = append(messages, conversation.Messages...)
 	request := provider.Request{
-		Model: config.Model, Messages: messages, Tools: conversation.Tools, Credential: config.APIKey,
+		Model: config.Model, ReasoningLevel: config.ReasoningLevel,
+		Messages: messages, Tools: conversation.Tools, Credential: config.APIKey,
 		MaxOutputTokens: config.MaxOutputTokens,
 	}
 	var accumulated strings.Builder

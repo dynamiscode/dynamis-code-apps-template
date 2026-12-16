@@ -1,35 +1,32 @@
-import { cardClass } from '../../../../components/ui/card'
-import { alertVariants } from '../../../../components/ui/alert'
-import { Input as ShadcnInput } from '../../../../components/ui/input'
-import { PasswordInput } from '../../../../components/ui/password-input'
-import { buttonVariants } from '../../../../components/ui/button'
+import { Alert } from '../../../../components/ui/alert'
+import { Button } from '../../../../components/ui/button'
+import { Checkbox } from '../../../../components/ui/checkbox'
 import { Dialog } from '../../../../components/ui/dialog'
-import { createFileRoute } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { FIELD_CLASS, NativeSelectField, PasswordField, busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
+import { useErrorNotice } from '../../../../lib/use-error-notice'
+import { AI_REASONING_LEVELS, effectiveMemberAccess, formatCentsAsUSD, parseUSDToCents, reconcileAIPreference, reconcileAISave, revokedMembers, type AIReconcileResult, type AIModelChoice, type AIReasoningLevel, type AIRoleGrant, type AISaveDraft } from '../../../../lib/ai-settings'
 import {
   disableWorkspaceAISettings,
   enableWorkspaceAISettings,
-  loadWorkspaceAISettings,
-  loadWorkspaceAISkills,
   saveWorkspaceAISettings,
   updateWorkspaceAISkills,
+  workspaceAISettingsOptions,
+  workspaceAISkillsOptions,
 } from '../../../../server/ai-settings'
-import {
-  formatCentsAsUSD,
-  parseUSDToCents,
-  reconcileAIPreference,
-  reconcileAISave,
-  type AIReconcileResult,
-  type AISaveDraft,
-} from '../../../../lib/ai-settings'
-import type { WorkspaceAISettings, WorkspaceAISkills } from '../../../../server/private-ui-types'
+import type { WorkspaceAIMemberAccess, WorkspaceAISettings, WorkspaceAISkills } from '../../../../server/private-ui-types'
+import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useState } from 'react'
 
-type Locale = 'en' | 'es'
-
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = withCommonLabels({
     title: 'AI assistant', subtitle: 'Workspace setup',
-    signedOut: 'Sign in to view AI settings.', denied: 'Workspace not available', deniedBody: 'Only the workspace owner can manage AI settings.', home: 'Home',
+    signedOut: 'Sign in to view AI settings.',
     intro: 'Configure optional AI for this workspace. Saving stores this workspace configuration only; it does not contact OpenAI or verify the provider, model, credentials, or deployment. AI stays unavailable to members until installation verification is complete.',
     statusTitle: 'AI status',
     statusDisabled: 'Disabled', statusDisabledExplain: 'No AI configuration is saved for this workspace.',
@@ -40,9 +37,11 @@ const LABELS: Record<Locale, Record<string, string>> = {
     statusEnabled: 'Enabled', statusEnabledExplain: 'Your saved preference is enabled and installation verification is open.',
     savedPreference: 'Saved preference', preferenceEnabled: 'Enabled', preferenceDisabled: 'Disabled',
     activationGate: 'Installation activation', gateClosed: 'Closed — activation blocked until release verification', gateOpen: 'Open',
-    connectionSection: 'Connection', provider: 'Provider', providerOpenAI: 'OpenAI', providerHelp: 'OpenAI is the first approved provider. Saving stores the workspace configuration without contacting OpenAI.',
+    connectionSection: 'Connection', provider: 'Provider', providerOpenAI: 'OpenAI',
+    providerHelp: 'OpenAI is the first approved provider. Saving stores the workspace configuration without contacting OpenAI.',
     apiKey: 'Provider API key', apiKeySaved: 'A provider key is saved.', apiKeyNotSaved: 'No provider key is saved.',
-    apiKeyHelp: 'Stored encrypted and never shown again. Leave blank to keep the saved key. Replacing the key rotates the workspace credential.', showKey: 'Show API key',
+    apiKeyHelp: 'Stored encrypted and never shown again. Leave blank to keep the saved key. Replacing the key rotates the workspace credential.',
+    showKey: 'Show API key',
     modelSection: 'Model', model: 'Model identifier', modelHelp: 'Enter the workspace-approved model identifier. Saving does not verify that the model exists or is available.',
     spendingSection: 'Spending', workspaceBudget: 'Workspace monthly budget (USD)', userBudget: 'User monthly budget (USD)',
     budgetHelp: 'Enter a USD amount with up to two decimals, or 0 to leave unset. Proposed defaults are 50 per workspace and 10 per user. Caps reset at 00:00 UTC on the first day of each month.',
@@ -68,10 +67,24 @@ const LABELS: Record<Locale, Record<string, string>> = {
     ambiguousSaved: 'The save response was interrupted. Re-reading the saved settings confirmed the change was stored.',
     ambiguousNotSaved: 'The save response was interrupted and the change was not stored. Your entries are still here to try again.',
     ambiguousElsewhere: 'The save response was interrupted and the saved settings changed elsewhere. Your entries are still here; review the current saved settings.',
-  },
-  es: {
+    modelsSection: 'Allowed models',
+    modelsHelp: 'Choose the model identifiers the workspace approves and which reasoning levels each supports. Members can only choose models and reasoning levels listed here. Removing a model stops active runs that use it; their conversations then require explicit reselection.',
+    addModel: 'Add model', newModel: 'Model identifier', addModelAction: 'Add to allowlist', removeModel: 'Remove', noModels: 'No models are approved yet.',
+    modelIdentifierInvalid: 'Enter a unique model identifier with 100 characters or fewer and no spaces.',
+    reasoningLevels: 'Supported reasoning levels', reasoningLow: 'Low', reasoningMedium: 'Medium', reasoningHigh: 'High',
+    defaultModel: 'Default model', defaultModelHelp: 'Members follow this model until they choose their own default. It must be on the allowlist.', selectDefaultModel: 'Select a default model',
+    accessSection: 'AI access', accessHelp: 'The workspace owner always has access. Grant AI access by role or to individual members. Changes take effect immediately; revoking access stops active work and cancels pending approvals.',
+    roleGrants: 'Role grants', ownerAlways: 'Workspace owner — always has access', roleAdmin: 'Admin', roleMember: 'Member', roleViewer: 'Viewer', roleOwner: 'Owner',
+    memberGrants: 'Individual member grants', members: 'Workspace members', noMembers: 'No workspace members.',
+    currentAccess: 'Current', afterSaving: 'After saving', accessGranted: 'Granted', accessRevoked: 'No access',
+    sourceOwner: 'Owner role', sourceRole: 'Role grant', sourceMember: 'Individual grant', sourceRoleAndMember: 'Role and individual grant', sourceNone: 'No grant',
+    reviewModels: 'Approved models', reviewAccess: 'Effective access', reasoningNone: 'No separate reasoning level',
+    revokeTitle: 'Revoke AI access?', revokeConfirm: 'Revoke access and save', revokeCancel: 'Cancel',
+    revokeExplain: 'Saving this change revokes AI access for the members below. New work is blocked immediately, active runs stop, and pending approvals are canceled in the same transaction. Restoring access later does not bring back canceled approvals or stopped runs.',
+    revokedMembersLabel: 'Members losing access', revocationConfirmation: 'Confirm the access revocation before saving.',
+}, {
     title: 'Asistente de IA', subtitle: 'Configuración del espacio de trabajo',
-    signedOut: 'Inicia sesión para ver la configuración de IA.', denied: 'Espacio de trabajo no disponible', deniedBody: 'Solo el propietario del espacio puede gestionar la configuración de IA.', home: 'Inicio',
+    signedOut: 'Inicia sesión para ver la configuración de IA.',
     intro: 'Configura la IA opcional para este espacio. Al guardar solo se almacena la configuración del espacio; no se contacta a OpenAI ni se verifican el proveedor, el modelo, las credenciales o el despliegue. La IA sigue no disponible para los miembros hasta que termine la verificación de la instalación.',
     statusTitle: 'Estado de la IA',
     statusDisabled: 'Desactivada', statusDisabledExplain: 'No hay configuración de IA guardada para este espacio.',
@@ -82,9 +95,11 @@ const LABELS: Record<Locale, Record<string, string>> = {
     statusEnabled: 'Activada', statusEnabledExplain: 'Tu preferencia guardada está activada y la verificación de la instalación está abierta.',
     savedPreference: 'Preferencia guardada', preferenceEnabled: 'Activada', preferenceDisabled: 'Desactivada',
     activationGate: 'Activación de la instalación', gateClosed: 'Cerrada — activación bloqueada hasta la verificación de la versión', gateOpen: 'Abierta',
-    connectionSection: 'Conexión', provider: 'Proveedor', providerOpenAI: 'OpenAI', providerHelp: 'OpenAI es el primer proveedor aprobado. Al guardar se almacena la configuración del espacio sin contactar a OpenAI.',
+    connectionSection: 'Conexión', provider: 'Proveedor', providerOpenAI: 'OpenAI',
+    providerHelp: 'OpenAI es el primer proveedor aprobado. Al guardar se almacena la configuración del espacio sin contactar a OpenAI.',
     apiKey: 'Clave de API del proveedor', apiKeySaved: 'Hay una clave del proveedor guardada.', apiKeyNotSaved: 'No hay ninguna clave del proveedor guardada.',
-    apiKeyHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la clave guardada. Sustituir la clave rota la credencial del espacio.', showKey: 'Mostrar clave de API',
+    apiKeyHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la clave guardada. Sustituir la clave rota la credencial del espacio.',
+    showKey: 'Mostrar clave de API',
     modelSection: 'Modelo', model: 'Identificador de modelo', modelHelp: 'Escribe el identificador de modelo aprobado para el espacio. Guardar no verifica que el modelo exista o esté disponible.',
     spendingSection: 'Gasto', workspaceBudget: 'Presupuesto mensual del espacio (USD)', userBudget: 'Presupuesto mensual por usuario (USD)',
     budgetHelp: 'Escribe un importe en USD con hasta dos decimales, o 0 para dejarlo sin definir. Los valores propuestos son 50 por espacio y 10 por usuario. Los límites se reinician a las 00:00 UTC del primer día de cada mes.',
@@ -110,8 +125,22 @@ const LABELS: Record<Locale, Record<string, string>> = {
     ambiguousSaved: 'La respuesta del guardado se interrumpió. Releer la configuración guardada confirmó que el cambio se almacenó.',
     ambiguousNotSaved: 'La respuesta del guardado se interrumpió y el cambio no se almacenó. Tus datos siguen aquí para intentarlo de nuevo.',
     ambiguousElsewhere: 'La respuesta del guardado se interrumpió y la configuración guardada cambió en otro lugar. Tus datos siguen aquí; revisa la configuración guardada actual.',
-  },
-}
+    modelsSection: 'Modelos permitidos',
+    modelsHelp: 'Elige los identificadores de modelo aprobados por el espacio y qué niveles de razonamiento admite cada uno. Los miembros solo pueden elegir modelos y niveles listados aquí. Eliminar un modelo detiene las ejecuciones activas que lo usan; sus conversaciones requerirán una nueva selección explícita.',
+    addModel: 'Añadir modelo', newModel: 'Identificador de modelo', addModelAction: 'Añadir a la lista', removeModel: 'Quitar', noModels: 'Aún no hay modelos aprobados.',
+    modelIdentifierInvalid: 'Escribe un identificador de modelo único de 100 caracteres o menos y sin espacios.',
+    reasoningLevels: 'Niveles de razonamiento admitidos', reasoningLow: 'Bajo', reasoningMedium: 'Medio', reasoningHigh: 'Alto',
+    defaultModel: 'Modelo predeterminado', defaultModelHelp: 'Los miembros siguen este modelo hasta que elijan su propio valor predeterminado. Debe estar en la lista permitida.', selectDefaultModel: 'Selecciona un modelo predeterminado',
+    accessSection: 'Acceso a IA', accessHelp: 'El propietario del espacio siempre tiene acceso. Concede acceso a IA por rol o a miembros individuales. Los cambios surten efecto de inmediato; revocar el acceso detiene el trabajo activo y cancela las aprobaciones pendientes.',
+    roleGrants: 'Concesiones por rol', ownerAlways: 'Propietario del espacio — siempre tiene acceso', roleAdmin: 'Administrador', roleMember: 'Miembro', roleViewer: 'Lector', roleOwner: 'Propietario',
+    memberGrants: 'Concesiones individuales a miembros', members: 'Miembros del espacio', noMembers: 'No hay miembros en el espacio.',
+    currentAccess: 'Actual', afterSaving: 'Tras guardar', accessGranted: 'Concedido', accessRevoked: 'Sin acceso',
+    sourceOwner: 'Rol de propietario', sourceRole: 'Concesión por rol', sourceMember: 'Concesión individual', sourceRoleAndMember: 'Concesión por rol e individual', sourceNone: 'Sin concesión',
+    reviewModels: 'Modelos aprobados', reviewAccess: 'Acceso efectivo', reasoningNone: 'Sin nivel de razonamiento separado',
+    revokeTitle: '¿Revocar el acceso a IA?', revokeConfirm: 'Revocar acceso y guardar', revokeCancel: 'Cancelar',
+    revokeExplain: 'Guardar este cambio revoca el acceso a IA de los miembros indicados. El trabajo nuevo se bloquea de inmediato, las ejecuciones activas se detienen y las aprobaciones pendientes se cancelan en la misma transacción. Restaurar el acceso después no recupera aprobaciones canceladas ni ejecuciones detenidas.',
+    revokedMembersLabel: 'Miembros que pierden el acceso', revocationConfirmation: 'Confirma la revocación de acceso antes de guardar.',
+})
 
 const STATUS_LABEL_KEYS: Record<string, string> = {
   disabled: 'statusDisabled',
@@ -133,219 +162,236 @@ const STATUS_EXPLAIN_KEYS: Record<string, string> = {
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ai')({
   head: () => ({ meta: [{ title: 'AI settings' }] }),
-  loader: async ({ params }) => {
-    const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
-    return loadWorkspaceAISettings({ data: { workspaceId } })
+  loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
+    await context.queryClient.ensureQueryData(workspaceAISkillsOptions({ workspaceId }))
+    return context.queryClient.query(workspaceAISettingsOptions({ workspaceId }))
   },
+  pendingComponent: RoutePending,
   component: WorkspaceAISettingsPage,
 })
 
 function WorkspaceAISettingsPage() {
   const { workspaceId: workspaceIdParam } = Route.useParams()
-  const data = Route.useLoaderData()
   const routeWorkspaceId = Number(workspaceIdParam)
-  const locale: Locale = typeof document !== 'undefined' && document.documentElement.lang === 'es' ? 'es' : 'en'
-  const labels = LABELS[locale]
+  const labels = useLabels(LABELS)
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+  }
+  return <WorkspaceAISettingsContent routeWorkspaceId={routeWorkspaceId} />
+}
 
+function WorkspaceAISettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  const { data } = useSuspenseQuery(workspaceAISettingsOptions({ workspaceId: routeWorkspaceId }))
+  const labels = useLabels(LABELS)
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
-        <p className="mt-2"><a className="underline underline-offset-4" href="/">{labels.home}</a></p>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
+        </p>
       </main>
     )
   }
   if (data.status !== 'ok') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <WorkspaceAISettingsEditor workspaceId={routeWorkspaceId} initialSettings={data.settings} csrf={data.csrf ?? ''} locale={locale} labels={labels} />
+  const { data: skillsData } = useSuspenseQuery(workspaceAISkillsOptions({ workspaceId: routeWorkspaceId }))
+  return (
+    <WorkspaceAISettingsEditor
+      routeWorkspaceId={routeWorkspaceId}
+      initialSettings={data.settings}
+      initialSkills={skillsData.status === 'ok' ? skillsData.skills : null}
+      csrf={data.csrf ?? ''}
+    />
+  )
 }
 
-function WorkspaceAISettingsEditor({ workspaceId, initialSettings, csrf, locale, labels }: {
-  workspaceId: number
-  initialSettings: WorkspaceAISettings
-  csrf: string
-  locale: Locale
-  labels: Record<string, string>
-}) {
+function normalizeModelChoices(settings: WorkspaceAISettings): AIModelChoice[] {
+  const rows: AIModelChoice[] = (settings.models ?? []).map((option) => ({
+    model: option.model,
+    reasoningLevels: (option.reasoningLevels ?? []).filter((level): level is AIReasoningLevel => (AI_REASONING_LEVELS as readonly string[]).includes(level)),
+  }))
+  if (rows.length === 0 && settings.model) return [{ model: settings.model, reasoningLevels: [] }]
+  return rows
+}
+
+function normalizeRoleGrants(settings: WorkspaceAISettings): AIRoleGrant[] {
+  const roles: Array<'admin' | 'member' | 'viewer'> = ['admin', 'member', 'viewer']
+  return roles.map((role) => ({
+    role,
+    granted: Boolean((settings.roleGrants ?? []).find((grant) => grant.role === role)?.granted),
+  }))
+}
+
+function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialSkills, csrf }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; initialSkills: WorkspaceAISkills | null; csrf: string }) {
+  const labels = useLabels(LABELS)
+  const queryClient = useQueryClient()
   const [saved, setSaved] = useState<WorkspaceAISettings>(initialSettings)
-  const [provider, setProvider] = useState(initialSettings.provider || 'openai')
-  const [model, setModel] = useState(initialSettings.model || '')
-  const [workspaceBudget, setWorkspaceBudget] = useState(formatCentsAsUSD(initialSettings.workspaceMonthlyBudgetCents))
-  const [userBudget, setUserBudget] = useState(formatCentsAsUSD(initialSettings.userMonthlyBudgetCents))
-  const [apiKey, setApiKey] = useState('')
+  const [models, setModels] = useState<AIModelChoice[]>(() => normalizeModelChoices(initialSettings))
+  const [roleGrants, setRoleGrants] = useState<AIRoleGrant[]>(() => normalizeRoleGrants(initialSettings))
+  const [memberGrants, setMemberGrants] = useState<Set<number>>(() => new Set(
+    (initialSettings.members ?? []).filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId),
+  ))
+  const [newModel, setNewModel] = useState('')
+  const [modelError, setModelError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false)
-  const errorRef = useRef<HTMLDivElement>(null)
-  const noticeRef = useRef<HTMLDivElement>(null)
-  const saving = busy !== null
-  const [skillsData, setSkillsData] = useState<WorkspaceAISkills | null>(null)
-  const [skillChoices, setSkillChoices] = useState<Record<string, boolean>>({})
-  const [skillsBusy, setSkillsBusy] = useState(false)
-  const [skillsError, setSkillsError] = useState<string | null>(null)
-  const [skillsNotice, setSkillsNotice] = useState<string | null>(null)
+  const [confirmRevokeOpen, setConfirmRevokeOpen] = useState(false)
+  const [pendingDraft, setPendingDraft] = useState<AISaveDraft | null>(null)
+  const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
+  const loginReturnTo = `/workspaces/${routeWorkspaceId}/settings/ai`
 
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      try {
-        const result = await loadWorkspaceAISkills({ data: { workspaceId } })
-        if (cancelled) return
-        if (result.status === 'signed-out') {
-          window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/settings/ai`)}`
-          return
-        }
-        if (result.status !== 'ok') {
-          setSkillsError(labels.skillsUnavailable)
-          return
-        }
-        setSkillsData(result.skills)
-        setSkillChoices(Object.fromEntries(result.skills.skills.map((skill) => [skill.id, skill.enabled])))
-        setSkillsError(null)
-      } catch {
-        if (!cancelled) setSkillsError(labels.skillsUnavailable)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [workspaceId, labels.skillsUnavailable])
+  function applySettings(next: WorkspaceAISettings, resetForm: boolean) {
+    setSaved(next)
+    if (resetForm) {
+      const nextModels = normalizeModelChoices(next)
+      setModels(nextModels)
+      setRoleGrants(normalizeRoleGrants(next))
+      setMemberGrants(new Set((next.members ?? []).filter((member) => member.explicitGrant && member.role !== 'owner').map((member) => member.userId)))
+      setNewModel('')
+      setModelError(null)
+      form.setFieldValue('provider', next.provider || 'openai')
+      form.setFieldValue('model', next.model || '')
+      form.setFieldValue('workspaceBudget', formatCentsAsUSD(next.workspaceMonthlyBudgetCents))
+      form.setFieldValue('userBudget', formatCentsAsUSD(next.userMonthlyBudgetCents))
+      form.setFieldValue('apiKey', '')
+    }
+    void queryClient.invalidateQueries({ queryKey: ['workspace-ai-settings', { workspaceId: routeWorkspaceId }] })
+  }
 
-  async function onSaveSkills() {
-    if (skillsBusy || !skillsData || !csrf) return
-    setSkillsError(null)
-    setSkillsNotice(null)
-    setSkillsBusy(true)
+  function problemText(problem: { code?: string } | null) {
+    switch (problem?.code) {
+      case 'ai-settings-invalid': return labels.invalid
+      case 'ai-settings-stale': return labels.stale
+      case 'ai-settings-secret-key': return labels.secretKey
+      case 'ai-settings-incomplete': return labels.incomplete
+      case 'ai-settings-unavailable': return labels.unavailable
+      case 'ai-settings-confirmation-required': return labels.confirmationRequired
+      case 'ai-settings-revocation-confirmation': return labels.revocationConfirmation
+      case 'ai-settings-denied': return labels.deniedSave
+      default: return labels.unableSave
+    }
+  }
+
+  async function refreshSaved() {
     try {
-      const outcome = await updateWorkspaceAISkills({
-        data: {
-          workspaceId,
-          csrf,
-          revision: skillsData.revision,
-          skills: skillsData.skills.map((skill) => ({ id: skill.id, enabled: skillChoices[skill.id] ?? skill.enabled })),
-        },
-      })
-      if (outcome.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/settings/ai`)}`
-        return
-      }
-      if (outcome.problem || !outcome.skills) {
-        const code = outcome.problem?.code
-        setSkillsError(
-          code === 'ai-skills-stale' ? labels.skillsStale
-            : code === 'ai-settings-denied' ? labels.skillsDenied
-            : code === 'ai-settings-invalid' ? labels.invalid
-            : labels.skillsUnableSave,
-        )
-        return
-      }
-      setSkillsData(outcome.skills)
-      setSkillChoices(Object.fromEntries(outcome.skills.skills.map((skill) => [skill.id, skill.enabled])))
-      setSkillsNotice(labels.skillsSaved)
+      const fresh = await queryClient.fetchQuery(workspaceAISettingsOptions({ workspaceId: routeWorkspaceId }))
+      if (fresh.status === 'ok') setSaved(fresh.settings)
     } catch {
-      setSkillsError(labels.skillsUnableSave)
-    } finally {
-      setSkillsBusy(false)
+      // Keep the last loaded display when the refresh also fails.
     }
   }
-  const skillsDirty = Boolean(skillsData && skillsData.skills.some((skill) => (skillChoices[skill.id] ?? skill.enabled) !== skill.enabled))
 
-  function resetForm(next: WorkspaceAISettings) {
-    setProvider(next.provider || 'openai')
-    setModel(next.model || '')
-    setWorkspaceBudget(formatCentsAsUSD(next.workspaceMonthlyBudgetCents))
-    setUserBudget(formatCentsAsUSD(next.userMonthlyBudgetCents))
-    setApiKey('')
-  }
-
-  function showOutcome(next: AISettingsOutcome, action: 'save' | 'enable' | 'disable') {
-    if (next.status === 401) {
-      window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/settings/ai`)}`
-      return
+  async function handleOutcome(
+    outcome: { status: number; settings: WorkspaceAISettings | null; problem: { code?: string; fields?: Record<string, string> } | null },
+    action: 'save' | 'enable' | 'disable',
+  ): Promise<boolean> {
+    if (outcome.status === 401) {
+      window.location.href = `/login?return_to=${encodeURIComponent(loginReturnTo)}`
+      return false
     }
-    if (!next.problem && next.settings) {
+    if (!outcome.problem && outcome.settings) {
+      clear()
       setFieldErrors({})
-      setError(null)
-      setSaved(next.settings)
       if (action === 'save') {
-        resetForm(next.settings)
+        applySettings(outcome.settings, true)
         setNotice(labels.saved)
       } else if (action === 'enable') {
-        setNotice(next.settings.status === 'activation_blocked' ? labels.enabledSaved : labels.enabledActive)
+        applySettings(outcome.settings, false)
+        setNotice(outcome.settings.status === 'activation_blocked' ? labels.enabledSaved : labels.enabledActive)
       } else {
+        applySettings(outcome.settings, false)
         setNotice(labels.disabledSaved)
       }
-      window.setTimeout(() => noticeRef.current?.focus(), 0)
-      return
+      return true
     }
     setNotice(null)
-    setFieldErrors((next.problem?.fields as Record<string, string> | undefined) ?? {})
-    const code = next.problem?.code
-    const text = code === 'ai-settings-invalid' ? labels.invalid
-      : code === 'ai-settings-stale' ? labels.stale
-        : code === 'ai-settings-secret-key' ? labels.secretKey
-          : code === 'ai-settings-incomplete' ? labels.incomplete
-            : code === 'ai-settings-unavailable' ? labels.unavailable
-              : code === 'ai-settings-confirmation-required' ? labels.confirmationRequired
-                : code === 'ai-settings-denied' ? labels.deniedSave : labels.unableSave
-    setError(text)
-    window.setTimeout(() => errorRef.current?.focus(), 0)
+    setFieldErrors(outcome.problem?.fields ?? {})
+    setError(problemText(outcome.problem))
+    if (outcome.problem?.code === 'ai-settings-stale') await refreshSaved()
+    return false
   }
 
-  async function reconcile(action: 'save' | 'enable' | 'disable', before: WorkspaceAISettings, draft?: AISaveDraft): Promise<AIReconcileResult> {
+  async function reconcileAmbiguous(action: 'save' | 'enable' | 'disable', before: WorkspaceAISettings, draft?: AISaveDraft): Promise<AIReconcileResult> {
     try {
-      const fresh = await loadWorkspaceAISettings({ data: { workspaceId } })
+      const fresh = await queryClient.fetchQuery(workspaceAISettingsOptions({ workspaceId: routeWorkspaceId }))
       if (fresh.status !== 'ok') {
         setNotice(null)
         setError(labels.unableSave)
         return 'not_saved'
       }
-      const result = action === 'save' && draft ? reconcileAISave(draft, before, fresh.settings) : reconcileAIPreference(action as 'enable' | 'disable', before, fresh.settings)
+      const after = fresh.settings
+      const result = action === 'save' && draft ? reconcileAISave(draft, before, after) : reconcileAIPreference(action as 'enable' | 'disable', before, after)
       if (result === 'saved') {
+        clear()
         setFieldErrors({})
-        setError(null)
-        setSaved(fresh.settings)
         if (action === 'save') {
-          resetForm(fresh.settings)
+          applySettings(after, true)
           setNotice(labels.ambiguousSaved)
         } else if (action === 'enable') {
-          setNotice(fresh.settings.status === 'activation_blocked' ? labels.enabledSaved : labels.enabledActive)
+          applySettings(after, false)
+          setNotice(after.status === 'activation_blocked' ? labels.enabledSaved : labels.enabledActive)
         } else {
+          applySettings(after, false)
           setNotice(labels.disabledSaved)
         }
       } else if (result === 'changed_elsewhere') {
-        setSaved(fresh.settings)
+        setSaved(after)
         setNotice(null)
         setError(labels.ambiguousElsewhere)
       } else {
         setNotice(null)
         setError(labels.ambiguousNotSaved)
       }
-      window.setTimeout(() => (result === 'changed_elsewhere' || result === 'not_saved' ? errorRef.current : noticeRef.current)?.focus(), 0)
       return result
     } catch {
       setNotice(null)
       setError(labels.unableSave)
-      window.setTimeout(() => errorRef.current?.focus(), 0)
       return 'not_saved'
     }
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (saving) return
-    setError(null)
-    setNotice(null)
+  async function submitSave(draft: AISaveDraft, confirmed: boolean) {
+    setConfirmRevokeOpen(false)
+    setPendingDraft(null)
+    setBusy('save')
+    const before = saved
+    try {
+      const outcome = await saveWorkspaceAISettings({
+        data: {
+          workspaceId: routeWorkspaceId, csrf, revision: before.revision,
+          provider: draft.provider as 'openai', model: draft.model,
+          workspaceMonthlyBudgetCents: draft.workspaceMonthlyBudgetCents,
+          userMonthlyBudgetCents: draft.userMonthlyBudgetCents,
+          apiKey: draft.apiKey,
+          models: draft.models,
+          roleGrants: draft.roleGrants,
+          memberGrants: draft.memberGrants,
+          confirmRevocation: confirmed,
+        },
+      })
+      const ok = await handleOutcome(outcome, 'save')
+      if (!ok && outcome.problem?.code === 'ai-settings-revocation-confirmation') {
+        setPendingDraft(draft)
+        setConfirmRevokeOpen(true)
+      }
+    } catch {
+      await reconcileAmbiguous('save', before, draft)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function onSave(value: { provider: string; model: string; workspaceBudget: string; userBudget: string; apiKey: string }) {
+    clear()
     setFieldErrors({})
-    const workspaceCents = parseUSDToCents(workspaceBudget)
-    const userCents = parseUSDToCents(userBudget)
+    setModelError(null)
+    const workspaceCents = parseUSDToCents(value.workspaceBudget)
+    const userCents = parseUSDToCents(value.userBudget)
     const errors: Record<string, string> = {}
     if (workspaceCents === null) errors.workspaceMonthlyBudgetCents = labels.invalidBudget
     if (userCents === null) errors.userMonthlyBudgetCents = labels.invalidBudget
@@ -354,217 +400,596 @@ function WorkspaceAISettingsEditor({ workspaceId, initialSettings, csrf, locale,
       setError(labels.invalid)
       return
     }
+    if (models.length > 50) {
+      setModelError(labels.modelIdentifierInvalid)
+      return
+    }
     const draft: AISaveDraft = {
-      provider: provider || 'openai', model,
-      workspaceMonthlyBudgetCents: workspaceCents, userMonthlyBudgetCents: userCents, apiKey,
+      provider: value.provider || 'openai',
+      model: value.model,
+      workspaceMonthlyBudgetCents: workspaceCents,
+      userMonthlyBudgetCents: userCents,
+      apiKey: value.apiKey,
+      models: models.map((option) => ({ model: option.model, reasoningLevels: [...option.reasoningLevels] })),
+      roleGrants: roleGrants.map((grant) => ({ role: grant.role, granted: grant.granted })),
+      memberGrants: [...memberGrants].sort((a, b) => a - b),
     }
-    const before = saved
-    setBusy('save')
-    try {
-      const outcome = await saveWorkspaceAISettings({
-        data: {
-          workspaceId, csrf, revision: before.revision,
-          provider: draft.provider as 'openai', model: draft.model,
-          workspaceMonthlyBudgetCents: draft.workspaceMonthlyBudgetCents,
-          userMonthlyBudgetCents: draft.userMonthlyBudgetCents, apiKey: draft.apiKey,
-        },
-      })
-      showOutcome(outcome, 'save')
-    } catch {
-      await reconcile('save', before, draft)
-    } finally {
-      setBusy(null)
+    const revoked = revokedMembers(saved.members ?? [], roleGrants, memberGrants)
+    if (revoked.length > 0) {
+      setPendingDraft(draft)
+      setConfirmRevokeOpen(true)
+      return
     }
+    await submitSave(draft, false)
+  }
+
+  function addModel() {
+    setModelError(null)
+    const candidate = newModel.trim()
+    if (!candidate || candidate.length > 100 || /\s/.test(candidate) || models.some((option) => option.model === candidate)) {
+      setModelError(labels.modelIdentifierInvalid)
+      return
+    }
+    setModels((current) => [...current, { model: candidate, reasoningLevels: [...AI_REASONING_LEVELS] }])
+    if (!form.state.values.model) form.setFieldValue('model', candidate)
+    setNewModel('')
+  }
+
+  function removeModel(model: string) {
+    setModelError(null)
+    setModels((current) => {
+      const next = current.filter((option) => option.model !== model)
+      if (form.state.values.model === model) form.setFieldValue('model', next[0]?.model ?? '')
+      return next
+    })
+  }
+
+  function toggleReasoningLevel(model: string, level: AIReasoningLevel, checked: boolean) {
+    setModels((current) => current.map((option) => {
+      if (option.model !== model) return option
+      const levels = new Set(option.reasoningLevels)
+      if (checked) levels.add(level)
+      else levels.delete(level)
+      return { ...option, reasoningLevels: AI_REASONING_LEVELS.filter((candidate) => levels.has(candidate)) }
+    }))
+  }
+
+  function toggleRoleGrant(role: AIRoleGrant['role'], checked: boolean) {
+    setRoleGrants((current) => current.map((grant) => (grant.role === role ? { ...grant, granted: checked } : grant)))
+  }
+
+  function toggleMemberGrant(userId: number, checked: boolean) {
+    setMemberGrants((current) => {
+      const next = new Set(current)
+      if (checked) next.add(userId)
+      else next.delete(userId)
+      return next
+    })
   }
 
   async function onEnable() {
-    if (saving) return
-    setError(null)
-    setNotice(null)
+    if (busy !== null) return
+    clear()
     setFieldErrors({})
     const before = saved
     setBusy('enable')
     try {
-      showOutcome(await enableWorkspaceAISettings({ data: { workspaceId, csrf, revision: before.revision } }), 'enable')
+      const outcome = await enableWorkspaceAISettings({ data: { workspaceId: routeWorkspaceId, csrf, revision: before.revision } })
+      await handleOutcome(outcome, 'enable')
     } catch {
-      await reconcile('enable', before)
+      await reconcileAmbiguous('enable', before)
     } finally {
       setBusy(null)
     }
   }
 
   async function onDisable() {
-    if (saving) return
+    if (busy !== null) return
     setConfirmDisableOpen(false)
-    setError(null)
-    setNotice(null)
+    clear()
     setFieldErrors({})
     const before = saved
     setBusy('disable')
     try {
-      showOutcome(await disableWorkspaceAISettings({ data: { workspaceId, csrf, revision: before.revision, confirmed: true } }), 'disable')
+      const outcome = await disableWorkspaceAISettings({ data: { workspaceId: routeWorkspaceId, csrf, revision: before.revision, confirmed: true } })
+      await handleOutcome(outcome, 'disable')
     } catch {
-      await reconcile('disable', before)
+      await reconcileAmbiguous('disable', before)
     } finally {
       setBusy(null)
     }
   }
 
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'save', setBusy,
+    defaultValues: {
+      provider: initialSettings.provider || 'openai',
+      model: initialSettings.model || '',
+      workspaceBudget: formatCentsAsUSD(initialSettings.workspaceMonthlyBudgetCents),
+      userBudget: formatCentsAsUSD(initialSettings.userMonthlyBudgetCents),
+      apiKey: '',
+    },
+    onSubmit: onSave,
+  }))
+  const saving = busy !== null
   const statusLabel = labels[STATUS_LABEL_KEYS[saved.status] ?? ''] ?? saved.status
   const statusExplanation = labels[STATUS_EXPLAIN_KEYS[saved.status] ?? ''] ?? ''
   const savedProviderLabel = saved.provider === 'openai' || saved.provider === '' ? labels.providerOpenAI : saved.provider
+  const savedModelLabel = saved.model || labels.notSet
   const savedLimitsLabel = saved.workspaceMonthlyBudgetCents > 0 && saved.userMonthlyBudgetCents > 0
     ? `$${formatCentsAsUSD(saved.workspaceMonthlyBudgetCents)} / $${formatCentsAsUSD(saved.userMonthlyBudgetCents)}`
     : labels.notSet
+  const fieldError = (key: string) => fieldErrors[key] ?? null
+  const members: WorkspaceAIMemberAccess[] = saved.members ?? []
+  const revokedList = revokedMembers(members, roleGrants, memberGrants)
+  const sourceLabel = (source: string) => {
+    switch (source) {
+      case 'owner': return labels.sourceOwner
+      case 'role': return labels.sourceRole
+      case 'member': return labels.sourceMember
+      case 'role_and_member': return labels.sourceRoleAndMember
+      default: return labels.sourceNone
+    }
+  }
+  const roleLabel = (role: string) => {
+    switch (role) {
+      case 'owner': return labels.roleOwner
+      case 'admin': return labels.roleAdmin
+      case 'member': return labels.roleMember
+      default: return labels.roleViewer
+    }
+  }
+  const reasoningLabel = (level: string) => {
+    switch (level) {
+      case 'low': return labels.reasoningLow
+      case 'medium': return labels.reasoningMedium
+      default: return labels.reasoningHigh
+    }
+  }
 
   return (
-    <div className="flex flex-col gap-6">
-      <header>
-        <p className="text-sm opacity-80">{labels.subtitle}</p>
-        <h1 className="text-2xl font-bold wrap-anywhere">{labels.title}</h1>
-        <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.intro}</p>
-      </header>
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} eyebrow={labels.subtitle} description={labels.intro} />
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className={`${alertVariants({ variant: 'destructive' })} outline-none`}><span className="break-words">{error}</span></div>
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
+          <span>{error}</span>
+        </Alert>
       ) : null}
       {notice && !error ? (
-        <div ref={noticeRef} tabIndex={-1} role="status" className={`${alertVariants({ variant: 'success' })} outline-none`}><span className="break-words">{notice}</span></div>
+        <Alert variant="success" ref={noticeRef} tabIndex={-1} role="status" className="outline-none">
+          <span>{notice}</span>
+        </Alert>
       ) : null}
 
-      <section className={`${cardClass} min-w-0`} aria-labelledby="ai-status-heading">
-        <h2 id="ai-status-heading" className="text-lg font-semibold">{labels.statusTitle}</h2>
+      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-status-heading">
+        <h2 id="ai-status-heading" className={headingSectionClass}>{labels.statusTitle}</h2>
         <p className="mt-2 max-w-3xl" role="status" aria-live="polite">
           <strong>{statusLabel}</strong>{statusExplanation ? ` — ${statusExplanation}` : null}
         </p>
         <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="min-w-0"><dt className="text-sm opacity-80">{labels.savedPreference}</dt><dd className="break-words font-medium">{saved.savedEnabled ? labels.preferenceEnabled : labels.preferenceDisabled}</dd></div>
-          <div className="min-w-0"><dt className="text-sm opacity-80">{labels.activationGate}</dt><dd className="break-words font-medium">{saved.activationGateOpen ? labels.gateOpen : labels.gateClosed}</dd></div>
+          <div className="min-w-0">
+            <dt className="text-sm opacity-80">{labels.savedPreference}</dt>
+            <dd className="break-words font-medium">{saved.savedEnabled ? labels.preferenceEnabled : labels.preferenceDisabled}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-sm opacity-80">{labels.activationGate}</dt>
+            <dd className="break-words font-medium">{saved.activationGateOpen ? labels.gateOpen : labels.gateClosed}</dd>
+          </div>
         </dl>
       </section>
 
-      <section className={`${cardClass} min-w-0`} aria-labelledby="ai-config-heading">
-        <h2 id="ai-config-heading" className="text-lg font-semibold">{labels.title}</h2>
-        <form method="post" onSubmit={(event) => void onSubmit(event)} aria-busy={saving} noValidate>
-          <fieldset disabled={saving}>
-            <section className="mt-6" aria-labelledby="ai-connection-heading">
-              <h3 id="ai-connection-heading" className="font-semibold">{labels.connectionSection}</h3>
-              <p className="mt-1 max-w-xl text-sm opacity-80">{saved.apiKeySet ? labels.apiKeySaved : labels.apiKeyNotSaved}</p>
-              <label htmlFor="ai-provider" className="mt-4 block font-medium">{labels.provider}</label>
-              <select id="ai-provider" name="provider" value={provider} onChange={(event) => setProvider(event.target.value)} aria-describedby="ai-provider-help" aria-invalid={fieldErrors.provider ? true : undefined} className="mt-1 min-h-11 w-full max-w-md rounded-md border border-border bg-background px-3">
-                <option value="openai">{labels.providerOpenAI}</option>
-              </select>
-              <p id="ai-provider-help" className="mt-1 max-w-xl text-sm opacity-80">{labels.providerHelp}</p>
-              {fieldErrors.provider ? <p className="mt-1 text-sm text-destructive">{fieldErrors.provider}</p> : null}
+      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-config-heading">
+        <h2 id="ai-config-heading" className={headingSectionClass}>{labels.title}</h2>
+        <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate>
+          <form.AppForm>
+            <fieldset disabled={saving}>
+              <section className="mt-6" aria-labelledby="ai-connection-heading">
+                <h3 id="ai-connection-heading" className="font-semibold">{labels.connectionSection}</h3>
+                <p className="mt-1 max-w-xl text-sm opacity-80">{saved.apiKeySet ? labels.apiKeySaved : labels.apiKeyNotSaved}</p>
+                <form.AppField name="provider">
+                  {() => (
+                    <NativeSelectField id="ai-provider" name="provider" label={labels.provider} help={labels.providerHelp} helpId="ai-provider-help" error={fieldError('provider')} className={FIELD_CLASS}>
+                      <option value="openai">{labels.providerOpenAI}</option>
+                    </NativeSelectField>
+                  )}
+                </form.AppField>
+                <form.AppField name="apiKey">
+                  {() => (
+                    <PasswordField
+                      id="ai-api-key" name="api_key" label={labels.apiKey} required={false} autoComplete="off"
+                      toggleLabel={labels.showKey} maxLength={1024}
+                      help={labels.apiKeyHelp} helpId="ai-api-key-help" helpBeforeLabel
+                      error={fieldError('apiKey')} className={FIELD_CLASS}
+                    />
+                  )}
+                </form.AppField>
+              </section>
 
-              <label htmlFor="ai-api-key" className="mt-4 block font-medium">{labels.apiKey}</label>
-              <PasswordInput id="ai-api-key" name="api_key" value={apiKey} onChange={(event) => setApiKey(event.target.value)} toggleLabel={labels.showKey} autoComplete="off" maxLength={1024} aria-describedby="ai-api-key-help" aria-invalid={fieldErrors.apiKey ? true : undefined} className="mt-1 min-h-11 w-full max-w-md" />
-              <p id="ai-api-key-help" className="mt-1 max-w-xl text-sm opacity-80">{labels.apiKeyHelp}</p>
-              {fieldErrors.apiKey ? <p className="mt-1 text-sm text-destructive">{fieldErrors.apiKey}</p> : null}
-            </section>
+              <section className="mt-8" aria-labelledby="ai-model-heading">
+                <h3 id="ai-model-heading" className="font-semibold">{labels.modelsSection}</h3>
+                <p id="ai-models-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.modelsHelp}</p>
+                {models.length === 0 ? (
+                  <p className="mt-3 text-sm opacity-80">{labels.noModels}</p>
+                ) : (
+                  <ul className="mt-3 flex list-none flex-col gap-3 p-0" aria-label={labels.modelsSection}>
+                    {models.map((option) => (
+                      <li key={option.model} className="rounded-md border border-border bg-surface p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="break-all font-medium">{option.model}</span>
+                          <Button type="button" variant="outline" size="sm" className="min-h-11" aria-label={`${labels.removeModel} ${option.model}`} onClick={() => removeModel(option.model)}>
+                            {labels.removeModel}
+                          </Button>
+                        </div>
+                        <fieldset className="mt-2">
+                          <legend className="text-sm opacity-80">{labels.reasoningLevels}</legend>
+                          <div className="mt-1 flex flex-wrap gap-4">
+                            {AI_REASONING_LEVELS.map((level) => (
+                              <label key={level} htmlFor={`ai-model-${option.model}-${level}`} className="flex min-h-11 items-center gap-2">
+                                <Checkbox
+                                  id={`ai-model-${option.model}-${level}`}
+                                  checked={option.reasoningLevels.includes(level)}
+                                  onCheckedChange={(checked) => toggleReasoningLevel(option.model, level, checked === true)}
+                                />
+                                <span>{reasoningLabel(level)}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-4 flex flex-wrap items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <label htmlFor="ai-new-model" className="block font-medium">{labels.newModel}</label>
+                    <input
+                      id="ai-new-model"
+                      type="text"
+                      value={newModel}
+                      maxLength={100}
+                      autoComplete="off"
+                      onChange={(event) => setNewModel(event.target.value)}
+                      aria-describedby="ai-models-help"
+                      aria-invalid={modelError ? true : undefined}
+                      className="mt-1 min-h-11 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
+                    />
+                  </div>
+                  <Button type="button" variant="outline" className="min-h-11" onClick={addModel}>{labels.addModelAction}</Button>
+                </div>
+                {modelError ? <p role="alert" className="mt-2 text-sm text-destructive">{modelError}</p> : null}
+                <form.AppField name="model">
+                  {() => (
+                    <NativeSelectField id="ai-model" name="model" label={labels.defaultModel} help={labels.defaultModelHelp} helpId="ai-model-help" error={fieldError('model')} className={FIELD_CLASS}>
+                      <option value="">{labels.selectDefaultModel}</option>
+                      {models.map((option) => <option key={option.model} value={option.model}>{option.model}</option>)}
+                    </NativeSelectField>
+                  )}
+                </form.AppField>
+                {fieldErrors.models ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.models}</p> : null}
+              </section>
 
-            <section className="mt-8" aria-labelledby="ai-model-heading">
-              <h3 id="ai-model-heading" className="font-semibold">{labels.modelSection}</h3>
-              <label htmlFor="ai-model" className="mt-4 block font-medium">{labels.model}</label>
-              <ShadcnInput id="ai-model" name="model" value={model} onChange={(event) => setModel(event.target.value)} maxLength={100} autoComplete="off" aria-describedby="ai-model-help" aria-invalid={fieldErrors.model ? true : undefined} className="mt-1 min-h-11 w-full max-w-md" />
-              <p id="ai-model-help" className="mt-1 max-w-xl text-sm opacity-80">{labels.modelHelp}</p>
-              {fieldErrors.model ? <p className="mt-1 text-sm text-destructive">{fieldErrors.model}</p> : null}
-            </section>
+              <section className="mt-8" aria-labelledby="ai-access-heading">
+                <h3 id="ai-access-heading" className="font-semibold">{labels.accessSection}</h3>
+                <p id="ai-access-help" className="mt-1 max-w-2xl text-sm opacity-80">{labels.accessHelp}</p>
+                <fieldset className="mt-4" aria-describedby="ai-access-help">
+                  <legend className="font-medium">{labels.roleGrants}</legend>
+                  <p className="mt-1 text-sm opacity-80">{labels.ownerAlways}</p>
+                  <div className="mt-2 flex flex-wrap gap-4">
+                    {roleGrants.map((grant) => (
+                      <label key={grant.role} htmlFor={`ai-role-${grant.role}`} className="flex min-h-11 items-center gap-2">
+                        <Checkbox id={`ai-role-${grant.role}`} checked={grant.granted} onCheckedChange={(checked) => toggleRoleGrant(grant.role, checked === true)} />
+                        <span>{roleLabel(grant.role)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="mt-6">
+                  <legend className="font-medium">{labels.memberGrants}</legend>
+                  <p className="mt-1 text-sm opacity-80">{labels.members}</p>
+                  {members.length === 0 ? (
+                    <p className="mt-2 text-sm opacity-80">{labels.noMembers}</p>
+                  ) : (
+                    <ul className="mt-2 flex list-none flex-col gap-3 p-0">
+                      {members.map((member) => {
+                        const preview = effectiveMemberAccess(member, roleGrants, memberGrants)
+                        return (
+                          <li key={member.userId} className="rounded-md border border-border bg-surface p-3">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                {member.role === 'owner' ? (
+                                  <p className="break-words font-medium">{member.displayName || member.email}</p>
+                                ) : (
+                                  <label htmlFor={`ai-member-${member.userId}`} className="flex min-h-11 items-center gap-2 break-words font-medium">
+                                    <Checkbox
+                                      id={`ai-member-${member.userId}`}
+                                      checked={memberGrants.has(member.userId)}
+                                      onCheckedChange={(checked) => toggleMemberGrant(member.userId, checked === true)}
+                                    />
+                                    <span className="break-all">{member.displayName || member.email}</span>
+                                  </label>
+                                )}
+                                <p className="break-all text-sm opacity-80">{member.email} · {roleLabel(member.role)}</p>
+                              </div>
+                              <div className="min-w-0 text-sm">
+                                <p>
+                                  <span className="opacity-80">{labels.currentAccess}: </span>
+                                  <strong>{member.effective ? labels.accessGranted : labels.accessRevoked}</strong>
+                                  <span className="opacity-80"> — {sourceLabel(member.source)}</span>
+                                </p>
+                                <p className="mt-1">
+                                  <span className="opacity-80">{labels.afterSaving}: </span>
+                                  <strong>{preview.effective ? labels.accessGranted : labels.accessRevoked}</strong>
+                                  <span className="opacity-80"> — {sourceLabel(preview.source)}</span>
+                                </p>
+                              </div>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </fieldset>
+                {fieldErrors.roleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.roleGrants}</p> : null}
+                {fieldErrors.memberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.memberGrants}</p> : null}
+              </section>
 
-            <section className="mt-8" aria-labelledby="ai-spending-heading">
-              <h3 id="ai-spending-heading" className="font-semibold">{labels.spendingSection}</h3>
-              <p id="ai-budget-help" className="mt-1 max-w-xl text-sm opacity-80">{labels.budgetHelp}</p>
-              <label htmlFor="ai-workspace-budget" className="mt-4 block font-medium">{labels.workspaceBudget}</label>
-              <ShadcnInput id="ai-workspace-budget" name="workspace_budget" value={workspaceBudget} onChange={(event) => setWorkspaceBudget(event.target.value)} inputMode="decimal" autoComplete="off" aria-describedby="ai-budget-help" aria-invalid={fieldErrors.workspaceMonthlyBudgetCents ? true : undefined} className="mt-1 min-h-11 w-full max-w-md" />
-              {fieldErrors.workspaceMonthlyBudgetCents ? <p className="mt-1 text-sm text-destructive">{fieldErrors.workspaceMonthlyBudgetCents}</p> : null}
-              <label htmlFor="ai-user-budget" className="mt-4 block font-medium">{labels.userBudget}</label>
-              <ShadcnInput id="ai-user-budget" name="user_budget" value={userBudget} onChange={(event) => setUserBudget(event.target.value)} inputMode="decimal" autoComplete="off" aria-describedby="ai-budget-help" aria-invalid={fieldErrors.userMonthlyBudgetCents ? true : undefined} className="mt-1 min-h-11 w-full max-w-md" />
-              {fieldErrors.userMonthlyBudgetCents ? <p className="mt-1 text-sm text-destructive">{fieldErrors.userMonthlyBudgetCents}</p> : null}
-            </section>
-          </fieldset>
-          <div className="mt-6 flex flex-wrap gap-2">
-            <button type="submit" className={`${buttonVariants()} min-h-11 w-full sm:w-auto`} disabled={saving}>{busy === 'save' ? labels.saving : labels.save}</button>
-          </div>
+              <section className="mt-8" aria-labelledby="ai-spending-heading">
+                <h3 id="ai-spending-heading" className="font-semibold">{labels.spendingSection}</h3>
+                <p id="ai-budget-help" className="mt-1 max-w-xl text-sm opacity-80">{labels.budgetHelp}</p>
+                <form.AppField name="workspaceBudget">
+                  {(field) => (
+                    <field.TextField
+                      id="ai-workspace-budget" name="workspace_budget" label={labels.workspaceBudget} type="text" inputMode="decimal" autoComplete="off"
+                      help={labels.budgetHelp} helpId="ai-budget-help"
+                      error={fieldError('workspaceMonthlyBudgetCents')} className={FIELD_CLASS}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="userBudget">
+                  {(field) => (
+                    <field.TextField
+                      id="ai-user-budget" name="user_budget" label={labels.userBudget} type="text" inputMode="decimal" autoComplete="off"
+                      help={labels.budgetHelp} helpId="ai-budget-help"
+                      error={fieldError('userMonthlyBudgetCents')} className={FIELD_CLASS}
+                    />
+                  )}
+                </form.AppField>
+              </section>
+            </fieldset>
+            <div className="mt-6 flex flex-wrap gap-2">
+              <form.SubmitButton className="min-h-11 w-full sm:w-auto" pendingChildren={labels.saving} disabled={saving}>{labels.save}</form.SubmitButton>
+            </div>
+          </form.AppForm>
         </form>
       </section>
 
-      <section className={`${cardClass} min-w-0`} aria-labelledby="ai-review-heading">
-        <h2 id="ai-review-heading" className="text-lg font-semibold">{labels.reviewSection}</h2>
+      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-review-heading">
+        <h2 id="ai-review-heading" className={headingSectionClass}>{labels.reviewSection}</h2>
         <dl className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="min-w-0"><dt className="text-sm opacity-80">{labels.providerLabel}</dt><dd className="break-words font-medium">{savedProviderLabel}</dd></div>
-          <div className="min-w-0"><dt className="text-sm opacity-80">{labels.modelLabel}</dt><dd className="break-words font-medium">{saved.model || labels.notSet}</dd></div>
-          <div className="min-w-0"><dt className="text-sm opacity-80">{labels.limitsLabel}</dt><dd className="break-words font-medium">{savedLimitsLabel}</dd></div>
+          <div className="min-w-0">
+            <dt className="text-sm opacity-80">{labels.providerLabel}</dt>
+            <dd className="break-words font-medium">{savedProviderLabel}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-sm opacity-80">{labels.modelLabel}</dt>
+            <dd className="break-words font-medium">{savedModelLabel}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-sm opacity-80">{labels.limitsLabel}</dt>
+            <dd className="break-words font-medium">{savedLimitsLabel}</dd>
+          </div>
         </dl>
-        <div role="note" className={`${alertVariants({ variant: 'warning' })} mt-4`}><span className="break-words">{labels.retentionNotice}</span></div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="min-w-0">
+            <h3 className="font-semibold">{labels.reviewModels}</h3>
+            {normalizeModelChoices(saved).length === 0 ? (
+              <p className="mt-1 text-sm opacity-80">{labels.noModels}</p>
+            ) : (
+              <ul className="mt-2 flex list-none flex-col gap-1 p-0 text-sm">
+                {normalizeModelChoices(saved).map((option) => (
+                  <li key={option.model} className="break-all">
+                    <span className="font-medium">{option.model}</span>
+                    {option.reasoningLevels.length > 0 ? ` — ${option.reasoningLevels.map(reasoningLabel).join(', ')}` : ` — ${labels.reasoningNone}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-semibold">{labels.reviewAccess}</h3>
+            <ul className="mt-2 flex list-none flex-col gap-1 p-0 text-sm">
+              {members.map((member) => (
+                <li key={member.userId} className="break-all">
+                  <span className="font-medium">{member.displayName || member.email}</span>
+                  {`: ${member.effective ? labels.accessGranted : labels.accessRevoked} — ${sourceLabel(member.source)}`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <Alert variant="warning" role="note" className="mt-4">
+          <span className="break-words">{labels.retentionNotice}</span>
+        </Alert>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {saved.savedEnabled ? (
-            <button type="button" className={`${buttonVariants({ variant: 'destructive' })} min-h-11 w-full sm:w-auto`} disabled={saving} onClick={() => setConfirmDisableOpen(true)}>
+            <Button type="button" variant="destructive" className="min-h-11 w-full sm:w-auto" disabled={saving} onClick={() => setConfirmDisableOpen(true)}>
               {busy === 'disable' ? labels.disabling : labels.disable}
-            </button>
+            </Button>
           ) : (
-            <button type="button" className={`${buttonVariants()} min-h-11 w-full sm:w-auto`} disabled={saved.status !== 'ready' || saving} onClick={() => void onEnable()}>
+            <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={saved.status !== 'ready' || saving} onClick={() => void onEnable()}>
               {busy === 'enable' ? labels.enabling : labels.enable}
-            </button>
+            </Button>
           )}
         </div>
-        {!saved.savedEnabled && saved.status !== 'ready' ? <p className="mt-2 max-w-xl text-sm opacity-80">{labels.enableBlocked}</p> : null}
+        {!saved.savedEnabled && saved.status !== 'ready' ? (
+          <p className="mt-2 max-w-xl text-sm opacity-80">{labels.enableBlocked}</p>
+        ) : null}
       </section>
 
-      <section className={`${cardClass} min-w-0`} aria-labelledby="ai-skills-heading">
-        <h2 id="ai-skills-heading" className="text-lg font-semibold">{labels.skillsSection}</h2>
-        <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.skillsIntro}</p>
-        {skillsError ? <div role="alert" className={`${alertVariants({ variant: 'destructive' })} mt-3`}><span className="break-words">{skillsError}</span></div> : null}
-        {skillsNotice && !skillsError ? <div role="status" className={`${alertVariants({ variant: 'success' })} mt-3`}><span className="break-words">{skillsNotice}</span></div> : null}
-        {skillsData ? (
+      {initialSkills ? (
+        <WorkspaceAISkillsEditor routeWorkspaceId={routeWorkspaceId} initialSkills={initialSkills} csrf={csrf} />
+      ) : (
+        <Alert role="status" className="min-w-0"><span>{labels.skillsUnavailable}</span></Alert>
+      )}
+
+      <Dialog
+        open={confirmRevokeOpen}
+        onClose={() => { setConfirmRevokeOpen(false); setPendingDraft(null) }}
+        title={labels.revokeTitle}
+        closeLabel={labels.closeDialog}
+        size="md"
+      >
+        <p className="break-words">{labels.revokeExplain}</p>
+        {revokedList.length > 0 ? (
           <>
-            <ul className="mt-4 flex list-none flex-col gap-2 p-0">
-              {skillsData.skills.map((skill) => {
-                const checked = skillChoices[skill.id] ?? skill.enabled
-                return (
-                  <li key={skill.id}>
-                    <label htmlFor={`ai-skill-${skill.id}`} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-border bg-surface p-3">
-                      <input
-                        id={`ai-skill-${skill.id}`}
-                        name={`skill-${skill.id}`}
-                        type="checkbox"
-                        checked={checked}
-                        disabled={skillsBusy}
-                        onChange={(event) => setSkillChoices((current) => ({ ...current, [skill.id]: event.target.checked }))}
-                        className="mt-1 h-5 w-5 shrink-0"
-                      />
-                      <span className="min-w-0">
-                        <span className="block break-words font-medium">{skill.name}</span>
-                        <span className="mt-1 block break-words text-sm opacity-80">{skill.purpose}</span>
-                        <span className="mt-1 block text-xs text-muted-foreground">{checked ? labels.skillEnabled : labels.skillDisabled}</span>
-                      </span>
-                    </label>
-                  </li>
-                )
-              })}
+            <h3 className="mt-3 font-semibold">{labels.revokedMembersLabel}</h3>
+            <ul className="mt-1 list-disc pl-5">
+              {revokedList.map((member) => (
+                <li key={member.userId} className="break-all">
+                  {member.displayName || member.email} ({member.email}) — {labels.currentAccess}: {labels.accessGranted}, {labels.afterSaving}: {labels.accessRevoked}
+                </li>
+              ))}
             </ul>
-            <p className="mt-3 max-w-3xl text-sm opacity-80">{labels.skillsFutureNote}</p>
-            <div className="mt-4">
-              <button type="button" className={`${buttonVariants()} min-h-11 w-full sm:w-auto`} disabled={!skillsDirty || skillsBusy || !csrf} onClick={() => void onSaveSkills()}>
-                {skillsBusy ? labels.savingSkills : labels.saveSkills}
-              </button>
-            </div>
           </>
-        ) : skillsError ? null : <p className="mt-3 text-sm opacity-80" role="status">{labels.saving}</p>}
-      </section>
+        ) : null}
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmRevokeOpen(false); setPendingDraft(null) }}>{labels.revokeCancel}</Button>
+          <Button type="button" variant="destructive" className="min-h-11" disabled={saving || !pendingDraft} onClick={() => { if (pendingDraft) void submitSave(pendingDraft, true) }}>
+            {busy === 'save' ? labels.saving : labels.revokeConfirm}
+          </Button>
+        </div>
+      </Dialog>
 
-      <Dialog open={confirmDisableOpen} onClose={() => setConfirmDisableOpen(false)} title={labels.disableTitle} closeLabel={labels.closeDialog} size="md">
+      <Dialog
+        open={confirmDisableOpen}
+        onClose={() => setConfirmDisableOpen(false)}
+        title={labels.disableTitle}
+        closeLabel={labels.closeDialog}
+        size="md"
+      >
         <p className="break-words">{labels.disableExplain}</p>
         <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className={`${buttonVariants({ variant: 'outline' })} min-h-11`} onClick={() => setConfirmDisableOpen(false)}>{labels.disableCancel}</button>
-          <button type="button" className={`${buttonVariants({ variant: 'destructive' })} min-h-11`} disabled={saving} onClick={() => void onDisable()}>{busy === 'disable' ? labels.disabling : labels.disableConfirm}</button>
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDisableOpen(false)}>{labels.disableCancel}</Button>
+          <Button type="button" variant="destructive" className="min-h-11" disabled={saving} onClick={() => void onDisable()}>
+            {busy === 'disable' ? labels.disabling : labels.disableConfirm}
+          </Button>
         </div>
       </Dialog>
     </div>
   )
 }
 
-interface AISettingsOutcome {
-  status: number
-  settings: WorkspaceAISettings | null
-  problem: { code?: string; fields?: Record<string, string> } | null
+
+function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { routeWorkspaceId: number; initialSkills: WorkspaceAISkills; csrf: string }) {
+  const labels = useLabels(LABELS)
+  const queryClient = useQueryClient()
+  const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
+  const [saved, setSaved] = useState(initialSkills)
+  const [selections, setSelections] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(initialSkills.skills.map((skill) => [skill.id, skill.enabled])),
+  )
+  const [busy, setBusy] = useState(false)
+  const loginReturnTo = `/workspaces/${routeWorkspaceId}/settings/ai`
+  const dirty = saved.skills.some((skill) => (selections[skill.id] ?? skill.enabled) !== skill.enabled)
+
+  function applySaved(next: WorkspaceAISkills) {
+    setSaved(next)
+    setSelections(Object.fromEntries(next.skills.map((skill) => [skill.id, skill.enabled])))
+    void queryClient.invalidateQueries({ queryKey: ['workspace-ai-skills', { workspaceId: routeWorkspaceId }] })
+  }
+
+  function problemText(code: string | undefined) {
+    switch (code) {
+      case 'ai-skills-stale': return labels.skillsStale
+      case 'ai-settings-denied': return labels.skillsDenied
+      case 'ai-settings-invalid': return labels.invalid
+      default: return labels.skillsUnableSave
+    }
+  }
+
+  async function onSaveSkills() {
+    if (busy || !csrf) return
+    clear()
+    setBusy(true)
+    try {
+      const outcome = await updateWorkspaceAISkills({
+        data: {
+          workspaceId: routeWorkspaceId,
+          csrf,
+          revision: saved.revision,
+          skills: saved.skills.map((skill) => ({ id: skill.id, enabled: selections[skill.id] ?? skill.enabled })),
+        },
+      })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(loginReturnTo)}`
+        return
+      }
+      if (outcome.problem || !outcome.skills) {
+        setError(problemText(outcome.problem?.code))
+        if (outcome.problem?.code === 'ai-skills-stale') {
+          try {
+            const fresh = await queryClient.fetchQuery(workspaceAISkillsOptions({ workspaceId: routeWorkspaceId }))
+            if (fresh.status === 'ok') applySaved(fresh.skills)
+          } catch {
+            // Keep the owner's unsaved selections when the refresh also fails.
+          }
+        }
+        return
+      }
+      applySaved(outcome.skills)
+      setNotice(labels.skillsSaved)
+    } catch {
+      setError(labels.skillsUnableSave)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-skills-heading">
+      <h2 id="ai-skills-heading" className={headingSectionClass}>{labels.skillsSection}</h2>
+      <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.skillsIntro}</p>
+      {error ? (
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-3 outline-none">
+          <span>{error}</span>
+        </Alert>
+      ) : null}
+      {notice && !error ? (
+        <Alert variant="success" ref={noticeRef} tabIndex={-1} role="status" className="mt-3 outline-none">
+          <span>{notice}</span>
+        </Alert>
+      ) : null}
+      <ul className="mt-4 flex list-none flex-col gap-2 p-0">
+        {saved.skills.map((skill) => {
+          const checked = selections[skill.id] ?? skill.enabled
+          return (
+            <li key={skill.id}>
+              <label htmlFor={`ai-skill-${skill.id}`} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-border bg-surface p-3">
+                <Checkbox
+                  id={`ai-skill-${skill.id}`}
+                  name={`skill-${skill.id}`}
+                  checked={checked}
+                  disabled={busy}
+                  onChange={(event) => setSelections((current) => ({ ...current, [skill.id]: event.target.checked }))}
+                  className="mt-1"
+                />
+                <span className="min-w-0">
+                  <span className="block break-words font-medium">{skill.name}</span>
+                  <span className="mt-1 block break-words text-sm opacity-80">{skill.purpose}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">{checked ? labels.skillEnabled : labels.skillDisabled}</span>
+                </span>
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="mt-3 max-w-3xl text-sm opacity-80">{labels.skillsFutureNote}</p>
+      <div className="mt-4">
+        <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!dirty || busy || !csrf} onClick={() => void onSaveSkills()}>
+          {busy ? labels.savingSkills : labels.saveSkills}
+        </Button>
+      </div>
+    </section>
+  )
 }
