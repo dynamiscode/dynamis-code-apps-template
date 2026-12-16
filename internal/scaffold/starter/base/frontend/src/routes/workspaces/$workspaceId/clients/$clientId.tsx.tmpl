@@ -589,7 +589,7 @@ function CustomValueField(props: {
             <input type="hidden" name="operation" value="value" />
             <input type="hidden" name="fieldId" value={row.fieldId} />
             <input type="hidden" name="version" value={props.native.version} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 basis-full sm:flex-1">
               <label htmlFor={inputId} id={`${inputId}-label`} className="sr-only">{row.label}</label>
               {row.type === 'yes_no' ? (
                 <ShadcnSelect id={inputId} name="value" value={draft} disabled={props.busy} onValueChange={(next) => setDraft((typeof next === 'string' ? next : ''))} className="min-h-11 w-full" items={[{ value: '', label: labels.chooseValue, disabled: true }, { value: 'true', label: labels.yes }, { value: 'false', label: labels.no }]} />
