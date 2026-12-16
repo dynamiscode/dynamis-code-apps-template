@@ -11,12 +11,12 @@ The current server-rendered UI is not the desired product experience. The applic
 ## Decision
 
 Replace the current generator and Go-rendered UI with a new reusable Go + TanStack Start application scaffold built from scratch. TanStack Start runs as a separate SSR service. Do not reuse the old generator or its UI implementation.
-Use shadcn/ui for styled React components and Vercel UI SDK (`@ui-sdk/react`, `@ui-sdk/core`) for unstyled interaction primitives where they fit. Pin versions and review upgrades deliberately because the SDK is beta. Do not use Vercel AI SDK or add AI integration.
+Use shadcn/ui for styled React components and Vercel UI SDK (`@ui-sdk/react`, `@ui-sdk/core`) for unstyled interaction primitives where they fit. Pin versions and review upgrades deliberately because the SDK is beta. Vercel AI SDK is not approved. The workspace AI assistant architecture is accepted separately in [ADR 0029](0029-ai-integration-amendment-proposed.md).
 
 TanStack Start owns browser routes, SSR, browser cookies, and the BFF. Go creates and stores opaque sessions and session-bound CSRF secrets. TanStack sets host-only `__Host-session` and `__Host-csrf` cookies from values returned only over the private API. Go stores only SHA-256 hashes. Go validates the live session and rechecks current membership and permissions for every protected operation; TanStack issues no signed user claims.
 The private UI API uses `/_internal/ui/v1`, is reachable only through the private service network, and requires a separate per-environment bearer service credential. The BFF forwards only `Cookie: session=<opaque secret>` to Go. It requires an explicit `X-CSRF-Token` for mutations and checks the exact public origin; Go verifies the session-bound token. Keep the API separate from public `/api/v1`. See the [Private UI API contract](../private-ui-api.md) for cookie, error, cache, auth-flow, and streaming rules.
 TanStack streams Go-authorized files and event streams without buffering. Go owns content access and event authorization.
-The Go service serves no browser UI: no HTML rendering, UI assets, or page routes. It retains domain/application services and the private UI API, plus required machine-facing public APIs and protocols. No AI integration is included. The initial vertical slice is sign-in, workspace selection, and workspace home; migrate incrementally, with no Go-rendered UI remaining at cutover.
+The Go service serves no browser UI: no HTML rendering, UI assets, or page routes. It retains domain/application services and the private UI API, plus required machine-facing public APIs and protocols. The initial vertical slice is sign-in, workspace selection, and workspace home; migrate incrementally, with no Go-rendered UI remaining at cutover. ADR 0029 defines the separate optional AI architecture and its release gates; it does not claim the feature is implemented.
 
 ## Target repository and service boundary
 
@@ -155,8 +155,8 @@ candidate's explicit ingress split, warning about services wired only through
 public and private API contracts distinct, avoids its generic command
 abstraction, and follows the accepted session-forwarding contract exactly.
 
-The chosen visual stack remains React, shadcn/ui, and Vercel UI SDK; no Vercel
-AI SDK or AI integration.
+The chosen visual stack remains React, shadcn/ui, and Vercel UI SDK. Vercel AI
+SDK remains unapproved. ADR 0029 defines the optional workspace AI architecture.
 
 ## Consequences
 

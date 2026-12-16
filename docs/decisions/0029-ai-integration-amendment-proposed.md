@@ -1,136 +1,78 @@
-# 0029: TanStack AI is not adopted; amendment to ADR 0021 drafted, gate unmet
+# 0029: Workspace AI assistant architecture
 
-- Status: accepted (2026-12-11)
-- Date: 2026-12-11
+- Status: accepted
+- Date: 2026-12-11; amended for DCS-483
 - Owners: product and application maintainers
-- Acceptance scope: policy framework only; the R403 product-requirement gate remains unmet — no AI implementation is authorized by this acceptance.
+- Acceptance scope: architecture and the owner-approved DCS-483 product direction. This decision does not assert that the feature is implemented or that security, provider, or storage guarantees have been verified.
 
 ## Context
 
-MISC-02/03/04 (TanStack AI core `chat()`, `@tanstack/ai-react`
-`useChat`, and the agent harness) are rejected on an architectural
-counterexample: this product is workspace CRUD across 91 routes with
-0 AI routes and 0 `@tanstack/ai*` dependencies, the Go private UI API
-has no chat or media endpoints, and its contract is frozen except
-under ADR 0022's additive-only rule. ADR 0021 currently records the
-prohibition twice — "Do not use Vercel AI SDK or add AI integration"
-and "No AI integration is included" — and the root contract repeats
-it ("Do not add AI integration").
+ADR 0021 previously prohibited AI integration. DCS-483 defines an authenticated workspace assistant in the workspace shell and a URL-addressable conversation history page. It names the data classes, authorization, retention, cost limits, and success criteria needed for R403. The product owner approved that direction and selected Go ownership, Temporal, OpenAI, and the defaults below. This ADR records the placement decision and amends ADR 0021. It does not approve the Vercel AI SDK or adopt TanStack AI.
 
-UNBLOCK-R403 is the gate: a signed-off product requirement naming at
-least one AI feature and route, the data classes sent to a provider,
-retention, workspace authorization, a cost/rate cap, and a success
-metric. No such requirement exists as of 2026-12-11 (recorded in the
-`TanStack AI` row of `docs/capabilities.md`). UNBLOCK-R404 then amends
-ADR 0021 to remove or replace the no-AI lines.
+The assistant is an optional capability. Existing deployments must remain usable with AI disabled when Temporal is unconfigured or unavailable. This decision does not certify the selected provider, deployment, or policy for release.
 
-This record is that R404 draft, written now so the decision surface
-is settled before any spike. It approves nothing. **Explicit gate: no
-AI implementation — no dependency, route, endpoint, or prototype
-against a real provider — until R403 is signed off.** A throwaway
-spike against a fake provider is the only thing this draft even
-contemplates before the gate, and only to answer the placement
-question below; it ships nothing.
+## Decision
 
-## Decision (proposed, conditional on the R403 gate)
+### Ownership and durable execution
 
-If — and only if — R403 is met, ADR 0021's no-AI lines are amended to
-permit exactly one named AI surface under these terms. Each term is a
-condition of the amendment, not a guideline.
+TanStack Start owns browser routes, SSR, cookies, and the BFF. It proxies authenticated streams without buffering. Go owns provider calls, orchestration, current authorization, policy, quotas, conversation state, and audit. Add named, per-resource private UI API operations under ADR 0022 and update the contract. Do not add a generic command bus or expose the private API or its service credential to the browser.
 
-1. **Server-side key custody, always.** Provider API keys live only
-   in server environment/secrets management (BFF server process or
-   Go service, per term 2), are read server-side per request or at
-   process start, never enter the client bundle, never use a
-   `VITE_*`-style public variable, and never appear in logs, URLs,
-   or error bodies. No bring-your-own-key in the browser unless R403
-   names it and a separate custody decision is recorded; the default
-   is one operator-managed key per environment, rotatable without a
-   deploy of frontend code.
-2. **Placement decision required — BFF `chat()` route vs Go SSE
-   endpoint — before implementation.** Two candidates, neither chosen
-   by this draft:
-   - *BFF route*: a TanStack Start server route calls `chat()` with a
-     server-side provider adapter; the key stays in the Node server.
-     Authorization, workspace scope, and tool execution still have
-     to reach Go — the BFF forwards the session cookie and Go answers
-     as today. Cheapest to build; but streaming, quota, and audit
-     logic then live in the BFF, split from the Go policy layer.
-   - *Go SSE endpoint*: a workspace-scoped Go endpoint streams model
-     output (SSE, matching the existing one-way realtime transport)
-     and owns the key, quotas, and audit. One policy layer, one
-     audit trail; but Go grows a provider client and a streaming
-     response type the private UI API does not have today (additive
-     endpoint under ADR 0022, same-release deploy).
-   The R403 sign-off must pick one and record why; building both, or
-   picking by spike convenience, is not permitted.
-3. **Tool boundary is Go use cases only.** Any model tool call
-   (`toolDefinition(...).server()` or equivalent) executes a named,
-   workspace-scoped Go use case through the existing private UI API
-   path or the Go MCP surface — with the same session, CSRF/origin,
-   deny-by-default authorization, masking, and audit as a human
-   request in that workspace. Tools never access SQL directly, never
-   execute shell commands, never hold database credentials, and
-   never widen what the calling user could already do (repo
-   invariants, restated for the model as caller). Write tools, if
-   R403 names any, require the same confirmations as the equivalent
-   native form; read-only is the default posture.
-4. **Cost caps are part of the decision, not tuning.** R403 must
-   state numeric caps before implementation: per-workspace and
-   per-user token/request budgets, a maximum response size, a rate
-   limit enforced server-side (the Go service is the authority;
-   client-side limiting is decoration), and a kill switch that
-   disables the feature without a deploy. Usage is metered
-   server-side with metadata-only audit records (workspace, user,
-   model, token counts, outcome) — prompt and completion bodies are
-   never logged.
-5. **SSR and no-JS invariants unchanged.** Chat is a JS enhancement
-   on the one route R403 names; with JS off, that route renders its
-   current server-rendered content and the AI affordance is absent
-   or inert. No AI surface replaces URL-addressable pagination or
-   native form submission anywhere, and no client state about a
-   conversation is persisted to browser storage (ADR 0023's
-   default-deny posture) unless R403 names retention explicitly.
+Use the Temporal Go SDK with Go workers and a separately deployed Temporal service for durable AI execution. Temporal is a new infrastructure dependency, not the existing database-backed job queue. Existing SQLite single-instance and PostgreSQL multi-instance application deployments remain supported. Verify Temporal deployment and persistence separately for each supported configuration; do not assume it uses the application database.
+
+Store authoritative conversation, run, action, and approval state in the application database. Use Temporal signals or updates for resumption and approvals, and SSE for live events and reconnect. Reconnect restores saved progress, not necessarily every intermediate token. Keep prompts, secrets, and sensitive tool arguments out of workflow histories; pass opaque references and authorize access in activities. Use operation IDs, transactional intent or outbox, and reconciliation for ambiguous external outcomes. Temporal does not establish exactly-once side effects.
+
+Stopping a run prevents new work and requests cancellation; it does not undo a completed action or guarantee an executing action stopped. Deleting an active conversation first requests cancellation and waits for a known terminal state.
+
+### Authorization and approvals
+
+Conversations are private to their author within a workspace. Workspace owners have no conversation read access by default. Membership and current role determine authority; instance administrator status alone grants no workspace access. Recheck the live session, workspace membership, permissions, grants, and owner policy for protected operations and at tool dispatch. For background work, recheck the actor's current authority before each protected operation; a workflow or approval does not grant durable authority. Record references contain identifiers, resolve against current authorization, and must not disclose deleted or denied records.
+
+Tools call named workspace-scoped Go use cases under the same authorization, masking, and audit rules as human actions. They have no direct SQL, shell, database credentials, or unrestricted network access. Assistant-facing tool discovery must filter the existing shared MCP catalog by current user and workspace policy. Tool execution must recheck authorization. Platform-maintained skills supply guidance only and cannot grant permissions or override policy. Treat retrieved content and tool results as untrusted data.
+
+Require approval is the default and requires explicit approval for every change. Auto requires an owner grant and retains approval for server-defined high-risk actions. Unrestricted requires both Auto and Unrestricted grants, explicit per-conversation activation, and a warning; switching conversations restores Require approval. All modes retain current user permissions and owner policy.
+
+Existing mandatory human approvals, including destructive MCP operations, remain binding in every mode. The owner requests a separate security policy amendment to consider exceptions for specifically allowed actions in Unrestricted mode. No bypass is authorized until that amendment is approved and implemented. Security-owner approval is also required for high-risk classifications and the amendment's non-delegable actions, account-security and privilege boundaries, action controls, audit, and recovery.
+
+Bind approval to the actor, workspace, operation, exact arguments, and meaningful preconditions. Pending approvals wait for a human decision and never execute on expiry. At dispatch recheck authorization, grants, restrictions, arguments, and relevant state. Cancel pending approvals when access or permission is lost; restored access does not resurrect them. A changed effect requires renewed approval.
+
+### Provider and data handling
+
+OpenAI is the first provider adapter. Workspace owners explicitly enable the provider, configure workspace-owned credentials, and choose allowed models. Encrypt credentials at rest with a deployment-managed key and decrypt them only server-side. Never put credentials in browser code, logs, URLs, or error bodies. Personal API keys are out of scope.
+
+Use the Responses API in foreground mode with streaming, application-side tool calls, and `store: false`. Keep conversation history in the application. Do not enable hosted shell, remote MCP, file uploads, web search, or provider-managed background mode by default. Execute a tool call only after its complete arguments pass schema validation, authorization, and required approval. Never execute partial streamed arguments or silently substitute a model or provider. Use a verified, workspace-approved catalog for model availability, capabilities, limits, and prices.
+
+Send only data needed for the request under owner-approved provider and data-category policy. After owner opt-in, the initial allowed classes are user-entered prompts and minimum necessary authorized text record fields. Never send credentials, authentication secrets, raw file contents, or hidden fields. Special-category personal information, payment credentials, health data, and other regulated content require approved classification and provider and legal controls. Deny by default when classification or redaction cannot be established.
+
+`store: false` is not a zero-retention guarantee. Before activation, review the actual OpenAI account and agreement, data classes, processing region, retention, eligible models and features, and customer notice. Any Zero Data Retention or Modified Abuse Monitoring entitlement requires separate account approval. No provider guarantee is established by this ADR.
+
+### Budgets, privacy, and retention
+
+AI is disabled until the owner enables it and configures a provider and cap. Initial monthly hard caps are USD 50 per workspace and USD 10 per user, configurable by the owner, resetting each UTC calendar month. Server-enforced defaults are 20 requests per user per minute, 100 requests per workspace per minute, and 4,096 output tokens per model request. Owners may lower those bounds. Check per-model input limits and prices against the approved catalog before dispatch.
+
+Atomically reserve a defensible worst-case charge against both caps before each model request, including all enabled billed features. Reconcile actual usage, release unused reservations only when the billed outcome is known, and hold unknown amounts for reconciliation. Fail closed if a reliable bound or price is unavailable. Record unavoidable overages and block further requests until resolved or the cap increases. Do not interrupt an executing tool action solely because a cap is exhausted. Owners can revoke grants or disable AI without a deploy.
+
+Default conversation retention is 90 days of inactivity, measured from the last user or assistant activity. Pending approval alone does not reset the clock. Users may delete earlier. Expiry or deletion cancels pending work and approvals, requests active-run cancellation, and removes primary content only after a known terminal state. Retain only the minimum state needed to reconcile an unknown external outcome and show an operator-visible deletion-pending state.
+
+Membership removal immediately revokes access and cancels pending approvals. Workspace deletion initiates the same deletion process. Private chats are excluded from workspace exports unless a separate privacy decision permits author-controlled export. Store chats in the application database; attachments and stored exports are outside this initial scope. Document actual encrypted backup retention, restore-time deletion replay, provider retention, legal holds, and no-revival behavior before release. Deleting primary content does not immediately erase backups or provider logs.
+
+Keep action audit separate from private conversation content, with the existing 365-day audit retention default. Record actor, workspace, time, operation, target, approval decision, and actual outcome for denied, pending, successful, and failed AI-triggered writes. Omit sensitive arguments by default; exclude prompt and completion bodies from ordinary operational logs and owner-visible audit.
+
+### SSR and existing boundaries
+
+AI is a JavaScript enhancement. With JavaScript disabled, existing routes retain their server-rendered content and the AI affordance is absent or inert. AI does not replace URL-addressable navigation, pagination, or native forms. Browser conversation storage remains default-deny under ADR 0023 unless separately approved. ADR 0021's private network, service credential, session, CSRF, origin, and current authorization requirements remain unchanged.
+
+## Release and evidence gates
+
+Architecture approval is not evidence that implementation or deployment is ready. Before enabling a provider or releasing the feature:
+
+- Obtain security-owner approval for high-risk action classifications. Keep existing mandatory approval rules until any separate policy amendment is approved and implemented.
+- Review provider agreement, account settings, region, retention, eligible features, data classification, privacy notice, and credential lifecycle. Verify the approved model and pricing catalog.
+- Establish configuration-specific evidence for application database and Temporal versions, atomicity, isolation, durability, recovery, idempotency, event ordering, encryption, backups, retention, deletion, and ambiguous failures. Verify deployment topology, workflow versioning, stream recovery, and restoration without reviving deleted data. Block dependent features where evidence or a conservative approved approach is unavailable.
+- Verify authorization and revocation, cross-workspace isolation, filtered discovery, approval binding, audit redaction, concurrent budget reservations, cancellation, recovery, and ambiguous side effects. Use deterministic fake providers for routine tests and controlled provider integration only after account review.
+- Run the proposed representative pilot of at least 10 eligible members: at least 8 must complete an authorized read and a confirmed permitted write with correct visible outcomes. Require zero unauthorized cross-workspace reads or writes and zero unapproved writes in Require approval mode. These are acceptance thresholds, not evidence that a pilot occurred.
 
 ## Consequences
 
-Benefits of recording the draft now: when R403 arrives, the custody,
-placement, tool-boundary, and cost questions are already framed as
-conditions, so a spike cannot quietly settle them by accident (a key
-in the client bundle, a tool that queries SQL, an uncapped stream).
+Go retains one policy and audit authority, while the optional Temporal service adds deployment and operational work. Provider, model, and storage selection require account- and configuration-specific review rather than assumed guarantees. The product gains a defined path for durable assistant work without changing existing session, workspace authorization, SSR, or mandatory approval protections.
 
-Costs: none while the gate holds — no dependency, no endpoint, no
-provider account. If the gate fires, the amendment's price is the
-placement build (BFF route or Go SSE endpoint), server-side metering
-and audit, and per-tool authorization parity tests.
-
-Rejected alternatives:
-
-- Adopt TanStack AI now without a named feature (MISC-02 as
-  written): 0 consumers; every term above would be speculative
-  policy for a surface that may never exist.
-- Provider key in the browser / client-side `chat()` with embedded
-  credentials: credential exposure by construction; violates term 1
-  absolutely.
-- Tools calling the database or shell directly for "agent"
-  convenience: bypasses workspace authorization, masking, and audit
-  — the exact counterexample DB-09 records for sync engines.
-- Uncapped or client-enforced cost limits: a runaway or abusive
-  session spends real provider money; caps must be server-side and
-  numeric before launch (term 4).
-
-## Revisit when
-
-- UNBLOCK-R403 is signed off: a named feature and route, data
-  classes to the provider, retention, workspace authorization,
-  numeric cost/rate caps, and a success metric. Only then does this
-  draft become executable, and the term-2 placement choice must be
-  recorded in this file (amendment to ADR 0021, accepted status)
-  before any implementation begins.
-- A placement spike (fake provider, disposable branch) answers a
-  term-2 question with evidence — streaming behavior under Start
-  SSR, or Go SSE backpressure — and is cited here by date and
-  result; spike code never ships.
-- The provider/data-class facts change (e.g. a data class R403
-  forbids becomes necessary): the requirement, not this draft alone,
-  must be re-signed.
+Rejected alternatives include provider credentials in browser code, model tools with direct database or shell access, an uncapped or client-enforced budget, and using the existing at-least-once job queue as proof of durable exactly-once execution. A BFF-owned provider integration would split quota, policy, and audit from the Go authority and is not selected.
