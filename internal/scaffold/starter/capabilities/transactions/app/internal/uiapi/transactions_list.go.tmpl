@@ -146,15 +146,6 @@ type transactionsContextJSON struct {
 	ClientTotal     int                           `json:"clientTotal"`
 }
 
-func txnWorkspaceID(w http.ResponseWriter, r *http.Request) (identity.WorkspaceID, bool) {
-	parsed, err := strconv.ParseInt(r.PathValue("workspaceId"), 10, 64)
-	if err != nil || parsed <= 0 {
-		writeProblem(w, http.StatusBadRequest, "invalid-workspace", "The workspace selection is invalid.", requestID(r))
-		return 0, false
-	}
-	return identity.WorkspaceID(parsed), true
-}
-
 type txnListQuery struct {
 	filter     transactions.ListFilter
 	search     string
@@ -186,20 +177,6 @@ func (h *Handler) txnActor(w http.ResponseWriter, r *http.Request, workspaceID i
 		return identity.Session{}, identity.Principal{}, false
 	}
 	return session, principal, true
-}
-
-func txnLocale(h *Handler, r *http.Request, session identity.Session, workspaceID identity.WorkspaceID) string {
-	if summaries, err := h.identity.ListWorkspaces(r.Context(), session.UserID); err == nil {
-		for _, s := range summaries {
-			if s.ID == workspaceID && s.Locale != "" {
-				return s.Locale
-			}
-		}
-	}
-	if profile, err := h.identity.GetUserProfile(r.Context(), session.UserID); err == nil && profile.Locale != "" {
-		return profile.Locale
-	}
-	return "en"
 }
 
 func (h *Handler) txnEntryJSON(r *http.Request, principal identity.Principal, workspaceID identity.WorkspaceID, entry transactions.Entry, locale string, clientNames map[clients.ClientID]string, memberNames map[identity.UserID]string, refundCounts map[transactions.EntryID]int, updatePlan, voidPlan identity.ResourceAccessPlan, hasUpdate, hasVoid bool, detailOnly bool) transactionEntryJSON {

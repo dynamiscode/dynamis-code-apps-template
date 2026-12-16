@@ -37,14 +37,6 @@ type fileItemJSON struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
-type fileDetailContextJSON struct {
-	WorkspaceID int64  `json:"workspaceId"`
-	FileID      string `json:"fileId"`
-	Name        string `json:"name"`
-	Mime        string `json:"mime"`
-	Size        int64  `json:"size"`
-}
-
 type filesListContextJSON struct {
 	WorkspaceID int64                    `json:"workspaceId"`
 	Locale      string                   `json:"locale"`
@@ -282,42 +274,8 @@ func (h *Handler) fileDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Type", mimeType)
-	if r.URL.Query().Get("preview") == "1" && appfiles.PreviewableMIME(mimeType) {
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": file.OriginalName}))
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "sandbox")
-	} else {
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.OriginalName}))
-	}
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.OriginalName}))
 	w.Header().Set("Content-Length", strconv.FormatInt(file.Size, 10))
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, reader)
-}
-
-// fileDetail returns one ready file's name, detected MIME type, and size for
-// the preview page. Service.Get only returns ready files, so anything else
-// conceals as not-found like fileDownload; authorization rechecks happen in
-// filesActor and again inside the files service.
-func (h *Handler) fileDetail(w http.ResponseWriter, r *http.Request) {
-	_, actor, workspaceID, ok := h.filesActor(w, r, identity.Permission("files:read"))
-	if !ok {
-		return
-	}
-	fileID := appfiles.ParseFileIDOrZero(r.PathValue("fileId"))
-	if fileID == 0 {
-		writeProblem(w, http.StatusNotFound, "file-not-found", "The requested file was not found.", requestID(r))
-		return
-	}
-	file, err := h.files.Get(r.Context(), actor, workspaceID, fileID)
-	if err != nil {
-		writeFileVersionsProblem(w, r, err)
-		return
-	}
-	mimeType := "application/octet-stream"
-	if file.DetectedMIME != nil {
-		mimeType = *file.DetectedMIME
-	}
-	writeJSON(w, http.StatusOK, fileDetailContextJSON{
-		WorkspaceID: int64(workspaceID), FileID: file.ID.String(), Name: file.OriginalName, Mime: mimeType, Size: file.Size,
-	})
 }
