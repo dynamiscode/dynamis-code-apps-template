@@ -107,8 +107,73 @@ var (
 	ErrRunModelLocked         = errors.New("the conversation model cannot change while a run is active")
 	ErrModeLocked             = errors.New("the conversation mode cannot change while a run is active")
 	ErrToolCallNotFound       = errors.New("tool call not found")
+	ErrReferenceUnavailable   = errors.New("a referenced record or list is not available")
 	ErrApprovalNotFound       = errors.New("approval not found")
 )
+
+const (
+	ReferenceKindRecord = "record"
+	ReferenceKindList   = "list"
+
+	ReferenceTypeClient       = "client"
+	ReferenceTypeEngagement   = "engagement"
+	ReferenceTypeFile         = "file"
+	ReferenceTypeClients      = "clients"
+	ReferenceTypeEngagements  = "engagements"
+	ReferenceTypeFiles        = "files"
+	ReferenceTypeTransactions = "transactions"
+)
+
+// ReferenceInput is the compact browser-supplied reference descriptor stored
+// with a message. It carries only a kind, type, and short ID or list query;
+// labels and data are always resolved again against current authorization.
+type ReferenceInput struct {
+	Kind  string `json:"kind"`
+	Type  string `json:"type"`
+	ID    string `json:"id,omitempty"`
+	Query string `json:"query,omitempty"`
+}
+
+// ReferenceView is the safe browser-visible reference state. It never carries
+// IDs, queries, or hidden data when the target is unavailable.
+type ReferenceView struct {
+	Kind      string `json:"kind"`
+	Type      string `json:"type"`
+	Available bool   `json:"available"`
+	Label     string `json:"label,omitempty"`
+	Summary   string `json:"summary,omitempty"`
+}
+
+// ResolvedReference is the backend resolution result for one reference.
+// Context is untrusted workspace data for the model and is never returned to
+// the browser.
+type ResolvedReference struct {
+	Kind      string
+	Type      string
+	Available bool
+	Label     string
+	Summary   string
+	Query     string
+	Context   json.RawMessage
+}
+
+// ReferenceResolveResponse is the response of the reference resolution
+// operation.
+type ReferenceResolveResponse struct {
+	References []ReferenceView `json:"references"`
+}
+
+// WorkerReference is the resolved reference context exposed to the worker
+// run context. Unavailable references carry no query, label, or data.
+type WorkerReference struct {
+	Kind      string          `json:"kind"`
+	Type      string          `json:"type"`
+	Available bool            `json:"available"`
+	Label     string          `json:"label,omitempty"`
+	Summary   string          `json:"summary,omitempty"`
+	Query     string          `json:"query,omitempty"`
+	Context   json.RawMessage `json:"context,omitempty"`
+}
 
 const (
 	ModelStateAvailable   = "available"
@@ -210,11 +275,12 @@ type ConversationDeletion struct {
 }
 
 type Message struct {
-	ID        string `json:"id"`
-	Role      string `json:"role"`
-	Content   string `json:"content"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"createdAt"`
+	ID         string          `json:"id"`
+	Role       string          `json:"role"`
+	Content    string          `json:"content"`
+	Status     string          `json:"status"`
+	CreatedAt  string          `json:"createdAt"`
+	References []ReferenceView `json:"references,omitempty"`
 }
 
 type Run struct {
@@ -310,11 +376,12 @@ type RunEvent struct {
 }
 
 type SendInput struct {
-	Content         string `json:"content"`
-	ClientRequestID string `json:"clientRequestId,omitempty"`
-	Model           string `json:"model,omitempty"`
-	ReasoningLevel  string `json:"reasoningLevel,omitempty"`
-	Mode            string `json:"mode,omitempty"`
+	Content         string           `json:"content"`
+	ClientRequestID string           `json:"clientRequestId,omitempty"`
+	Model           string           `json:"model,omitempty"`
+	ReasoningLevel  string           `json:"reasoningLevel,omitempty"`
+	Mode            string           `json:"mode,omitempty"`
+	References      []ReferenceInput `json:"references,omitempty"`
 }
 
 type CreateConversationInput struct {
@@ -378,6 +445,7 @@ type WorkerRunContext struct {
 	Policy         string             `json:"policy,omitempty"`
 	Guidance       []string           `json:"guidance,omitempty"`
 	Tools          []provider.ToolDef `json:"tools,omitempty"`
+	References     []WorkerReference  `json:"references,omitempty"`
 }
 
 type DelegationRequest struct {

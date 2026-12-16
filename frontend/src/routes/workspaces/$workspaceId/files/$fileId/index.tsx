@@ -6,6 +6,7 @@ import { DeniedScreen } from '../../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { pageStackClass } from '../../../../../lib/table-classes'
 import { fileDetailOptions, type FileDetailLoadResult } from '../../../../../server/file-detail'
+import { AskAIButton } from '../../../../../components/AskAIButton'
 
 
 // File preview strings, kept word for word in both locales.
@@ -121,6 +122,10 @@ function FileDetailContent({ params }: { params: { workspaceId: string; fileId: 
               <p className="max-w-xl text-base opacity-80">{labels.type}: {context.mime} · {labels.size}: {context.size} {labels.bytes}</p>
             </div>
             <div className="flex flex-wrap gap-2">
+              <AskAIButton
+                reference={{ kind: 'record', type: 'file', id: params.fileId }}
+                label={context.name}
+              />
               <a className={buttonVariants({ className: 'min-h-11 content-center' })} href={downloadPath}>
                 {labels.download}
               </a>

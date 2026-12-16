@@ -17,7 +17,16 @@ import { BrandMark } from './BrandMark'
 import { SettingsNav } from './SettingsNav'
 import { ShortcutsHelp } from './ShortcutsHelp'
 import { AssistantPanel } from './AssistantPanel'
-import { assistantDraftFor, safeConversationsReturnHref, withAssistantDraft } from '../lib/assistant-drafts'
+import { assistantDraftFor, assistantDraftKey, safeConversationsReturnHref, withAssistantDraft } from '../lib/assistant-drafts'
+import { AssistantLauncherContext } from '../lib/assistant-launcher'
+import {
+  appendAssistantReference,
+  assistantReferencesFor,
+  newAssistantReferenceKey,
+  withAssistantReferences,
+  type AssistantReferenceDraft,
+  type AssistantReferenceInput,
+} from '../lib/assistant-references'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 
 const LABELS = createLabels({
@@ -191,6 +200,20 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
   )
 }
 
+type AssistantWorkspaceState = {
+  open: boolean
+  conversationId: string | null
+  drafts: Record<string, string>
+  references: Record<string, AssistantReferenceDraft[]>
+  focusReferenceKey: string | null
+}
+const emptyAssistantState: AssistantWorkspaceState = {
+  open: false, conversationId: null, drafts: {}, references: {}, focusReferenceKey: null,
+}
+// Keeps per-workspace assistant state across AppShell remounts during shell reloads.
+// In-memory only: never persisted to browser storage.
+let assistantWorkspaceStore: Record<string, AssistantWorkspaceState> = {}
+
 export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf: string | null; children: ReactNode }) {
   const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -277,9 +300,14 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   // itself) is open, replacing the old `dialog[open]` check, which never
   // matched SDK Dialogs. `when` preserves the off-while-open short-circuit.
   // Delta: SDK preventDefaults '/' even when no search field exists.
-  type AssistantWorkspaceState = { open: boolean; conversationId: string | null; drafts: Record<string, string> }
-  const emptyAssistantState: AssistantWorkspaceState = { open: false, conversationId: null, drafts: {} }
-  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, AssistantWorkspaceState>>({})
+  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, AssistantWorkspaceState>>(() => assistantWorkspaceStore)
+  const updateAssistantState = useCallback((updater: (previous: Record<string, AssistantWorkspaceState>) => Record<string, AssistantWorkspaceState>) => {
+    setAssistantByWorkspace((previous) => {
+      const next = updater(previous)
+      assistantWorkspaceStore = next
+      return next
+    })
+  }, [])
   const assistantToggleRef = useRef<HTMLButtonElement>(null)
   const assistantWorkspaceKey = current ? String(current.id) : ''
   const assistantState = assistantWorkspaceKey
@@ -287,15 +315,15 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     : emptyAssistantState
   const updateAssistant = useCallback((patch: Partial<AssistantWorkspaceState>) => {
     if (!assistantWorkspaceKey) return
-    setAssistantByWorkspace((previous) => {
-      const existing = previous[assistantWorkspaceKey] ?? { open: false, conversationId: null, drafts: {} }
+    updateAssistantState((previous) => {
+      const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
       return { ...previous, [assistantWorkspaceKey]: { ...existing, ...patch } }
     })
-  }, [assistantWorkspaceKey])
+  }, [assistantWorkspaceKey, updateAssistantState])
   const updateAssistantDraft = useCallback((conversationId: string | null, draft: string) => {
     if (!assistantWorkspaceKey) return
-    setAssistantByWorkspace((previous) => {
-      const existing = previous[assistantWorkspaceKey] ?? { open: false, conversationId: null, drafts: {} }
+    updateAssistantState((previous) => {
+      const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
       return {
         ...previous,
         [assistantWorkspaceKey]: {
@@ -304,7 +332,46 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         },
       }
     })
-  }, [assistantWorkspaceKey])
+  }, [assistantWorkspaceKey, updateAssistantState])
+  const updateAssistantReferences = useCallback((conversationId: string | null, references: AssistantReferenceDraft[]) => {
+    if (!assistantWorkspaceKey) return
+    updateAssistantState((previous) => {
+      const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
+      return {
+        ...previous,
+        [assistantWorkspaceKey]: {
+          ...existing,
+          references: withAssistantReferences(existing.references, conversationId, references),
+        },
+      }
+    })
+  }, [assistantWorkspaceKey, updateAssistantState])
+  const openWithReference = useCallback((reference: AssistantReferenceInput, label: string, summary?: string) => {
+    if (!assistantWorkspaceKey) return
+    const key = newAssistantReferenceKey()
+    const draft: AssistantReferenceDraft = {
+      key, kind: reference.kind, type: reference.type,
+      id: reference.id, query: reference.query,
+      label, summary, available: null,
+    }
+    const conversationId = assistantState.conversationId
+    const referenceSlot = assistantDraftKey(conversationId)
+    updateAssistantState((previous) => {
+      const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
+      const current = existing.references[referenceSlot] ?? []
+      return {
+        ...previous,
+        [assistantWorkspaceKey]: {
+          ...existing,
+          open: true,
+          focusReferenceKey: key,
+          references: withAssistantReferences(
+            existing.references, conversationId, appendAssistantReference(current, draft),
+          ),
+        },
+      }
+    })
+  }, [assistantWorkspaceKey, assistantState.conversationId, updateAssistantState])
   const closeAssistant = useCallback(() => {
     updateAssistant({ open: false })
     assistantToggleRef.current?.focus()
@@ -368,6 +435,9 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const sidebarDismiss = useDismiss({ open: sidebarOpen, onClose: closeSidebar, restoreRef: toggleRef, documentEscape: true })
 
   return (
+    <AssistantLauncherContext.Provider
+      value={{ available: Boolean(current && features.has('ai')), openWithReference }}
+    >
     <div className="min-h-screen bg-muted text-foreground" onKeyDown={sidebarDismiss.onKeyDown}>
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
@@ -397,7 +467,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                   value: String(workspace.id),
                   label: <span><strong>{workspace.name}</strong>{' '}<span className="opacity-70">{workspace.role}</span></span>,
                   current: workspace.id === current.id,
-                  render: <Link to="/" search={{ workspaceId: String(workspace.id) }} />,
+                  render: <Link to="/workspaces/$workspaceId" params={{ workspaceId: String(workspace.id) }} search={{ workspaceId: String(workspace.id) }} />,
                 })),
               }]}
             />
@@ -520,14 +590,18 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             open={assistantState.open}
             conversationId={assistantState.conversationId}
             draft={assistantDraftFor(assistantState.drafts, assistantState.conversationId)}
+            references={assistantReferencesFor(assistantState.references, assistantState.conversationId)}
+            focusReferenceKey={assistantState.focusReferenceKey}
             conversationsHref={assistantReturnHref}
             onConversationChange={(conversationId) => updateAssistant({ conversationId })}
             onDraftChange={(draft) => updateAssistantDraft(assistantState.conversationId, draft)}
+            onReferencesChange={(references) => updateAssistantReferences(assistantState.conversationId, references)}
             onClose={closeAssistant}
           />
         ) : null}
       </div>
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} locale={locale} />
     </div>
+    </AssistantLauncherContext.Provider>
   )
 }

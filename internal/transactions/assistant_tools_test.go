@@ -76,6 +76,16 @@ func TestAssistantToolsCallAuthorizedTransactionsUseCases(t *testing.T) {
 	if !strings.Contains(string(encoded), `"description":"Payment"`) || !strings.Contains(list.Summary, "1 of 1") {
 		t.Fatalf("transactions list result = %s summary=%q", encoded, list.Summary)
 	}
+	queried, err := byName["transactions_list_v1"].Execute(ctx, actor, owner.WorkspaceID, json.RawMessage(`{"query":"direction=in&limit=1&page=1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if encoded, _ := json.Marshal(queried.Output); !strings.Contains(string(encoded), `"description":"Payment"`) || !strings.Contains(queried.Summary, "1 of 1") {
+		t.Fatalf("transactions query result = %s summary=%q", encoded, queried.Summary)
+	}
+	if _, err := byName["transactions_list_v1"].Execute(ctx, actor, owner.WorkspaceID, json.RawMessage(`{"query":"sort=bogus"}`)); !errors.Is(err, workspacetools.ErrInvalidArguments) {
+		t.Fatalf("invalid transaction query err = %v", err)
+	}
 	totals, err := byName["transactions_totals_v1"].Execute(ctx, actor, owner.WorkspaceID, json.RawMessage(`{"period":"this_month"}`))
 	if err != nil || !strings.Contains(totals.Summary, "Calculated totals") {
 		t.Fatalf("totals result = %+v, %v", totals, err)

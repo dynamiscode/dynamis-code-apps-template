@@ -57,12 +57,19 @@ type Dispatcher interface {
 	Cancel(ctx context.Context, workspaceID identity.WorkspaceID, runID int64) error
 }
 
+// ReferenceResolver resolves compact references against current workspace
+// authorization. Implementations return safe unavailable results per target.
+type ReferenceResolver interface {
+	Resolve(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, refs []ReferenceInput) ([]ResolvedReference, error)
+}
+
 type Service struct {
 	db         *sql.DB
 	driver     config.DatabaseDriver
 	auth       *identity.Service
 	settings   *workspaceai.Service
 	dispatcher Dispatcher
+	references ReferenceResolver
 	tools      []workspacetools.Tool
 	now        func() time.Time
 }
@@ -71,6 +78,16 @@ type Option func(*Service)
 
 func WithDispatcher(dispatcher Dispatcher) Option {
 	return func(s *Service) { s.dispatcher = dispatcher }
+}
+
+func WithReferenceResolver(resolver ReferenceResolver) Option {
+	return func(s *Service) { s.references = resolver }
+}
+
+// SetReferenceResolver attaches the optional cross-capability resolver after
+// composition; references are always resolved again at use.
+func (s *Service) SetReferenceResolver(resolver ReferenceResolver) {
+	s.references = resolver
 }
 
 func WithClock(now func() time.Time) Option {
@@ -710,14 +727,44 @@ func (s *Service) GetConversation(ctx context.Context, actor identity.Principal,
 	return s.view(ctx, s.db, actor.UserID, workspaceID, conversationKey)
 }
 
+// ResolveReferences resolves unsent composer references against current
+// authorization without storing them or sending a message.
+func (s *Service) ResolveReferences(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, refs []ReferenceInput) ([]ReferenceView, error) {
+	principal, err := s.authorizeMember(ctx, actor, session, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	normalized, err := normalizeReferences(refs)
+	if err != nil {
+		return nil, err
+	}
+	if len(normalized) == 0 {
+		return []ReferenceView{}, nil
+	}
+	return s.safeReferenceViews(ctx, principal, workspaceID, normalized), nil
+}
+
 func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, conversationKey int64, input SendInput, audit identity.AuditContext) (ConversationView, error) {
 	content, requestID, err := normalizeSend(input)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	references, err := normalizeReferences(input.References)
 	if err != nil {
 		return ConversationView{}, err
 	}
 	principal, err := s.authorizeMember(ctx, actor, session, workspaceID)
 	if err != nil {
 		return ConversationView{}, err
+	}
+	if len(references) > 0 {
+		resolved, resolveErr := s.resolveReferences(ctx, principal, workspaceID, references)
+		if resolveErr != nil {
+			return ConversationView{}, resolveErr
+		}
+		if !referencesAvailable(resolved) {
+			return ConversationView{}, ErrReferenceUnavailable
+		}
 	}
 	now := s.now().UTC()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -829,11 +876,19 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 	} else if active {
 		return ConversationView{}, ErrRunActive
 	}
-	userMessageID, err := s.insertMessageTx(ctx, tx, workspaceID, conversationID, actor.UserID, "user", content, "complete", now)
+	referencesJSON := "[]"
+	if len(references) > 0 {
+		encoded, encodeErr := json.Marshal(references)
+		if encodeErr != nil {
+			return ConversationView{}, encodeErr
+		}
+		referencesJSON = string(encoded)
+	}
+	userMessageID, err := s.insertMessageTx(ctx, tx, workspaceID, conversationID, actor.UserID, "user", content, "complete", referencesJSON, now)
 	if err != nil {
 		return ConversationView{}, err
 	}
-	assistantMessageID, err := s.insertMessageTx(ctx, tx, workspaceID, conversationID, actor.UserID, "assistant", "", "generating", now)
+	assistantMessageID, err := s.insertMessageTx(ctx, tx, workspaceID, conversationID, actor.UserID, "assistant", "", "generating", "[]", now)
 	if err != nil {
 		return ConversationView{}, err
 	}
@@ -1222,23 +1277,44 @@ func (s *Service) view(ctx context.Context, queryer interface {
 	sanitizeConversationMode(&summary, auto)
 	view := ConversationView{Conversation: summary, Messages: make([]Message, 0), StopDoesNotUndo: true}
 	messageRows, err := queryer.QueryContext(ctx, s.bind(`
-		SELECT id, role, content, status, created_at FROM ai_messages
+		SELECT id, role, content, status, created_at, references_json FROM ai_messages
 		WHERE conversation_id = ? AND workspace_id = ? ORDER BY id
 	`), conversationKey, workspaceID)
 	if err != nil {
 		return ConversationView{}, err
 	}
+	type storedMessageReferences struct {
+		index int
+		refs  []ReferenceInput
+	}
+	pendingReferences := []storedMessageReferences{}
 	for messageRows.Next() {
 		var key int64
-		var msgRole, content, status, created string
-		if err := messageRows.Scan(&key, &msgRole, &content, &status, &created); err != nil {
+		var msgRole, content, status, created, rawReferences string
+		if err := messageRows.Scan(&key, &msgRole, &content, &status, &created, &rawReferences); err != nil {
 			messageRows.Close()
 			return ConversationView{}, err
 		}
-		view.Messages = append(view.Messages, Message{ID: MessageIDString(key), Role: msgRole, Content: content, Status: status, CreatedAt: created})
+		message := Message{ID: MessageIDString(key), Role: msgRole, Content: content, Status: status, CreatedAt: created}
+		view.Messages = append(view.Messages, message)
+		if refs := parseStoredReferences(rawReferences); len(refs) > 0 {
+			pendingReferences = append(pendingReferences, storedMessageReferences{index: len(view.Messages) - 1, refs: refs})
+		}
 	}
 	if err := messageRows.Close(); err != nil {
 		return ConversationView{}, err
+	}
+	if len(pendingReferences) > 0 {
+		principal, authErr := s.auth.Authorize(ctx, userID, workspaceID, identity.WorkspaceRead)
+		if authErr != nil {
+			for _, pending := range pendingReferences {
+				view.Messages[pending.index].References = unavailableViews(pending.refs)
+			}
+		} else {
+			for _, pending := range pendingReferences {
+				view.Messages[pending.index].References = s.safeReferenceViews(ctx, principal, workspaceID, pending.refs)
+			}
+		}
 	}
 	toolCalls, err := s.loadToolCalls(ctx, queryer, workspaceID, conversationKey)
 	if err != nil {
@@ -1365,12 +1441,15 @@ func (s *Service) insertConversationTx(ctx context.Context, tx *sql.Tx, workspac
 	return key, err
 }
 
-func (s *Service) insertMessageTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID, role, content, status string, now time.Time) (int64, error) {
+func (s *Service) insertMessageTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID, role, content, status, referencesJSON string, now time.Time) (int64, error) {
+	if referencesJSON == "" {
+		referencesJSON = "[]"
+	}
 	var key int64
 	err := s.queryRow(ctx, tx, `
-		INSERT INTO ai_messages (workspace_id, conversation_id, author_user_id, role, content, status, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
-	`, workspaceID, conversationKey, userID, role, content, status, stamp(now), stamp(now)).Scan(&key)
+		INSERT INTO ai_messages (workspace_id, conversation_id, author_user_id, role, content, status, references_json, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+	`, workspaceID, conversationKey, userID, role, content, status, referencesJSON, stamp(now), stamp(now)).Scan(&key)
 	return key, err
 }
 
@@ -1446,6 +1525,141 @@ func (s *Service) loadRunTx(ctx context.Context, tx *sql.Tx, workspaceID identit
 		return runRow{}, ErrRunNotFound
 	}
 	return row, err
+}
+
+const (
+	maxReferences        = 8
+	maxReferenceIDBytes  = 64
+	maxReferenceQueryLen = 2048
+)
+
+func invalidReferenceText(value string) bool {
+	if !utf8.ValidString(value) || strings.IndexFunc(value, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+		return true
+	}
+	return false
+}
+
+func normalizeReferences(inputs []ReferenceInput) ([]ReferenceInput, error) {
+	if len(inputs) == 0 {
+		return nil, nil
+	}
+	if len(inputs) > maxReferences {
+		return nil, &InvalidError{Fields: map[string]string{"references": "Too many references; attach at most 8."}}
+	}
+	out := make([]ReferenceInput, 0, len(inputs))
+	for _, input := range inputs {
+		ref := ReferenceInput{Kind: strings.TrimSpace(input.Kind), Type: strings.TrimSpace(input.Type)}
+		if invalidReferenceText(ref.Kind) || invalidReferenceText(ref.Type) {
+			return nil, &InvalidError{Fields: map[string]string{"references": "The reference is invalid."}}
+		}
+		switch ref.Kind {
+		case ReferenceKindRecord:
+			ref.ID = strings.TrimSpace(input.ID)
+			if strings.TrimSpace(input.Query) != "" {
+				return nil, &InvalidError{Fields: map[string]string{"references": "A record reference cannot include a list query."}}
+			}
+			if ref.ID == "" || len(ref.ID) > maxReferenceIDBytes || invalidReferenceText(ref.ID) {
+				return nil, &InvalidError{Fields: map[string]string{"references": "The record reference is invalid."}}
+			}
+			switch ref.Type {
+			case ReferenceTypeClient, ReferenceTypeEngagement, ReferenceTypeFile:
+			default:
+				return nil, &InvalidError{Fields: map[string]string{"references": "The record reference type is not supported."}}
+			}
+		case ReferenceKindList:
+			if strings.TrimSpace(input.ID) != "" {
+				return nil, &InvalidError{Fields: map[string]string{"references": "A list reference cannot include a record ID."}}
+			}
+			ref.Query = strings.TrimSpace(input.Query)
+			if len(ref.Query) > maxReferenceQueryLen || invalidReferenceText(ref.Query) {
+				return nil, &InvalidError{Fields: map[string]string{"references": "The list reference query is invalid."}}
+			}
+			switch ref.Type {
+			case ReferenceTypeClients, ReferenceTypeEngagements, ReferenceTypeFiles, ReferenceTypeTransactions:
+			default:
+				return nil, &InvalidError{Fields: map[string]string{"references": "The list reference type is not supported."}}
+			}
+		default:
+			return nil, &InvalidError{Fields: map[string]string{"references": "The reference kind is invalid."}}
+		}
+		out = append(out, ref)
+	}
+	return out, nil
+}
+
+func parseStoredReferences(raw string) []ReferenceInput {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "[]" {
+		return nil
+	}
+	var refs []ReferenceInput
+	if err := json.Unmarshal([]byte(raw), &refs); err != nil {
+		return nil
+	}
+	normalized, err := normalizeReferences(refs)
+	if err != nil {
+		return nil
+	}
+	return normalized
+}
+
+func (s *Service) resolveReferences(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID, refs []ReferenceInput) ([]ResolvedReference, error) {
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	if s.references == nil {
+		return nil, ErrReferenceUnavailable
+	}
+	resolved, err := s.references.Resolve(ctx, principal, workspaceID, refs)
+	if err != nil {
+		return nil, err
+	}
+	if len(resolved) != len(refs) {
+		return nil, ErrReferenceUnavailable
+	}
+	return resolved, nil
+}
+
+func referencesAvailable(resolved []ResolvedReference) bool {
+	for _, item := range resolved {
+		if !item.Available {
+			return false
+		}
+	}
+	return true
+}
+
+func publicReferenceView(ref ReferenceInput, resolved ResolvedReference) ReferenceView {
+	view := ReferenceView{Kind: ref.Kind, Type: ref.Type, Available: resolved.Available}
+	if resolved.Available {
+		view.Label = resolved.Label
+		view.Summary = resolved.Summary
+	}
+	return view
+}
+
+func unavailableViews(refs []ReferenceInput) []ReferenceView {
+	views := make([]ReferenceView, 0, len(refs))
+	for _, ref := range refs {
+		views = append(views, ReferenceView{Kind: ref.Kind, Type: ref.Type, Available: false})
+	}
+	return views
+}
+
+func (s *Service) safeReferenceViews(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID, refs []ReferenceInput) []ReferenceView {
+	if len(refs) == 0 {
+		return nil
+	}
+	resolved, err := s.resolveReferences(ctx, principal, workspaceID, refs)
+	if err != nil {
+		return unavailableViews(refs)
+	}
+	views := make([]ReferenceView, 0, len(resolved))
+	for i, ref := range refs {
+		views = append(views, publicReferenceView(ref, resolved[i]))
+	}
+	return views
 }
 
 func normalizeSend(input SendInput) (string, string, error) {

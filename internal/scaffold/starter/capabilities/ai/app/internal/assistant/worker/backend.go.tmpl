@@ -19,12 +19,13 @@ type RunRef struct {
 }
 
 type ConversationContext struct {
-	Model    string
-	Messages []provider.Message
-	Mode     string
-	Policy   string
-	Guidance []string
-	Tools    []provider.ToolDef
+	Model      string
+	Messages   []provider.Message
+	Mode       string
+	Policy     string
+	Guidance   []string
+	Tools      []provider.ToolDef
+	References []string
 }
 
 // ToolCallState is the safe, serializable result of beginning or executing one

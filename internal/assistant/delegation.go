@@ -627,27 +627,56 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 	}
 	mode = runMode
 	rows, err := s.db.QueryContext(ctx, s.bind(`
-		SELECT id, role, content, status, created_at FROM ai_messages
+		SELECT id, role, content, status, created_at, references_json FROM ai_messages
 		WHERE conversation_id = ? AND workspace_id = ? ORDER BY id
 	`), req.ConversationID, req.WorkspaceID)
 	if err != nil {
 		return WorkerRunContext{}, err
 	}
-	defer rows.Close()
 	messages := make([]Message, 0)
+	allReferences := make([]ReferenceInput, 0)
 	for rows.Next() {
 		var key int64
-		var role, content, status, created string
-		if err := rows.Scan(&key, &role, &content, &status, &created); err != nil {
+		var role, content, status, created, rawReferences string
+		if err := rows.Scan(&key, &role, &content, &status, &created, &rawReferences); err != nil {
+			rows.Close()
 			return WorkerRunContext{}, err
 		}
 		messages = append(messages, Message{ID: MessageIDString(key), Role: role, Content: content, Status: status, CreatedAt: created})
+		if refs := parseStoredReferences(rawReferences); len(refs) > 0 {
+			allReferences = append(allReferences, refs...)
+		}
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return WorkerRunContext{}, err
 	}
 	if err := rows.Close(); err != nil {
 		return WorkerRunContext{}, err
+	}
+	workerReferences := make([]WorkerReference, 0, len(allReferences))
+	if len(allReferences) > 0 {
+		if s.references == nil {
+			for _, ref := range allReferences {
+				workerReferences = append(workerReferences, WorkerReference{Kind: ref.Kind, Type: ref.Type})
+			}
+		} else {
+			resolved, resolveErr := s.references.Resolve(ctx, verified.principal, req.WorkspaceID, allReferences)
+			if resolveErr != nil {
+				return WorkerRunContext{}, resolveErr
+			}
+			for i, ref := range allReferences {
+				if i >= len(resolved) || !resolved[i].Available {
+					workerReferences = append(workerReferences, WorkerReference{Kind: ref.Kind, Type: ref.Type})
+					continue
+				}
+				workerReferences = append(workerReferences, WorkerReference{
+					Kind: ref.Kind, Type: ref.Type, Available: true,
+					Label: resolved[i].Label, Summary: resolved[i].Summary,
+					Query: resolved[i].Query, Context: resolved[i].Context,
+				})
+			}
+		}
 	}
 	tools, err := s.discoveredTools(ctx, verified.principal, req.WorkspaceID)
 	if err != nil {
@@ -661,6 +690,7 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 		WorkspaceID: int64(req.WorkspaceID), ConversationID: ConversationIDString(req.ConversationID),
 		RunID: RunIDString(req.RunID), Model: model, ReasoningLevel: reasoning, Messages: messages, Mode: mode,
 		Policy: AssistantPolicy, Guidance: skillGuidance(skills), Tools: providerToolDefs(tools),
+		References: workerReferences,
 	}, nil
 }
 
