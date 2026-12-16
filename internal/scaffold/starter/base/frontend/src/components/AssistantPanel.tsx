@@ -3,13 +3,17 @@ import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { Button, buttonVariants } from './ui/button'
 import { Alert } from './ui/alert'
+import { Input } from './ui/input'
 import { MarkdownContent } from './MarkdownContent'
 import { Dialog } from './ui/dialog'
+import { Menu } from './ui/menu'
 import { Select } from './ui/select'
 import { createLabels, useLabels } from '../lib/locale'
 import { cn } from '../lib/utils'
 import { focusRingClass } from './ui/class-names'
+import { ChevronDown } from 'lucide-react'
 import {
+  listAssistantConversations,
   loadAssistantContext,
   loadAssistantConversation,
   loadAssistantToolDetail,
@@ -24,6 +28,7 @@ import {
 import type {
   AssistantApproval,
   AssistantContext,
+  AssistantConversationSummary,
   AssistantConversationView,
   AssistantReferenceView,
   AssistantRun,
@@ -45,7 +50,9 @@ import {
 const LABELS = createLabels({
   toggle: 'Ask AI', title: 'Ask AI', close: 'Close', closeAssistant: 'Close assistant', resizePanel: 'Resize assistant panel',
   thinking: 'Thinking', showThinking: 'Show thinking', hideThinking: 'Hide thinking',
-  newConversation: 'New conversation', conversations: 'Conversations',
+  newConversation: 'New conversation', conversations: 'Conversations', backToChat: 'Back to chat', searchConversations: 'Search conversations',
+  conversationsLoadFailed: 'Unable to load conversations.', conversationsEmpty: 'No conversations yet.', previousPage: 'Previous', nextPage: 'Next',
+  modelAndThinking: 'Model and thinking level',
   mode: 'Mode', model: 'Model', reasoning: 'Reasoning', modeRequireApproval: 'Require approval', modeAuto: 'Auto', modeUnrestricted: 'Unrestricted',
   modeHelp: 'Require approval asks before every change. Auto runs server-classified ordinary allowed changes without confirmation; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.',
   modeHelpAuto: 'Auto mode: ordinary allowed changes may run automatically. High-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.',
@@ -143,7 +150,9 @@ const LABELS = createLabels({
 }, {
   toggle: 'Preguntar a IA', title: 'Preguntar a IA', close: 'Cerrar', closeAssistant: 'Cerrar asistente', resizePanel: 'Cambiar ancho del asistente',
   thinking: 'Razonamiento', showThinking: 'Mostrar razonamiento', hideThinking: 'Ocultar razonamiento',
-  newConversation: 'Nueva conversación', conversations: 'Conversaciones',
+  newConversation: 'Nueva conversación', conversations: 'Conversaciones', backToChat: 'Volver al chat', searchConversations: 'Buscar conversaciones',
+  conversationsLoadFailed: 'No se pudieron cargar las conversaciones.', conversationsEmpty: 'Aún no hay conversaciones.', previousPage: 'Anterior', nextPage: 'Siguiente',
+  modelAndThinking: 'Modelo y nivel de razonamiento',
   mode: 'Modo', model: 'Modelo', reasoning: 'Razonamiento', modeRequireApproval: 'Requiere aprobación', modeAuto: 'Automático', modeUnrestricted: 'Sin restricciones',
   modeHelp: 'Requiere aprobación pregunta antes de cada cambio. El modo automático ejecuta cambios ordinarios permitidos clasificados por el servidor sin confirmación; los cambios de alto riesgo y no clasificados siguen necesitando tu aprobación. Tus permisos y la política del espacio siempre se aplican.',
   modeHelpAuto: 'Modo automático: los cambios ordinarios permitidos pueden ejecutarse automáticamente. Los cambios de alto riesgo y no clasificados siguen necesitando tu aprobación. Tus permisos y la política del espacio siempre se aplican.',
@@ -279,6 +288,14 @@ export function AssistantPanel({
   const resizeState = useRef<{ startX: number; startWidth: number } | null>(null)
   const [context, setContext] = useState<AssistantContext | null>(null)
   const [view, setView] = useState<AssistantConversationView | null>(null)
+  const [panelView, setPanelView] = useState<'chat' | 'conversations'>('chat')
+  const [conversationList, setConversationList] = useState<AssistantConversationSummary[]>([])
+  const [conversationTotal, setConversationTotal] = useState(0)
+  const [conversationListLoading, setConversationListLoading] = useState(false)
+  const [conversationListError, setConversationListError] = useState<string | null>(null)
+  const [conversationSearch, setConversationSearch] = useState('')
+  const [conversationSearchInput, setConversationSearchInput] = useState('')
+  const [conversationPage, setConversationPage] = useState(1)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'send' | 'stop' | 'resume' | null>(null)
@@ -306,6 +323,7 @@ export function AssistantPanel({
   const approvalCardRefs = useRef<Record<string, HTMLLIElement | null>>({})
   const pendingApprovalFocus = useRef<string | null>(null)
   const loadContext = useServerFn(loadAssistantContext)
+  const loadConversations = useServerFn(listAssistantConversations)
   const resolveReferences = useServerFn(resolveAssistantReferences)
   const loadConversation = useServerFn(loadAssistantConversation)
   const sendMessage = useServerFn(sendAssistantMessage)
@@ -325,6 +343,7 @@ export function AssistantPanel({
   useEffect(() => {
     if (!open) {
       initialFocus.current = false
+      setPanelView('chat')
       return
     }
     if (!initialFocus.current) {
@@ -332,6 +351,36 @@ export function AssistantPanel({
       panelRef.current?.focus()
     }
   }, [open])
+
+  useEffect(() => {
+    if (!open || panelView !== 'conversations') return
+    let cancelled = false
+    setConversationListLoading(true)
+    setConversationListError(null)
+    void (async () => {
+      try {
+        const result = await loadConversations({
+          data: { workspaceId, q: conversationSearch.trim() || undefined, page: conversationPage, limit: 20 },
+        })
+        if (cancelled) return
+        if (result.status === 'signed-out') {
+          window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+          return
+        }
+        if (result.status !== 'ok') {
+          setConversationListError(labels.conversationsLoadFailed)
+          return
+        }
+        setConversationList(result.conversations)
+        setConversationTotal(result.total)
+      } catch {
+        if (!cancelled) setConversationListError(labels.conversationsLoadFailed)
+      } finally {
+        if (!cancelled) setConversationListLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [open, panelView, workspaceId, conversationSearch, conversationPage, loadConversations, labels.conversationsLoadFailed])
 
   useEffect(() => {
     const sync = () => setPanelWidth(readAssistantPanelWidth(window.innerWidth))
@@ -938,6 +987,7 @@ export function AssistantPanel({
   }, [view])
 
   const onNewConversation = useCallback(() => {
+    setPanelView('chat')
     setView(null)
     setNewMode('require_approval')
     setConfirmUnrestrictedOpen(false)
@@ -951,6 +1001,13 @@ export function AssistantPanel({
     setApprovalError(null)
     setApprovalAnnouncement('')
     onConversationChange(null)
+    panelRef.current?.focus()
+  }, [onConversationChange])
+  const onSelectConversation = useCallback((nextConversationId: string) => {
+    setPanelView('chat')
+    setConversationPage(1)
+    setConversationSearch('')
+    onConversationChange(nextConversationId)
     panelRef.current?.focus()
   }, [onConversationChange])
 
@@ -1142,7 +1199,6 @@ export function AssistantPanel({
   const messages = view?.messages ?? []
   const conversationModelUnavailable = Boolean(view && view.conversation.modelState === 'unavailable')
   const newConversationSelectionRequired = Boolean(!view && context?.canUse && context.modelState === 'unavailable' && !selectionReady)
-  const selectValue = selectedOption ? selectionModel : ''
   const toolCalls = view?.toolCalls ?? []
   const approvals = view?.approvals ?? []
   const toolStatusLabel = (status: string) => {
@@ -1410,6 +1466,8 @@ export function AssistantPanel({
       tabIndex={-1}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
+          const target = event.target instanceof Element ? event.target : null
+          if (event.defaultPrevented || target?.closest('[role="menu"], [role="listbox"], [role="dialog"]')) return
           event.stopPropagation()
           onClose()
           return
@@ -1446,7 +1504,12 @@ export function AssistantPanel({
         onPointerCancel={() => { resizeState.current = null }}
       />
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <h2 className="mr-auto min-w-0 truncate text-base font-semibold">{labels.title}</h2>
+        {panelView === 'conversations' ? (
+          <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0 px-2" onClick={() => setPanelView('chat')}>
+            ← {labels.backToChat}
+          </Button>
+        ) : null}
+        <h2 className="mr-auto min-w-0 truncate text-base font-semibold">{panelView === 'conversations' ? labels.conversations : labels.title}</h2>
         <span role="status" aria-live="polite" aria-atomic="true" className="truncate text-xs text-muted-foreground">{activeStatus}</span>
         <Button type="button" variant="ghost" size="sm" className="min-h-11 shrink-0 px-2" onClick={onClose} aria-label={labels.closeAssistant}>×</Button>
       </header>
@@ -1457,7 +1520,7 @@ export function AssistantPanel({
         </summary>
         <div className="flex flex-wrap items-center gap-2 px-3 pb-3 text-sm">
           <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onNewConversation}>{labels.newConversation}</Button>
-          <Link to={conversationsHref ?? `/workspaces/${workspaceId}/conversations`} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-11', focusRingClass)}>{labels.conversations}</Link>
+          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => { setPanelView('conversations'); setConversationPage(1) }}>{labels.conversations}</Button>
           {budget ? (
             <div role="group" aria-label={labels.budgetTitle} className="mt-2 w-full text-xs text-muted-foreground">
               <p className="font-medium text-foreground">{labels.budgetTitle}: {formatCentsUSD(budget.remainingCents)} {labels.budgetRemainingOf} {formatCentsUSD(budget.capCents)}</p>
@@ -1467,6 +1530,65 @@ export function AssistantPanel({
           ) : null}
         </div>
       </details>
+      {panelView === 'conversations' ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
+          <form
+            role="search"
+            className="flex items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              setConversationSearch(conversationSearchInput.trim())
+              setConversationPage(1)
+            }}
+          >
+            <label htmlFor="assistant-conversation-search" className="sr-only">{labels.searchConversations}</label>
+            <Input
+              id="assistant-conversation-search"
+              type="search"
+              value={conversationSearchInput}
+              onChange={(event) => setConversationSearchInput(event.target.value)}
+              placeholder={labels.searchConversations}
+              className="min-h-10"
+            />
+            <Button type="submit" variant="outline" size="sm" className="min-h-10">{labels.searchConversations}</Button>
+          </form>
+          {conversationListLoading ? <p role="status" className="text-sm text-muted-foreground">{labels.loading}</p> : null}
+          {conversationListError ? <Alert role="alert" variant="destructive"><span>{conversationListError}</span></Alert> : null}
+          {!conversationListLoading && !conversationListError && conversationList.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{labels.conversationsEmpty}</p>
+          ) : null}
+          <ul className="flex min-h-0 flex-1 list-none flex-col gap-1 overflow-y-auto overscroll-contain p-0">
+            {conversationList.map((conversation) => {
+              const pending = conversation.deletionState === 'deletion_pending'
+              return (
+                <li key={conversation.id}>
+                  <Button
+                    type="button"
+                    variant={conversation.id === conversationId ? 'secondary' : 'ghost'}
+                    className="h-auto min-h-11 w-full justify-start whitespace-normal text-left"
+                    disabled={pending}
+                    onClick={() => onSelectConversation(conversation.id)}
+                  >
+                    <span className="min-w-0 break-words">{conversation.title || labels.newConversation}</span>
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <Button type="button" variant="outline" size="sm" className="min-h-9" disabled={conversationPage <= 1 || conversationListLoading} onClick={() => setConversationPage((page) => Math.max(1, page - 1))}>
+              {labels.previousPage}
+            </Button>
+            <Link to={conversationsHref ?? `/workspaces/${workspaceId}/conversations`} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'min-h-9', focusRingClass)}>
+              {labels.conversations}
+            </Link>
+            <Button type="button" variant="outline" size="sm" className="min-h-9" disabled={conversationPage * 20 >= conversationTotal || conversationListLoading} onClick={() => setConversationPage((page) => page + 1)}>
+              {labels.nextPage}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
       {modeExplanation ? <p id="assistant-mode-help" role="status" aria-live="polite" className="sr-only">{modeExplanation}</p> : null}
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{approvalAnnouncement}</p>
       {loadError ? <Alert role="alert" variant="destructive" className="m-3"><span>{loadError}</span></Alert> : null}
@@ -1779,44 +1901,60 @@ export function AssistantPanel({
             className="min-h-11 max-h-40 w-full overflow-y-auto whitespace-pre-wrap break-words px-1 py-1 text-sm outline-none empty:before:pointer-events-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"
           />
           <div className="mt-1 flex min-w-0 items-center gap-0.5">
-            {context?.canUse && allowedModels.length > 0 ? (
-              <>
-                <label htmlFor="assistant-model-select" className="sr-only">{labels.model}</label>
-                <Select
-                  id="assistant-model-select"
-                  value={selectValue}
-                  disabled={selectionBusy || busy !== null || active}
-                  aria-label={labels.model}
-                  onValueChange={(next) => {
-                    if (typeof next === 'string') onModelSelect(next)
-                  }}
+            {context?.canUse && allowedModels.length > 0 ? (() => {
+              const currentLabel = selectedOption ? (
+                (() => {
+                  const meta = selectedOption as typeof selectedOption & { displayName?: string; provider?: string }
+                  return meta.displayName ? `${meta.displayName}${meta.provider ? ` · ${meta.provider}` : ''}` : selectedOption.model
+                })()
+              ) : labels.selectModel
+              const trigger = (
+                <span className="flex min-w-0 items-center gap-1">
+                  <span className="max-w-36 truncate">{currentLabel}</span>
+                  {selectedLevels.length > 0 && selectionReasoning ? (
+                    <span className="shrink-0 text-muted-foreground">· {reasoningLabel(selectionReasoning)}</span>
+                  ) : null}
+                  <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
+                </span>
+              )
+              const locked = selectionBusy || busy !== null || active
+              if (locked) {
+                return <span className="flex min-h-8 min-w-0 items-center px-2 py-1 text-xs opacity-60">{trigger}</span>
+              }
+              return (
+                <Menu
+                  triggerLabel={labels.modelAndThinking}
+                  align="start"
+                  triggerClassName="min-h-8 min-w-0 border-0 bg-transparent px-2 py-1 text-xs font-normal shadow-none hover:bg-muted"
+                  trigger={trigger}
                   items={[
-                    { value: '', label: labels.selectModel },
-                    ...allowedModels.map((option) => {
-                      const meta = option as typeof option & { displayName?: string; provider?: string }
-                      return { value: option.model, label: meta.displayName ? `${meta.displayName}${meta.provider ? ` · ${meta.provider}` : ''}` : option.model }
-                    }),
+                    {
+                      type: 'group',
+                      label: labels.model,
+                      items: allowedModels.map((option) => {
+                        const meta = option as typeof option & { displayName?: string; provider?: string }
+                        return {
+                          value: `model:${option.model}`,
+                          label: meta.displayName ? `${meta.displayName}${meta.provider ? ` · ${meta.provider}` : ''}` : option.model,
+                          current: option.model === selectionModel,
+                          onSelect: () => onModelSelect(option.model),
+                        }
+                      }),
+                    },
+                    ...(selectedOption && selectedLevels.length > 0 ? [{
+                      type: 'group' as const,
+                      label: labels.reasoning,
+                      items: selectedLevels.map((level) => ({
+                        value: `reasoning:${level}`,
+                        label: reasoningLabel(level),
+                        current: level === selectionReasoning,
+                        onSelect: () => onReasoningSelect(level),
+                      })),
+                    }] : []),
                   ]}
-                  className="min-h-8 min-w-0 w-auto max-w-36 border-0 bg-transparent px-2 py-1 text-xs shadow-none hover:bg-muted disabled:bg-transparent"
                 />
-                {selectedOption && selectedLevels.length > 0 ? (
-                  <Select
-                    id="assistant-reasoning-select"
-                    value={selectedLevels.includes(selectionReasoning) ? selectionReasoning : ''}
-                    disabled={selectionBusy || busy !== null || active}
-                    aria-label={labels.reasoning}
-                    onValueChange={(next) => {
-                      if (typeof next === 'string') onReasoningSelect(next)
-                    }}
-                    items={[
-                      { value: '', label: labels.selectReasoning },
-                      ...selectedLevels.map((level) => ({ value: level, label: reasoningLabel(level) })),
-                    ]}
-                    className="min-h-8 min-w-0 w-auto max-w-28 border-0 bg-transparent px-2 py-1 text-xs shadow-none hover:bg-muted disabled:bg-transparent"
-                  />
-                ) : selectedOption ? <span className="sr-only">{labels.standardReasoning}</span> : null}
-              </>
-            ) : null}
+              )
+            })() : null}
             <label htmlFor="assistant-mode-select" className="sr-only">{labels.mode}</label>
             <Select
               id="assistant-mode-select"
@@ -1848,6 +1986,8 @@ export function AssistantPanel({
         </div>
         <p id="assistant-stop-note" className="sr-only">{labels.stopNote}</p>
       </form>
+        </>
+      )}
       <Dialog
         open={confirmUnrestrictedOpen}
         onClose={() => setConfirmUnrestrictedOpen(false)}

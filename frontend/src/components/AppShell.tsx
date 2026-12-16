@@ -7,7 +7,7 @@ import { cn } from '../lib/utils'
 import { createLabels, type Locale } from '../lib/locale'
 import { focusRingClass } from './ui/class-names'
 import { navDividerClass, navHeadingClass, navListClass, navSectionClass } from '../lib/table-classes'
-import { ArrowLeftRight, Bell, Briefcase, Calendar, ChevronRight, Folder, House, Languages, LogOut, Monitor, Settings, ShieldCheck, Sparkles, Tag, User, Users, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, Bell, Briefcase, Calendar, ChevronRight, Folder, House, Languages, LogOut, MessagesSquare, Monitor, Settings, ShieldCheck, Sparkles, Tag, User, Users, type LucideIcon } from 'lucide-react'
 import { AccountNav } from './AccountNav'
 import { CommandPalette } from './CommandPalette'
 import { HelpMenu } from './HelpMenu'
@@ -45,7 +45,7 @@ const LABELS = createLabels({
     scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
-    askAI: 'Ask AI', ai: 'AI preferences',
+    askAI: 'Ask AI', ai: 'AI preferences', conversations: 'Conversations',
   }, {
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
     accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
@@ -57,7 +57,7 @@ const LABELS = createLabels({
     scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
-    askAI: 'Preguntar a IA', ai: 'Preferencias de IA',
+    askAI: 'Preguntar a IA', ai: 'Preferencias de IA', conversations: 'Conversaciones',
   })
 
 // Segment -> label key, derived from the en label keys (URL segments are
@@ -215,6 +215,10 @@ type AssistantWorkspaceState = {
 const emptyAssistantState: AssistantWorkspaceState = {
   open: false, conversationId: null, drafts: {}, references: {}, focusReferenceKey: null,
 }
+// The router may remount the shell during route-data revalidation. Keep the
+// open panel, active conversation, drafts, and reference chips in tab memory
+// so in-app navigation never closes or clears the assistant.
+let assistantStateCache: Record<string, AssistantWorkspaceState> = {}
 
 export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf: string | null; children: ReactNode }) {
   const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
@@ -236,6 +240,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const visibleWorkspaceLinks = current
     ? [
         { to: '/workspaces/$workspaceId' as const, label: labels.home!, icon: House, group: 0, visible: can('workspace:read') },
+        { to: '/workspaces/$workspaceId/conversations' as const, label: labels.conversations!, icon: MessagesSquare, group: 0, visible: features.has('ai') },
         { to: '/workspaces/$workspaceId/clients' as const, label: labels.clients!, icon: Users, group: 1, visible: features.has('clients') && can('clients:read') },
         { to: '/workspaces/$workspaceId/engagements' as const, label: labels.engagements!, icon: Briefcase, group: 1, visible: features.has('clients') && can('engagements:read') },
         { to: '/workspaces/$workspaceId/files' as const, label: labels.files!, icon: Folder, group: 1, visible: features.has('files') && (can('files:read') || can('files:create')) },
@@ -323,7 +328,35 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     document.addEventListener('click', onClick)
     return () => document.removeEventListener('click', onClick)
   }, [navigate])
-  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, AssistantWorkspaceState>>({})
+  // GET search/filter forms are still native for no-JS. With JS, route them
+  // through the router so the shell (and open assistant panel) stays mounted.
+  useEffect(() => {
+    const onSubmit = (event: SubmitEvent) => {
+      if (event.defaultPrevented) return
+      const form = event.target instanceof HTMLFormElement ? event.target : null
+      if (!form) return
+      if ((form.getAttribute('method') ?? 'get').toLowerCase() !== 'get') return
+      if (form.target && form.target !== '_self') return
+      const rawAction = form.getAttribute('action') || window.location.href
+      let url: URL
+      try { url = new URL(rawAction, window.location.href) } catch { return }
+      if (url.origin !== window.location.origin) return
+      if (url.pathname.startsWith('/_internal/') || /\/(?:download|stream)$/.test(url.pathname) || /\/(?:login|logout|auth|oauth)(?:\/|$)/.test(url.pathname)) return
+      const data = new FormData(form)
+      const params = new URLSearchParams()
+      for (const [key, value] of data.entries()) {
+        if (typeof value === 'string') params.append(key, value)
+      }
+      event.preventDefault()
+      setSidebarOpen(false)
+      const query = params.toString()
+      void navigate({ href: `${url.pathname}${query ? `?${query}` : ''}${url.hash}` })
+    }
+    document.addEventListener('submit', onSubmit)
+    return () => document.removeEventListener('submit', onSubmit)
+  }, [navigate])
+  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, AssistantWorkspaceState>>(() => assistantStateCache)
+  useEffect(() => { assistantStateCache = assistantByWorkspace }, [assistantByWorkspace])
   const [assistantWidth, setAssistantWidth] = useState(ASSISTANT_PANEL_WIDTH_DEFAULT)
   const assistantToggleRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {

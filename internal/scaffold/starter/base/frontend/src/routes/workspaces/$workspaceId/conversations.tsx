@@ -9,7 +9,9 @@ import { Alert } from '../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../components/ui/button'
 import { Dialog } from '../../../components/ui/dialog'
 import { Input } from '../../../components/ui/input'
+import { Checkbox } from '../../../components/ui/checkbox'
 import { Menu } from '../../../components/ui/menu'
+import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
 import { Select } from '../../../components/ui/select'
 import { PageHeader } from '../../../components/PageHeader'
 import { EmptyState } from '../../../lib/empty-state'
@@ -67,6 +69,8 @@ const LABELS = withCommonLabels({
   open: 'Open in assistant',
   openLabel: 'Open conversation in assistant: {title}',
   menuLabel: 'Conversation actions: {title}',
+  selectRow: 'Select {name}',
+  selectPage: 'Select all conversations on this page',
   rename: 'Rename',
   delete: 'Delete',
   retryDelete: 'Retry deletion',
@@ -125,6 +129,8 @@ const LABELS = withCommonLabels({
   open: 'Abrir en el asistente',
   openLabel: 'Abrir conversación en el asistente: {title}',
   menuLabel: 'Acciones de la conversación: {title}',
+  selectRow: 'Seleccionar {name}',
+  selectPage: 'Seleccionar todas las conversaciones de esta página',
   rename: 'Renombrar',
   delete: 'Eliminar',
   retryDelete: 'Reintentar eliminación',
@@ -249,6 +255,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   const retention = assistantRetentionCopy(locale)
   const pagePath = `/workspaces/${workspaceId}/conversations`
   const [searchText, setSearchText] = useState(search.q ?? '')
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   const [renameTarget, setRenameTarget] = useState<AssistantConversationSummary | null>(null)
   const [renameTitle, setRenameTitle] = useState('')
   const [renameError, setRenameError] = useState<string | null>(null)
@@ -328,7 +335,8 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   const page = search.page ?? data.page
   const limit = search.limit ?? data.limit
   const pageCount = pageCountFor(total, limit)
-  const returnHref = hrefFor(pagePath, search, {})
+   const returnHref = hrefFor(pagePath, search, {})
+   const selectedConversations = conversations.filter((conversation) => selectedIds[conversation.id])
   const csrf = data.csrf
   const deleteCopy = deleteTarget
     ? assistantDeletionDialogCopy(
@@ -441,9 +449,48 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
     }
   }
 
-  const tableColumns: ColumnDef<ServerTableFeatures, AssistantConversationSummary>[] = [
-    {
-      id: 'title',
+   const tableColumns: ColumnDef<ServerTableFeatures, AssistantConversationSummary>[] = [
+     {
+       id: 'select',
+       header: () => (
+         <Checkbox
+           aria-label={labels.selectPage}
+           checked={selectedConversations.length === 0 ? false : selectedConversations.length === conversations.length ? true : 'indeterminate'}
+           onChange={(event) => {
+             const checked = event.target.checked
+             setSelectedIds((current) => {
+               const next = { ...current }
+               for (const conversation of conversations) {
+                 if (checked) next[conversation.id] = true
+                 else delete next[conversation.id]
+               }
+               return next
+             })
+           }}
+         />
+       ),
+       cell: ({ row }) => {
+         const conversation = row.original
+         const title = conversation.title || labels.newConversation
+         return (
+           <Checkbox
+             aria-label={labels.selectRow.replace('{name}', title)}
+             checked={Boolean(selectedIds[conversation.id])}
+             onChange={(event) => {
+               const checked = event.target.checked
+               setSelectedIds((current) => {
+                 const next = { ...current }
+                 if (checked) next[conversation.id] = true
+                 else delete next[conversation.id]
+                 return next
+               })
+             }}
+           />
+         )
+       },
+     },
+     {
+       id: 'title',
       header: labels.conversation,
       accessorFn: (conversation) => conversation.title,
       cell: ({ row }) => {
@@ -494,43 +541,24 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         const pending = conversation.deletionState === 'deletion_pending'
         const title = pending ? retention.pendingTitle : conversation.title || labels.newConversation
         const accessibleTitle = pending ? `${title} (${conversation.id})` : title
-        return (
-          <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
-            {pending ? null : (
-              <Link
-                id={`conversation-open-${conversation.id}`}
-                to="/workspaces/$workspaceId"
-                params={{ workspaceId: String(workspaceId) }}
-                search={{ assistantConversation: conversation.id, assistantReturn: returnHref }}
-                aria-label={labels.openLabel.replace('{title}', title)}
-                className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-11', focusRingClass)}
-              >
-                {labels.open}
-              </Link>
-            )}
-            <Menu
-              triggerLabel={labels.menuLabel.replace('{title}', accessibleTitle)}
-              trigger={<MoreHorizontal size={16} aria-hidden="true" />}
-              items={[
-                {
-                  value: 'rename',
-                  label: labels.rename,
-                  icon: <Pencil size={16} aria-hidden="true" />,
-                  disabled: pending,
-                  onSelect: () => openRename(conversation),
-                },
-                { type: 'separator' },
-                {
-                  value: 'delete',
-                  label: pending ? labels.retryDelete : labels.delete,
-                  icon: <Trash2 size={16} aria-hidden="true" />,
-                  destructive: true,
-                  onSelect: () => openDelete(conversation),
-                },
-              ]}
-            />
-          </div>
-        )
+         const openParams = new URLSearchParams({ assistantConversation: conversation.id, assistantReturn: returnHref })
+         return (
+           <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+             <RecordActionsMenu
+               label={accessibleTitle}
+               items={[
+                 ...(pending ? [] : [{ value: 'open', label: labels.open, href: `/workspaces/${workspaceId}?${openParams.toString()}` }]),
+                 {
+                   value: 'rename',
+                   label: labels.rename,
+                   disabled: pending,
+                   onSelect: () => openRename(conversation),
+                 },
+                 { value: 'delete', label: pending ? labels.retryDelete : labels.delete, destructive: true, onSelect: () => openDelete(conversation) },
+               ]}
+             />
+           </div>
+         )
       },
     },
   ]
@@ -588,9 +616,10 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         ) : (
           <EmptyState title={labels.emptyTitle} description={labels.emptyBody} role="status" />
         )
-      ) : (
-        <>
-          <p id="conversations-table-scroll-help" className="sr-only">{labels.tableScroll}</p>
+       ) : (
+         <>
+           <RecordSelectionBar count={selectedConversations.length} onClear={() => setSelectedIds({})} />
+           <p id="conversations-table-scroll-help" className="sr-only">{labels.tableScroll}</p>
           <div className="overflow-x-auto rounded-lg border border-border bg-surface">
             <table className={tableClassName} aria-describedby="conversations-table-scroll-help">
               <thead>

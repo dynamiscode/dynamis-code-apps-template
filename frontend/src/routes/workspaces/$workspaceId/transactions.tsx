@@ -30,6 +30,8 @@ import { goToLogin } from '../../../lib/auth-redirects'
 import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
 import { AskAIButton } from '../../../components/AskAIButton'
+import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
+import { Checkbox } from '../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../lib/assistant-references'
 import { ArrowDown, ArrowUp, ChevronsUpDown, Plus, Wallet } from 'lucide-react'
 import { StatCard } from '../../../components/charts'
@@ -121,6 +123,8 @@ const LABELS = withCommonLabels({
   next: 'Next',
   pageOf: 'Page {page} of {pages}',
   detailsActions: 'Details and actions',
+  selectRow: 'Select {name}',
+  selectPage: 'Select all transactions on this page',
   resizeColumn: 'Resize column',
   closeDetails: 'Close details',
   author: 'Recorded by',
@@ -227,6 +231,8 @@ const LABELS = withCommonLabels({
   next: 'Siguiente',
   pageOf: 'Página {page} de {pages}',
   detailsActions: 'Detalles y acciones',
+  selectRow: 'Seleccionar {name}',
+  selectPage: 'Seleccionar todas las transacciones de esta página',
   resizeColumn: 'Redimensionar columna',
   closeDetails: 'Cerrar detalles',
   author: 'Registrado por',
@@ -700,6 +706,7 @@ function WorkspaceTransactionsPage() {
   const navigate = Route.useNavigate()
   const [filterOpen, setFilterOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   const [notice, setNotice] = useState<string | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const createErrorRef = useRef<HTMLDivElement>(null)
@@ -965,6 +972,16 @@ function WorkspaceTransactionsPage() {
   const csrfToken = data.csrf ?? ''
   const workspaceId = txns.workspaceId
   const basePath = `/workspaces/${workspaceId}/transactions`
+  const selectedEntries = txns.entries.filter((entry) => selectedIds[entry.id])
+  const pageSelected = selectedEntries.length
+  const transactionDetailsHref = (entryId: string) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(searchFor(search, { details: entryId }))) {
+      if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
+    }
+    const query = params.toString()
+    return `${basePath}${query ? `?${query}` : ''}`
+  }
   const page = txns.page
   const limit = txns.limit
   const pageCount = pageCountFor(txns.total, limit)
@@ -1354,21 +1371,40 @@ function WorkspaceTransactionsPage() {
           </p>
           {txns.entries.length === 0 ? (
             <EmptyState as="p" role="status" className="mt-3 text-sm text-muted-foreground" description={hasFilters ? labels.filterEmpty : labels.empty} />
-          ) : (
-            <>
+           ) : (
+             <>
+            <RecordSelectionBar count={selectedEntries.length} onClear={() => setSelectedIds({})} />
             <p id="transactions-table-scroll" className="mt-3 text-sm text-muted-foreground">{labels.tableScroll}</p>
             <div className="mt-3 max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} aria-describedby="transactions-table-scroll" tabIndex={0}>
               <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm [&_th]:p-[var(--row-pad,0.75rem)] [&_td]:p-[var(--row-pad,0.75rem)] [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)}`}>
-                <caption className="sr-only">{labels.entries}</caption>
-                <colgroup>
-                  {flatHeaders.map((header) => (
-                    <col key={header.id} style={{ width: header.getSize() }} />
-                  ))}
-                  <col style={{ width: 140 }} />
-                </colgroup>
-                <thead>
-                  <tr>
-                    {flatHeaders.map((header) => (
+                 <caption className="sr-only">{labels.entries}</caption>
+                 <colgroup>
+                   <col style={{ width: 48 }} />
+                   {flatHeaders.map((header) => (
+                     <col key={header.id} style={{ width: header.getSize() }} />
+                   ))}
+                   <col style={{ width: 90 }} />
+                 </colgroup>
+                 <thead>
+                   <tr>
+                     <th scope="col">
+                       <Checkbox
+                         aria-label={labels.selectPage}
+                         checked={pageSelected === 0 ? false : pageSelected === txns.entries.length ? true : 'indeterminate'}
+                         onChange={(event) => {
+                           const checked = event.target.checked
+                           setSelectedIds((current) => {
+                             const next = { ...current }
+                             for (const item of txns.entries) {
+                               if (checked) next[item.id] = true
+                               else delete next[item.id]
+                             }
+                             return next
+                           })
+                         }}
+                       />
+                     </th>
+                     {flatHeaders.map((header) => (
                       <th
                         key={header.id}
                         scope="col"
@@ -1435,27 +1471,38 @@ function WorkspaceTransactionsPage() {
                   {table.getRowModel().rows.map((row) => {
                     const entry = row.original
                     return (
-                      <tr key={entry.id}>
-                        {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => (
-                          <td
-                            key={cell.id}
-                            className={cn(cell.column.getIsPinned() === 'start' && 'md:sticky md:left-0 md:z-10 bg-background', cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
-                            style={{ width: cell.column.getSize() }}
-                          >
-                            <table.FlexRender cell={cell} />
-                          </td>
-                        ))}
-                        <td>
-                          <Link
-                            className="text-primary underline underline-offset-4 hover:text-primary/80"
-                            to="/workspaces/$workspaceId/transactions"
-                            params={{ workspaceId: String(workspaceId) }}
-                            search={searchFor(search, { details: entry.id })}
-                          >
-                            {labels.details}
-                          </Link>
-                        </td>
-                      </tr>
+                       <tr key={entry.id}>
+                         <td>
+                           <Checkbox
+                             aria-label={labels.selectRow.replace('{name}', entry.description)}
+                             checked={Boolean(selectedIds[entry.id])}
+                             onChange={(event) => {
+                               const checked = event.target.checked
+                               setSelectedIds((current) => {
+                                 const next = { ...current }
+                                 if (checked) next[entry.id] = true
+                                 else delete next[entry.id]
+                                 return next
+                               })
+                             }}
+                           />
+                         </td>
+                         {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => (
+                           <td
+                             key={cell.id}
+                             className={cn(cell.column.getIsPinned() === 'start' && 'md:sticky md:left-0 md:z-10 bg-background', cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
+                             style={{ width: cell.column.getSize() }}
+                           >
+                             <table.FlexRender cell={cell} />
+                           </td>
+                         ))}
+                         <td>
+                           <RecordActionsMenu
+                             label={entry.description}
+                             items={[{ value: 'details', label: labels.details, href: transactionDetailsHref(entry.id) }]}
+                           />
+                         </td>
+                       </tr>
                     )
                   })}
                 </tbody>

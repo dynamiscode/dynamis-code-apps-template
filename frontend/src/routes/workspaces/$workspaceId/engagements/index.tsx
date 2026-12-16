@@ -35,6 +35,8 @@ import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePage
 import {headingPageClass, MUTED_TEXT, bulkBarPillClass, stickyTableHeadClass, pageStackClass, toolbarRowClass} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { AskAIButton } from '../../../../components/AskAIButton'
+import { RecordActionsMenu } from '../../../../components/RecordTableActions'
+import { useAssistantLauncher } from '../../../../lib/assistant-launcher'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
 import { ArrowDown, ArrowUp, Briefcase, ChevronsUpDown, Layers, Pencil, Plus } from 'lucide-react'
 import { StatCard } from '../../../../components/charts'
@@ -99,6 +101,8 @@ const LABELS = withCommonLabels({
   pages: 'Pages',
   pageOf: 'Page {page} of {pages}',
   open: 'Open',
+  actions: 'Actions',
+  askAISelected: 'Ask AI about selected',
   sortBy: 'Sort by {name}',
   sort: 'Sort',
   defaultSort: 'Default',
@@ -172,6 +176,8 @@ const LABELS = withCommonLabels({
   pages: 'Páginas',
   pageOf: 'Página {page} de {pages}',
   open: 'Abrir',
+  actions: 'Acciones',
+  askAISelected: 'Preguntar a IA sobre seleccionadas',
   sortBy: 'Ordenar por {name}',
   sort: 'Ordenar',
   defaultSort: 'Predeterminado',
@@ -389,8 +395,10 @@ function WorkspaceEngagementsContent() {
   const navigate = Route.useNavigate()
   const okContext = data.status === 'ok' ? data.context : null
   const labels = applyWorkspaceTerms(rawLabels, locale, okContext?.workItemLabelSingular, okContext?.workItemLabelPlural)
+  const launcher = useAssistantLauncher()
   const eligibleRows = okContext?.selectable ? okContext.engagements.filter((item) => item.canUpdate) : []
   const selectedIds = eligibleRows.filter((item) => rowSelection[item.id]).map((item) => item.id)
+  const selectedEngagements = okContext ? okContext.engagements.filter((item) => selectedIds.includes(item.id)) : []
   useEffect(() => {
     const eligible = new Set(eligibleRows.map((item) => item.id))
     setRowSelection((current) => {
@@ -408,28 +416,14 @@ function WorkspaceEngagementsContent() {
       header: labels.name,
       accessorFn: (engagement) => engagement.name,
       enableGlobalFilter: true,
-      cell: ({ row }) => {
-        const engagementHref: string = `/workspaces/${routeWorkspaceId}/engagements/${row.original.id}`
-        return (
-          <Link className="underline underline-offset-2" to={engagementHref}>
-            {row.original.name}
-          </Link>
-        )
-      },
+      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
     },
     {
       id: 'client',
       header: labels.client,
       accessorFn: (engagement) => engagement.clientName,
       enableGlobalFilter: true,
-      cell: ({ row }) => {
-        const clientHref: string = `/workspaces/${routeWorkspaceId}/clients/${row.original.clientId}`
-        return (
-          <Link className="underline underline-offset-2" to={clientHref}>
-            {row.original.clientName}
-          </Link>
-        )
-      },
+      cell: ({ row }) => <span>{row.original.clientName}</span>,
     },
     {
       id: 'stage',
@@ -827,6 +821,20 @@ function WorkspaceEngagementsContent() {
                   <Button type="button" variant="outline" disabled={moving} onClick={() => { setRowSelection({}); bulkForm.setFieldValue('confirm', false); setMoveError(null) }}>
                     {labels.bulkClear}
                   </Button>
+                  {launcher.available && selectedEngagements.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={moving}
+                      onClick={() => {
+                        for (const item of selectedEngagements) {
+                          launcher.openWithReference({ kind: 'record', type: 'engagement', id: item.id }, item.name, item.clientName)
+                        }
+                      }}
+                    >
+                      {labels.askAISelected}
+                    </Button>
+                  ) : null}
                   <button
                     type="button"
                     aria-expanded={bulkEditOpen}
@@ -910,7 +918,7 @@ function WorkspaceEngagementsContent() {
                           </th>
                         )
                       })}
-                      <th scope="col">{labels.open}</th>
+                      <th scope="col">{labels.actions}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -928,7 +936,13 @@ function WorkspaceEngagementsContent() {
                                 onChange={(event) => { bulkForm.setFieldValue('confirm', false); row.toggleSelected(event.target.checked) }}
                                 aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
                               />
-                            ) : null}
+                            ) : (
+                              <Checkbox
+                                checked={false}
+                                disabled
+                                aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
+                              />
+                            )}
                           </td>
                         ) : null}
                         {row.getAllCells().map((cell) => (
@@ -937,9 +951,11 @@ function WorkspaceEngagementsContent() {
                           </td>
                         ))}
                         <td>
-                          <Link className="underline underline-offset-2" to={engagementHref}>
-                            {labels.open}
-                          </Link>
+                          <RecordActionsMenu
+                            label={engagement.name}
+                            items={[{ value: 'open', label: labels.open, href: engagementHref }]}
+                            askAI={{ reference: { kind: 'record', type: 'engagement', id: engagement.id }, label: engagement.name, summary: engagement.clientName }}
+                          />
                         </td>
                       </tr>
                       )

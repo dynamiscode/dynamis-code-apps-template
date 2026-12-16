@@ -13,6 +13,8 @@ import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 import { AskAIButton } from '../../../../components/AskAIButton'
+import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
+import { Checkbox } from '../../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterConditionEditor, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
@@ -77,6 +79,9 @@ const LABELS = withCommonLabels({
   size: 'Size in bytes',
   createdAt: 'Created',
   actions: 'Actions',
+  open: 'Open',
+  selectRow: 'Select {name}',
+  selectPage: 'Select all files on this page',
   download: 'Download',
   versions: 'Version history',
   copy: 'Copy file',
@@ -144,6 +149,9 @@ const LABELS = withCommonLabels({
   size: 'Tamaño en bytes',
   createdAt: 'Creado',
   actions: 'Acciones',
+  open: 'Abrir',
+  selectRow: 'Seleccionar {name}',
+  selectPage: 'Seleccionar todos los archivos de esta página',
   download: 'Descargar',
   versions: 'Historial de versiones',
   copy: 'Copiar archivo',
@@ -358,6 +366,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
 
   useEffect(() => { if (error) { setUploadOverride(null); errorRef.current?.focus() } }, [error])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
@@ -404,11 +413,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         : column.key === 'created_at'
           ? formatDate(String(getValue()))
           : column.key === 'original_name'
-            ? (
-              <a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/files/${encodeURIComponent(row.original.id)}`}>
-                {String(getValue())}
-              </a>
-            )
+            ? String(getValue())
             : getValue(),
   }))
   const seededSorting = sortingFromSearch(search, SORTABLE_FILE_KEYS, { prefixed: true, defaultSort: '-created_at', fallbackId: 'created_at' })
@@ -480,6 +485,8 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const csrf = data.csrf ?? ''
   const pagePath = `/workspaces/${encodeURIComponent(params.workspaceId)}/files`
   const recovery = context.recovery ?? null
+  const selectedFiles = context.files.filter((file) => selectedIds[file.id])
+  const pageSelected = selectedFiles.length
   const recoveryText = recovery
     ? recovery.state === 'pending'
       ? labels.recovered
@@ -801,14 +808,40 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 ) : null}
               </div>
             )
-          ) : (
-            <>
+           ) : (
+             <>
+            <RecordSelectionBar
+              count={selectedFiles.length}
+              onClear={() => setSelectedIds({})}
+              askAI={selectedFiles.map((file) => ({
+                reference: { kind: 'record', type: 'file', id: file.id },
+                label: file.name,
+                summary: file.mime,
+              }))}
+            />
             <p id="files-table-scroll" className="text-sm text-muted-foreground">{labels.tableScroll}</p>
             <div id="files-table" className="max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.recent} aria-describedby="files-table-scroll" tabIndex={0}>
               <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border ${stickyTableHeadClass}`} aria-label={labels.recent}>
-                <thead>
-                  <tr>
-                    {table.getHeaderGroups()[0]?.headers.map((header) => {
+                 <thead>
+                   <tr>
+                     <th scope="col">
+                       <Checkbox
+                         aria-label={labels.selectPage}
+                         checked={pageSelected === 0 ? false : pageSelected === context.files.length ? true : 'indeterminate'}
+                         onChange={(event) => {
+                           const checked = event.target.checked
+                           setSelectedIds((current) => {
+                             const next = { ...current }
+                             for (const file of context.files) {
+                               if (checked) next[file.id] = true
+                               else delete next[file.id]
+                             }
+                             return next
+                           })
+                         }}
+                       />
+                     </th>
+                     {table.getHeaderGroups()[0]?.headers.map((header) => {
                       const key = header.column.id
                       const label = String(header.column.columnDef.header ?? key)
                       const nonSortable = key === 'detected_mime' || key === 'id'
@@ -833,30 +866,42 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 <tbody>
                   {table.getRowModel().rows.map((row) => {
                     const file = row.original
-                    return (
-                      <tr key={file.id}>
-                        {row.getAllCells().map((cell) => (
-                          <td key={cell.id} className={cell.column.id === 'size' ? 'text-right tabular-nums [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>
-                            <table.FlexRender cell={cell} />
-                          </td>
-                        ))}
-                        <td>
-                          <div className="flex flex-wrap gap-2">
-                            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${pagePath}/${encodeURIComponent(file.id)}/download`} aria-label={`${labels.download}: ${file.name}`}>
-                              {labels.download}
-                            </a>
-                            <a className={buttonVariants({ variant: 'ghost', className: 'min-h-11 content-center' })} href={`${pagePath}/${encodeURIComponent(file.id)}/versions`}>
-                              {labels.versions}
-                            </a>
-                            {context.canUpload ? (
-                              <a className={buttonVariants({ variant: 'ghost', className: 'min-h-11 content-center' })} href={`${pagePath}/${encodeURIComponent(file.id)}/copy`}>
-                                {labels.copy}
-                              </a>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                    )
+                     return (
+                       <tr key={file.id}>
+                         <td>
+                           <Checkbox
+                             aria-label={labels.selectRow.replace('{name}', file.name)}
+                             checked={Boolean(selectedIds[file.id])}
+                             onChange={(event) => {
+                               const checked = event.target.checked
+                               setSelectedIds((current) => {
+                                 const next = { ...current }
+                                 if (checked) next[file.id] = true
+                                 else delete next[file.id]
+                                 return next
+                               })
+                             }}
+                           />
+                         </td>
+                         {row.getAllCells().map((cell) => (
+                           <td key={cell.id} className={cell.column.id === 'size' ? 'text-right tabular-nums [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>
+                             <table.FlexRender cell={cell} />
+                           </td>
+                         ))}
+                         <td>
+                           <RecordActionsMenu
+                             label={file.name}
+                             items={[
+                               { value: 'open', label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` },
+                               { value: 'download', label: labels.download, href: `${pagePath}/${encodeURIComponent(file.id)}/download` },
+                               { value: 'versions', label: labels.versions, href: `${pagePath}/${encodeURIComponent(file.id)}/versions` },
+                               ...(context.canUpload ? [{ value: 'copy', label: labels.copy, href: `${pagePath}/${encodeURIComponent(file.id)}/copy` }] : []),
+                             ]}
+                             askAI={{ reference: { kind: 'record', type: 'file', id: file.id }, label: file.name, summary: file.mime }}
+                           />
+                         </td>
+                       </tr>
+                     )
                   })}
                 </tbody>
               </table>

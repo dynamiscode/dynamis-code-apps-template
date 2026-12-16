@@ -34,6 +34,8 @@ import { PaginationFooter } from '../../../../lib/pagination-footer'
 import {tableClassName, headingPageClass, MUTED_TEXT, pageStackClass, toolbarRowClass, tableSkeletonRowClass, tableSkeletonCellClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { AskAIButton } from '../../../../components/AskAIButton'
+import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
+import { Checkbox } from '../../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
 import { StatCard } from '../../../../components/charts'
 import { Archive, Users } from 'lucide-react'
@@ -45,6 +47,10 @@ import { z } from 'zod'
 
 const LABELS = withCommonLabels({
   title: 'Clients',
+  actions: 'Actions',
+  open: 'Open',
+  selectRow: 'Select {name}',
+  selectPage: 'Select all clients on this page',
   tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   signedOut: 'You are signed out',
   denied: 'Clients are not available',
@@ -112,6 +118,10 @@ const LABELS = withCommonLabels({
   homeSignedOutBody: 'Sign in to view clients.',
 }, {
   title: 'Clientes',
+  actions: 'Acciones',
+  open: 'Abrir',
+  selectRow: 'Seleccionar {name}',
+  selectPage: 'Seleccionar todos los clientes de esta página',
   tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   signedOut: 'Tu sesión terminó',
   denied: 'Los clientes no están disponibles',
@@ -455,6 +465,7 @@ function WorkspaceClientsPage() {
   const labels = LABELS[locale]
   const density = useTableDensity()
   const [createOpen, setCreateOpen] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
   const [builderOp, setBuilderOp] = useState(search.filter_op ?? 'equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
@@ -665,6 +676,8 @@ function WorkspaceClientsPage() {
   const archived = context.archived === 'archived' || context.archived === 'all' ? context.archived : 'active'
   const hasFilters = filters.length > 0 || archived !== 'active'
   const filterCount = filters.length + (archived !== 'active' ? 1 : 0)
+  const selectedClients = context.clients.filter((client) => selectedIds[client.id])
+  const pageSelected = context.clients.filter((client) => selectedIds[client.id]).length
 
   const builtinFields: FilterFieldDef[] = [
     { key: 'displayName', label: labels.displayName, kind: 'text', choices: [] },
@@ -1110,14 +1123,40 @@ function WorkspaceClientsPage() {
                 ) : null}
               </EmptyState>
             )
-          ) : (
-            <>
+           ) : (
+             <>
+            <RecordSelectionBar
+              count={selectedClients.length}
+              onClear={() => setSelectedIds({})}
+              askAI={selectedClients.map((client) => ({
+                reference: { kind: 'record', type: 'client', id: client.id },
+                label: client.displayName,
+                summary: client.email || undefined,
+              }))}
+            />
             <p id="clients-table-scroll" className="hidden text-sm text-muted-foreground sm:block">{labels.tableScroll}</p>
             <div className="hidden max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:block" role="region" aria-label={labels.title} aria-describedby="clients-table-scroll" tabIndex={0}>
               <table className={`${tableClassName} ${tableDensityClass(density)}`} aria-label={labels.title}>
-                <thead>
-                  <tr>
-                    {table.getHeaderGroups()[0]?.headers.map((header) => {
+                 <thead>
+                   <tr>
+                     <th scope="col">
+                       <Checkbox
+                         aria-label={labels.selectPage}
+                         checked={pageSelected === 0 ? false : pageSelected === context.clients.length ? true : 'indeterminate'}
+                         onChange={(event) => {
+                           const checked = event.target.checked
+                           setSelectedIds((current) => {
+                             const next = { ...current }
+                             for (const client of context.clients) {
+                               if (checked) next[client.id] = true
+                               else delete next[client.id]
+                             }
+                             return next
+                           })
+                         }}
+                       />
+                     </th>
+                     {table.getHeaderGroups()[0]?.headers.map((header) => {
                       const active = search.sort === header.column.id
                       const label = String(header.column.columnDef.header ?? header.column.id)
                       return (
@@ -1130,33 +1169,54 @@ function WorkspaceClientsPage() {
                           ariaLabel={header.column.id === 'id' ? undefined : labels.sortBy.replace('{name}', label)}
                         >
                           <table.FlexRender header={header} />
-                        </SortHeaderCell>
-                      )
-                    })}
-                  </tr>
-                </thead>
+                         </SortHeaderCell>
+                       )
+                     })}
+                     <th scope="col">{labels.actions}</th>
+                   </tr>
+                 </thead>
                 <tbody>
                   {table.getRowModel().rows.map((row) => {
                     const client = row.original
-                    return (
-                      <tr key={client.id}>
-                        {row.getAllCells().map((cell) => (
-                          <td key={cell.id}>
-                            {cell.column.id === 'displayName' ? (
-                              <a className="font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}`}>
-                                <table.FlexRender cell={cell} />
-                              </a>
-                            ) : (
-                              <table.FlexRender cell={cell} />
-                            )}
+                     return (
+                       <tr key={client.id}>
+                         <td>
+                           <Checkbox
+                             aria-label={labels.selectRow.replace('{name}', client.displayName)}
+                             checked={Boolean(selectedIds[client.id])}
+                             onChange={(event) => {
+                               const checked = event.target.checked
+                               setSelectedIds((current) => {
+                                 const next = { ...current }
+                                 if (checked) next[client.id] = true
+                                 else delete next[client.id]
+                                 return next
+                               })
+                             }}
+                           />
+                         </td>
+                         {row.getAllCells().map((cell) => (
+                           <td key={cell.id}>
+                             {cell.column.id === 'displayName' ? (
+                               <span className="font-semibold text-foreground"><table.FlexRender cell={cell} /></span>
+                             ) : (
+                               <table.FlexRender cell={cell} />
+                             )}
                             {cell.column.id === 'displayName' && client.archivedAt ? (
                               <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span>
-                            ) : null}
-                          </td>
-                        ))}
-                      </tr>
-                    )
-                  })}
+                             ) : null}
+                           </td>
+                         ))}
+                         <td>
+                           <RecordActionsMenu
+                             label={client.displayName}
+                             items={[{ value: 'open', label: labels.open, href: `${base}/clients/${client.id}` }]}
+                             askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
+                           />
+                         </td>
+                       </tr>
+                     )
+                   })}
                 </tbody>
               </table>
             </div>
@@ -1165,10 +1225,30 @@ function WorkspaceClientsPage() {
                 const client = row.original
                 return (
                   <li key={client.id} className="space-y-3 p-4 [overflow-wrap:anywhere] focus-within:bg-accent/50">
-                    <a className="font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}`}>
-                      {client.displayName}
-                    </a>
-                    {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
+                    <div className="flex items-start gap-2">
+                      <Checkbox
+                        aria-label={labels.selectRow.replace('{name}', client.displayName)}
+                        checked={Boolean(selectedIds[client.id])}
+                        onChange={(event) => {
+                          const checked = event.target.checked
+                          setSelectedIds((current) => {
+                            const next = { ...current }
+                            if (checked) next[client.id] = true
+                            else delete next[client.id]
+                            return next
+                          })
+                        }}
+                      />
+                      <span className="min-w-0 flex-1 font-semibold text-foreground">
+                        {client.displayName}
+                        {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
+                      </span>
+                      <RecordActionsMenu
+                        label={client.displayName}
+                        items={[{ value: 'open', label: labels.open, href: `${base}/clients/${client.id}` }]}
+                        askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
+                      />
+                    </div>
                     <dl className="space-y-2">
                       {shownColumns.filter((column) => column.key !== 'displayName').map((column) => (
                         <div key={column.key} className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
