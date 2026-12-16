@@ -477,7 +477,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         const pending = row.original.deletionState === 'deletion_pending'
         return (
           <span className={cn(
-            'inline-flex rounded-full border border-border px-2 py-0.5 text-xs',
+            'inline-flex whitespace-nowrap rounded-full border border-border px-2 py-0.5 text-xs',
             pending ? 'bg-destructive/10 text-destructive' : 'bg-muted',
           )}>
             {labels[key]}
@@ -493,7 +493,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         const title = conversation.title || labels.newConversation
         const pending = conversation.deletionState === 'deletion_pending'
         return (
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
             {pending ? null : (
               <Link
                 id={`conversation-open-${conversation.id}`}
