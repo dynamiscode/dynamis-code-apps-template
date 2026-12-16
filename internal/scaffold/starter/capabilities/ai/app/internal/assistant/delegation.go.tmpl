@@ -39,6 +39,7 @@ type WorkerProviderConfig struct {
 	ReasoningLevel  string `json:"reasoningLevel"`
 	APIKey          string `json:"apiKey"`
 	MaxOutputTokens int    `json:"maxOutputTokens"`
+	RequestKey      string `json:"requestKey,omitempty"`
 }
 
 type OperationApply func(ctx context.Context, tx *sql.Tx, principal identity.Principal) (AppliedOperation, error)
@@ -47,6 +48,7 @@ func DefaultAllowedOperations() []string {
 	return []string{
 		OperationRunContext, OperationRunEmit, OperationRunComplete, OperationRunFail,
 		OperationRunRenew, OperationRunOperation, OperationRunTool, OperationProviderCredential,
+		OperationBudgetReserve, OperationBudgetSettle,
 	}
 }
 
@@ -705,10 +707,34 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 	if err != nil {
 		return WorkerRunContext{}, err
 	}
+	guidance := skillGuidance(skills)
+	toolDefs := providerToolDefs(tools)
+	policy, err := s.settings.PolicyFor(ctx, req.WorkspaceID)
+	if err != nil {
+		return WorkerRunContext{}, err
+	}
+	option, ok := policy.ModelOption(model)
+	if !ok {
+		return WorkerRunContext{}, ErrModelUnavailable
+	}
+	if option.MaxInputTokens <= 0 {
+		return WorkerRunContext{}, &workspaceai.BudgetError{Code: "budget_input_limit_unknown", Scope: workspaceai.BudgetScopeModel}
+	}
+	encodedMessages, marshalErr := json.Marshal(messages)
+	if marshalErr != nil {
+		return WorkerRunContext{}, marshalErr
+	}
+	encodedTools, _ := json.Marshal(toolDefs)
+	encodedReferences, _ := json.Marshal(workerReferences)
+	encodedGuidance, _ := json.Marshal(guidance)
+	upperBound := int64(len(encodedMessages) + len(encodedTools) + len(encodedReferences) + len(encodedGuidance) + len(AssistantPolicy))
+	if upperBound > option.MaxInputTokens {
+		return WorkerRunContext{}, &workspaceai.BudgetError{Code: "budget_context_exceeded", Scope: workspaceai.BudgetScopeModel}
+	}
 	return WorkerRunContext{
 		WorkspaceID: int64(req.WorkspaceID), ConversationID: ConversationIDString(req.ConversationID),
 		RunID: RunIDString(req.RunID), Model: model, ReasoningLevel: reasoning, Messages: messages, Mode: mode,
-		Policy: AssistantPolicy, Guidance: skillGuidance(skills), Tools: providerToolDefs(tools),
+		Policy: AssistantPolicy, Guidance: guidance, Tools: toolDefs,
 		References: workerReferences,
 	}, nil
 }
@@ -723,13 +749,24 @@ func (s *Service) WorkerProviderConfig(ctx context.Context, req DelegationReques
 		req.RunID, req.WorkspaceID, req.ConversationID).Scan(&model, &reasoning); err != nil {
 		return WorkerProviderConfig{}, err
 	}
+	reservation, found, err := s.settings.LatestHeldReservationForRun(ctx, req.WorkspaceID, req.RunID)
+	if err != nil {
+		return WorkerProviderConfig{}, err
+	}
+	if !found || reservation.RunID != req.RunID || reservation.Status != workspaceai.BudgetStatusHeld {
+		return WorkerProviderConfig{}, &workspaceai.BudgetError{Code: "budget_unavailable", Scope: workspaceai.BudgetScopeWorkspace}
+	}
 	runtime, err := s.settings.RuntimeFor(ctx, req.WorkspaceID, model, reasoning)
 	if err != nil {
 		return WorkerProviderConfig{}, mapRuntimeError(err)
 	}
+	maxOutput := reservation.MaxOutputTokens
+	if maxOutput <= 0 || maxOutput > workspaceai.DefaultMaxOutputTokens {
+		return WorkerProviderConfig{}, &workspaceai.BudgetError{Code: "budget_output_bound_unknown", Scope: workspaceai.BudgetScopeWorkspace}
+	}
 	return WorkerProviderConfig{
 		Provider: runtime.Provider, Model: runtime.Model, ReasoningLevel: runtime.ReasoningLevel,
-		APIKey: runtime.APIKey, MaxOutputTokens: 4096,
+		APIKey: runtime.APIKey, MaxOutputTokens: int(maxOutput), RequestKey: reservation.RequestKey,
 	}, nil
 }
 
@@ -776,9 +813,15 @@ func (s *Service) WorkerComplete(ctx context.Context, req DelegationRequest, fin
 		}
 		if _, err := s.exec(ctx, tx, `
 			UPDATE ai_runs SET status = ?, dispatch_state = ?, error_code = '', outcome_state = ?,
-				budget_state = ?, reserved_budget_cents = 0, finished_at = ?, updated_at = ?
+				finished_at = ?, updated_at = ?
 			WHERE id = ?
-		`, RunStatusCompleted, DispatchDispatched, OutcomeKnown, BudgetClosed, stamp(now), stamp(now), run.ID); err != nil {
+		`, RunStatusCompleted, DispatchDispatched, OutcomeKnown, stamp(now), stamp(now), run.ID); err != nil {
+			return err
+		}
+		if err := s.settings.MarkRunBudgetUnknownTx(ctx, tx, req.WorkspaceID, run.ID, "usage_not_reported", identity.Principal{AuthMethod: "system"}, identity.AuditContext{}, now); err != nil {
+			return err
+		}
+		if err := s.settings.RefreshRunBudgetTx(ctx, tx, req.WorkspaceID, run.ID, now); err != nil {
 			return err
 		}
 		if err := s.revokeDelegationsTx(ctx, tx, run.ID, now); err != nil {
@@ -825,9 +868,14 @@ func (s *Service) WorkerFail(ctx context.Context, req DelegationRequest, code st
 		}
 		if _, err := s.exec(ctx, tx, `
 			UPDATE ai_runs SET status = ?, error_code = ?, outcome_state = ?, budget_state = ?,
-				reserved_budget_cents = CASE WHEN ? = ? THEN 0 ELSE reserved_budget_cents END,
 				finished_at = ?, updated_at = ? WHERE id = ?
-		`, status, code, outcome, budget, budget, BudgetClosed, stamp(now), stamp(now), run.ID); err != nil {
+		`, status, code, outcome, budget, stamp(now), stamp(now), run.ID); err != nil {
+			return err
+		}
+		if err := s.settings.MarkRunBudgetUnknownTx(ctx, tx, req.WorkspaceID, run.ID, code, identity.Principal{AuthMethod: "system"}, identity.AuditContext{}, now); err != nil {
+			return err
+		}
+		if err := s.settings.RefreshRunBudgetTx(ctx, tx, req.WorkspaceID, run.ID, now); err != nil {
 			return err
 		}
 		if err := s.revokeDelegationsTx(ctx, tx, run.ID, now); err != nil {
@@ -932,6 +980,9 @@ func (s *Service) pauseAuthority(ctx context.Context, workspaceID identity.Works
 		return
 	}
 	if err := s.resolvePendingToolsTx(ctx, tx, workspaceID, conversationKey, runKey, reason, "The run paused before this tool reported a result.", now); err != nil {
+		return
+	}
+	if err := s.settings.MarkRunBudgetUnknownTx(ctx, tx, workspaceID, runKey, reason, identity.Principal{AuthMethod: "system"}, identity.AuditContext{}, now); err != nil {
 		return
 	}
 	if err := s.insertEventTx(ctx, tx, workspaceID, conversationKey, runKey, "run.status", map[string]any{

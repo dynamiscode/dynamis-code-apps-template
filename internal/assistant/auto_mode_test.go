@@ -30,7 +30,12 @@ func setAutoPolicy(t *testing.T, f *fixture, roles []workspaceai.RoleGrantInput,
 		AutoMemberGrants:            members,
 	}
 	for _, option := range current.Models {
-		input.Models = append(input.Models, workspaceai.ModelInput{Model: option.Model, ReasoningLevels: option.ReasoningLevels})
+		input.Models = append(input.Models, workspaceai.ModelInput{
+			Model: option.Model, ReasoningLevels: option.ReasoningLevels,
+			MaxInputTokens:              option.MaxInputTokens,
+			InputPriceMicrosPerMillion:  option.InputPriceMicrosPerMillion,
+			OutputPriceMicrosPerMillion: option.OutputPriceMicrosPerMillion,
+		})
 	}
 	for _, grant := range current.RoleGrants {
 		input.RoleGrants = append(input.RoleGrants, workspaceai.RoleGrantInput{Role: grant.Role, Granted: grant.Granted})

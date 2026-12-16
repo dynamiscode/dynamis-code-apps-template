@@ -167,11 +167,12 @@ func (b *HTTPBackend) ProviderConfig(ctx context.Context, ref RunRef, delegation
 		ReasoningLevel  string `json:"reasoningLevel"`
 		APIKey          string `json:"apiKey"`
 		MaxOutputTokens int    `json:"maxOutputTokens"`
+		RequestKey      string `json:"requestKey"`
 	}
 	if err := b.post(ctx, runPath(ref, "provider-config"), ref, delegation, runBody(ref), &response); err != nil {
 		return ProviderConfig{}, err
 	}
-	return ProviderConfig{Provider: response.Provider, Model: response.Model, ReasoningLevel: response.ReasoningLevel, APIKey: response.APIKey, MaxOutputTokens: response.MaxOutputTokens}, nil
+	return ProviderConfig{Provider: response.Provider, Model: response.Model, ReasoningLevel: response.ReasoningLevel, APIKey: response.APIKey, MaxOutputTokens: response.MaxOutputTokens, RequestKey: response.RequestKey}, nil
 }
 
 func (b *HTTPBackend) AppendText(ctx context.Context, ref RunRef, delegation, text string) error {
@@ -209,6 +210,40 @@ func (b *HTTPBackend) RecordOperation(ctx context.Context, ref RunRef, delegatio
 	return response.Replayed, nil
 }
 
+func (b *HTTPBackend) ReserveModelRequest(ctx context.Context, ref RunRef, delegation, requestKey string, promptBytes int64) (ProviderConfig, error) {
+	body := runBody(ref)
+	body["requestKey"] = requestKey
+	body["promptBytes"] = promptBytes
+	var response struct {
+		Provider        string `json:"provider"`
+		Model           string `json:"model"`
+		ReasoningLevel  string `json:"reasoningLevel"`
+		APIKey          string `json:"apiKey"`
+		MaxOutputTokens int    `json:"maxOutputTokens"`
+		RequestKey      string `json:"requestKey"`
+	}
+	if err := b.post(ctx, runPath(ref, "budget/reserve"), ref, delegation, body, &response); err != nil {
+		return ProviderConfig{}, err
+	}
+	return ProviderConfig{Provider: response.Provider, Model: response.Model, ReasoningLevel: response.ReasoningLevel, APIKey: response.APIKey, MaxOutputTokens: response.MaxOutputTokens, RequestKey: response.RequestKey}, nil
+}
+
+func (b *HTTPBackend) SettleModelRequest(ctx context.Context, ref RunRef, delegation, requestKey, outcome string, usage provider.Usage, actualCents *int64, reason string) error {
+	body := runBody(ref)
+	body["requestKey"] = requestKey
+	body["outcome"] = outcome
+	body["inputTokens"] = usage.InputTokens
+	body["outputTokens"] = usage.OutputTokens
+	if actualCents != nil {
+		body["actualCents"] = *actualCents
+		body["actualKnown"] = true
+	}
+	body["reason"] = reason
+	return b.post(ctx, runPath(ref, "budget/settle"), ref, delegation, body, nil)
+}
+
 var _ Backend = (*HTTPBackend)(nil)
 
 var _ ToolBackend = (*HTTPBackend)(nil)
+
+var _ UsageBackend = (*HTTPBackend)(nil)

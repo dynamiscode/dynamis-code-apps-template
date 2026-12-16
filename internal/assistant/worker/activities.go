@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +59,81 @@ type Activities struct {
 
 const maxToolRounds = 6
 
+func modelRequestKey(runID int64, sequence int) string {
+	return fmt.Sprintf("run:%d:request:%d", runID, sequence)
+}
+
+func requestSequenceFromKey(key string) (int, error) {
+	index := strings.LastIndex(key, ":request:")
+	if index < 0 {
+		return 0, fmt.Errorf("invalid request key")
+	}
+	return strconv.Atoi(key[index+len(":request:"):])
+}
+
+func promptUpperBound(messages []provider.Message, tools []provider.ToolDef) int64 {
+	encoded, err := json.Marshal(messages)
+	if err != nil {
+		return 1 << 60
+	}
+	total := len(encoded)
+	if len(tools) > 0 {
+		if encodedTools, err := json.Marshal(tools); err == nil {
+			total += len(encodedTools)
+		} else {
+			return 1 << 60
+		}
+	}
+	return int64(total)
+}
+
+func classifyProviderFailure(err error, ctx context.Context) (code string, ambiguous bool) {
+	if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+		return "canceled", true
+	}
+	switch {
+	case errors.Is(err, provider.ErrInvalidToolArguments):
+		return "invalid_tool_arguments", false
+	case errors.Is(err, provider.ErrProviderUnavailable):
+		return "provider_unavailable", false
+	case errors.Is(err, provider.ErrAmbiguousOutcome):
+		return "provider_outcome_unknown", true
+	default:
+		var remote *RemoteError
+		if errors.As(err, &remote) {
+			code = safeCode(remote.Code)
+			if authorityErrorCode(code) {
+				return code, false
+			}
+			return code, false
+		}
+		return "provider_outcome_unknown", true
+	}
+}
+
+func (a *Activities) settleModelCall(ctx context.Context, ref RunRef, delegation, requestKey, outcome string, usage provider.Usage, actualCents *int64, reason string) {
+	usageBackend, ok := a.Backend.(UsageBackend)
+	if !ok || requestKey == "" {
+		return
+	}
+	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	_ = usageBackend.SettleModelRequest(settleCtx, ref, delegation, requestKey, outcome, usage, actualCents, reason)
+}
+
+func (a *Activities) reserveNextModelCall(ctx context.Context, ref RunRef, delegation string, sequence int, messages []provider.Message, tools []provider.ToolDef) (ProviderConfig, string, bool, error) {
+	usageBackend, ok := a.Backend.(UsageBackend)
+	if !ok {
+		return ProviderConfig{}, "", false, nil
+	}
+	key := modelRequestKey(ref.RunID, sequence)
+	config, err := usageBackend.ReserveModelRequest(ctx, ref, delegation, key, promptUpperBound(messages, tools))
+	if err != nil {
+		return ProviderConfig{}, key, true, err
+	}
+	return config, key, true, nil
+}
+
 func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcome, error) {
 	if a.Delegations == nil {
 		return ActivityOutcome{Status: "failed", ErrorCode: "authority_expired"}, nil
@@ -65,17 +142,27 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 	if !ok || delegation == "" {
 		return ActivityOutcome{Status: "failed", ErrorCode: "authority_expired"}, nil
 	}
-	conversation, err := a.Backend.RunContext(ctx, ref, delegation)
-	if err != nil {
-		return ActivityOutcome{Status: "failed", ErrorCode: ErrorCode(err)}, nil
-	}
 	config, err := a.Backend.ProviderConfig(ctx, ref, delegation)
 	if err != nil {
 		code := ErrorCode(err)
+		a.settleModelCall(ctx, ref, delegation, modelRequestKey(ref.RunID, 1), "failed_no_charge", provider.Usage{}, nil, code)
 		if !authorityErrorCode(code) {
 			_ = a.Backend.Fail(context.WithoutCancel(ctx), ref, delegation, "provider_config_unavailable", false)
 		}
 		return ActivityOutcome{Status: "failed", ErrorCode: code}, nil
+	}
+	firstRequestKey := config.RequestKey
+	if firstRequestKey == "" {
+		firstRequestKey = modelRequestKey(ref.RunID, 1)
+	}
+	requestSequence := 1
+	if parsedSequence, parseErr := requestSequenceFromKey(firstRequestKey); parseErr == nil {
+		requestSequence = parsedSequence
+	}
+	conversation, err := a.Backend.RunContext(ctx, ref, delegation)
+	if err != nil {
+		a.settleModelCall(ctx, ref, delegation, firstRequestKey, "failed_no_charge", provider.Usage{}, nil, ErrorCode(err))
+		return ActivityOutcome{Status: "failed", ErrorCode: ErrorCode(err)}, nil
 	}
 	messages := make([]provider.Message, 0, len(conversation.Messages)+len(conversation.Guidance)+1)
 	if conversation.Policy != "" {
@@ -97,10 +184,11 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 		MaxOutputTokens: config.MaxOutputTokens,
 	}
 	var accumulated strings.Builder
+	requestKey := firstRequestKey
 	for round := 0; ; round++ {
 		var roundText strings.Builder
 		var calls []provider.ToolCall
-		_, err = a.Provider.Stream(ctx, request, func(event provider.Event) error {
+		result, streamErr := a.Provider.Stream(ctx, request, func(event provider.Event) error {
 			switch event.Type {
 			case "text_delta":
 				if event.Delta == "" {
@@ -119,9 +207,16 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 				return nil
 			}
 		})
-		if err != nil {
-			return a.handleRunError(ctx, ref, delegation, err)
+		if streamErr != nil {
+			code, ambiguous := classifyProviderFailure(streamErr, ctx)
+			outcome := "failed_no_charge"
+			if ambiguous {
+				outcome = "unknown"
+			}
+			a.settleModelCall(ctx, ref, delegation, requestKey, outcome, result.Usage, nil, code)
+			return a.handleRunError(ctx, ref, delegation, streamErr)
 		}
+		a.settleModelCall(ctx, ref, delegation, requestKey, "success", result.Usage, nil, "")
 		if len(calls) == 0 {
 			break
 		}
@@ -159,6 +254,26 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 			return ActivityOutcome{Status: "failed", ErrorCode: "tool_round_limit"}, nil
 		}
 		request.Messages = messages
+		nextConfig, nextKey, supported, reserveErr := a.reserveNextModelCall(ctx, ref, delegation, requestSequence+1, messages, request.Tools)
+		if reserveErr != nil {
+			code, ambiguous := classifyProviderFailure(reserveErr, ctx)
+			if ambiguous {
+				code = "budget_unavailable"
+			}
+			failCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			_ = a.Backend.Fail(failCtx, ref, delegation, code, false)
+			cancel()
+			return ActivityOutcome{Status: "failed", ErrorCode: code}, nil
+		}
+		if supported {
+			config = nextConfig
+			requestKey = nextKey
+			requestSequence++
+			request.Model = config.Model
+			request.ReasoningLevel = config.ReasoningLevel
+			request.Credential = config.APIKey
+			request.MaxOutputTokens = config.MaxOutputTokens
+		}
 	}
 	completeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()

@@ -62,6 +62,10 @@ func TestPostgresApprovalLifecycle(t *testing.T) {
 	settings := workspaceai.NewService(db, config.Postgres, auth, secrets, true)
 	saved, err := settings.Save(ctx, owner, workspaceID, workspaceai.SaveInput{
 		Provider: workspaceai.ProviderOpenAI, Model: "gpt-approved",
+		Models: []workspaceai.ModelInput{{
+			Model: "gpt-approved", MaxInputTokens: 1_000_000,
+			InputPriceMicrosPerMillion: 1000, OutputPriceMicrosPerMillion: 1000,
+		}},
 		WorkspaceMonthlyBudgetCents: 5000, UserMonthlyBudgetCents: 1000, APIKey: "sk-provider-secret-key",
 	}, identity.AuditContext{})
 	if err != nil {

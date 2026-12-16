@@ -50,6 +50,8 @@ const (
 	OperationRunOperation       = "run.operation"
 	OperationRunTool            = "run.tool"
 	OperationProviderCredential = "provider.credential"
+	OperationBudgetReserve      = "budget.reserve"
+	OperationBudgetSettle       = "budget.settle"
 
 	ToolStatusPending          = "pending"
 	ToolStatusAwaitingApproval = "awaiting_approval"
@@ -255,6 +257,7 @@ type Context struct {
 	Status              workspaceai.Status        `json:"status"`
 	ActivationGateOpen  bool                      `json:"activationGateOpen"`
 	Reason              string                    `json:"reason,omitempty"`
+	Budget              *workspaceai.BudgetUsage  `json:"budget,omitempty"`
 }
 
 type ConversationSummary struct {

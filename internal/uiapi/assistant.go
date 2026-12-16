@@ -12,6 +12,7 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/assistant"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/workspaceai"
 )
 
 // assistantService is the app-database authority for durable assistant
@@ -45,6 +46,9 @@ type assistantService interface {
 	WorkerRecordOperation(context.Context, assistant.DelegationRequest, assistant.OperationInput, string, bool) (assistant.OperationResult, error)
 	WorkerBeginTool(context.Context, assistant.DelegationRequest, string, string, json.RawMessage) (assistant.ToolCallResult, error)
 	WorkerExecuteTool(context.Context, assistant.DelegationRequest, string) (assistant.ToolCallResult, error)
+	WorkerReserveModelRequest(context.Context, assistant.DelegationRequest, string, int64, identity.AuditContext) (assistant.WorkerProviderConfig, error)
+	WorkerSettleModelRequest(context.Context, assistant.DelegationRequest, string, workspaceai.BudgetSettlement) error
+	ReconcileBudget(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, workspaceai.BudgetReconciliationInput, identity.AuditContext) (workspaceai.BudgetReservation, error)
 	ToolDetails(context.Context, identity.Principal, identity.WorkspaceID, int64, string) (assistant.ToolCallDetail, error)
 }
 
@@ -888,6 +892,116 @@ func (h *Handler) workerProviderConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+type workerBudgetReserveRequest struct {
+	WorkspaceID    int64  `json:"workspaceId"`
+	ConversationID int64  `json:"conversationId"`
+	RunID          int64  `json:"runId"`
+	RequestKey     string `json:"requestKey"`
+	PromptBytes    int64  `json:"promptBytes"`
+	UserID         *int64 `json:"userId"`
+	ActorUserID    *int64 `json:"actorUserId"`
+	ActorID        *int64 `json:"actorId"`
+}
+
+func (h *Handler) workerBudgetReserve(w http.ResponseWriter, r *http.Request) {
+	var input workerBudgetReserveRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	req.Operation = assistant.OperationBudgetReserve
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	result, err := h.assistant.WorkerReserveModelRequest(r.Context(), req, input.RequestKey, input.PromptBytes, audit)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, result)
+}
+
+type workerBudgetSettleRequest struct {
+	WorkspaceID    int64  `json:"workspaceId"`
+	ConversationID int64  `json:"conversationId"`
+	RunID          int64  `json:"runId"`
+	RequestKey     string `json:"requestKey"`
+	Outcome        string `json:"outcome"`
+	InputTokens    int64  `json:"inputTokens"`
+	OutputTokens   int64  `json:"outputTokens"`
+	ActualCents    int64  `json:"actualCents"`
+	ActualKnown    bool   `json:"actualKnown"`
+	Reason         string `json:"reason"`
+	UserID         *int64 `json:"userId"`
+	ActorUserID    *int64 `json:"actorUserId"`
+	ActorID        *int64 `json:"actorId"`
+}
+
+func (h *Handler) workerBudgetSettle(w http.ResponseWriter, r *http.Request) {
+	var input workerBudgetSettleRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	req.Operation = assistant.OperationBudgetSettle
+	err := h.assistant.WorkerSettleModelRequest(r.Context(), req, input.RequestKey, workspaceai.BudgetSettlement{
+		Outcome: input.Outcome, InputTokens: input.InputTokens, OutputTokens: input.OutputTokens,
+		ActualCents: input.ActualCents, ActualKnown: input.ActualKnown, Reason: input.Reason,
+	})
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type reconcileAssistantBudgetRequest struct {
+	ReservationID int64  `json:"reservationId"`
+	Outcome       string `json:"outcome"`
+	InputTokens   int64  `json:"inputTokens"`
+	OutputTokens  int64  `json:"outputTokens"`
+	ActualCents   int64  `json:"actualCents"`
+	ActualKnown   bool   `json:"actualKnown"`
+	Reason        string `json:"reason"`
+}
+
+func (h *Handler) reconcileAssistantBudget(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input reconcileAssistantBudgetRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	reservation, err := h.assistant.ReconcileBudget(r.Context(), principal, session, workspaceID, workspaceai.BudgetReconciliationInput{
+		ReservationID: input.ReservationID, Outcome: input.Outcome,
+		InputTokens: input.InputTokens, OutputTokens: input.OutputTokens,
+		ActualCents: input.ActualCents, ActualKnown: input.ActualKnown, Reason: input.Reason,
+	}, audit)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"reservationId": reservation.ID, "status": reservation.Status, "outcome": reservation.Outcome,
+		"reservedCents": reservation.ReservedCents, "estimatedCents": reservation.EstimatedCents,
+		"actualCents": reservation.ActualCents, "releasedCents": reservation.ReleasedCents, "overageCents": reservation.OverageCents,
+	})
+}
+
 func (h *Handler) workerRenew(w http.ResponseWriter, r *http.Request) {
 	var input workerRunRequest
 	req, ok := h.decodeWorkerRequest(w, r, &input)
@@ -1046,7 +1160,37 @@ func (h *Handler) workerToolExecute(w http.ResponseWriter, r *http.Request) {
 
 func writeAssistantError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *assistant.InvalidError
+	var budget *workspaceai.BudgetError
 	switch {
+	case errors.As(err, &budget):
+		status := http.StatusConflict
+		code := "assistant-" + strings.ReplaceAll(budget.Code, "_", "-")
+		detail := "The assistant budget does not allow this request right now."
+		switch {
+		case strings.Contains(budget.Code, "rate_limited"):
+			status = http.StatusTooManyRequests
+			detail = "Too many assistant requests. Wait a moment and try again."
+		case budget.Code == "budget_user_exceeded":
+			detail = "Your monthly AI allowance is used or reserved. Wait for the UTC monthly reset or ask a workspace owner to increase your cap."
+		case budget.Code == "budget_workspace_exceeded":
+			detail = "The workspace monthly AI budget is used or reserved. Wait for the UTC monthly reset or ask a workspace owner to increase the cap."
+		case budget.Code == "budget_overage_unresolved":
+			detail = "An AI charge exceeded its approved bound and must be reconciled or the cap increased before new requests."
+		case budget.Code == "budget_context_exceeded":
+			detail = "The message is too large for the approved model input limit."
+		case budget.Code == "budget_price_unknown" || budget.Code == "budget_input_limit_unknown" || budget.Code == "budget_output_bound_unknown":
+			detail = "The approved model pricing or input bound is not configured. Requests fail closed until an owner completes it."
+		case budget.Code == "budget_unavailable" || budget.Code == "budget_cap_unknown" || budget.Code == "budget_rate_bound_unknown":
+			detail = "The AI budget or bounds are unavailable. Requests fail closed until the workspace configuration is complete."
+		}
+		writeProblem(w, status, code, detail, requestID(r))
+	case errors.Is(err, workspaceai.ErrBudgetConflict):
+		writeProblem(w, http.StatusConflict, "assistant-budget-conflict", "The request identity was reused with different arguments.", requestID(r))
+	case errors.Is(err, workspaceai.ErrBudgetClosed):
+		writeProblem(w, http.StatusConflict, "assistant-budget-closed", "The budget reservation is no longer open.", requestID(r))
+	case errors.Is(err, workspaceai.ErrBudgetNotFound):
+		writeProblem(w, http.StatusNotFound, "not-found", "The budget reservation was not found.", requestID(r))
+	case errors.Is(err, workspaceai.ErrInvalidInput):
 	case errors.As(err, &invalid):
 		fields := make(map[string]string, len(invalid.Fields))
 		for key, value := range invalid.Fields {

@@ -57,6 +57,11 @@ type fakeAssistant struct {
 	toolCallID         string
 	toolName           string
 	toolArguments      json.RawMessage
+	budgetRequestKey   string
+	budgetPromptBytes  int64
+	budgetSettlement   workspaceai.BudgetSettlement
+	reconcileInput     workspaceai.BudgetReconciliationInput
+	reconcileResult    workspaceai.BudgetReservation
 	err                error
 }
 
@@ -190,6 +195,21 @@ func (f *fakeAssistant) WorkerExecuteTool(_ context.Context, req assistant.Deleg
 func (f *fakeAssistant) ToolDetails(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, _ int64, callID string) (assistant.ToolCallDetail, error) {
 	f.toolCallID = callID
 	return f.toolDetail, f.err
+}
+func (f *fakeAssistant) WorkerReserveModelRequest(_ context.Context, req assistant.DelegationRequest, requestKey string, promptBytes int64, _ identity.AuditContext) (assistant.WorkerProviderConfig, error) {
+	f.verifyReq = req
+	f.budgetRequestKey, f.budgetPromptBytes = requestKey, promptBytes
+	return f.providerConfig, f.err
+}
+func (f *fakeAssistant) WorkerSettleModelRequest(_ context.Context, req assistant.DelegationRequest, requestKey string, settlement workspaceai.BudgetSettlement) error {
+	f.verifyReq = req
+	f.budgetRequestKey = requestKey
+	f.budgetSettlement = settlement
+	return f.err
+}
+func (f *fakeAssistant) ReconcileBudget(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, input workspaceai.BudgetReconciliationInput, _ identity.AuditContext) (workspaceai.BudgetReservation, error) {
+	f.reconcileInput = input
+	return f.reconcileResult, f.err
 }
 
 type assistantHTTPFixture struct {
@@ -533,6 +553,37 @@ func TestAssistantToolDetailAndWorkerToolEndpoints(t *testing.T) {
 	executeBody := fmt.Sprintf(`{"workspaceId":%d,"conversationId":1,"runId":3,"callId":"call-1"}`, f.workspaceID)
 	if resp := f.request(http.MethodPost, "/worker/runs/3/tools/execute", "worker-secret", "", "", "delegation", executeBody); resp.Code != http.StatusOK {
 		t.Fatalf("worker tool execute = %d: %s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestAssistantWorkerBudgetEndpointsAndOwnerReconciliation(t *testing.T) {
+	f := newAssistantHTTPFixture(t, true)
+	reserveBody := `{"workspaceId":1,"conversationId":2,"runId":3,"requestKey":"run:3:request:2","promptBytes":120}`
+	if resp := f.request(http.MethodPost, "/worker/runs/3/budget/reserve", "wrong-worker-secret", "", "", "delegation", reserveBody); resp.Code != http.StatusUnauthorized {
+		t.Fatalf("budget reserve with wrong worker secret = %d, want 401", resp.Code)
+	}
+	resp := f.request(http.MethodPost, "/worker/runs/3/budget/reserve", "worker-secret", "", "", "delegation", reserveBody)
+	if resp.Code != http.StatusOK || f.fake.budgetRequestKey != "run:3:request:2" || f.fake.budgetPromptBytes != 120 || f.fake.verifyReq.Operation != assistant.OperationBudgetReserve {
+		t.Fatalf("budget reserve = %d key=%q bytes=%d req=%+v body=%s", resp.Code, f.fake.budgetRequestKey, f.fake.budgetPromptBytes, f.fake.verifyReq, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "sk-worker-only-secret") {
+		// The worker boundary is allowed to receive the provider key for the model call; browser never reaches this route.
+		t.Fatal("worker reserve response did not include expected provider config shape")
+	}
+	settleBody := `{"workspaceId":1,"conversationId":2,"runId":3,"requestKey":"run:3:request:2","outcome":"success","inputTokens":10,"outputTokens":5}`
+	if resp := f.request(http.MethodPost, "/worker/runs/3/budget/settle", "worker-secret", "", "", "delegation", settleBody); resp.Code != http.StatusNoContent {
+		t.Fatalf("budget settle = %d: %s", resp.Code, resp.Body.String())
+	}
+	if f.fake.budgetSettlement.Outcome != workspaceai.BudgetOutcomeSuccess || f.fake.budgetSettlement.InputTokens != 10 || f.fake.budgetSettlement.OutputTokens != 5 {
+		t.Fatalf("settlement = %+v", f.fake.budgetSettlement)
+	}
+	reconcileBody := `{"reservationId":9,"outcome":"correction","actualCents":12,"actualKnown":true,"reason":"invoice correction"}`
+	if resp := f.request(http.MethodPost, "/workspaces/1/assistant/budget/reconcile", "service-secret", "", "", "", reconcileBody); resp.Code == http.StatusOK {
+		t.Fatal("budget reconcile succeeded without session or CSRF")
+	}
+	resp = f.request(http.MethodPost, "/workspaces/1/assistant/budget/reconcile", "service-secret", f.secret, f.csrf, "", reconcileBody)
+	if resp.Code != http.StatusOK || f.fake.reconcileInput.ReservationID != 9 || f.fake.reconcileInput.ActualCents != 12 || f.fake.reconcileInput.Outcome != workspaceai.BudgetOutcomeCorrection {
+		t.Fatalf("budget reconcile = %d input=%+v body=%s", resp.Code, f.fake.reconcileInput, resp.Body.String())
 	}
 }
 

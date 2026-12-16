@@ -65,6 +65,49 @@ test('effective access preview separates role and individual grants and lists re
   assert.deepEqual(revoked.map((m) => m.userId), [7, 8])
 })
 
+test('usage formatting keeps exact cents, UTC resets and price micros', async () => {
+  const { budgetState, budgetUsageItems, formatCentsUSD, formatUTCReset, formatUSDPerMillionFromMicros, parseLimitInteger, parseUSDPerMillionToMicros } = await import('./ai-settings.ts')
+  assert.equal(formatCentsUSD(0), '$0.00')
+  assert.equal(formatCentsUSD(2), '$0.02')
+  assert.equal(formatCentsUSD(1025), '$10.25')
+  assert.equal(formatUTCReset('2027-01-01T00:00:00Z'), '2027-01-01 00:00 UTC')
+  assert.equal(formatUSDPerMillionFromMicros(2500000), '2.5')
+  assert.equal(formatUSDPerMillionFromMicros(100000), '0.1')
+  assert.equal(formatUSDPerMillionFromMicros(1234567), '1.234567')
+  assert.equal(parseUSDPerMillionToMicros('2.5'), 2500000)
+  assert.equal(parseUSDPerMillionToMicros('0.000001'), 1)
+  assert.equal(parseUSDPerMillionToMicros(''), 0)
+  assert.equal(parseUSDPerMillionToMicros('1.2345678'), null)
+  assert.equal(parseLimitInteger('20', 1, 20), 20)
+  assert.equal(parseLimitInteger('21', 1, 20), null)
+  assert.equal(parseLimitInteger('', 1, 20), 1)
+  assert.equal(parseLimitInteger('abc', 1, 20), null)
+})
+
+test('budget state distinguishes actual, estimate, reserved, unknown and overage', async () => {
+  const { budgetState, budgetUsageItems } = await import('./ai-settings.ts')
+  const base = {
+    currency: 'USD', periodStart: '2026-12-01T00:00:00Z', resetsAt: '2027-01-01T00:00:00Z',
+    capCents: 1000, actualCents: 0, estimatedCents: 0, reservedCents: 0, unknownCents: 0,
+    overageCents: 0, committedCents: 0, remainingCents: 1000, blocked: false,
+  }
+  assert.deepEqual(budgetUsageItems({ ...base, actualCents: 25, estimatedCents: 3, reservedCents: 2, unknownCents: 4 }), [
+    { key: 'actual', cents: 25 },
+    { key: 'estimated', cents: 3 },
+    { key: 'reserved', cents: 2 },
+    { key: 'unknown', cents: 4 },
+  ])
+  assert.equal(budgetState({ ...base, blocked: true }), 'cap_exceeded')
+  assert.equal(budgetState({ ...base, blocked: true, blockReason: 'unknown_charges_held', unknownCents: 1000 }), 'unknown_held')
+  assert.equal(budgetState({ ...base, blocked: true, unresolvedOverage: true, overageCents: 5 }), 'overage_unresolved')
+  assert.equal(budgetState(base), 'ok')
+  assert.deepEqual(budgetUsageItems({ ...base, overageCents: 7 }), [
+    { key: 'actual', cents: 0 },
+    { key: 'estimated', cents: 0 },
+    { key: 'overage', cents: 7 },
+  ])
+})
+
 test('Auto preview composes access, role and individual Auto grants and lists affected users', async () => {
   const { autoAccessChanges, effectiveMemberAutoAccess } = await import('./ai-settings.ts')
   const roleGrants = [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }]

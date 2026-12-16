@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -192,6 +193,13 @@ func (s *Service) Context(ctx context.Context, actor identity.Principal, session
 	}
 	if !result.CanUse {
 		result.Reason = policyReason(policy)
+	}
+	if access.Allowed && policy.Configured {
+		usage, usageErr := s.settings.BudgetUsageFor(ctx, workspaceID, actor.UserID, s.now())
+		if usageErr != nil {
+			return Context{}, usageErr
+		}
+		result.Budget = &usage
 	}
 	return result, nil
 }
@@ -868,6 +876,10 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 	).Scan(&runID); err != nil {
 		return ConversationView{}, err
 	}
+	if _, err := s.settings.ReserveBudgetTx(ctx, tx, workspaceID, actor.UserID, runID, ModelRequestKey(runID, 1), model,
+		int64(len(content)+len(referencesJSON)), actor, audit, now); err != nil {
+		return ConversationView{}, err
+	}
 	secret, _, err := s.issueDelegationTx(ctx, tx, workspaceID, conversationID, runID, actor.UserID, session.ID, session.ExpiresAt, defaultAllowedOperations(), now)
 	if err != nil {
 		return ConversationView{}, err
@@ -949,6 +961,9 @@ func (s *Service) StopRun(ctx context.Context, actor identity.Principal, workspa
 		return ConversationView{}, err
 	}
 	if err := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationKey, runKey, "stopped_by_user", actor.UserID, actor.AuthMethod, now); err != nil {
+		return ConversationView{}, err
+	}
+	if err := s.settings.MarkRunBudgetUnknownTx(ctx, tx, workspaceID, runKey, "run_stopped", actor, audit, now); err != nil {
 		return ConversationView{}, err
 	}
 	if err := s.insertEventTx(ctx, tx, workspaceID, conversationKey, runKey, "run.status", map[string]any{"status": RunStatusStopped, "reason": "stopped_by_user", "undo": false}, now); err != nil {
@@ -1056,6 +1071,13 @@ func (s *Service) ResumeRun(ctx context.Context, actor identity.Principal, sessi
 		return ConversationView{}, err
 	}
 	if err := s.revokeDelegationsTx(ctx, tx, runKey, now); err != nil {
+		return ConversationView{}, err
+	}
+	resumeKey, err := s.settings.NextRunRequestKey(ctx, tx, workspaceID, runKey)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	if _, err := s.settings.ReserveBudgetTx(ctx, tx, workspaceID, actor.UserID, runKey, resumeKey, run.ProviderModel, 0, principal, audit, now); err != nil {
 		return ConversationView{}, err
 	}
 	secret, _, err := s.issueDelegationTx(ctx, tx, workspaceID, conversationKey, runKey, actor.UserID, session.ID, session.ExpiresAt, defaultAllowedOperations(), now)
@@ -1178,6 +1200,16 @@ func (s *Service) dispatchRun(ctx context.Context, workspaceID identity.Workspac
 	}
 	if _, err := s.exec(ctx, tx, `UPDATE ai_messages SET status = ?, updated_at = ? WHERE id = ?`, messageStatus, stamp(now), assistantMessageID); err != nil {
 		return
+	}
+	actor := identity.Principal{AuthMethod: "system"}
+	if ambiguous {
+		if err := s.settings.MarkRunBudgetUnknownTx(ctx, tx, workspaceID, runKey, code, actor, audit, now); err != nil {
+			return
+		}
+	} else {
+		if err := s.settings.ReleaseRunBudgetNoChargeTx(ctx, tx, workspaceID, runKey, code, actor, audit, now); err != nil {
+			return
+		}
 	}
 	if err := s.revokeDelegationsTx(ctx, tx, runKey, now); err != nil {
 		return
@@ -1708,6 +1740,12 @@ func auditMetadata(value map[string]any) string {
 }
 
 func stamp(value time.Time) string { return value.UTC().Format(time.RFC3339Nano) }
+
+// ModelRequestKey is the unique reservation identity for one model request
+// attempted within a run. Sequence starts at 1 for the initial request.
+func ModelRequestKey(runID int64, sequence int) string {
+	return fmt.Sprintf("run:%d:request:%d", runID, sequence)
+}
 
 func parseStamp(value string) time.Time {
 	parsed, _ := time.Parse(time.RFC3339Nano, value)

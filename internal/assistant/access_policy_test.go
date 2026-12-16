@@ -46,9 +46,17 @@ func updateWorkspacePolicy(t *testing.T, f *fixture, mutate func(*workspaceai.Sa
 		Revision: current.Revision, Provider: current.Provider, Model: current.Model,
 		WorkspaceMonthlyBudgetCents: current.WorkspaceMonthlyBudgetCents,
 		UserMonthlyBudgetCents:      current.UserMonthlyBudgetCents,
+		UserRequestsPerMinute:       current.UserRequestsPerMinute,
+		WorkspaceRequestsPerMinute:  current.WorkspaceRequestsPerMinute,
+		MaxOutputTokens:             current.MaxOutputTokens,
 	}
 	for _, option := range current.Models {
-		input.Models = append(input.Models, workspaceai.ModelInput{Model: option.Model, ReasoningLevels: option.ReasoningLevels})
+		input.Models = append(input.Models, workspaceai.ModelInput{
+			Model: option.Model, ReasoningLevels: option.ReasoningLevels,
+			MaxInputTokens:              option.MaxInputTokens,
+			InputPriceMicrosPerMillion:  option.InputPriceMicrosPerMillion,
+			OutputPriceMicrosPerMillion: option.OutputPriceMicrosPerMillion,
+		})
 	}
 	for _, grant := range current.RoleGrants {
 		input.RoleGrants = append(input.RoleGrants, workspaceai.RoleGrantInput{Role: grant.Role, Granted: grant.Granted})
@@ -69,7 +77,16 @@ func updateWorkspacePolicy(t *testing.T, f *fixture, mutate func(*workspaceai.Sa
 	return saved
 }
 
-func modelList(models ...workspaceai.ModelInput) []workspaceai.ModelInput { return models }
+func modelList(models ...workspaceai.ModelInput) []workspaceai.ModelInput {
+	for i := range models {
+		if models[i].MaxInputTokens == 0 && models[i].InputPriceMicrosPerMillion == 0 && models[i].OutputPriceMicrosPerMillion == 0 {
+			models[i].MaxInputTokens = 1_000_000
+			models[i].InputPriceMicrosPerMillion = 1000
+			models[i].OutputPriceMicrosPerMillion = 1000
+		}
+	}
+	return models
+}
 
 func TestMemberAccessModelChoicesAndNoSilentSubstitution(t *testing.T) {
 	ctx := context.Background()
@@ -250,7 +267,12 @@ func TestRevocationCancelsActiveRunAndPendingApprovalWithoutResurrection(t *test
 		MemberGrants: []int64{},
 	}
 	for _, option := range current.Models {
-		revokeInput.Models = append(revokeInput.Models, workspaceai.ModelInput{Model: option.Model, ReasoningLevels: option.ReasoningLevels})
+		revokeInput.Models = append(revokeInput.Models, workspaceai.ModelInput{
+			Model: option.Model, ReasoningLevels: option.ReasoningLevels,
+			MaxInputTokens:              option.MaxInputTokens,
+			InputPriceMicrosPerMillion:  option.InputPriceMicrosPerMillion,
+			OutputPriceMicrosPerMillion: option.OutputPriceMicrosPerMillion,
+		})
 	}
 	if _, err := f.settings.Save(ctx, f.owner, f.boot.WorkspaceID, revokeInput, identity.AuditContext{}); !errors.Is(err, workspaceai.ErrRevocationConfirmation) {
 		t.Fatalf("unconfirmed revoke error = %v", err)
