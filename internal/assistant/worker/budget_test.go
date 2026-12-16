@@ -2,10 +2,16 @@ package worker
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/assistant/provider"
 )
+
+type workerFailingTransport func(*http.Request) (*http.Response, error)
+
+func (f workerFailingTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 type usageBackendBase struct {
 	reserves []struct {
@@ -92,6 +98,8 @@ func TestWorkflowProviderFailuresClassifyNoChargeAndUnknownSettlement(t *testing
 		wantCode   string
 		wantSettle string
 	}{
+		{"invalid request", provider.ErrInvalidRequest, "failed", "provider_request_invalid", "failed_no_charge"},
+		{"rejected", provider.ErrProviderRejected, "failed", "provider_rejected", "failed_no_charge"},
 		{"unavailable", provider.ErrProviderUnavailable, "failed", "provider_unavailable", "failed_no_charge"},
 		{"ambiguous", provider.ErrAmbiguousOutcome, "outcome_unknown", "provider_outcome_unknown", "unknown"},
 	}
@@ -116,6 +124,63 @@ func TestWorkflowProviderFailuresClassifyNoChargeAndUnknownSettlement(t *testing
 				t.Fatalf("settles = %+v", backend.settles)
 			}
 		})
+	}
+}
+
+func TestWorkflowOpenAITransportErrorHoldsBudgetUnknown(t *testing.T) {
+	inner := &fakeBackend{
+		context: ConversationContext{Model: "gpt-approved", Mode: "require_approval", Messages: []provider.Message{{Role: "user", Content: "Hi"}}},
+		config:  ProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "key", MaxOutputTokens: 128},
+	}
+	backend := &plainUsageBackend{fakeBackend: inner}
+	adapter := &provider.OpenAI{Client: &http.Client{Transport: workerFailingTransport(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection reset")
+	})}, BaseURL: "https://provider.example.invalid"}
+	store := NewDelegationStore()
+	store.Set(21, "delegation")
+	result, err := runWorkflowTest(t, &Activities{Backend: backend, Provider: adapter, Delegations: store}, RunWorkflowInput{WorkspaceID: 1, ConversationID: 2, RunID: 21, StartIntentID: "i"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "outcome_unknown" || result.ErrorCode != "provider_outcome_unknown" {
+		t.Fatalf("result = %+v", result)
+	}
+	if !inner.failedAmbig || inner.failedCode != "provider_outcome_unknown" {
+		t.Fatalf("fail recorded code=%q ambiguous=%v", inner.failedCode, inner.failedAmbig)
+	}
+	if len(backend.settles) != 1 || backend.settles[0].key != "run:21:request:1" || backend.settles[0].outcome != "unknown" {
+		t.Fatalf("settles = %+v", backend.settles)
+	}
+}
+
+func TestWorkflowIncompleteProviderResponseSettlesUsageAndFailsIncomplete(t *testing.T) {
+	inner := &fakeBackend{
+		context: ConversationContext{Model: "gpt-approved", Mode: "require_approval", Messages: []provider.Message{{Role: "user", Content: "Write a long answer"}}},
+		config:  ProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "key", MaxOutputTokens: 4},
+	}
+	backend := &plainUsageBackend{fakeBackend: inner}
+	fake := provider.NewFake(provider.ScriptedResponse{
+		Deltas: []string{"partial answer"}, Usage: provider.Usage{InputTokens: 12, OutputTokens: 4}, StopReason: "incomplete",
+	})
+	store := NewDelegationStore()
+	store.Set(22, "delegation")
+	result, err := runWorkflowTest(t, &Activities{Backend: backend, Provider: fake, Delegations: store}, RunWorkflowInput{WorkspaceID: 1, ConversationID: 2, RunID: 22, StartIntentID: "i"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "failed" || result.ErrorCode != "provider_response_incomplete" {
+		t.Fatalf("result = %+v", result)
+	}
+	if inner.completed || inner.failedCode != "provider_response_incomplete" || inner.failedAmbig {
+		t.Fatalf("completed=%v failedCode=%q ambiguous=%v", inner.completed, inner.failedCode, inner.failedAmbig)
+	}
+	if len(backend.settles) != 1 || backend.settles[0].key != "run:22:request:1" || backend.settles[0].outcome != "success" ||
+		backend.settles[0].usage.InputTokens != 12 || backend.settles[0].usage.OutputTokens != 4 ||
+		backend.settles[0].reason != "provider_response_incomplete" {
+		t.Fatalf("settles = %+v", backend.settles)
+	}
+	if len(inner.appendCalls) != 1 || inner.appendCalls[0] != "partial answer" {
+		t.Fatalf("append calls = %+v", inner.appendCalls)
 	}
 }
 

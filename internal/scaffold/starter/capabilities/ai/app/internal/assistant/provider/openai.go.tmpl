@@ -37,7 +37,7 @@ func (o *OpenAI) Stream(ctx context.Context, request Request, emit func(Event) e
 		return Result{}, ErrProviderUnavailable
 	}
 	if request.Model == "" {
-		return Result{}, errors.New("provider model is required")
+		return Result{}, fmt.Errorf("%w: provider model is required", ErrInvalidRequest)
 	}
 	body := map[string]any{
 		"model":             request.Model,
@@ -58,7 +58,7 @@ func (o *OpenAI) Stream(ctx context.Context, request Request, emit func(Event) e
 			if len(tool.Schema) > 0 {
 				var schema any
 				if err := json.Unmarshal(tool.Schema, &schema); err != nil {
-					return Result{}, errors.New("provider tool schema is invalid")
+					return Result{}, fmt.Errorf("%w: provider tool schema is invalid", ErrInvalidRequest)
 				}
 				entry["parameters"] = schema
 			} else {
@@ -72,11 +72,11 @@ func (o *OpenAI) Stream(ctx context.Context, request Request, emit func(Event) e
 	}
 	encoded, err := json.Marshal(body)
 	if err != nil {
-		return Result{}, err
+		return Result{}, fmt.Errorf("%w: provider request could not be encoded", ErrInvalidRequest)
 	}
 	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, o.endpoint(), bytes.NewReader(encoded))
 	if err != nil {
-		return Result{}, errors.New("provider request could not be created")
+		return Result{}, fmt.Errorf("%w: provider request could not be created", ErrInvalidRequest)
 	}
 	httpRequest.Header.Set("Authorization", "Bearer "+request.Credential)
 	httpRequest.Header.Set("Content-Type", "application/json")
@@ -90,17 +90,22 @@ func (o *OpenAI) Stream(ctx context.Context, request Request, emit func(Event) e
 		if ctx.Err() != nil {
 			return Result{}, ctx.Err()
 		}
+		// A transport failure after dispatch may have reached the provider and
+		// started billing; hold the reservation unknown until reconciliation.
 		// Never echo the underlying URL or request details; they can carry
 		// deployment topology and are not useful to a member.
-		return Result{}, ErrProviderUnavailable
+		return Result{}, fmt.Errorf("%w: transport error after request dispatch", ErrAmbiguousOutcome)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
-		if response.StatusCode >= 500 || response.StatusCode == http.StatusTooManyRequests {
+		if response.StatusCode == http.StatusRequestTimeout {
+			return Result{}, fmt.Errorf("%w: provider request timed out", ErrAmbiguousOutcome)
+		}
+		if response.StatusCode >= 500 {
 			return Result{}, ErrProviderUnavailable
 		}
-		return Result{}, fmt.Errorf("provider rejected the request (status %d)", response.StatusCode)
+		return Result{}, fmt.Errorf("%w (status %d)", ErrProviderRejected, response.StatusCode)
 	}
 	return parseOpenAIStream(response.Body, request.Tools, emit)
 }
@@ -203,7 +208,11 @@ func parseOpenAIStream(reader io.Reader, tools []ToolDef, emit func(Event) error
 			sawTerminal = true
 			result.StopReason = event.Response.Status
 			if result.StopReason == "" {
-				result.StopReason = "completed"
+				if event.Type == "response.incomplete" {
+					result.StopReason = "incomplete"
+				} else {
+					result.StopReason = "completed"
+				}
 			}
 			result.Usage = Usage{InputTokens: event.Response.Usage.InputTokens, OutputTokens: event.Response.Usage.OutputTokens}
 		case "response.failed":

@@ -124,6 +124,71 @@ func TestBudgetUnknownOutcomeHeldAcrossRestartRolloverAndStopDoesNotFreeQuota(t 
 	}
 }
 
+func TestBudgetAmbiguousProviderOutcomeHeldAcrossRolloverAndDefiniteFailureReleases(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.now = time.Date(2026, 12, 31, 23, 59, 0, 0, time.UTC)
+	if _, err := f.db.Exec(`UPDATE sessions SET expires_at = '2027-01-05T00:00:00Z' WHERE id = ?`, f.session.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.session.ExpiresAt = time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
+	updateWorkspacePolicy(t, f, func(input *workspaceai.SaveInput) {
+		input.WorkspaceMonthlyBudgetCents = 2
+		input.UserMonthlyBudgetCents = 2
+	})
+	view, err := f.service.SendMessage(ctx, f.owner, f.session, f.boot.WorkspaceID, 0, SendInput{Content: "In flight", ClientRequestID: "ambiguous-1"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := f.dispatcher.last()
+	runKey, _ := ParseRunID(view.Run.ID)
+	key := ModelRequestKey(runKey, 1)
+	res, found, err := f.settings.ReservationByRequest(ctx, f.boot.WorkspaceID, key)
+	if err != nil || !found || res.Status != workspaceai.BudgetStatusHeld {
+		t.Fatalf("reservation = %+v found=%v err=%v", res, found, err)
+	}
+	// A transport failure after provider dispatch settles unknown and keeps the
+	// whole reservation held.
+	if err := f.service.WorkerSettleModelRequest(ctx, delegationRequest(req, OperationBudgetSettle), key, workspaceai.BudgetSettlement{
+		Outcome: workspaceai.BudgetOutcomeUnknown, Reason: "provider_outcome_unknown",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	unknown, _, err := f.settings.ReservationByRequest(ctx, f.boot.WorkspaceID, key)
+	if err != nil || unknown.Status != workspaceai.BudgetStatusUnknown || unknown.HeldCents != res.ReservedCents {
+		t.Fatalf("unknown reservation = %+v, %v", unknown, err)
+	}
+	// A restarted service in the next month still cannot start work while the
+	// unknown charge is held.
+	f.now = time.Date(2027, 1, 1, 0, 1, 0, 0, time.UTC)
+	restarted := NewService(f.db, config.SQLite, f.auth, f.settings, WithDispatcher(f.dispatcher), WithClock(func() time.Time { return f.now }))
+	if _, err := restarted.SendMessage(ctx, f.owner, f.session, f.boot.WorkspaceID, 0, SendInput{Content: "New month", ClientRequestID: "ambiguous-2"}, identity.AuditContext{}); err == nil {
+		t.Fatal("new request succeeded while unknown transport charge held quota")
+	} else {
+		var budgetErr *workspaceai.BudgetError
+		if !errors.As(err, &budgetErr) {
+			t.Fatalf("new request error = %v", err)
+		}
+	}
+	usage, err := f.settings.BudgetUsageFor(ctx, f.boot.WorkspaceID, f.boot.UserID, f.now)
+	if err != nil || usage.UnknownCents != res.ReservedCents || !usage.Blocked {
+		t.Fatalf("rollover usage = %+v, %v", usage, err)
+	}
+	// A definitive pre-generation rejection later proves no charge and releases it.
+	if err := f.service.WorkerSettleModelRequest(ctx, delegationRequest(req, OperationBudgetSettle), key, workspaceai.BudgetSettlement{
+		Outcome: workspaceai.BudgetOutcomeFailedNoCharge, Reason: "provider_request_rejected",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	released, _, err := f.settings.ReservationByRequest(ctx, f.boot.WorkspaceID, key)
+	if err != nil || released.Status != workspaceai.BudgetStatusReleased || released.HeldCents != 0 {
+		t.Fatalf("released reservation = %+v, %v", released, err)
+	}
+	if _, err := restarted.SendMessage(ctx, f.owner, f.session, f.boot.WorkspaceID, 0, SendInput{Content: "Now allowed", ClientRequestID: "ambiguous-3"}, identity.AuditContext{}); err != nil {
+		t.Fatalf("send after definitive release: %v", err)
+	}
+}
+
 func TestBudgetOverageBlocksOwnerCapChangeAndExecutingActionNotInterrupted(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)

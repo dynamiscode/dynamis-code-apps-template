@@ -69,6 +69,8 @@ type Provider interface {
 
 var (
 	ErrInvalidToolArguments = errors.New("provider tool arguments failed schema validation")
+	ErrInvalidRequest       = errors.New("provider request is invalid")
+	ErrProviderRejected     = errors.New("provider rejected the request")
 	ErrProviderUnavailable  = errors.New("provider is unavailable")
 	ErrAmbiguousOutcome     = errors.New("provider outcome is unknown")
 )

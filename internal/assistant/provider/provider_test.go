@@ -132,6 +132,84 @@ func TestOpenAIErrorsDoNotLeakCredentialsAndReportAmbiguousStreams(t *testing.T)
 	}
 }
 
+func TestOpenAITransportFailureIsAmbiguousAndRejectionsAreDefinitive(t *testing.T) {
+	adapter := &OpenAI{Client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, errors.New("connection reset by peer at internal.example.invalid")
+	})}, BaseURL: "https://provider.example.invalid/v1"}
+	_, err := adapter.Stream(context.Background(), Request{Model: "m", Credential: "sk-secret", Messages: []Message{{Role: "user", Content: "Hi"}}}, func(Event) error { return nil })
+	if !errors.Is(err, ErrAmbiguousOutcome) {
+		t.Fatalf("transport err = %v, want ErrAmbiguousOutcome", err)
+	}
+	if strings.Contains(err.Error(), "internal.example.invalid") || strings.Contains(err.Error(), "sk-secret") {
+		t.Fatalf("transport error leaked details: %v", err)
+	}
+
+	for _, status := range []int{http.StatusUnauthorized, http.StatusTooManyRequests, http.StatusBadRequest} {
+		status := status
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "rejected sk-secret-provider-key", status)
+		}))
+		adapter := &OpenAI{Client: server.Client(), BaseURL: server.URL}
+		_, err := adapter.Stream(context.Background(), Request{Model: "m", Credential: "sk-secret-provider-key"}, func(Event) error { return nil })
+		server.Close()
+		if !errors.Is(err, ErrProviderRejected) {
+			t.Fatalf("status %d err = %v, want ErrProviderRejected", status, err)
+		}
+		if strings.Contains(err.Error(), "sk-secret") {
+			t.Fatalf("status %d error leaked credential: %v", status, err)
+		}
+	}
+
+	timeoutServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "timeout", http.StatusRequestTimeout)
+	}))
+	defer timeoutServer.Close()
+	adapter = &OpenAI{Client: timeoutServer.Client(), BaseURL: timeoutServer.URL}
+	if _, err := adapter.Stream(context.Background(), Request{Model: "m", Credential: "k"}, func(Event) error { return nil }); !errors.Is(err, ErrAmbiguousOutcome) {
+		t.Fatalf("408 err = %v, want ErrAmbiguousOutcome", err)
+	}
+
+	invalid := &OpenAI{Client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		t.Fatal("invalid request reached transport")
+		return nil, nil
+	})}, BaseURL: "https://provider.example.invalid"}
+	if _, err := invalid.Stream(context.Background(), Request{Credential: "k"}, func(Event) error { return nil }); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("invalid model err = %v, want ErrInvalidRequest", err)
+	}
+}
+
+func TestOpenAIIncompleteResponsePreservesStopReasonAndUsage(t *testing.T) {
+	stream := strings.Join([]string{
+		`data: {"type":"response.output_text.delta","delta":"partial"}`,
+		`data: {"type":"response.incomplete","response":{"status":"incomplete","usage":{"input_tokens":11,"output_tokens":4}}}`,
+	}, "\n\n") + "\n\n"
+	adapter := &OpenAI{Client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: ioNopCloser{strings.NewReader(stream)}, Header: make(http.Header)}, nil
+	})}, BaseURL: "https://example.invalid"}
+	var streamed strings.Builder
+	result, err := adapter.Stream(context.Background(), Request{Model: "m", Credential: "k"}, func(event Event) error {
+		if event.Type == "text_delta" {
+			streamed.WriteString(event.Delta)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if streamed.String() != "partial" || result.StopReason != "incomplete" || result.Usage.InputTokens != 11 || result.Usage.OutputTokens != 4 {
+		t.Fatalf("streamed=%q result=%+v", streamed.String(), result)
+	}
+
+	missingStatus := `data: {"type":"response.incomplete","response":{"usage":{"input_tokens":1,"output_tokens":1}}}` + "\n\n"
+	adapter = &OpenAI{Client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: ioNopCloser{strings.NewReader(missingStatus)}, Header: make(http.Header)}, nil
+	})}, BaseURL: "https://example.invalid"}
+	result, err = adapter.Stream(context.Background(), Request{Model: "m", Credential: "k"}, func(Event) error { return nil })
+	if err != nil || result.StopReason != "incomplete" {
+		t.Fatalf("missing-status result=%+v err=%v", result, err)
+	}
+}
+
 func TestFakeProviderIsDeterministicAndRecordsRequests(t *testing.T) {
 	fake := NewFake(ScriptedResponse{Deltas: []string{"A", "B"}}, ScriptedResponse{Err: ErrAmbiguousOutcome})
 	var first strings.Builder

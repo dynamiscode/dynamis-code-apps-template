@@ -6,8 +6,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/assistant/provider"
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/testsuite"
 )
 
@@ -162,6 +165,121 @@ func TestWorkflowAuthorityErrorDoesNotCallProvider(t *testing.T) {
 	}
 	if len(fake.Requests()) != 0 {
 		t.Fatal("provider called after delegation failure")
+	}
+}
+
+func TestWorkflowActivityRecordsHeartbeatDuringProviderWait(t *testing.T) {
+	backend := &fakeBackend{
+		context: ConversationContext{Model: "gpt-approved", Mode: "require_approval", Messages: []provider.Message{{Role: "user", Content: "Hi"}}},
+		config:  ProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "key", MaxOutputTokens: 128},
+	}
+	heartbeat := make(chan string, 1)
+	providerDone := make(chan struct{})
+	fake := provider.NewFake(provider.ScriptedResponse{Deltas: []string{"Hi"}, OnStream: func(ctx context.Context, _ provider.Request) {
+		defer close(providerDone)
+		select {
+		case <-heartbeat:
+		case <-time.After(2 * time.Second):
+		}
+	}})
+	store := NewDelegationStore()
+	store.Set(42, "delegation")
+	activities := &Activities{Backend: backend, Provider: fake, Delegations: store, heartbeatInterval: 5 * time.Millisecond}
+	suite := &testsuite.WorkflowTestSuite{}
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflow(ConversationRunWorkflow)
+	env.RegisterActivity(activities.ExecuteRun)
+	env.SetOnActivityHeartbeatListener(func(_ *activity.Info, details converter.EncodedValues) {
+		var detail string
+		if err := details.Get(&detail); err == nil && detail == "running" {
+			select {
+			case heartbeat <- detail:
+			default:
+			}
+		}
+	})
+	env.ExecuteWorkflow(ConversationRunWorkflow, RunWorkflowInput{WorkspaceID: 1, ConversationID: 2, RunID: 42, StartIntentID: "i"})
+	if !env.IsWorkflowCompleted() {
+		t.Fatal("workflow did not complete")
+	}
+	var result RunWorkflowResult
+	if err := env.GetWorkflowResult(&result); err != nil || env.GetWorkflowError() != nil {
+		t.Fatalf("result=%+v err=%v workflowErr=%v", result, err, env.GetWorkflowError())
+	}
+	if result.Status != "completed" {
+		t.Fatalf("result = %+v", result)
+	}
+	select {
+	case <-providerDone:
+	case <-time.After(time.Second):
+		t.Fatal("provider did not finish")
+	}
+}
+
+func TestHeartbeatLoopStopsOnCancelAndStop(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	beats := make(chan struct{}, 64)
+	stop := runHeartbeatLoop(ctx, 2*time.Millisecond, func() {
+		select {
+		case beats <- struct{}{}:
+		default:
+		}
+	})
+	select {
+	case <-beats:
+	case <-time.After(time.Second):
+		t.Fatal("initial heartbeat missing")
+	}
+	select {
+	case <-beats:
+	case <-time.After(time.Second):
+		t.Fatal("periodic heartbeat missing")
+	}
+	cancel()
+	stop()
+	for len(beats) > 0 {
+		<-beats
+	}
+	time.Sleep(10 * time.Millisecond)
+	if len(beats) != 0 {
+		t.Fatal("heartbeat loop kept recording after cancel/stop")
+	}
+
+	stopAgain := runHeartbeatLoop(context.Background(), time.Hour, func() {
+		select {
+		case beats <- struct{}{}:
+		default:
+		}
+	})
+	stopAgain()
+	<-beats
+	time.Sleep(10 * time.Millisecond)
+	if len(beats) != 0 {
+		t.Fatal("heartbeat loop kept recording after stop")
+	}
+}
+
+func TestWorkflowProviderCancellationRecordsUnknownStateAndHoldsBudget(t *testing.T) {
+	inner := &fakeBackend{
+		context: ConversationContext{Model: "gpt-approved", Mode: "require_approval", Messages: []provider.Message{{Role: "user", Content: "Hi"}}},
+		config:  ProviderConfig{Provider: "openai", Model: "gpt-approved", APIKey: "key", MaxOutputTokens: 128},
+	}
+	backend := &plainUsageBackend{fakeBackend: inner}
+	fake := provider.NewFake(provider.ScriptedResponse{Deltas: []string{"partial"}, Err: context.Canceled})
+	store := NewDelegationStore()
+	store.Set(23, "delegation")
+	result, err := runWorkflowTest(t, &Activities{Backend: backend, Provider: fake, Delegations: store}, RunWorkflowInput{WorkspaceID: 1, ConversationID: 2, RunID: 23, StartIntentID: "i"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "stopped" || result.ErrorCode != "canceled" {
+		t.Fatalf("result = %+v", result)
+	}
+	if inner.failedCode != "canceled" || !inner.failedAmbig {
+		t.Fatalf("fail recorded code=%q ambiguous=%v", inner.failedCode, inner.failedAmbig)
+	}
+	if len(backend.settles) != 1 || backend.settles[0].outcome != "unknown" {
+		t.Fatalf("settles = %+v", backend.settles)
 	}
 }
 
