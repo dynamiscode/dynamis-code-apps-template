@@ -649,7 +649,7 @@ function CustomValueField(props: {
             <input type="hidden" name="operation" value="value" />
             <input type="hidden" name="fieldId" value={row.fieldId} />
             <input type="hidden" name="version" value={props.native.version} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 basis-full sm:flex-1">
               <form.AppField name="value">
                 {(field) => row.type === 'yes_no' ? (
                   <SelectField id={inputId} name="value" label={row.label} labelClassName="sr-only" disabled={props.busy} className="min-h-11 w-full" items={[{ value: '', label: labels.chooseValue, disabled: true }, { value: 'true', label: labels.yes }, { value: 'false', label: labels.no }]} />

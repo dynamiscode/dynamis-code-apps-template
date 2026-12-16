@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
-import { CdpBrowser } from '../../../scripts/cdp-browser.mjs'
+import { launchBrowser, VIEWPORT } from '../../../scripts/browser-utils.mjs'
 
 const frontend = fileURLToPath(new URL('../../', import.meta.url))
 const component = fileURLToPath(new URL('../../../internal/scaffold/starter/base/frontend/src/components/ListViewSwitcher.tsx', import.meta.url))
@@ -58,31 +58,32 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
   let browser
   try {
     await server.listen()
-    browser = await CdpBrowser.launch()
-    await browser.client.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.fixtureErrors = []; window.addEventListener('error', event => window.fixtureErrors.push(event.message)); window.addEventListener('unhandledrejection', event => window.fixtureErrors.push(String(event.reason)))` })
-    await browser.navigate(`http://127.0.0.1:${server.httpServer.address().port}/starter-test`)
+    browser = await launchBrowser()
+    const page = await browser.newPage({ viewport: VIEWPORT })
+    await page.addInitScript(`window.fixtureErrors = []; window.addEventListener('error', event => window.fixtureErrors.push(event.message)); window.addEventListener('unhandledrejection', event => window.fixtureErrors.push(String(event.reason)))`)
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/starter-test`)
     try {
-      await browser.waitForExpr(`document.querySelector('.saved-views-enhanced > button')`, 'saved views', 4000)
+      await page.locator('.saved-views-enhanced > button').waitFor({ state: 'attached', timeout: 4000 })
     } catch (error) {
-      throw new Error(`${error.message}: ${JSON.stringify(await browser.evaluate('window.fixtureErrors'))}`)
+      throw new Error(`${error.message}: ${JSON.stringify(await page.evaluate('window.fixtureErrors'))}`)
     }
-    await browser.evaluate(`document.querySelector('.saved-views-enhanced > button').click()`)
-    await browser.evaluate(`Array.from(document.querySelectorAll('.saved-views-enhanced button')).find(button => button.textContent.trim() === 'Saved').click()`)
-    await browser.waitForExpr(`document.querySelector('#query').textContent === 'mime=image%2Fpng&sort=date&order=desc&q=receipt'`, 'applied query')
-    assert.deepEqual(JSON.parse(await browser.evaluate(`document.querySelector('#columns').textContent`)), {
+    await page.evaluate(`document.querySelector('.saved-views-enhanced > button').click()`)
+    await page.evaluate(`Array.from(document.querySelectorAll('.saved-views-enhanced button')).find(button => button.textContent.trim() === 'Saved').click()`)
+    await page.waitForFunction(`document.querySelector('#query').textContent === 'mime=image%2Fpng&sort=date&order=desc&q=receipt'`)
+    assert.deepEqual(JSON.parse(await page.evaluate(`document.querySelector('#columns').textContent`)), {
       visible: { name: true, id: false }, order: ['name', 'id'],
     })
-    await browser.evaluate(`Array.from(document.querySelectorAll('.saved-views-enhanced button')).find(button => button.textContent.trim().startsWith('All')).click()`)
-    await browser.waitForExpr(`document.querySelector('#query').textContent === 'sort=date&order=desc&q=receipt&all=1'`, 'cleared filters')
-    await browser.evaluate(`document.querySelector('.saved-views-enhanced button[aria-controls="list-view-columns"]').click()`)
-    await browser.evaluate(`document.querySelector('#list-view-columns input').focus()`)
-    await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-    assert.equal(await browser.evaluate(`(() => { const trigger = document.querySelector('.saved-views-enhanced button[aria-controls="list-view-columns"]'); return trigger.getAttribute('aria-expanded') === 'false' && document.activeElement === trigger && document.querySelector('#list-view-panel') !== null })()`), true)
-    await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
-    assert.equal(await browser.evaluate(`(() => { const trigger = document.querySelector('.saved-views-enhanced > button'); return document.querySelector('#list-view-panel') === null && trigger.getAttribute('aria-expanded') === 'false' && document.activeElement === trigger })()`), true)
+    await page.evaluate(`Array.from(document.querySelectorAll('.saved-views-enhanced button')).find(button => button.textContent.trim().startsWith('All')).click()`)
+    await page.waitForFunction(`document.querySelector('#query').textContent === 'sort=date&order=desc&q=receipt&all=1'`)
+    await page.evaluate(`document.querySelector('.saved-views-enhanced button[aria-controls="list-view-columns"]').click()`)
+    await page.evaluate(`document.querySelector('#list-view-columns input').focus()`)
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(`(() => { const trigger = document.querySelector('.saved-views-enhanced button[aria-controls="list-view-columns"]'); return trigger.getAttribute('aria-expanded') === 'false' && document.activeElement === trigger && document.querySelector('#list-view-panel') !== null })()`), true)
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(`(() => { const trigger = document.querySelector('.saved-views-enhanced > button'); return document.querySelector('#list-view-panel') === null && trigger.getAttribute('aria-expanded') === 'false' && document.activeElement === trigger })()`), true)
 
   } finally {
-    browser?.close()
+    await browser?.close()
     await server.close()
   }
 })

@@ -12,11 +12,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/fetch"
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/cdproto/page"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 func TestSSRInvitationDraftRecovery(t *testing.T) {
@@ -61,8 +57,11 @@ func TestSSRInvitationDraftRecovery(t *testing.T) {
 			tab := fixture.newTab(t, 1280, 900, "")
 			acceptDialogs(tab)
 			login := func(email string) {
-				run(t, tab, chromedp.Navigate(origin+"/login"))
+				navigate(t, tab, origin+"/login")
 				waitVisible(t, tab, "#email")
+				if app == "root" {
+					eventuallyWithin(t, tab, `Object.keys(document.querySelector('#email')).some(key => key.startsWith('__reactProps'))`, "sign-in form did not hydrate", navigationWait)
+				}
 				fill(t, tab, "#email", email)
 				fill(t, tab, "#password", fixturePassword)
 				click(t, tab, `form button[type="submit"]`)
@@ -89,9 +88,10 @@ func TestSSRInvitationDraftRecovery(t *testing.T) {
 			release := func() { releaseOnce.Do(func() { close(releaseScripts) }) }
 			defer release()
 			scriptPaused := make(chan struct{}, 1)
-			_ = chromedp.Listen(tab, func(event any) {
-				paused, ok := event.(*fetch.EventRequestPaused)
-				if !ok {
+			pattern := origin + "/**"
+			must(t, tab.Route(pattern, func(route playwright.Route) {
+				if route.Request().ResourceType() != "script" {
+					_ = route.Continue()
 					return
 				}
 				select {
@@ -100,14 +100,11 @@ func TestSSRInvitationDraftRecovery(t *testing.T) {
 				}
 				go func() {
 					<-releaseScripts
-					_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
-						return cdp.Call(ctx, target, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: paused.RequestID})
-					})
+					_ = route.Continue()
 				}()
-			})
-			call(t, tab, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true})
-			call(t, tab, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: origin + "/*", ResourceType: network.ResourceTypeScript}}})
-			call(t, tab, page.Navigate, page.NavigateParams{URL: origin + first})
+			}))
+			_, err = tab.Goto(origin+first, playwright.PageGotoOptions{WaitUntil: playwright.WaitUntilStateCommit})
+			must(t, err)
 			waitVisible(t, tab, "#invite-email")
 			select {
 			case <-scriptPaused:
@@ -121,54 +118,54 @@ func TestSSRInvitationDraftRecovery(t *testing.T) {
 			release()
 			waitEditable()
 			waitDraft("before-hydration@example.com")
-			call(t, tab, fetch.Disable, cdp.Empty{})
-			run(t, tab, chromedp.Reload())
+			must(t, tab.Unroute(pattern))
+			reload(t, tab)
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === 'before-hydration@example.com'`, "pre-hydration draft was not restored")
 			click(t, tab, discardSel)
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === ''`, "discard did not clear pre-hydration draft")
 			waitEditable()
 			fill(t, tab, "#invite-email", "owner-draft@example.com")
 			waitDraft("owner-draft@example.com")
-			run(t, tab, chromedp.Reload())
+			reload(t, tab)
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === 'owner-draft@example.com'`, "draft was not restored")
-			run(t, tab, chromedp.Navigate(origin+other))
+			navigate(t, tab, origin+other)
 			waitEditable()
 			if got := eval[string](t, tab, `document.querySelector('#invite-email').value`); got != "" {
 				t.Fatalf("another workspace received draft %q", got)
 			}
 
-			call(t, tab, network.ClearBrowserCookies, cdp.Empty{})
+			must(t, tab.Context().ClearCookies())
 			login(fixtureMemberEmail)
-			run(t, tab, chromedp.Navigate(origin+first))
+			navigate(t, tab, origin+first)
 			waitEditable()
 			if got := eval[string](t, tab, `document.querySelector('#invite-email').value`); got != "" {
 				t.Fatalf("another authorized user received draft %q", got)
 			}
 			fill(t, tab, "#invite-email", "member-draft@example.com")
 			waitDraft("member-draft@example.com")
-			run(t, tab, chromedp.Reload())
+			reload(t, tab)
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === 'member-draft@example.com'`, "member draft was not restored")
 
 			setMemberRole("member")
-			run(t, tab, chromedp.Reload())
+			reload(t, tab)
 			eventually(t, tab, `document.querySelector('h1') && !document.querySelector('#invite-email')`, "draft form remained visible after permission loss")
 			if eval[bool](t, tab, `document.body.textContent.includes('member-draft@example.com')`) {
 				t.Fatal("draft exposed after permission loss")
 			}
 			setMemberRole("admin")
-			run(t, tab, chromedp.Reload())
+			reload(t, tab)
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === 'member-draft@example.com'`, "draft was lost after permission was restored")
 			click(t, tab, discardSel)
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === ''`, "discard did not clear the draft")
-			run(t, tab, chromedp.Reload())
+			reload(t, tab)
 			waitEditable()
 			if got := eval[string](t, tab, `document.querySelector('#invite-email').value`); got != "" {
 				t.Fatalf("discarded draft returned: %q", got)
 			}
 
-			call(t, tab, network.ClearBrowserCookies, cdp.Empty{})
+			must(t, tab.Context().ClearCookies())
 			login(fixtureOwnerEmail)
-			run(t, tab, chromedp.Navigate(origin+first))
+			navigate(t, tab, origin+first)
 			eventually(t, tab, `document.querySelector('#invite-email')?.value === 'owner-draft@example.com'`, "owner draft was lost after account change")
 		})
 	}

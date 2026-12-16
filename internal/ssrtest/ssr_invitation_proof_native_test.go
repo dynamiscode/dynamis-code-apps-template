@@ -19,9 +19,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/scaffold"
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 func TestSSRInvitationProofNative(t *testing.T) {
@@ -90,30 +88,33 @@ func TestSSRInvitationProofNative(t *testing.T) {
 							}
 						}
 						tab := fixture.newTab(t, 1280, 900, "")
-						call(t, tab, network.Enable, network.EnableParams{})
 						var mu sync.Mutex
 						var addresses, referrers []string
 						var posts int
-						_ = chromedp.Listen(tab, func(event any) {
-							if req, ok := event.(*network.EventRequestWillBeSent); ok {
-								mu.Lock()
-								addresses = append(addresses, req.Request.URL)
-								if ref, ok := req.Request.Headers["Referer"].(string); ok {
-									referrers = append(referrers, ref)
-								}
-								if req.Type == network.ResourceTypeDocument && req.Request.Method == "POST" {
-									posts++
-								}
-								mu.Unlock()
+						tab.OnRequest(func(req playwright.Request) {
+							mu.Lock()
+							addresses = append(addresses, req.URL())
+							if ref, ok := req.Headers()["referer"]; ok {
+								referrers = append(referrers, ref)
 							}
+							if req.ResourceType() == "document" && req.Method() == "POST" {
+								posts++
+							}
+							mu.Unlock()
 						})
 						if mode == "no-javascript" {
-							call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+							disableJS(t, tab)
 						} else {
-							call(t, tab, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true})
-							call(t, tab, network.SetBlockedURLs, network.SetBlockedURLsParams{URLPatterns: []*network.BlockPattern{{URLPattern: origin + "/@vite/*", Block: true}, {URLPattern: origin + "/@react-refresh", Block: true}, {URLPattern: origin + "/src/*", Block: true}, {URLPattern: origin + "/node_modules/*", Block: true}}})
+							session, err := tab.Context().NewCDPSession(tab)
+							must(t, err)
+							_, err = session.Send("Network.enable", map[string]interface{}{})
+							must(t, err)
+							_, err = session.Send("Network.setCacheDisabled", map[string]interface{}{"cacheDisabled": true})
+							must(t, err)
+							_, err = session.Send("Network.setBlockedURLs", map[string]interface{}{"urlPatterns": []map[string]interface{}{{"urlPattern": origin + "/@vite/*", "block": true}, {"urlPattern": origin + "/@react-refresh", "block": true}, {"urlPattern": origin + "/src/*", "block": true}, {"urlPattern": origin + "/node_modules/*", "block": true}}})
+							must(t, err)
 						}
-						run(t, tab, chromedp.Navigate(origin+path))
+						navigate(t, tab, origin+path)
 						waitVisible(t, tab, `input[name="password"]`)
 						if mode == "before-hydration" && eval[bool](t, tab, `Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))`) {
 							t.Fatal("form hydrated")
@@ -127,10 +128,11 @@ func TestSSRInvitationProofNative(t *testing.T) {
 						click(t, tab, `form button[type="submit"]`)
 						eventually(t, tab, `!document.querySelector('input[name="password"]')`, "successful registration did not leave proof form")
 						sessionName, secure := "session", false
-						cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{})
+						cookies, err := tab.Context().Cookies(tab.URL())
+						must(t, err)
 						session := false
-						for _, c := range cookies.Cookies {
-							if c.Name == sessionName && c.Value != "" && c.HTTPOnly && c.Secure == secure && c.SameSite == network.CookieSameSiteLax {
+						for _, c := range cookies {
+							if c.Name == sessionName && c.Value != "" && c.HttpOnly && c.Secure == secure && c.SameSite != nil && *c.SameSite == *playwright.SameSiteAttributeLax {
 								session = true
 							}
 						}

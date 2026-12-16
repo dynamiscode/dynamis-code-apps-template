@@ -412,13 +412,17 @@ for raw form markup should return exactly this table (plus tests).
 
 ## Verification harness
 
-Every wrapper `done` needs browser evidence — automated checks alone never
-suffice. Pointer: `scripts/ui-sdk-verify.mjs` (zero-dependency CDP harness
-over `scripts/cdp-browser.mjs`), driving `/dev-gallery` (default route) at
-390px and desktop: Tab sweep, disabled-never-focuses, `dir=rtl` flip,
-screenshots, plus optional JSON scenario steps per wrapper (click,
-outsideClick, keys Tab/Esc/Enter/Space/Arrows/Home/End, assertVisible/
-Hidden/Focused).
+Every wrapper needs real-browser evidence. Automated checks alone do not
+suffice. `scripts/ui-sdk-verify.mjs` uses Playwright to drive `/dev-gallery`
+by default at 390px and desktop widths. It checks Tab navigation, disabled
+controls, and RTL, and captures screenshots. Optional JSON scenarios cover
+clicks, outside clicks, keyboard actions, and visibility and focus assertions.
+Install frontend dependencies and Chromium first with
+`cd frontend && npx playwright install chromium`.
+
+For isolated component states and screenshots, see
+[component previews](development.md#component-previews). Preview stories
+use synthetic data and do not replace real-app review.
 
 ```sh
 node scripts/ui-sdk-verify.mjs --checklist            # print the manual checklist

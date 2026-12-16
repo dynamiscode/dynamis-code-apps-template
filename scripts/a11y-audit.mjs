@@ -1,5 +1,5 @@
 // A11y audit (P21): run vendored axe-core over fixed routes in headless
-// Chrome over CDP. Complements (does not replace) cmd/browsersmoke -mode
+// Chrome with Playwright. Complements (does not replace) cmd/browsersmoke -mode
 // accessibility, which additionally drives keyboard/AX-tree/320px checks.
 //
 // Usage:
@@ -19,7 +19,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CdpBrowser, fixedRoutes, signIn, assertServerUp } from "./cdp-browser.mjs";
+import { launchBrowser, VIEWPORT, settle, fixedRoutes, signIn, assertServerUp } from "./browser-utils.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const vendoredAxe = path.join(repoRoot, "cmd/browsersmoke/axe.min.js");
@@ -51,12 +51,21 @@ async function loadAxeSource() {
   return { source: await response.text(), origin: AXE_CDN };
 }
 
-async function auditRoute(browser, baseUrl, route, axeSource) {
-  await browser.navigate(`${baseUrl}${route.path}`);
-  await browser.settle();
-  const hasAxe = await browser.evaluate("typeof window.axe !== 'undefined'");
-  if (!hasAxe) await browser.evaluate(axeSource);
-  const result = await browser.evaluate(AXE_RUN_EXPR, { awaitPromise: true, timeoutMs: 60000 });
+async function auditRoute(page, baseUrl, route, axeSource) {
+  await page.goto(`${baseUrl}${route.path}`);
+  await settle(page);
+  const hasAxe = await page.evaluate("typeof window.axe !== 'undefined'");
+  if (!hasAxe) await page.addScriptTag({ content: axeSource });
+  let timer;
+  let result;
+  try {
+    result = await Promise.race([
+      page.evaluate(AXE_RUN_EXPR),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`axe timed out on ${route.path}`)), 60000); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
   if (result?.error) throw new Error(`axe failed on ${route.path}: ${result.error}`);
   return result.violations || [];
 }
@@ -93,7 +102,7 @@ async function main(argv) {
 
   let browser;
   try {
-    browser = await CdpBrowser.launch();
+    browser = await launchBrowser();
   } catch (error) {
     console.error(`a11y-audit: ${error.message}`);
     return 2;
@@ -102,16 +111,17 @@ async function main(argv) {
   const report = { baseUrl, routes: [] };
   let failed = false;
   try {
+    const page = await browser.newPage({ viewport: VIEWPORT });
     const routes = fixedRoutes(null);
     if (email && password) {
-      const workspacePath = await signIn(browser, baseUrl, email, password);
+      const workspacePath = await signIn(page, baseUrl, email, password);
       routes.push(...fixedRoutes(workspacePath).slice(1));
     } else {
       console.error("a11y-audit: A11Y_EMAIL/A11Y_PASSWORD unset; SKIPPED authed routes (clients, settings) — login only");
     }
 
     for (const route of routes) {
-      const violations = await auditRoute(browser, baseUrl, route, axeSource);
+      const violations = await auditRoute(page, baseUrl, route, axeSource);
       const counts = summarize(violations);
       const overGate = counts.critical > 0 || counts.serious > 0 || (strict && violations.length > 0);
       if (overGate) failed = true;
@@ -127,7 +137,7 @@ async function main(argv) {
     console.error(`a11y-audit: ${error.message}`);
     return 2;
   } finally {
-    browser.close();
+    await browser.close();
   }
 
   if (jsonPath) writeFileSync(jsonPath, JSON.stringify(report, null, 2));

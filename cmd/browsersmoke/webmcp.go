@@ -1,12 +1,9 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strings"
-
-	"github.com/chromedp/chromedp"
 )
 
 type webMCPResult struct {
@@ -49,13 +46,7 @@ func runWebMCPChrome(label, base, email, password, workspace string) error {
 	if err := b.goTo(base + "/login"); err != nil {
 		return err
 	}
-	if err := b.typeText("#email", email); err != nil {
-		return err
-	}
-	if err := b.typeText("#password", password); err != nil {
-		return err
-	}
-	if err := b.click(`button[type="submit"]`); err != nil {
+	if err := b.fillSignIn(email, password); err != nil {
 		return err
 	}
 	// Sign-in resolves "/" to the first workspace (approved flow); accept
@@ -84,7 +75,7 @@ func runWebMCPChrome(label, base, email, password, workspace string) error {
 		if err := b.waitFor(selector); err != nil {
 			return fmt.Errorf("%s fallback: %w", check.name, err)
 		}
-		result, err := eval[webMCPResult](b, fmt.Sprintf(webMCPCheck, jsString(check.name)), chromedp.EvalAwaitPromise)
+		result, err := eval[webMCPResult](b, fmt.Sprintf(webMCPCheck, jsString(check.name)))
 		if err != nil {
 			return fmt.Errorf("%s: %w", check.name, err)
 		}
@@ -124,27 +115,10 @@ func runWebMCPChrome(label, base, email, password, workspace string) error {
 }
 
 func newWebMCPBrowser() (*browser, func(), error) {
-	opts := []chromedp.ExecAllocatorOption{
-		chromedp.Flag("headless", true),
-		chromedp.Flag("enable-experimental-web-platform-features", true),
-		chromedp.Flag("enable-features", "WebMCPTesting,DevToolsWebMCPSupport"),
-		chromedp.NoSandbox,
-		chromedp.NoFirstRun,
-		chromedp.NoDefaultBrowserCheck,
-		chromedp.WindowSize(1280, 900),
-	}
-	if path := chromeExecPath(); path != "" {
-		opts = append(opts, chromedp.ExecPath(path))
-	}
-	alloc, cancelAlloc := chromedp.NewExecAllocator(context.Background(), opts...)
-	ctx, cancelCtx := chromedp.NewContext(alloc)
-	if err := chromedp.Do(ctx); err != nil {
-		cancelCtx()
-		cancelAlloc()
-		return nil, nil, fmt.Errorf("starting Chrome: %w", err)
-	}
-	ctx, cancelTimeout := context.WithTimeout(ctx, runTimeout)
-	return &browser{ctx: ctx}, func() { cancelTimeout(); cancelCtx(); cancelAlloc() }, nil
+	return launchBrowser([]string{
+		"--enable-experimental-web-platform-features",
+		"--enable-features=WebMCPTesting,DevToolsWebMCPSupport",
+	})
 }
 
 const webMCPCheck = `(async () => {

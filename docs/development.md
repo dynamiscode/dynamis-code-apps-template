@@ -89,6 +89,16 @@ in-process S3-compatible endpoint. Set `S3_CONFORMANCE_ENDPOINT` and
 
 Browser tests should wait for application-managed focus before sending keyboard input. Treat fixture rendering canceled by a client navigation as a canceled request, not a rendering failure.
 
+The Go browser smoke and regression checks use Playwright Go. Install its
+version-matched driver and Chromium before running them:
+
+```sh
+go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6201.1 install chromium
+```
+
+On a fresh Linux host, add `--with-deps` to install browser system packages.
+This is separate from the frontend's Node Playwright installation.
+
 For manual table verification, run `node scripts/table-browser-fixture.mjs`
 once and reuse its printed origin for all checks. One owner starts and stops the
 stack; coordinate access instead of starting parallel stacks on the same host.
@@ -122,6 +132,77 @@ make scaffold-smoke
 
 Run `make verify` before release or merge. The scaffold smoke check also
 verifies that the core-only selection omits optional capability files.
+
+## Component previews
+
+Storybook provides isolated component states for agents and developers. Use
+synthetic data in stories and screenshots. Run these commands in `frontend/`
+or in the generated starter's `frontend/` directory after installing dependencies:
+
+```sh
+npx playwright install chromium
+npm run storybook
+```
+
+Open `http://127.0.0.1:6006` and select a story. Agents can discover story
+IDs from `http://127.0.0.1:6006/index.json`: use entries whose `type` is
+`story`. Storybook runs without the application backend.
+
+With Storybook running, use a second terminal in the same frontend directory to
+capture a story:
+
+```sh
+npm run storybook:screenshot -- components-button--primary /tmp/button.png
+```
+
+Replace the story ID and output path as needed. The screenshot captures the
+bounding box of the first rendered story element. Sibling roots and portals
+outside that box are excluded. To open a dialog and capture its portal, use a
+viewport screenshot:
+
+```sh
+npm run storybook:screenshot -- components-dialog--default /tmp/dialog.png --viewport --click 'View project details'
+```
+
+Inspect screenshots before sharing them. Run `npm run build-storybook` to build
+the static preview. Both frontends use the same port, so run one Storybook
+server at a time.
+
+With Storybook running, run the interaction and accessibility checks from the
+same frontend directory:
+
+```sh
+node .storybook/check.mjs
+```
+
+The checks cover keyboard, focus, selection, validation, and axe accessibility
+rules. Install Chromium and the frontend dependencies first, including
+`axe-core`.
+
+CI generates the starter separately and runs `npm ci` for both the template and
+the generated starter. The Linux CI matrix starts each Storybook server, waits
+for `index.json`, and runs the interaction and visual checks. Visual comparisons
+use `mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe`
+on `linux/amd64`.
+
+To check or update visual baselines, use that same container and platform.
+Run `npm ci` inside the container, start Storybook, and run the following from
+the frontend directory:
+
+```sh
+node .storybook/visual.mjs
+node .storybook/visual.mjs --update
+```
+
+The first command compares screenshots. The second updates the selective
+button, input, and dialog PNG baselines. Update only for an intended visual
+change. Inspect each changed PNG before committing it, and review the baseline
+changes alongside the component change. Do not generate baselines on macOS;
+the visual check rejects them.
+
+An isolated preview does not replace [rendered UX review](ux-review.md). Drive
+the real application with disposable data for every required journey, including
+its interactions, roles, and responsive states.
 
 ## Catalog verification ladder
 
@@ -247,6 +328,37 @@ conformance test fails if the link changes.
    files. Record the printed commit ID; rerun after any commit change. Use only
    a development environment: checks inherit environment variables and can use
    external services. CI remains authoritative for its additional jobs.
+
+## Diagnose CI failures
+
+For the current branch's pull request, run one scoped diagnostic before
+opening a browser:
+
+```sh
+node scripts/diagnose-pr-checks.mjs
+```
+
+Use `--json` for structured output and follow the reported action. The
+diagnostic classifies failures conservatively:
+
+- `ux_review`: run `node scripts/check-current-pr-ux-review.mjs --local --json`
+  and correct the reported record or evidence gap. See
+  [browser UX review](ux-review.md).
+- `setup`: inspect workflow configuration and the reported setup failure.
+- `external`: inspect the reported external check or service.
+- `unknown`: inspect the reported check and its logs before choosing a fix.
+  Code and test failures remain `unknown` when metadata cannot establish their
+  cause.
+
+The command exits with 0 when observed checks succeed, 1 when checks are pending
+or failed, and 2 when metadata is unavailable, stale, or invalid. Resolve
+access or metadata problems and rerun against the current PR head. A successful
+diagnostic reports observed checks only. It does not establish that all required
+checks passed or that a rendered experience is usable. Use the PR watcher in
+[pull requests and merge guidance](#pull-requests-and-merge-guidance) to verify
+current required checks. A browser is not needed merely to identify a CI
+failure; meaningful browser journeys and visual changes still require
+[rendered UX review](ux-review.md).
 
 ## Checks
 

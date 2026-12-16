@@ -6,6 +6,9 @@
     "dev": "PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://127.0.0.1:5173} vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
     "start": "node .output/server/index.mjs",
+    "storybook": "storybook dev --host 127.0.0.1 --port 6006 --no-open",
+    "build-storybook": "storybook build",
+    "storybook:screenshot": "node .storybook/screenshot.mjs",
     "generate:private-ui-types": "openapi-typescript ../api/private-ui-openapi.json -o src/server/private-ui-schema.d.ts",
     "visual:regression": "node ../scripts/visual-regression.mjs",
     "visual:update": "node ../scripts/visual-regression.mjs --update",
@@ -39,6 +42,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@storybook/tanstack-react": "11.0.6",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/devtools-vite": "0.8.7",
     "@tanstack/react-devtools": "0.10.15",
@@ -50,8 +54,11 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "axe-core": "4.10.3",
     "nitro": "3.0.261103-rc",
     "openapi-typescript": "7.13.0",
+    "playwright": "1.66.0",
+    "storybook": "11.0.6",
     "tailwindcss": "^4.3.5",
     "vite": "8.4.2"
   }

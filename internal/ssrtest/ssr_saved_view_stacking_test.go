@@ -12,11 +12,7 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/fetch"
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/cdproto/page"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 func TestSSRSavedViewFitsNarrowViewport(t *testing.T) {
@@ -25,11 +21,11 @@ func TestSSRSavedViewFitsNarrowViewport(t *testing.T) {
 			_, caFile := workspaceSMTP(t)
 			origin, workspace := startSSRWorkspaceApp(t, app, caFile)
 			tab := newFixture(t, fixtureNone).newTab(t, 320, 800, "")
-			run(t, tab, chromedp.Navigate(origin+"/login"))
+			navigate(t, tab, origin+"/login")
 			waitVisible(t, tab, "#email")
 			fill(t, tab, "#email", fixtureOwnerEmail)
 			fill(t, tab, "#password", fixturePassword)
-			run(t, tab, chromedp.Click(`form:has(#email) button[type="submit"]`))
+			must(t, tab.Locator(`form:has(#email) button[type="submit"]`).Click())
 			eventually(t, tab, `location.pathname !== '/login'`, "sign-in failed")
 			clientURL := origin + fmt.Sprintf("/workspaces/%d/clients", workspace)
 			if app == "root" {
@@ -38,9 +34,10 @@ func TestSSRSavedViewFitsNarrowViewport(t *testing.T) {
 				release := func() { releaseOnce.Do(func() { close(releaseScripts) }) }
 				defer release()
 				scriptPaused := make(chan struct{}, 1)
-				_ = chromedp.Listen(tab, func(event any) {
-					paused, ok := event.(*fetch.EventRequestPaused)
-					if !ok {
+				pattern := origin + "/**"
+				must(t, tab.Route(pattern, func(route playwright.Route) {
+					if route.Request().ResourceType() != "script" {
+						_ = route.Continue()
 						return
 					}
 					select {
@@ -49,14 +46,11 @@ func TestSSRSavedViewFitsNarrowViewport(t *testing.T) {
 					}
 					go func() {
 						<-releaseScripts
-						_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
-							return cdp.Call(ctx, target, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: paused.RequestID})
-						})
+						_ = route.Continue()
 					}()
-				})
-				call(t, tab, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true})
-				call(t, tab, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: origin + "/*", ResourceType: network.ResourceTypeScript}}})
-				call(t, tab, page.Navigate, page.NavigateParams{URL: clientURL})
+				}))
+				_, err := tab.Goto(clientURL, playwright.PageGotoOptions{WaitUntil: playwright.WaitUntilStateCommit})
+				must(t, err)
 				waitVisible(t, tab, `.saved-views-enhanced > button`)
 				select {
 				case <-scriptPaused:
@@ -68,11 +62,10 @@ func TestSSRSavedViewFitsNarrowViewport(t *testing.T) {
 				}
 				release()
 				eventuallyWithin(t, tab, `!document.querySelector('.saved-views-enhanced > button').disabled`, "saved views did not become available", navigationWait)
-				call(t, tab, fetch.Disable, cdp.Empty{})
+				must(t, tab.Unroute(pattern))
 			} else {
-				navigation, cancel := context.WithTimeout(tab, 60*time.Second)
-				defer cancel()
-				if err := chromedp.Do(navigation, chromedp.Navigate(clientURL)); err != nil {
+				_, err := tab.Goto(clientURL, playwright.PageGotoOptions{Timeout: playwright.Float(60000)})
+				if err != nil {
 					t.Fatalf("navigate to clients: %v", err)
 				}
 			}
@@ -119,7 +112,7 @@ func TestSSRSavedViewFitsNarrowViewport(t *testing.T) {
 			}
 			click(t, tab, checkbox)
 			eventually(t, tab, fmt.Sprintf(`!document.querySelector(%s).checked`, jsString(checkbox)), "column visibility did not change")
-			run(t, tab, chromedp.Reload())
+			reload(t, tab)
 			waitVisible(t, tab, trigger)
 			if app == "root" {
 				eventuallyWithin(t, tab, fmt.Sprintf(`!document.querySelector(%s).disabled`, jsString(trigger)), "saved views did not become available", navigationWait)
@@ -149,17 +142,15 @@ func TestSSRSavedViewAboveStickyHeader(t *testing.T) {
 	db.Close()
 
 	tab := newFixture(t, fixtureNone).newTab(t, 1280, 800, "")
-	run(t, tab, chromedp.Navigate(origin+"/login"))
+	navigate(t, tab, origin+"/login")
 	waitVisible(t, tab, "#email")
 	fill(t, tab, "#email", fixtureOwnerEmail)
 	fill(t, tab, "#password", fixturePassword)
-	run(t, tab, chromedp.Click(`form:has(#email) button[type="submit"]`))
+	must(t, tab.Locator(`form:has(#email) button[type="submit"]`).Click())
 	eventually(t, tab, `location.pathname !== '/login'`, "sign-in failed")
 	path := fmt.Sprintf("/workspaces/%d/clients", workspace)
 	params := url.Values{"sort": {"displayName"}, "order": {"asc"}, "filter": {`["displayName:contains:Page"]`}}
-	navigation, cancel := context.WithTimeout(tab, 45*time.Second)
-	defer cancel()
-	if err := chromedp.Do(navigation, chromedp.Navigate(origin+path+"?"+params.Encode())); err != nil {
+	if _, err := tab.Goto(origin+path+"?"+params.Encode(), playwright.PageGotoOptions{Timeout: playwright.Float(45000)}); err != nil {
 		t.Fatalf("navigate to clients: %v", err)
 	}
 	waitVisible(t, tab, `button[aria-label="Saved views"]`)
@@ -171,7 +162,7 @@ func TestSSRSavedViewAboveStickyHeader(t *testing.T) {
 		click(t, tab, `#list-view-panel form:has(input[name="view_name"]) button[type="submit"]`)
 		eventually(t, tab, fmt.Sprintf(`Array.from(document.querySelectorAll('#list-view-panel button')).some(b => b.textContent.includes(%s))`, jsString(name)), "view was not saved")
 	}
-	run(t, tab, chromedp.Navigate(origin+path+"?all=1"))
+	navigate(t, tab, origin+path+"?all=1")
 	waitVisible(t, tab, `button[aria-label="Saved views"]`)
 	eventuallyWithin(t, tab, `!document.querySelector('button[aria-label="Saved views"]').disabled`, "saved views did not become available", navigationWait)
 	click(t, tab, `button[aria-label="Saved views"]`)
@@ -185,7 +176,7 @@ func TestSSRSavedViewAboveStickyHeader(t *testing.T) {
 	if !eval[bool](t, tab, fmt.Sprintf(`(() => { const el = document.elementFromPoint(%f, %f); return !!el && !!el.closest('button') && el.closest('button').textContent.trim() === 'Filtered view'; })()`, point.X, point.Y)) {
 		t.Fatal("saved view button is obscured")
 	}
-	run(t, tab, chromedp.MouseClickXY(point.X, point.Y))
+	must(t, tab.Mouse().Click(point.X, point.Y))
 	eventually(t, tab, `(() => { const p = new URLSearchParams(location.search); return p.get('sort') === 'displayName' && p.get('order') === 'asc' && p.get('filter') === '["displayName:contains:Page"]'; })()`, "saved filter and sort were not restored")
 	eventually(t, tab, `document.body.textContent.includes('Page one') && !document.body.textContent.includes('Other')`, "saved filter did not restore matching results")
 }

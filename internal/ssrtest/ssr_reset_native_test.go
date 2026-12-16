@@ -12,9 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 	_ "modernc.org/sqlite"
 )
 
@@ -38,26 +36,29 @@ func TestSSRPasswordResetNative(t *testing.T) {
 						t.Fatal(err)
 					}
 					tab := fixture.newTab(t, 1280, 900, "")
-					call(t, tab, network.Enable, network.EnableParams{})
 					var mu sync.Mutex
 					var requests []string
-					_ = chromedp.Listen(tab, func(event any) {
-						if request, ok := event.(*network.EventRequestWillBeSent); ok {
-							mu.Lock()
-							requests = append(requests, request.Request.URL)
-							mu.Unlock()
-						}
+					tab.OnRequest(func(request playwright.Request) {
+						mu.Lock()
+						requests = append(requests, request.URL())
+						mu.Unlock()
 					})
 					if mode == "no-javascript" {
-						call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+						disableJS(t, tab)
 					} else {
-						call(t, tab, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true})
-						call(t, tab, network.SetBlockedURLs, network.SetBlockedURLsParams{URLPatterns: []*network.BlockPattern{
-							{URLPattern: origin + "/@vite/*", Block: true}, {URLPattern: origin + "/@react-refresh", Block: true},
-							{URLPattern: origin + "/src/*", Block: true}, {URLPattern: origin + "/node_modules/*", Block: true},
+						session, err := tab.Context().NewCDPSession(tab)
+						must(t, err)
+						_, err = session.Send("Network.enable", map[string]interface{}{})
+						must(t, err)
+						_, err = session.Send("Network.setCacheDisabled", map[string]interface{}{"cacheDisabled": true})
+						must(t, err)
+						_, err = session.Send("Network.setBlockedURLs", map[string]interface{}{"urlPatterns": []map[string]interface{}{
+							{"urlPattern": origin + "/@vite/*", "block": true}, {"urlPattern": origin + "/@react-refresh", "block": true},
+							{"urlPattern": origin + "/src/*", "block": true}, {"urlPattern": origin + "/node_modules/*", "block": true},
 						}})
+						must(t, err)
 					}
-					run(t, tab, chromedp.Navigate(origin+"/password-reset/"+token+"?state="))
+					navigate(t, tab, origin+"/password-reset/"+token+"?state=")
 					waitVisible(t, tab, "#password")
 					if mode == "before-hydration" && eval[bool](t, tab, `Object.keys(document.querySelector('form')).some(key => key.startsWith('__reactProps'))`) {
 						t.Fatal("reset form hydrated before submission")
@@ -67,14 +68,14 @@ func TestSSRPasswordResetNative(t *testing.T) {
 					// measured pre-CSS is stale by click time (login #email measured
 					// at y=1615 in a 900px viewport; typed text lost its prefix and
 					// sign-in never left /login). Focus+select by node is immune to
-					// layout shift; KeyEvent (not SendKeys, which hangs with scripts
-					// disabled) types; then verify the DOM value so dropped keys
+					// layout shift; Playwright's keyboard types with scripts
+					// disabled; then verify the DOM value so dropped keys
 					// fail here, not as a downstream mismatch.
 					enter := func(selector, value string) {
 						if !eval[bool](t, tab, fmt.Sprintf(`(() => { const el = document.querySelector(%s); el.focus(); el.select(); return document.activeElement === el })()`, jsString(selector))) {
 							t.Fatalf("could not focus %s", selector)
 						}
-						run(t, tab, chromedp.KeyEvent(value))
+						must(t, tab.Keyboard().Type(value))
 						if got := eval[string](t, tab, fmt.Sprintf(`document.querySelector(%s)?.value ?? ''`, jsString(selector))); got != value {
 							t.Fatalf("entry into %s did not hold entered value (got %d chars, want %d)", selector, len(got), len(value))
 						}

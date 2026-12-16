@@ -50,7 +50,7 @@ function itemContent(valueLabel: { value: string; label: string; disabled?: bool
       key={valueLabel.value}
       value={valueLabel.value}
       disabled={valueLabel.disabled}
-      className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-base outline-none data-[highlighted]:bg-accent data-[selected]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+      className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-base outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[selected]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
     >
       <span className="min-w-0 flex-1 truncate">{valueLabel.label}</span>
       <SelectItemIndicator>

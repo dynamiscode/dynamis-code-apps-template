@@ -7,6 +7,7 @@ Read only the route needed for the change.
 | Add an ordinary feature slice | [Architecture](architecture.md), affected interface contract, [development](development.md) | `implement-go-feature` |
 | Add or change a validator or repository check | [Validator design](agents/validator-design.md) | None |
 | Design or remove tests, or change CI | [Test and CI practices](development.md#test-and-ci-practices) | None |
+| Diagnose a failed pull request check | [Diagnose CI failures](development.md#diagnose-ci-failures) | None |
 | Open or update a pull request | [Pull requests and merge guidance](development.md#pull-requests-and-merge-guidance), [PR template](../.github/pull_request_template.md) | `pr` |
 | Change schema, migrations, repositories, retention, export, or restore | [Architecture](architecture.md), [data lifecycle](data-lifecycle.md), [operations](operations.md) | `change-go-data` |
 | Change authentication, authorization, workspaces, roles, credentials, or OIDC | [Authentication](authentication.md), [configuration](configuration.md), [security](../SECURITY.md) | `change-go-identity` |
@@ -16,6 +17,7 @@ Read only the route needed for the change.
 | Change entity keys, short IDs, type codes, or typed audit, idempotency, and job keys | [Identity keys decision](decisions/0011-identity-integer-keys.md), [Short-ID codec decision](decisions/0009-short-id-codec.md), [Architecture](architecture.md#ids-time-and-transactions) | `change-go-data` |
 | Change web, WebMCP, or realtime behavior | [Web](web.md), [accessibility](accessibility.md), [UX standard](ux.md), [UX review](ux-review.md), [API](api.md) | `implement-go-feature`, `ux-workflow` for browser journeys |
 | Change a UI SDK wrapper (`frontend/src/components/ui/`) | [UI SDK](ui-sdk.md) | None |
+| Discover stories, capture component or overlay screenshots, or update visual baselines | [Component previews](development.md#component-previews) | None |
 | Measure browser performance | [Method and asset inventory](ui-measurement.md), [workspace evidence](ui-measurement-workspace.md) | None |
 | Measure administration and data screens | [Administration evidence](ui-measurement-admin.md), [reconciliation and budget recommendation](ui-measurement-reconciliation-450.md) | None |
 | Measure account, authentication, and public screens | [Identity evidence](ui-measurement-identity.md) | None |

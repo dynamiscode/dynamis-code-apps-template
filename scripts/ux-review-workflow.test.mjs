@@ -21,6 +21,73 @@ ${["empty", "populated", "error", "success", "permission", "long-content"].map((
 - Unresolved gaps: none
 `;
 
+test("local preflight fails closed without exposing PR content or command errors", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ux-local-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const git = join(bin, "git");
+  const gh = join(bin, "gh");
+  writeFileSync(git, '#!/bin/sh\n[ "$FAIL_GIT" != 1 ] || { echo secret >&2; exit 1; }\ncase "$1" in symbolic-ref) printf "%s" "$BRANCH";; rev-parse) case "$3" in b*) printf "%s" "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";; *) printf "%s" "$HEAD_SHA";; esac;; *) exit 1;; esac\n');
+  writeFileSync(gh, '#!/bin/sh\n[ "$1 $2 $3 $4" = "pr view --json number,headRefOid,headRefName,body" ] || exit 2\n[ "$FAIL_GH" != 1 ] || { echo secret >&2; exit 1; }\nif [ -n "$PR_FILE" ]; then /bin/cat "$PR_FILE"; else printf "%s" "$PR_JSON"; fi\n');
+  chmodSync(git, 0o755);
+  chmodSync(gh, 0o755);
+  const head = "a".repeat(40);
+  const pr = { number: 42, headRefName: "feature", headRefOid: head, body: exempt };
+  const run = (overrides = {}, args = ["--local", "--json"]) => spawnSync(process.execPath, [checker, ...args], {
+    cwd: dir, encoding: "utf8",
+    env: { PATH: bin, BRANCH: "feature", HEAD_SHA: head, PR_JSON: JSON.stringify(pr), ...overrides },
+  });
+  const expect = (code, overrides, args) => {
+    const result = run(overrides, args);
+    const output = JSON.parse(result.stdout);
+    assert.equal(output.code, code);
+    assert.equal(output.ok, code === "UX_REVIEW_VALID");
+    assert.equal(result.status, output.ok ? 0 : 1);
+    assert.equal(typeof output.action, "string");
+    assert.doesNotMatch(result.stdout + result.stderr, /secret|attacker-content/);
+    return result;
+  };
+
+  expect("UX_REVIEW_VALID");
+  expect("UX_REVIEW_VALID", { PR_JSON: JSON.stringify({ ...pr, body: review(head) }) });
+  expect("REVIEW_BLOCKED", { PR_JSON: JSON.stringify({ ...pr, body: "attacker-content" }) });
+  const failure = (body) => JSON.parse(expect("REVIEW_BLOCKED", { PR_JSON: JSON.stringify({ ...pr, body }) }).stdout);
+  assert.equal(failure("attacker-content").subcode, "INVALID_STATUS");
+  assert.deepEqual(
+    (({ subcode, field }) => ({ subcode, field }))(failure(exempt.replace("- Reason: Server-only change\n", ""))),
+    { subcode: "MISSING_FIELD", field: "reason" },
+  );
+  assert.deepEqual(
+    (({ subcode, state }) => ({ subcode, state }))(failure(review(head).replace("- State: error | not applicable | Not relevant\n", ""))),
+    { subcode: "MISSING_STATE", state: "error" },
+  );
+  assert.equal(failure(review(head).replace("error | not applicable | Not relevant", "error | blocked | attacker-content")).subcode, "BLOCKED_STATE");
+  assert.equal(failure(review(head).replace("error | not applicable | Not relevant", "error | exercised | Opened")).subcode, "MISSING_ARTIFACT");
+  assert.equal(failure(review("b".repeat(40))).subcode, "STALE_REVISION");
+  assert.equal(failure(review(head).replace("https://example.org/evidence", "invalid")).field, "evidence");
+  assert.equal(failure(review(head).replace("error | not applicable | Not relevant", "attacker-content | exercised | x")).subcode, "INVALID_REVIEW");
+  expect("STALE_HEAD", { PR_JSON: JSON.stringify({ ...pr, headRefOid: "b".repeat(40) }) });
+  expect("STALE_HEAD", { PR_JSON: JSON.stringify({ ...pr, headRefName: "other" }) });
+  expect("PR_UNAVAILABLE", { FAIL_GH: "1" });
+  expect("PR_UNAVAILABLE", { PR_JSON: "not json secret" });
+  const oversized = join(dir, "oversized");
+  writeFileSync(oversized, "x".repeat(1024 * 1024 + 1));
+  expect("PR_UNAVAILABLE", { PR_FILE: oversized });
+  for (const invalid of [null, {}, { ...pr, number: 0 }, { ...pr, headRefOid: "bad" }, { ...pr, headRefOid: [head] }, { ...pr, body: 4 }]) {
+    expect("INVALID_PR_METADATA", { PR_JSON: JSON.stringify(invalid) });
+  }
+  expect("REVIEW_BLOCKED", { PR_JSON: JSON.stringify({ ...pr, body: null }) });
+  expect("GIT_UNAVAILABLE", { FAIL_GIT: "1" });
+  expect("GIT_UNAVAILABLE", { BRANCH: "" });
+  expect("GIT_UNAVAILABLE", { HEAD_SHA: "bad" });
+  expect("INVALID_ARGUMENTS", {}, ["--local", "--json", "extra"]);
+  expect("INVALID_ARGUMENTS", {}, ["--json", "--local"]);
+  const human = run({}, ["--local"]);
+  assert.equal(human.status, 0);
+  assert.match(human.stdout, /^UX_REVIEW_VALID:/);
+});
+
 test("reruns use current PR metadata and reject stale or unverifiable heads", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "ux-gate-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

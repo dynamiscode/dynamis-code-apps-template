@@ -3,13 +3,11 @@
 package ssrtest
 
 import (
-	"context"
 	"fmt"
 	"net"
 	"testing"
 
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 // pickProviderOption drives the hydrated SDK select the way a user does:
@@ -17,7 +15,7 @@ import (
 // #email-provider no longer reaches the field: post-hydration that id is
 // the SDK trigger button (its named carrier is a hidden input), not a
 // native <select>. Assertions on the resulting disclosure are unchanged.
-func pickProviderOption(t *testing.T, tab context.Context, label string) {
+func pickProviderOption(t *testing.T, tab playwright.Page, label string) {
 	t.Helper()
 	click(t, tab, "#email-provider")
 	eventually(t, tab, fmt.Sprintf(`Array.from(document.querySelectorAll('[role="option"]')).some(o => o.textContent.trim() === %q)`, label), "provider option did not appear: "+label)
@@ -35,14 +33,14 @@ func TestSSREmailProviderValidationWithoutJavaScript(t *testing.T) {
 			}
 			origin, workspace := startSSRWorkspaceApp(t, app, caFile)
 			interactive := fixture.newTab(t, 1280, 900, "")
-			run(t, interactive, chromedp.Navigate(origin+"/login"))
+			navigate(t, interactive, origin+"/login")
 			waitVisible(t, interactive, "#email")
 			fill(t, interactive, "#email", fixtureOwnerEmail)
 			fill(t, interactive, "#password", fixturePassword)
 			click(t, interactive, `form:has(#email) button[type="submit"]`)
 			eventually(t, interactive, `location.pathname !== '/login'`, "sign-in failed")
 			path := fmt.Sprintf("/workspaces/%d/settings/email", workspace)
-			run(t, interactive, chromedp.Navigate(origin+path))
+			navigate(t, interactive, origin+path)
 			eventually(t, interactive, `document.querySelector('#email-host') && !document.querySelector('#email-api-key') && !document.querySelector('#email-server-token')`, "SMTP disclosure did not hydrate")
 			fill(t, interactive, "#email-port", "65536")
 			pickProviderOption(t, interactive, "Resend")
@@ -66,8 +64,8 @@ func TestSSREmailProviderValidationWithoutJavaScript(t *testing.T) {
 			eventually(t, interactive, `!!document.querySelector('[role="alert"]') && !document.querySelector('[role="alert"]').textContent.includes('API key')`, "invalid selected SMTP port was not rejected")
 
 			tab := fixture.newTab(t, 1280, 900, "")
-			call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
-			run(t, tab, chromedp.Navigate(origin+"/login"))
+			disableJS(t, tab)
+			navigate(t, tab, origin+"/login")
 			waitVisible(t, tab, "#email")
 			fill(t, tab, "#email", fixtureOwnerEmail)
 			fill(t, tab, "#password", fixturePassword)
@@ -75,22 +73,23 @@ func TestSSREmailProviderValidationWithoutJavaScript(t *testing.T) {
 			eventually(t, tab, `location.pathname !== '/login'`, "sign-in failed")
 
 			path = fmt.Sprintf("/workspaces/%d/settings/email", workspace)
-			run(t, tab, chromedp.Navigate(origin+path))
+			navigate(t, tab, origin+path)
 			waitVisible(t, tab, "#email-sender-address")
 			fill(t, tab, "#email-sender-address", "sender@example.com")
 			fill(t, tab, "#email-host", host)
 			fill(t, tab, "#email-port", port)
 			click(t, tab, `form:has(#email-sender-address) button[type="submit"]`)
 			eventually(t, tab, `new URLSearchParams(location.search).get('saved') === '1' || new URLSearchParams(location.search).get('saved') === 'true'`, "SMTP setup did not save")
-			run(t, tab, chromedp.Navigate(origin+path))
+			navigate(t, tab, origin+path)
 			waitVisible(t, tab, "#email-sender-address")
 			fill(t, tab, "#email-sender-address", "sender@example.com")
 			fill(t, tab, "#email-port", "65536")
-			run(t, tab, chromedp.SetValue("#email-provider", "resend"))
+			_, err = tab.SelectOption("#email-provider", playwright.SelectOptionValues{Values: &[]string{"resend"}})
+			must(t, err)
 			click(t, tab, `form:has(#email-sender-address) button[type="submit"]`)
 			eventually(t, tab, `new URLSearchParams(location.search).get('error') === 'email-password-required'`, "unselected SMTP port blocked Resend submission")
 
-			run(t, tab, chromedp.Navigate(origin+path))
+			navigate(t, tab, origin+path)
 			waitVisible(t, tab, "#email-sender-address")
 			fill(t, tab, "#email-sender-address", "sender@example.com")
 			fill(t, tab, "#email-host", "smtp.example.com")

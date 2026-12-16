@@ -16,9 +16,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/chromedp"
+	"github.com/mxschmitt/playwright-go"
 )
 
 // TestSSRRemainingNativeFormsNoJavaScript drives every ordinary form that the
@@ -54,6 +52,10 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			}
 			var ownerID int64
 			if err := db.QueryRow(`SELECT id FROM users WHERE email = ?`, fixtureOwnerEmail).Scan(&ownerID); err != nil {
+				t.Fatal(err)
+			}
+			var memberID int64
+			if err := db.QueryRow(`SELECT id FROM users WHERE email = ?`, fixtureMemberEmail).Scan(&memberID); err != nil {
 				t.Fatal(err)
 			}
 			service, err := identity.NewService(db, config.SQLite)
@@ -93,10 +95,9 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			db.Close()
 
 			tab := fixture.newTab(t, 1280, 900, "")
-			call(t, tab, network.Enable, network.EnableParams{})
-			call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
-			signIn := func(atab context.Context, email string) {
-				run(t, atab, chromedp.Navigate(origin+"/login"))
+			disableJS(t, tab)
+			signIn := func(atab playwright.Page, email string) {
+				navigate(t, atab, origin+"/login")
 				waitVisible(t, atab, "#email")
 				fill(t, atab, "#email", email)
 				fill(t, atab, "#password", fixturePassword)
@@ -105,13 +106,14 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			}
 			signIn(tab, fixtureOwnerEmail)
 			sessionName, csrfName, secure := "session", "csrf", false
-			cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{})
+			cookies, err := tab.Context().Cookies()
+			must(t, err)
 			var session, csrf string
-			for _, c := range cookies.Cookies {
-				if c.Name == sessionName && c.HTTPOnly && c.Secure == secure && c.SameSite == network.CookieSameSiteLax {
+			for _, c := range cookies {
+				if c.Name == sessionName && c.HttpOnly && c.Secure == secure && c.SameSite != nil && *c.SameSite == *playwright.SameSiteAttributeLax {
 					session = c.Value
 				}
-				if c.Name == csrfName && c.HTTPOnly && c.Secure == secure && c.SameSite == network.CookieSameSiteLax {
+				if c.Name == csrfName && c.HttpOnly && c.Secure == secure && c.SameSite != nil && *c.SameSite == *playwright.SameSiteAttributeLax {
 					csrf = c.Value
 				}
 			}
@@ -183,7 +185,7 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			}
 
 			// Engagement stages: create, validation retry, and enhanced stage editing.
-			run(t, tab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
+			navigate(t, tab, origin+ws+"/settings/engagement-stages")
 			waitVisible(t, tab, "#engagement-stage-name")
 			fill(t, tab, "#engagement-stage-name", "Browser stage")
 			click(t, tab, `form:has(#engagement-stage-name) button[type="submit"]`)
@@ -199,16 +201,15 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			// noscript ones: order change, stale alert with a fresh-snapshot
 			// retry, group-move confirmation, and archive. "Archive Me" itself
 			// is still created via the native form on the no-JS tab.
-			run(t, tab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
+			navigate(t, tab, origin+ws+"/settings/engagement-stages")
 			waitVisible(t, tab, "#engagement-stage-name")
 			fill(t, tab, "#engagement-stage-name", "Archive Me")
 			click(t, tab, `form:has(#engagement-stage-name) button[type="submit"]`)
 			eventually(t, tab, stageInputHas("Archive Me"), "archive-me create failed")
 
 			etab := fixture.newTab(t, 1280, 900, "")
-			call(t, etab, network.Enable, network.EnableParams{})
 			signIn(etab, fixtureOwnerEmail)
-			run(t, etab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
+			navigate(t, etab, origin+ws+"/settings/engagement-stages")
 			waitVisible(t, etab, "input[data-stage-name]")
 			eventuallyWithin(t, etab, `(() => { const b = document.querySelector('button[aria-label="Stage actions for Archive Me"]'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "stages did not hydrate", navigationWait)
 			click(t, etab, `button[aria-label="Stage actions for Archive Me"]`)
@@ -220,7 +221,7 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			// back via the no-JS tab; its next move must surface the stale
 			// alert, refresh to the fresh snapshot (new stage listed), and a
 			// retry must then succeed.
-			run(t, tab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
+			navigate(t, tab, origin+ws+"/settings/engagement-stages")
 			waitVisible(t, tab, "#engagement-stage-name")
 			fill(t, tab, "#engagement-stage-name", "Stale Maker")
 			click(t, tab, `form:has(#engagement-stage-name) button[type="submit"]`)
@@ -235,7 +236,7 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			click(t, etab, `//*[@role="menuitem" and normalize-space()="Move up"]`)
 			eventually(t, etab, stageComesBefore("Browser stage", "Archive Me"), "stale retry did not succeed with fresh snapshot")
 			// Group move with confirmation (enhanced alertdialog form).
-			run(t, etab, chromedp.Navigate(origin+ws+"/settings/engagement-stages"))
+			navigate(t, etab, origin+ws+"/settings/engagement-stages")
 			waitVisible(t, etab, "input[data-stage-name]")
 			eventuallyWithin(t, etab, `(() => { const b = document.querySelector('button[aria-label="Stage actions for First"]'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "stages did not hydrate", navigationWait)
 			click(t, etab, `button[aria-label="Stage actions for First"]`)
@@ -257,7 +258,7 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			eventually(t, etab, fmt.Sprintf(`!Array.from(document.querySelectorAll('input')).some((el) => el.value === %s)`, jsString("Archive Me")), "archive failed")
 
 			// Workspace deletion: schedule then cancel (never delete the fixture workspace).
-			run(t, tab, chromedp.Navigate(origin+ws+"/settings/deletion"))
+			navigate(t, tab, origin+ws+"/settings/deletion")
 			eventually(t, tab, `!!document.querySelector('input[name="consequenceToken"]')`, "deletion form missing")
 			click(t, tab, `form:has(input[name="consequenceToken"]) input[name="confirm"]`)
 			eval[any](t, tab, `document.querySelector('input[name="scheduled_at"]').value = '2099-01-02T10:30'`)
@@ -268,7 +269,7 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 
 			// Delete-now on the disposable managed workspace (never the fixture one).
 			disposablePath := fmt.Sprintf("/workspaces/%d/settings/deletion", disposableID)
-			run(t, tab, chromedp.Navigate(origin+disposablePath))
+			navigate(t, tab, origin+disposablePath)
 			eventually(t, tab, `!!document.querySelector('input[name="consequenceToken"]')`, "disposable deletion form missing")
 			click(t, tab, `form:has(input[name="consequenceToken"]) input[name="confirm"]`)
 			click(t, tab, `form:has(input[name="consequenceToken"]) button[name="operation"][value="delete"]`)
@@ -279,7 +280,7 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			// in the enhanced tab; the timeline form is always rendered and
 			// stays on the no-JS tab. Outcome assertions unchanged.
 			clientPath := fmt.Sprintf("%s/clients/%d", ws, clientID)
-			run(t, etab, chromedp.Navigate(origin+clientPath))
+			navigate(t, etab, origin+clientPath)
 			waitVisible(t, etab, `textarea[name="text"]`)
 			eventuallyWithin(t, etab, `(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Edit'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "client page did not hydrate", navigationWait)
 			click(t, etab, `//dt[normalize-space()="Display name"]/following-sibling::dd[1]//button[normalize-space()="Edit"]`)
@@ -289,10 +290,10 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			// The enhanced save does not refetch the detail query in place
 			// (the native PRG flow reloaded implicitly); reload and assert
 			// the same saved name is presented.
-			run(t, etab, chromedp.Navigate(origin+clientPath))
+			navigate(t, etab, origin+clientPath)
 			waitVisible(t, etab, `textarea[name="text"]`)
 			eventually(t, etab, bodyHas("Ada Browser"), "client field save failed")
-			run(t, tab, chromedp.Navigate(origin+clientPath))
+			navigate(t, tab, origin+clientPath)
 			waitVisible(t, tab, `textarea[name="text"]`)
 			fill(t, tab, `textarea[name="text"]`, "Browser timeline note")
 			click(t, tab, `form:has(textarea[name="text"]) button[type="submit"]`)
@@ -303,7 +304,7 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 
 			// Client archive via the enhanced confirm section, then unarchive
 			// via its (always-rendered) form in the same enhanced tab.
-			run(t, etab, chromedp.Navigate(origin+clientPath))
+			navigate(t, etab, origin+clientPath)
 			waitVisible(t, etab, `textarea[name="text"]`)
 			eventuallyWithin(t, etab, `(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Archive'); return !!b && Object.keys(b).some((k) => k.startsWith('__reactProps')); })()`, "client page did not hydrate", navigationWait)
 			click(t, etab, `//button[normalize-space()="Archive"]`)
@@ -313,11 +314,11 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			click(t, etab, `form:has(input[name="operation"][value="archive"]) button[type="submit"]`)
 			// Enhanced client mutations do not refetch the detail query in
 			// place (see field save above); reload before asserting.
-			run(t, etab, chromedp.Navigate(origin+clientPath))
+			navigate(t, etab, origin+clientPath)
 			waitVisible(t, etab, `textarea[name="text"]`)
 			eventually(t, etab, bodyHas("This client is archived"), "client archive failed")
 			click(t, etab, `form:has(input[name="operation"][value="unarchive"]) button[type="submit"]`)
-			run(t, etab, chromedp.Navigate(origin+clientPath))
+			navigate(t, etab, origin+clientPath)
 			waitVisible(t, etab, `textarea[name="text"]`)
 			eventually(t, etab, fmt.Sprintf(`!document.body.innerText.includes(%s)`, jsString("This client is archived")), "client unarchive failed")
 
@@ -331,7 +332,7 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 				t.Fatal(err)
 			}
 			db2.Close()
-			run(t, tab, chromedp.Navigate(origin+"/admin/workspace-allowances"))
+			navigate(t, tab, origin+"/admin/workspace-allowances")
 			waitVisible(t, tab, `form:has(input[name="operation"][value="attest"]) input[name="workspaceId"]`)
 			fill(t, tab, `form:has(input[name="operation"][value="attest"]) input[name="workspaceId"]`, fmt.Sprint(manager))
 			fill(t, tab, `form:has(input[name="operation"][value="attest"]) input[name="userId"]`, fmt.Sprint(ownerID))
@@ -339,13 +340,14 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			click(t, tab, `form:has(input[name="operation"][value="attest"]) input[name="attested"]`)
 			click(t, tab, `form:has(input[name="operation"][value="attest"]) button[type="submit"]`)
 			eventually(t, tab, `document.querySelectorAll('script').length > 0 && !!document.querySelector('input[name="limit"]')`, "attest did not return to allowances page")
-			fill(t, tab, `form:has(input[name="operation"][value="allowance"]) input[name="limit"]`, "abc")
-			click(t, tab, `form:has(input[name="operation"][value="allowance"]) button[type="submit"]`)
+			allowanceForm := fmt.Sprintf(`form:has(input[name="operation"][value="allowance"]):has(input[name="userId"][value="%d"])`, memberID)
+			fill(t, tab, allowanceForm+` input[name="limit"]`, "abc")
+			click(t, tab, allowanceForm+` button[type="submit"]`)
 			waitVisible(t, tab, `[role="alert"]`)
-			eventually(t, tab, `document.querySelector('input[name="limit"]')?.value === 'abc'`, "allowance draft not preserved")
+			eventually(t, tab, fmt.Sprintf(`document.querySelector(%s)?.value === 'abc'`, jsString(allowanceForm+` input[name="limit"]`)), "allowance draft not preserved")
 
 			// Public intake: valid submit thanks, invalid submit keeps drafts.
-			run(t, tab, chromedp.Navigate(origin+"/intake/"+string(intakeToken)))
+			navigate(t, tab, origin+"/intake/"+string(intakeToken))
 			waitVisible(t, tab, `input[name="name"]`)
 			fill(t, tab, `input[name="name"]`, "Browser Visitor")
 			fill(t, tab, `input[name="email"]`, "visitor@example.com")
@@ -353,7 +355,7 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			click(t, tab, `input[name="consent"]`)
 			click(t, tab, `form:has(input[name="name"]) button[type="submit"]`)
 			eventually(t, tab, bodyHas("Thank you"), "intake submit failed")
-			run(t, tab, chromedp.Navigate(origin+"/intake/"+string(intakeToken)))
+			navigate(t, tab, origin+"/intake/"+string(intakeToken))
 			waitVisible(t, tab, `input[name="name"]`)
 			fill(t, tab, `input[name="name"]`, "Draft Person")
 			fill(t, tab, `input[name="email"]`, "not-an-email")
@@ -364,20 +366,19 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 
 			// Root workspace-create as the membership-less member.
 			memberTab := fixture.newTab(t, 1280, 900, "")
-			call(t, memberTab, network.Enable, network.EnableParams{})
-			call(t, memberTab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
-			run(t, memberTab, chromedp.Navigate(origin+"/login"))
+			disableJS(t, memberTab)
+			navigate(t, memberTab, origin+"/login")
 			waitVisible(t, memberTab, "#email")
 			fill(t, memberTab, "#email", fixtureMemberEmail)
 			fill(t, memberTab, "#password", fixturePassword)
 			click(t, memberTab, `form:has(#email) button[type="submit"]`)
 			eventually(t, memberTab, `location.pathname !== '/login'`, "member sign-in failed")
-			run(t, memberTab, chromedp.Navigate(origin+"/"))
+			navigate(t, memberTab, origin+"/")
 			waitVisible(t, memberTab, "#workspace-name")
 			fill(t, memberTab, "#workspace-name", "   ")
 			click(t, memberTab, `form:has(#workspace-name) button[type="submit"]`)
 			waitVisible(t, memberTab, `[role="alert"]`)
-			run(t, memberTab, chromedp.Navigate(origin+"/"))
+			navigate(t, memberTab, origin+"/")
 			waitVisible(t, memberTab, "#workspace-name")
 			fill(t, memberTab, "#workspace-name", "Browser Created Workspace")
 			click(t, memberTab, `form:has(#workspace-name) button[type="submit"]`)

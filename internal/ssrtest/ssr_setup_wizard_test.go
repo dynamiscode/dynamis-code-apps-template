@@ -12,8 +12,6 @@ import (
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/scaffold"
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/chromedp"
 )
 
 func startSSRSetupApp(t *testing.T, app string) string {
@@ -79,9 +77,9 @@ func TestSSRSetupWizard(t *testing.T) {
 				origin := startSSRSetupApp(t, app)
 				tab := fixture.newTab(t, 1280, 900, "")
 				if mode == "no-javascript" {
-					call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+					disableJS(t, tab)
 				}
-				run(t, tab, chromedp.Navigate(origin+"/setup"))
+				navigate(t, tab, origin+"/setup")
 				waitVisible(t, tab, "#setup-token")
 				if mode == "interactive" {
 					// Cold dev-compile of the full root route tree can exceed actionWait
@@ -105,7 +103,8 @@ func TestSSRSetupWizard(t *testing.T) {
 					click(t, tab, `form button[type="submit"]`)
 					eventually(t, tab, `document.querySelector('#password-confirmation').getAttribute('aria-invalid') === 'true'`, "mismatched passwords advanced")
 					fill(t, tab, "#password-confirmation", "éééééé")
-					run(t, tab, chromedp.Focus("#password-confirmation"), chromedp.KeyEvent("\r"))
+					must(t, tab.Locator("#password-confirmation").Focus())
+					must(t, tab.Keyboard().Press("Enter"))
 					eventually(t, tab, `!document.querySelector('#workspace-name').closest('fieldset').hidden && document.activeElement.tagName === 'LEGEND'`, "Enter did not advance and focus workspace")
 					click(t, tab, `//button[@type="button" and normalize-space()="Back"]`)
 					eventually(t, tab, `!document.querySelector('#email').closest('fieldset').hidden && document.querySelector('#email').value === 'owner@example.com'`, "Back lost account values")

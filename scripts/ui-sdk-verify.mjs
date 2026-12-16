@@ -1,8 +1,8 @@
 // SDK wrapper browser verification (SDK-035): keyboard, focus, dismissal,
 // disabled, RTL, and 390px + desktop screenshots for @ui-sdk/react wrappers.
 //
-// Thin layer over scripts/cdp-browser.mjs (same zero-dependency CDP harness
-// as a11y-audit.mjs and visual-regression.mjs). Complements, not replaces:
+// Uses Playwright, as do a11y-audit.mjs and visual-regression.mjs.
+// Complements, not replaces:
 //   scripts/accessibility-smoke.sh  self-contained Go+frontend stack +
 //                                   cmd/browsersmoke -mode accessibility
 //                                   (axe, AX tree, keyboard, 320px, en/es)
@@ -42,7 +42,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { CdpBrowser, assertServerUp, signIn, sleep } from "./cdp-browser.mjs";
+import { launchBrowser, assertServerUp, signIn, sleep, settle } from "./browser-utils.mjs";
 
 export const VIEWPORTS = [
   { name: "desktop", width: 1280, height: 900 },
@@ -303,8 +303,7 @@ const PROBE_EXPR = `(() => {
   };
 })()`;
 
-// Page-side functions run via Runtime.callFunctionOn (see evaluateWithArg):
-// args travel as CDP values, never interpolated into evaluated source.
+// Pass arguments separately from page-side functions.
 function pageIsVisible(selector) {
   const el = document.querySelector(selector);
   if (!el) return false;
@@ -336,26 +335,8 @@ function pageSetDir(dir) {
   document.documentElement.setAttribute("dir", dir);
 }
 
-async function evaluateWithArg(browser, pageFn, arg) {
-  const fail = (r) => {
-    throw new Error(`page evaluation failed: ${r.exceptionDetails?.exception?.description || r.exceptionDetails?.text || "unknown evaluation error"}`);
-  };
-  const win = await browser.client.send("Runtime.evaluate", { expression: "window", returnByValue: false });
-  if (win.exceptionDetails) fail(win);
-  const objectId = win.result?.objectId;
-  if (!objectId) throw new Error("page evaluation failed: window handle unavailable");
-  try {
-    const result = await browser.client.send("Runtime.callFunctionOn", {
-      objectId,
-      functionDeclaration: pageFn.toString(),
-      arguments: [{ value: arg }],
-      returnByValue: true,
-    });
-    if (result.exceptionDetails) fail(result);
-    return result.result?.value;
-  } finally {
-    await browser.client.send("Runtime.releaseObject", { objectId }).catch(() => {});
-  }
+async function evaluateWithArg(page, pageFn, arg) {
+  return page.evaluate(pageFn, arg);
 }
 
 export function summarizeProbe(probe, where) {
@@ -378,31 +359,23 @@ export function tabSequenceFailures(sequence, where) {
 async function pressKey(browser, key) {
   const entry = KEY_CODES[key];
   if (!entry) throw new Error(`unsupported key ${JSON.stringify(key)} (supported: ${Object.keys(KEY_CODES).join(", ")})`);
-  const [windowsVirtualKeyCode, code] = entry;
-  for (const type of ["keyDown", "keyUp"]) {
-    await browser.client.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode });
-  }
+  await browser.keyboard.press(key === " " ? "Space" : key);
   await sleep(120);
-}
-
-async function setViewport(browser, { width, height }) {
-  await browser.client.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 500 });
 }
 
 async function realClick(browser, x, y) {
   // Move first, then dwell: pointer-enter based widgets (steppers) ignore
   // press-only or immediate-press clicks.
-  await browser.client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await browser.mouse.move(x, y);
   await sleep(300);
-  for (const type of ["mousePressed", "mouseReleased"]) {
-    await browser.client.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-  }
+  await browser.mouse.down();
+  await browser.mouse.up();
   await sleep(150);
 }
 
 async function shot(browser, outDir, name) {
   const file = path.join(outDir, `${name.replace(/[^a-z0-9-_]+/gi, "-")}.png`);
-  writeFileSync(file, await browser.screenshotPng());
+  writeFileSync(file, await browser.screenshot());
   return file;
 }
 
@@ -440,12 +413,12 @@ async function runSteps(browser, steps, outDir, report, scenarioName = null) {
         await realClick(browser, rect.x, rect.y);
       } else if (step.action === "hover") {
         const rect = await centerOf(browser, step.selector);
-        await browser.client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: rect.x, y: rect.y });
+        await browser.mouse.move(rect.x, rect.y);
         await sleep(1500);
       } else if (step.action === "wait") {
         await sleep(Math.min(step.ms ?? 400, 5000));
       } else if (step.action === "type") {
-        await browser.client.send("Input.insertText", { text: step.text ?? "" });
+        await browser.keyboard.insertText(step.text ?? "");
         await sleep(120);
       } else if (step.action === "outsideClick") {
         await realClick(browser, step.x ?? 4, step.y ?? 4);
@@ -526,20 +499,29 @@ async function main(argv) {
   const email = process.env.A11Y_EMAIL || "", password = process.env.A11Y_PASSWORD || "";
   const report = { baseUrl, url, viewports: [], steps: [], screenshots: [], failures: [], warnings: [], scenarios: [] };
 
-  let browser;
+  let chromium;
   try {
-    browser = await CdpBrowser.launch({ width: VIEWPORTS[0].width, height: VIEWPORTS[0].height });
+    chromium = await launchBrowser();
   } catch (error) {
     console.error(`ui-sdk-verify: ${error.message}`);
     return 2;
   }
   try {
+    let context = await chromium.newContext({ viewport: { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height } });
+    let browser = await context.newPage();
     if (email && password) await signIn(browser, baseUrl, email, password);
 
+    async function setViewport({ width, height }) {
+      const storageState = await context.storageState();
+      await context.close();
+      context = await chromium.newContext({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: width < 500, storageState });
+      browser = await context.newPage();
+    }
+
     for (const viewport of VIEWPORTS) {
-      await setViewport(browser, viewport);
-      await browser.navigate(url);
-      await browser.settle();
+      await setViewport(viewport);
+      await browser.goto(url);
+      await settle(browser);
       const initial = await probe(browser);
       report.failures.push(...summarizeProbe(initial, viewport.name));
       const sweep = await tabSweep(browser, tabCount, viewport.name);
@@ -552,9 +534,9 @@ async function main(argv) {
 
     // RTL at the narrow width: catches clipped/mirrored layout overflow.
     const mobile = VIEWPORTS[1];
-    await setViewport(browser, mobile);
-    await browser.navigate(url);
-    await browser.settle();
+    await setViewport(mobile);
+    await browser.goto(url);
+    await settle(browser);
     const originalDir = await browser.evaluate("document.documentElement.getAttribute('dir')");
     await browser.evaluate("document.documentElement.setAttribute('dir', 'rtl')");
     await sleep(200);
@@ -571,19 +553,19 @@ async function main(argv) {
       if (!entry.steps?.length) continue;
       const scenarioUrl = entry.route && entry.route.startsWith("/") && !routeIndex ? `${baseUrl}${entry.route}` : url;
       const failuresBefore = report.failures.length;
-      await setViewport(browser, VIEWPORTS[0]);
-      await browser.navigate(entry.name && !routeIndex ? scenarioUrl : url);
-      await browser.settle();
+      await setViewport(VIEWPORTS[0]);
+      await browser.goto(entry.name && !routeIndex ? scenarioUrl : url);
+      await settle(browser);
       await sleep(2000); // hydration: first-interaction clicks before it are lost
       await runSteps(browser, entry.steps, outDir, report, entry.name);
       report.scenarios.push({ name: entry.name ?? "file", route: entry.route ?? null, steps: entry.steps.length, failures: report.failures.length - failuresBefore });
     }
   } catch (error) {
     console.error(`ui-sdk-verify: ${error.message}`);
-    browser.close();
+    await chromium.close();
     return 2;
   }
-  browser.close();
+  await chromium.close();
 
   for (const failure of report.failures) console.log(`  FAIL ${failure}`);
   for (const warning of report.warnings) console.log(`  WARN ${warning}`);
