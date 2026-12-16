@@ -194,7 +194,7 @@ func (s *Service) insertApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID 
 		return approvalRow{}, err
 	}
 	classification := tool.Classify()
-	if mode != ModeRequireApproval && mode != ModeAuto {
+	if mode != ModeRequireApproval && mode != ModeAuto && mode != ModeUnrestricted {
 		mode = ModeRequireApproval
 	}
 	status := ApprovalStatusPending
@@ -419,8 +419,8 @@ func (s *Service) cancelPendingForWorkspaceTx(ctx context.Context, tx *sql.Tx, w
 func (s *Service) cancelPendingForUserTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, now time.Time) error {
 	if _, err := s.exec(ctx, tx, `
 		UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ?
-		WHERE workspace_id = ? AND author_user_id = ? AND mode = ?
-	`, ModeRequireApproval, PolicyReasonAccessRevoked, stamp(now), workspaceID, userID, ModeAuto); err != nil {
+		WHERE workspace_id = ? AND author_user_id = ? AND mode IN (?, ?)
+	`, ModeRequireApproval, PolicyReasonAccessRevoked, stamp(now), workspaceID, userID, ModeAuto, ModeUnrestricted); err != nil {
 		return err
 	}
 	rows, err := tx.QueryContext(ctx, s.bind(`
@@ -496,12 +496,15 @@ func (s *Service) cancelInaccessiblePending(ctx context.Context, workspaceID ide
 	var roleText, conversationMode string
 	_ = s.queryRow(ctx, s.db, `SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&roleText)
 	_ = s.queryRow(ctx, s.db, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, conversationID, workspaceID).Scan(&conversationMode)
-	autoAllowed := true
-	if conversationMode == ModeAuto {
-		autoAllowed = false
-		if roleText != "" {
-			if auto, err := s.settings.AutoFor(ctx, workspaceID, userID, identity.Role(roleText)); err == nil && auto.Allowed {
-				autoAllowed = true
+	modeReason := ""
+	if conversationMode == ModeAuto || conversationMode == ModeUnrestricted {
+		if roleText == "" {
+			modeReason = PolicyReasonAccessRevoked
+		} else {
+			auto, autoErr := s.settings.AutoFor(ctx, workspaceID, userID, identity.Role(roleText))
+			unrestricted, restrictedErr := s.settings.UnrestrictedFor(ctx, workspaceID, userID, identity.Role(roleText))
+			if autoErr == nil && restrictedErr == nil {
+				modeReason = modeFallbackReason(conversationMode, auto, unrestricted)
 			}
 		}
 	}
@@ -509,8 +512,8 @@ func (s *Service) cancelInaccessiblePending(ctx context.Context, workspaceID ide
 		reason := ""
 		if !aiAvailable {
 			reason = "ai_disabled"
-		} else if !autoAllowed {
-			reason = PolicyReasonAutoRevoked
+		} else if modeReason != "" {
+			reason = modeReason
 		} else {
 			tool, found := s.registeredTool(ref.toolName)
 			if !found || !tool.Writable() {
@@ -532,9 +535,9 @@ func (s *Service) cancelInaccessiblePending(ctx context.Context, workspaceID ide
 			tx.Rollback()
 			continue
 		}
-		if reason == PolicyReasonAutoRevoked {
+		if modeReason != "" {
 			if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND mode = ?`,
-				ModeRequireApproval, reason, stamp(now), conversationID, workspaceID, ModeAuto); err != nil {
+				ModeRequireApproval, modeReason, stamp(now), conversationID, workspaceID, conversationMode); err != nil {
 				tx.Rollback()
 				continue
 			}
@@ -620,7 +623,7 @@ func (s *Service) verifyApprovalAuthorityTx(ctx context.Context, tx *sql.Tx, row
 	if err != nil {
 		return identity.Principal{}, err
 	}
-	if mode != ModeRequireApproval && mode != ModeAuto {
+	if mode != ModeRequireApproval && mode != ModeAuto && mode != ModeUnrestricted {
 		return identity.Principal{}, ErrModeNotGranted
 	}
 	run, err := s.loadRunTx(ctx, tx, row.WorkspaceID, row.ConversationID, row.RunID)
@@ -630,7 +633,7 @@ func (s *Service) verifyApprovalAuthorityTx(ctx context.Context, tx *sql.Tx, row
 	if run.AuthorUserID != row.AuthorUserID || run.Status != RunStatusAwaitingApproval {
 		return identity.Principal{}, ErrRunNotActive
 	}
-	if mode == ModeAuto && run.Mode != ModeAuto {
+	if mode != ModeRequireApproval && run.Mode != mode {
 		return identity.Principal{}, ErrModeNotGranted
 	}
 	if workspacetools.ValidateArguments(tool, json.RawMessage(row.Arguments)) != nil {
@@ -641,13 +644,22 @@ func (s *Service) verifyApprovalAuthorityTx(ctx context.Context, tx *sql.Tx, row
 	if err != nil {
 		return identity.Principal{}, err
 	}
-	if mode == ModeAuto {
+	if mode == ModeAuto || mode == ModeUnrestricted {
 		auto, err := s.settings.AutoForTx(ctx, tx, row.WorkspaceID, row.AuthorUserID, principal.Role)
 		if err != nil {
 			return identity.Principal{}, err
 		}
-		if !auto.Allowed {
+		if mode == ModeAuto && !auto.Allowed {
 			return identity.Principal{}, ErrModeNotGranted
+		}
+		if mode == ModeUnrestricted {
+			unrestricted, err := s.settings.UnrestrictedForTx(ctx, tx, row.WorkspaceID, row.AuthorUserID, principal.Role)
+			if err != nil {
+				return identity.Principal{}, err
+			}
+			if !unrestricted.Allowed {
+				return identity.Principal{}, ErrModeNotGranted
+			}
 		}
 	}
 	return principal, nil
@@ -788,7 +800,7 @@ func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, 
 	if err := s.queryRow(ctx, tx, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, conversationKey, workspaceID).Scan(&mode); err != nil {
 		return ConversationView{}, err
 	}
-	if mode != ModeRequireApproval && mode != ModeAuto {
+	if mode != ModeRequireApproval && mode != ModeAuto && mode != ModeUnrestricted {
 		if err := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationKey, 0, "mode_changed", actor.UserID, actor.AuthMethod, now); err != nil {
 			return ConversationView{}, err
 		}
@@ -797,17 +809,21 @@ func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, 
 		}
 		return ConversationView{}, ErrModeNotGranted
 	}
-	if mode == ModeAuto {
+	if mode == ModeAuto || mode == ModeUnrestricted {
 		auto, err := s.settings.AutoForTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
 		if err != nil {
 			return ConversationView{}, err
 		}
-		if !auto.Allowed {
+		unrestricted, err := s.settings.UnrestrictedForTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
+		if err != nil {
+			return ConversationView{}, err
+		}
+		if reason := modeFallbackReason(mode, auto, unrestricted); reason != "" {
 			if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND mode = ?`,
-				ModeRequireApproval, PolicyReasonAutoRevoked, stamp(now), conversationKey, workspaceID, ModeAuto); err != nil {
+				ModeRequireApproval, reason, stamp(now), conversationKey, workspaceID, mode); err != nil {
 				return ConversationView{}, err
 			}
-			if err := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationKey, 0, PolicyReasonAutoRevoked, actor.UserID, actor.AuthMethod, now); err != nil {
+			if err := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationKey, 0, reason, actor.UserID, actor.AuthMethod, now); err != nil {
 				return ConversationView{}, err
 			}
 			if err := tx.Commit(); err != nil {
@@ -1434,11 +1450,15 @@ func (s *Service) cancelAutomaticBeforeExecution(ctx context.Context, req Delega
 	}
 	// Authority loss blocks further work and returns the conversation to the
 	// safe Require approval mode; restored access never revives this action.
-	if reason == PolicyReasonAutoRevoked || reason == PolicyReasonAccessRevoked || reason == PolicyReasonAIDisabled || reason == "permission_revoked" || reason == "authority_revoked" {
+	if reason == PolicyReasonAutoRevoked || reason == PolicyReasonUnrestrictedRevoked || reason == PolicyReasonUnrestrictedSwitched || reason == PolicyReasonAccessRevoked || reason == PolicyReasonAIDisabled || reason == "permission_revoked" || reason == "authority_revoked" {
+		mode := row.Mode
+		if mode != ModeAuto && mode != ModeUnrestricted {
+			mode = ModeAuto
+		}
 		if _, err := s.exec(ctx, tx, `
 			UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ?
 			WHERE id = ? AND workspace_id = ? AND mode = ?
-		`, ModeRequireApproval, reason, stamp(now), req.ConversationID, req.WorkspaceID, ModeAuto); err != nil {
+		`, ModeRequireApproval, reason, stamp(now), req.ConversationID, req.WorkspaceID, mode); err != nil {
 			return ToolCallResult{}, err
 		}
 		var runStatus string
@@ -1498,6 +1518,10 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	if err != nil {
 		return ToolCallResult{}, err
 	}
+	unrestricted, err := s.settings.UnrestrictedFor(ctx, req.WorkspaceID, row.AuthorUserID, fresh.Role)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
 	var runMode, conversationMode string
 	if err := s.queryRow(ctx, s.db, `SELECT mode FROM ai_runs WHERE id = ? AND workspace_id = ?`, req.RunID, req.WorkspaceID).Scan(&runMode); err != nil {
 		return ToolCallResult{}, err
@@ -1505,8 +1529,8 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	if err := s.queryRow(ctx, s.db, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, req.ConversationID, req.WorkspaceID).Scan(&conversationMode); err != nil {
 		return ToolCallResult{}, err
 	}
-	if !auto.Allowed || runMode != ModeAuto || conversationMode != ModeAuto {
-		return s.cancelAutomaticBeforeExecution(ctx, req, row, PolicyReasonAutoRevoked, "Auto mode is no longer available. The action was canceled before execution.", authMethod, audit)
+	if reason := automaticModeStopReason(row.Mode, runMode, conversationMode, auto, unrestricted); reason != "" {
+		return s.cancelAutomaticBeforeExecution(ctx, req, row, reason, "The selected action mode is no longer available. The action was canceled before execution.", authMethod, audit)
 	}
 	proposeCtx, proposeCancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	proposal, proposeErr := tool.Propose(proposeCtx, fresh, req.WorkspaceID, json.RawMessage(row.Arguments))
@@ -1531,9 +1555,13 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 		tx.Rollback()
 		return s.cancelAutomaticBeforeExecution(ctx, req, row, autoAuthorityReason(err), "The action was canceled before execution.", authMethod, audit)
 	}
-	if run.Mode != ModeAuto {
+	if run.Mode != row.Mode || (run.Mode != ModeAuto && run.Mode != ModeUnrestricted) {
 		tx.Rollback()
-		return s.cancelAutomaticBeforeExecution(ctx, req, row, PolicyReasonAutoRevoked, "Auto mode is no longer available. The action was canceled before execution.", authMethod, audit)
+		return s.cancelAutomaticBeforeExecution(ctx, req, row, PolicyReasonAutoRevoked, "The selected action mode is no longer available. The action was canceled before execution.", authMethod, audit)
+	}
+	var conversationModeTx string
+	if err := s.queryRow(ctx, tx, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, req.ConversationID, req.WorkspaceID).Scan(&conversationModeTx); err != nil {
+		return ToolCallResult{}, err
 	}
 	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, identity.Principal{
 		UserID: row.AuthorUserID, WorkspaceID: row.WorkspaceID, AuthMethod: authMethod,
@@ -1546,9 +1574,13 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	if err != nil {
 		return ToolCallResult{}, err
 	}
-	if !auto.Allowed {
+	unrestricted, err = s.settings.UnrestrictedForTx(ctx, tx, req.WorkspaceID, row.AuthorUserID, principal.Role)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	if reason := automaticModeStopReason(row.Mode, run.Mode, conversationModeTx, auto, unrestricted); reason != "" {
 		tx.Rollback()
-		return s.cancelAutomaticBeforeExecution(ctx, req, row, PolicyReasonAutoRevoked, "Auto mode is no longer available. The action was canceled before execution.", authMethod, audit)
+		return s.cancelAutomaticBeforeExecution(ctx, req, row, reason, "The selected action mode is no longer available. The action was canceled before execution.", authMethod, audit)
 	}
 	if workspacetools.ValidateArguments(tool, json.RawMessage(row.Arguments)) != nil {
 		tx.Rollback()

@@ -127,6 +127,7 @@ func (s *Service) Context(ctx context.Context, actor identity.Principal, session
 	}
 	if !access.Allowed {
 		result.Reason = "access_denied"
+		result.UnrestrictedReason = "access_denied"
 		return result, nil
 	}
 	auto, err := s.settings.AutoFor(ctx, workspaceID, actor.UserID, principal.Role)
@@ -136,6 +137,18 @@ func (s *Service) Context(ctx context.Context, actor identity.Principal, session
 	result.AutoAllowed = auto.Allowed
 	if !auto.Allowed {
 		result.AutoReason = "auto_not_granted"
+	}
+	unrestricted, err := s.settings.UnrestrictedFor(ctx, workspaceID, actor.UserID, principal.Role)
+	if err != nil {
+		return Context{}, err
+	}
+	result.UnrestrictedAllowed = unrestricted.Allowed
+	if !unrestricted.Allowed {
+		if !auto.Allowed {
+			result.UnrestrictedReason = "auto_not_granted"
+		} else {
+			result.UnrestrictedReason = "unrestricted_not_granted"
+		}
 	}
 	if policy.Configured {
 		result.Provider = policy.Provider
@@ -197,6 +210,10 @@ func (s *Service) ListConversations(ctx context.Context, actor identity.Principa
 	if err != nil {
 		return ConversationList{}, err
 	}
+	unrestricted, err := s.settings.UnrestrictedFor(ctx, workspaceID, actor.UserID, principal.Role)
+	if err != nil {
+		return ConversationList{}, err
+	}
 	where := `workspace_id = ? AND author_user_id = ? AND deletion_state <> ?`
 	args := []any{workspaceID, actor.UserID, DeletionStateDeleted}
 	if search != "" {
@@ -235,7 +252,7 @@ func (s *Service) ListConversations(ctx context.Context, actor identity.Principa
 			CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
 		}
 		sanitizeConversationSelection(&summary, access, policy)
-		sanitizeConversationMode(&summary, auto)
+		sanitizeConversationMode(&summary, auto, unrestricted)
 		listed = append(listed, listedRow{key: key, summary: summary})
 	}
 	if err := rows.Err(); err != nil {
@@ -348,6 +365,7 @@ func (s *Service) conversationSummary(ctx context.Context, queryer interface {
 	_ = s.queryRowQ(ctx, queryer, `SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&roleText)
 	access := workspaceai.AccessDecision{Allowed: false, Source: workspaceai.AccessSourceNone}
 	auto := workspaceai.AutoDecision{Allowed: false, Source: workspaceai.AccessSourceNone}
+	unrestricted := workspaceai.UnrestrictedDecision{Allowed: false, Source: workspaceai.AccessSourceNone}
 	if roleText != "" {
 		access, err = s.settings.AccessFor(ctx, workspaceID, userID, identity.Role(roleText))
 		if err != nil {
@@ -357,9 +375,13 @@ func (s *Service) conversationSummary(ctx context.Context, queryer interface {
 		if err != nil {
 			return ConversationSummary{}, err
 		}
+		unrestricted, err = s.settings.UnrestrictedFor(ctx, workspaceID, userID, identity.Role(roleText))
+		if err != nil {
+			return ConversationSummary{}, err
+		}
 	}
 	sanitizeConversationSelection(&summary, access, policy)
-	sanitizeConversationMode(&summary, auto)
+	sanitizeConversationMode(&summary, auto, unrestricted)
 	runID, status, found, err := s.latestRunQuery(ctx, queryer, workspaceID, conversationKey, userID)
 	if err != nil {
 		return ConversationSummary{}, err
@@ -666,6 +688,9 @@ func (s *Service) CreateConversation(ctx context.Context, actor identity.Princip
 	if err != nil {
 		return ConversationSummary{}, err
 	}
+	if mode == ModeUnrestricted {
+		return ConversationSummary{}, ErrModeNotGranted
+	}
 	now := s.now().UTC()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
@@ -690,6 +715,9 @@ func (s *Service) CreateConversation(ctx context.Context, actor identity.Princip
 		if !auto.Allowed {
 			return ConversationSummary{}, ErrModeNotGranted
 		}
+	}
+	if err := s.resetOtherUnrestrictedConversationsTx(ctx, tx, workspaceID, actor.UserID, 0, actor.UserID, actor.AuthMethod, now); err != nil {
+		return ConversationSummary{}, err
 	}
 	policy, err := s.settings.PolicyForTx(ctx, tx, workspaceID)
 	if err != nil {
@@ -720,7 +748,23 @@ func (s *Service) CreateConversation(ctx context.Context, actor identity.Princip
 }
 
 func (s *Service) GetConversation(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, conversationKey int64) (ConversationView, error) {
-	if _, err := s.auth.Authorize(ctx, actor.UserID, workspaceID, identity.WorkspaceRead); err != nil {
+	principal, err := s.auth.Authorize(ctx, actor.UserID, workspaceID, identity.WorkspaceRead)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return ConversationView{}, err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, principal, workspaceID, identity.WorkspaceRead); err != nil {
+		return ConversationView{}, err
+	}
+	now := s.now().UTC()
+	if err := s.resetOtherUnrestrictedConversationsTx(ctx, tx, workspaceID, actor.UserID, conversationKey, actor.UserID, actor.AuthMethod, now); err != nil {
+		return ConversationView{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return ConversationView{}, err
 	}
 	s.cancelInaccessiblePending(ctx, workspaceID, conversationKey, actor.UserID)
@@ -813,6 +857,9 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 		if err != nil {
 			return ConversationView{}, err
 		}
+		if mode == ModeUnrestricted {
+			return ConversationView{}, ErrModeNotGranted
+		}
 		model, reasoning, err = s.resolveRunSelectionTx(ctx, tx, workspaceID, actor.UserID, policy, input.Model, input.ReasoningLevel)
 		if err != nil {
 			return ConversationView{}, err
@@ -829,7 +876,7 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 		if err != nil {
 			return ConversationView{}, err
 		}
-		if mode != ModeRequireApproval && mode != ModeAuto {
+		if mode != ModeRequireApproval && mode != ModeAuto && mode != ModeUnrestricted {
 			mode = ModeRequireApproval
 		}
 		conversationID = conversationKey
@@ -847,10 +894,17 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 	if err != nil {
 		return ConversationView{}, err
 	}
+	unrestricted, err := s.settings.UnrestrictedForTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
+	if err != nil {
+		return ConversationView{}, err
+	}
 	if conversationKey != 0 {
-		if mode == ModeAuto && !auto.Allowed {
-			mode = ModeRequireApproval
-			modeReason = PolicyReasonAutoRevoked
+		originalMode := mode
+		if mode == ModeAuto || mode == ModeUnrestricted {
+			if reason := modeFallbackReason(mode, auto, unrestricted); reason != "" {
+				mode = ModeRequireApproval
+				modeReason = reason
+			}
 		}
 		if strings.TrimSpace(input.Mode) != "" {
 			requested, err := normalizeMode(input.Mode, false)
@@ -858,6 +912,9 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 				return ConversationView{}, err
 			}
 			if requested != mode {
+				if requested == ModeUnrestricted {
+					return ConversationView{}, ErrModeNotGranted
+				}
 				if requested == ModeAuto && !auto.Allowed {
 					return ConversationView{}, ErrModeNotGranted
 				}
@@ -865,8 +922,27 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 				modeReason = ""
 			}
 		}
+		if mode != originalMode && (originalMode == ModeAuto || originalMode == ModeUnrestricted) {
+			reason := modeReason
+			if reason == "" {
+				reason = "mode_changed"
+			}
+			if err := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationID, 0, reason, actor.UserID, principal.AuthMethod, now); err != nil {
+				return ConversationView{}, err
+			}
+		}
+		if err := s.resetOtherUnrestrictedConversationsTx(ctx, tx, workspaceID, actor.UserID, conversationID, actor.UserID, principal.AuthMethod, now); err != nil {
+			return ConversationView{}, err
+		}
+	} else {
+		if err := s.resetOtherUnrestrictedConversationsTx(ctx, tx, workspaceID, actor.UserID, 0, actor.UserID, principal.AuthMethod, now); err != nil {
+			return ConversationView{}, err
+		}
 	}
 	if mode == ModeAuto && !auto.Allowed {
+		return ConversationView{}, ErrModeNotGranted
+	}
+	if mode == ModeUnrestricted && !unrestricted.Allowed {
 		return ConversationView{}, ErrModeNotGranted
 	}
 	// One active run per conversation prevents interleaved replies. Reconnect and
@@ -1063,19 +1139,28 @@ func (s *Service) ResumeRun(ctx context.Context, actor identity.Principal, sessi
 	if err := s.queryRow(ctx, tx, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, conversationKey, workspaceID).Scan(&conversationMode); err != nil {
 		return ConversationView{}, err
 	}
-	if run.Mode != "" && run.Mode != ModeRequireApproval && run.Mode != ModeAuto {
+	if run.Mode != "" && run.Mode != ModeRequireApproval && run.Mode != ModeAuto && run.Mode != ModeUnrestricted {
 		return ConversationView{}, ErrRunNotResumable
 	}
 	if run.Mode != "" && conversationMode != run.Mode {
 		return ConversationView{}, ErrRunNotResumable
 	}
-	if run.Mode == ModeAuto {
+	if run.Mode == ModeAuto || run.Mode == ModeUnrestricted {
 		auto, err := s.settings.AutoForTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
 		if err != nil {
 			return ConversationView{}, err
 		}
-		if !auto.Allowed {
+		if run.Mode == ModeAuto && !auto.Allowed {
 			return ConversationView{}, ErrModeNotGranted
+		}
+		if run.Mode == ModeUnrestricted {
+			unrestricted, err := s.settings.UnrestrictedForTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
+			if err != nil {
+				return ConversationView{}, err
+			}
+			if !unrestricted.Allowed {
+				return ConversationView{}, ErrModeNotGranted
+			}
 		}
 	}
 	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, dispatch_state = ?, error_code = '', finished_at = NULL, session_id = ?, updated_at = ? WHERE id = ?`,
@@ -1259,6 +1344,7 @@ func (s *Service) view(ctx context.Context, queryer interface {
 	role = identity.Role(roleText)
 	access := workspaceai.AccessDecision{Allowed: false, Source: workspaceai.AccessSourceNone}
 	auto := workspaceai.AutoDecision{Allowed: false, Source: workspaceai.AccessSourceNone}
+	unrestricted := workspaceai.UnrestrictedDecision{Allowed: false, Source: workspaceai.AccessSourceNone}
 	if role != "" {
 		access, err = s.settings.AccessFor(ctx, workspaceID, userID, role)
 		if err != nil {
@@ -1268,13 +1354,17 @@ func (s *Service) view(ctx context.Context, queryer interface {
 		if err != nil {
 			return ConversationView{}, err
 		}
+		unrestricted, err = s.settings.UnrestrictedFor(ctx, workspaceID, userID, role)
+		if err != nil {
+			return ConversationView{}, err
+		}
 	}
 	summary := ConversationSummary{
 		ID: ConversationIDString(conversationKey), Title: title, Mode: mode, ModeReason: modeReason, Model: model,
 		ReasoningLevel: reasoning, DeletionState: deletionState, CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
 	}
 	sanitizeConversationSelection(&summary, access, policy)
-	sanitizeConversationMode(&summary, auto)
+	sanitizeConversationMode(&summary, auto, unrestricted)
 	view := ConversationView{Conversation: summary, Messages: make([]Message, 0), StopDoesNotUndo: true}
 	messageRows, err := queryer.QueryContext(ctx, s.bind(`
 		SELECT id, role, content, status, created_at, references_json FROM ai_messages

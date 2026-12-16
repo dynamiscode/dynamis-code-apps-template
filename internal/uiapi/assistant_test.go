@@ -558,6 +558,15 @@ func TestAssistantConversationModeAndAutoContextEndpoints(t *testing.T) {
 	if resp := f.request(http.MethodPost, modePath, "service-secret", f.secret, f.csrf, "", modeBody); resp.Code != http.StatusOK || !f.fake.modeCalled || f.fake.modeInput.Mode != assistant.ModeAuto {
 		t.Fatalf("mode change = %d input=%+v: %s", resp.Code, f.fake.modeInput, resp.Body.String())
 	}
+	unrestrictedBody := `{"mode":"unrestricted","confirmed":true}`
+	if resp := f.request(http.MethodPost, modePath, "service-secret", f.secret, f.csrf, "", unrestrictedBody); resp.Code != http.StatusOK || f.fake.modeInput.Mode != assistant.ModeUnrestricted || !f.fake.modeInput.Confirmed {
+		t.Fatalf("Unrestricted mode change = %d input=%+v: %s", resp.Code, f.fake.modeInput, resp.Body.String())
+	}
+	f.fake.err = assistant.ErrModeConfirmationRequired
+	if resp := f.request(http.MethodPost, modePath, "service-secret", f.secret, f.csrf, "", `{"mode":"unrestricted","confirmed":false}`); resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "assistant-mode-confirmation-required") {
+		t.Fatalf("unconfirmed Unrestricted mode error = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.err = nil
 	if !strings.Contains(respBody(f, http.MethodGet, base+"/conversations/"+f.convID, f.secret), `"mode":"auto"`) {
 		t.Fatal("conversation read did not return Auto mode")
 	}

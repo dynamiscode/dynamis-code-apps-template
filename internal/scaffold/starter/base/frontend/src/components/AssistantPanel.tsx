@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { Button, buttonVariants } from './ui/button'
 import { Alert } from './ui/alert'
+import { Dialog } from './ui/dialog'
 import { createLabels, useLabels } from '../lib/locale'
 import { cn } from '../lib/utils'
 import { focusRingClass } from './ui/class-names'
@@ -35,15 +36,27 @@ import {
 const LABELS = createLabels({
   toggle: 'Ask AI', title: 'Ask AI', close: 'Close', closeAssistant: 'Close assistant',
   newConversation: 'New conversation', conversations: 'Conversations',
-  mode: 'Mode', model: 'Model', reasoning: 'Reasoning', modeRequireApproval: 'Require approval', modeAuto: 'Auto',
+  mode: 'Mode', model: 'Model', reasoning: 'Reasoning', modeRequireApproval: 'Require approval', modeAuto: 'Auto', modeUnrestricted: 'Unrestricted',
   modeHelp: 'Require approval asks before every change. Auto runs server-classified ordinary allowed changes without confirmation; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.',
   modeHelpAuto: 'Auto mode: ordinary allowed changes may run automatically. High-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.',
+  modeHelpUnrestricted: 'Unrestricted mode is active for this conversation: ordinary allowed changes may run automatically without confirmation. High-risk, unclassified and mandatory approvals still require your approval. Your permissions, grants and workspace policy always apply.',
   modeUnavailable: 'Auto mode is not granted for your account. Require approval stays active.',
+  modeUnavailableUnrestricted: 'Unrestricted mode requires both Auto and Unrestricted grants. Require approval stays active.',
   modeReasonAutoRevoked: 'Auto mode was revoked for this conversation. It returned to Require approval.',
+  modeReasonUnrestrictedRevoked: 'Unrestricted mode was revoked for this conversation. It returned to Require approval.',
+  modeReasonUnrestrictedSwitched: 'You switched conversations. This conversation returned to Require approval.',
   modeReasonAccessRevoked: 'AI access changed. This conversation returned to Require approval.',
   modeReasonAIDisabled: 'AI was disabled. This conversation returned to Require approval.',
   modeLocked: 'The mode cannot change while a response is in progress.',
   modeUpdateFailed: 'Unable to change the action mode. Your previous mode was kept.',
+  modeConfirmationRequired: 'Confirm the warning before activating Unrestricted mode.',
+  modeActivationTitle: 'Activate Unrestricted mode?',
+  modeActivationBody: 'Activate Unrestricted mode for this conversation? Ordinary permitted changes can run automatically without per-action confirmation. High-risk, unclassified and mandatory approvals — including destructive actions — still require your explicit approval. Your current permissions, owner policy and provider limits always apply. Switching conversations returns to Require approval.',
+  modeActivationNamed: 'Conversation: {title}',
+  modeActivationConfirm: 'Activate Unrestricted mode',
+  modeActivationCancel: 'Cancel',
+  closeDialog: 'Close',
+  untitledConversation: 'Untitled conversation',
   selectModel: 'Select an approved model', selectReasoning: 'Select a reasoning level',
   reasoningLow: 'Low', reasoningMedium: 'Medium', reasoningHigh: 'High', standardReasoning: 'Standard (no separate reasoning level)',
   modelUnavailable: 'The conversation model is no longer available. Select an approved model to continue.',
@@ -95,7 +108,9 @@ const LABELS = createLabels({
   approvalAutoCompleted: 'Ran automatically — completed', approvalAutoFailed: 'Ran automatically — failed',
   approvalAutoUnknown: 'Ran automatically — outcome unknown', approvalAutoCanceled: 'Canceled before execution',
   approvalAutoNote: 'Ran automatically in Auto mode by server classification; your permissions and workspace policy were rechecked.',
+  approvalAutoNoteUnrestricted: 'Ran automatically in Unrestricted mode by server classification; your permissions, grants and workspace policy were rechecked. Mandatory approvals still applied.',
   approvalNeedsEvenInAuto: 'approval required even in Auto mode',
+  approvalNeedsEvenInUnrestricted: 'approval required even in Unrestricted mode',
   approvalRequireNote: 'Require approval: this change waits for your explicit approval.',
   riskOrdinary: 'Ordinary action', riskHigh: 'High-risk action', riskUnclassified: 'Unclassified action',
   riskCategoryDestructive: 'destructive', riskCategoryIrreversible: 'irreversible', riskCategoryFinancial: 'financial',
@@ -105,15 +120,27 @@ const LABELS = createLabels({
 }, {
   toggle: 'Preguntar a IA', title: 'Preguntar a IA', close: 'Cerrar', closeAssistant: 'Cerrar asistente',
   newConversation: 'Nueva conversación', conversations: 'Conversaciones',
-  mode: 'Modo', model: 'Modelo', reasoning: 'Razonamiento', modeRequireApproval: 'Requiere aprobación', modeAuto: 'Automático',
+  mode: 'Modo', model: 'Modelo', reasoning: 'Razonamiento', modeRequireApproval: 'Requiere aprobación', modeAuto: 'Automático', modeUnrestricted: 'Sin restricciones',
   modeHelp: 'Requiere aprobación pregunta antes de cada cambio. El modo automático ejecuta cambios ordinarios permitidos clasificados por el servidor sin confirmación; los cambios de alto riesgo y no clasificados siguen necesitando tu aprobación. Tus permisos y la política del espacio siempre se aplican.',
   modeHelpAuto: 'Modo automático: los cambios ordinarios permitidos pueden ejecutarse automáticamente. Los cambios de alto riesgo y no clasificados siguen necesitando tu aprobación. Tus permisos y la política del espacio siempre se aplican.',
+  modeHelpUnrestricted: 'El modo sin restricciones está activo para esta conversación: los cambios ordinarios permitidos pueden ejecutarse automáticamente sin confirmación. Las aprobaciones de alto riesgo, no clasificadas y obligatorias siguen necesitando tu aprobación. Tus permisos, concesiones y la política del espacio siempre se aplican.',
   modeUnavailable: 'El modo automático no está concedido para tu cuenta. Requiere aprobación sigue activo.',
+  modeUnavailableUnrestricted: 'El modo sin restricciones requiere las concesiones de Automático y Sin restricciones. Requiere aprobación sigue activo.',
   modeReasonAutoRevoked: 'El modo automático fue revocado para esta conversación. Volvió a Requiere aprobación.',
+  modeReasonUnrestrictedRevoked: 'El modo sin restricciones fue revocado para esta conversación. Volvió a Requiere aprobación.',
+  modeReasonUnrestrictedSwitched: 'Cambiaste de conversación. Esta conversación volvió a Requiere aprobación.',
   modeReasonAccessRevoked: 'El acceso a IA cambió. Esta conversación volvió a Requiere aprobación.',
   modeReasonAIDisabled: 'La IA fue desactivada. Esta conversación volvió a Requiere aprobación.',
   modeLocked: 'El modo no puede cambiar mientras hay una respuesta en curso.',
   modeUpdateFailed: 'No se pudo cambiar el modo de acción. Se conservó el modo anterior.',
+  modeConfirmationRequired: 'Confirma la advertencia antes de activar el modo sin restricciones.',
+  modeActivationTitle: '¿Activar el modo sin restricciones?',
+  modeActivationBody: '¿Activar el modo sin restricciones para esta conversación? Los cambios ordinarios permitidos pueden ejecutarse automáticamente sin confirmación por acción. Las aprobaciones de alto riesgo, no clasificadas y obligatorias — incluidas las acciones destructivas — siguen necesitando tu aprobación explícita. Tus permisos actuales, la política del propietario y los límites del proveedor siempre se aplican. Cambiar de conversación vuelve a Requiere aprobación.',
+  modeActivationNamed: 'Conversación: {title}',
+  modeActivationConfirm: 'Activar modo sin restricciones',
+  modeActivationCancel: 'Cancelar',
+  closeDialog: 'Cerrar',
+  untitledConversation: 'Conversación sin título',
   selectModel: 'Selecciona un modelo aprobado', selectReasoning: 'Selecciona un nivel de razonamiento',
   reasoningLow: 'Bajo', reasoningMedium: 'Medio', reasoningHigh: 'Alto', standardReasoning: 'Estándar (sin nivel de razonamiento separado)',
   modelUnavailable: 'El modelo de la conversación ya no está disponible. Selecciona un modelo aprobado para continuar.',
@@ -165,7 +192,9 @@ const LABELS = createLabels({
   approvalAutoCompleted: 'Ejecutado automáticamente — completado', approvalAutoFailed: 'Ejecutado automáticamente — fallido',
   approvalAutoUnknown: 'Ejecutado automáticamente — resultado desconocido', approvalAutoCanceled: 'Cancelado antes de ejecutar',
   approvalAutoNote: 'Se ejecutó automáticamente en modo automático por clasificación del servidor; se volvieron a comprobar tus permisos y la política del espacio.',
+  approvalAutoNoteUnrestricted: 'Se ejecutó automáticamente en modo sin restricciones por clasificación del servidor; se volvieron a comprobar tus permisos, concesiones y la política del espacio. Las aprobaciones obligatorias siguieron aplicándose.',
   approvalNeedsEvenInAuto: 'requiere aprobación incluso en modo automático',
+  approvalNeedsEvenInUnrestricted: 'requiere aprobación incluso en modo sin restricciones',
   approvalRequireNote: 'Requiere aprobación: este cambio espera tu aprobación explícita.',
   riskOrdinary: 'Acción ordinaria', riskHigh: 'Acción de alto riesgo', riskUnclassified: 'Acción no clasificada',
   riskCategoryDestructive: 'destructiva', riskCategoryIrreversible: 'irreversible', riskCategoryFinancial: 'financiera',
@@ -219,6 +248,7 @@ export function AssistantPanel({
   const [selectionBusy, setSelectionBusy] = useState(false)
   const [newMode, setNewMode] = useState<'require_approval' | 'auto'>('require_approval')
   const [modeBusy, setModeBusy] = useState(false)
+  const [confirmUnrestrictedOpen, setConfirmUnrestrictedOpen] = useState(false)
   const [streamReconnecting, setStreamReconnecting] = useState(false)
   const [openToolDetail, setOpenToolDetail] = useState<string | null>(null)
   const [toolDetails, setToolDetails] = useState<Record<string, AssistantToolDetail>>({})
@@ -332,21 +362,25 @@ export function AssistantPanel({
       }
     })()
     return () => { cancelled = true }
-  }, [open, workspaceId, loadContext, labels.denied, labels.unableLoad])
+  }, [open, workspaceId, conversationId, loadContext, labels.denied, labels.unableLoad])
 
   const refreshConversation = useCallback(async () => {
     if (!conversationId) return
     try {
-      const result = await loadConversation({ data: { workspaceId, conversationId } })
+      const [result, contextResult] = await Promise.all([
+        loadConversation({ data: { workspaceId, conversationId } }),
+        loadContext({ data: { workspaceId } }),
+      ])
       if (result.status === 'signed-out') {
         window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
         return
       }
       if (result.status === 'ok') setView(result.view)
+      if (contextResult.status === 'ok') setContext(contextResult.context)
     } catch {
       // Preserve the last persisted view on transient refresh failure.
     }
-  }, [conversationId, workspaceId, loadConversation])
+  }, [conversationId, workspaceId, loadConversation, loadContext])
 
   refreshRef.current = refreshConversation
 
@@ -494,8 +528,10 @@ export function AssistantPanel({
     : run ? labels[`status_${run.status}` as keyof typeof labels] ?? labels.idle : labels.idle
 
   const autoAllowed = context?.autoAllowed === true
-  const effectiveMode = view
-    ? (view.conversation.mode === 'auto' && autoAllowed ? 'auto' : 'require_approval')
+  const unrestrictedAllowed = context?.unrestrictedAllowed === true
+  const effectiveMode: 'require_approval' | 'auto' | 'unrestricted' = view
+    ? (view.conversation.mode === 'unrestricted' && unrestrictedAllowed ? 'unrestricted'
+      : view.conversation.mode === 'auto' && autoAllowed ? 'auto' : 'require_approval')
     : (newMode === 'auto' && autoAllowed ? 'auto' : 'require_approval')
 
   useEffect(() => {
@@ -510,6 +546,7 @@ export function AssistantPanel({
       case 'assistant-unavailable': return labels.unavailable
       case 'assistant-model-changed': return labels.modelChanged
       case 'assistant-mode-not-granted': return labels.modeNotGranted
+      case 'assistant-mode-confirmation-required': return labels.modeConfirmationRequired
       case 'assistant-access-denied': return labels.accessDenied
       case 'assistant-model-selection-required': return labels.selectionRequired
       case 'assistant-model-unavailable': return labels.modelUnavailable
@@ -693,6 +730,10 @@ export function AssistantPanel({
     return labels.riskUnclassified
   }
   const approvalModeNote = (approval: AssistantApproval) => {
+    if (approval.mode === 'unrestricted') {
+      if (approval.decision === 'auto') return labels.approvalAutoNoteUnrestricted
+      return `${approvalRiskLabel(approval)} — ${labels.approvalNeedsEvenInUnrestricted}`
+    }
     if (approval.mode !== 'auto') return labels.approvalRequireNote
     if (approval.decision === 'auto') return labels.approvalAutoNote
     return `${approvalRiskLabel(approval)} — ${labels.approvalNeedsEvenInAuto}`
@@ -745,6 +786,7 @@ export function AssistantPanel({
   const onNewConversation = useCallback(() => {
     setView(null)
     setNewMode('require_approval')
+    setConfirmUnrestrictedOpen(false)
     setError(null)
     setStreamReconnecting(false)
     setOpenToolDetail(null)
@@ -758,8 +800,25 @@ export function AssistantPanel({
     panelRef.current?.focus()
   }, [onConversationChange])
 
-  const onModeSelect = useCallback(async (nextMode: 'require_approval' | 'auto') => {
+  useEffect(() => {
+    setConfirmUnrestrictedOpen(false)
+  }, [conversationId])
+
+  const onModeSelect = useCallback(async (nextMode: 'require_approval' | 'auto' | 'unrestricted') => {
     if (modeBusy) return
+    if (nextMode === 'unrestricted') {
+      if (!unrestrictedAllowed) {
+        setError(labels.modeUnavailableUnrestricted)
+        return
+      }
+      if (!view || !conversationId) {
+        setError(labels.modeUnavailableUnrestricted)
+        return
+      }
+      setError(null)
+      setConfirmUnrestrictedOpen(true)
+      return
+    }
     if (nextMode === 'auto' && !autoAllowed) {
       setError(labels.modeNotGranted)
       return
@@ -790,7 +849,32 @@ export function AssistantPanel({
     } finally {
       setModeBusy(false)
     }
-  }, [modeBusy, autoAllowed, view, conversationId, csrf, setConversationMode, workspaceId, problemText, labels.modeNotGranted, labels.modeUpdateFailed])
+  }, [modeBusy, autoAllowed, unrestrictedAllowed, view, conversationId, csrf, setConversationMode, workspaceId, problemText, labels.modeNotGranted, labels.modeUpdateFailed, labels.modeUnavailableUnrestricted])
+
+  const onConfirmUnrestricted = useCallback(async () => {
+    if (modeBusy || !unrestrictedAllowed || !view || !conversationId || !csrf) return
+    setConfirmUnrestrictedOpen(false)
+    setModeBusy(true)
+    setError(null)
+    try {
+      const outcome = await setConversationMode({ data: { workspaceId, conversationId, csrf, mode: 'unrestricted', confirmed: true } })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+        return
+      }
+      if (!outcome.view) {
+        setError(problemText(outcome.problem?.code))
+        await refreshRef.current()
+        return
+      }
+      setView(outcome.view)
+    } catch {
+      setError(labels.modeUpdateFailed)
+      await refreshRef.current()
+    } finally {
+      setModeBusy(false)
+    }
+  }, [modeBusy, unrestrictedAllowed, view, conversationId, csrf, setConversationMode, workspaceId, problemText, labels.modeUpdateFailed, refreshRef])
 
   const onRemoveReference = useCallback((reference: AssistantReferenceDraft) => {
     if (!reference) return
@@ -919,16 +1003,24 @@ export function AssistantPanel({
       ? labels.modeReasonAIDisabled
       : view?.conversation.modeReason === 'auto_revoked'
         ? labels.modeReasonAutoRevoked
-        : ''
+        : view?.conversation.modeReason === 'unrestricted_revoked'
+          ? labels.modeReasonUnrestrictedRevoked
+          : view?.conversation.modeReason === 'unrestricted_switched'
+            ? labels.modeReasonUnrestrictedSwitched
+            : ''
   const modeExplanation = !context?.canUse
     ? ''
     : modeReasonText
-      ? `${modeReasonText}${!autoAllowed ? ` ${labels.modeUnavailable}` : ''}`
-      : effectiveMode === 'auto'
-        ? labels.modeHelpAuto
-        : !autoAllowed
-          ? labels.modeUnavailable
-          : labels.modeHelp
+      ? `${modeReasonText}${!autoAllowed ? ` ${labels.modeUnavailable}` : ''}${!unrestrictedAllowed ? ` ${labels.modeUnavailableUnrestricted}` : ''}`
+      : effectiveMode === 'unrestricted'
+        ? labels.modeHelpUnrestricted
+        : effectiveMode === 'auto'
+          ? labels.modeHelpAuto
+          : !autoAllowed
+            ? labels.modeUnavailable
+            : !unrestrictedAllowed
+              ? `${labels.modeHelp} ${labels.modeUnavailableUnrestricted}`
+              : labels.modeHelp
 
   return (
     <aside
@@ -957,11 +1049,12 @@ export function AssistantPanel({
             value={effectiveMode}
             disabled={!context?.canUse || modeBusy || busy !== null || active}
             aria-describedby="assistant-mode-help"
-            onChange={(event) => void onModeSelect(event.target.value as 'require_approval' | 'auto')}
+            onChange={(event) => void onModeSelect(event.target.value as 'require_approval' | 'auto' | 'unrestricted')}
             className={cn('min-h-11 min-w-0 max-w-56 rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none', focusRingClass)}
           >
             <option value="require_approval">{labels.modeRequireApproval}</option>
             <option value="auto" disabled={!autoAllowed}>{labels.modeAuto}</option>
+            <option value="unrestricted" disabled={!unrestrictedAllowed || !view || !conversationId}>{labels.modeUnrestricted}</option>
           </select>
         </div>
         <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={onClose} aria-label={labels.closeAssistant}>
@@ -1319,6 +1412,26 @@ export function AssistantPanel({
         </div>
         <p id="assistant-stop-note" className="text-xs text-muted-foreground">{labels.stopNote}</p>
       </form>
+      <Dialog
+        open={confirmUnrestrictedOpen}
+        onClose={() => setConfirmUnrestrictedOpen(false)}
+        title={labels.modeActivationTitle}
+        closeLabel={labels.closeDialog}
+        size="md"
+      >
+        <p className="break-words text-sm">{labels.modeActivationBody}</p>
+        <p className="break-words text-sm font-medium">
+          {labels.modeActivationNamed.replace('{title}', view?.conversation.title || labels.untitledConversation)}
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmUnrestrictedOpen(false)}>
+            {labels.modeActivationCancel}
+          </Button>
+          <Button type="button" className="min-h-11" disabled={modeBusy || !unrestrictedAllowed} onClick={() => void onConfirmUnrestricted()}>
+            {labels.modeActivationConfirm}
+          </Button>
+        </div>
+      </Dialog>
     </aside>
   )
 }

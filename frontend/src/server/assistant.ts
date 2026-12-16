@@ -194,10 +194,10 @@ export const setAssistantConversationModel = createServerFn({ method: 'POST' }).
 export const setAssistantConversationMode = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: AssistantConversationModeRequest & { workspaceId: number; conversationId: string; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<AssistantMutationResult> => {
-    const { workspaceId, conversationId, csrf, mode } = data
+    const { workspaceId, conversationId, csrf, mode, confirmed } = data
     const outcome = await mutateAuthed<AssistantConversationView>(
       context,
-      { path: `${conversationPath(workspaceId, conversationId)}/mode`, method: 'POST', csrf, body: { mode } },
+      { path: `${conversationPath(workspaceId, conversationId)}/mode`, method: 'POST', csrf, body: { mode, confirmed: confirmed === true } },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }

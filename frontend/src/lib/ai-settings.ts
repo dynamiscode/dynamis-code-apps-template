@@ -22,6 +22,9 @@ export interface AIMemberAccess {
   explicitAutoGrant?: boolean
   autoEffective?: boolean
   autoSource?: string
+  explicitUnrestrictedGrant?: boolean
+  unrestrictedEffective?: boolean
+  unrestrictedSource?: string
 }
 
 export interface AISettingsSnapshot {
@@ -36,6 +39,7 @@ export interface AISettingsSnapshot {
   models?: AIModelChoice[]
   roleGrants?: AIRoleGrant[]
   autoRoleGrants?: AIRoleGrant[]
+  unrestrictedRoleGrants?: AIRoleGrant[]
   members?: AIMemberAccess[]
 }
 
@@ -50,6 +54,8 @@ export interface AISaveDraft {
   memberGrants?: number[]
   autoRoleGrants?: AIRoleGrant[]
   autoMemberGrants?: number[]
+  unrestrictedRoleGrants?: AIRoleGrant[]
+  unrestrictedMemberGrants?: number[]
 }
 
 export type AIReconcileResult = 'saved' | 'not_saved' | 'changed_elsewhere'
@@ -76,13 +82,21 @@ export function reconcileAISave(draft: AISaveDraft, before: AISettingsSnapshot, 
     ? true
     : JSON.stringify([...draft.autoMemberGrants].sort((a, b) => a - b)) ===
       JSON.stringify(after.members.filter((member) => member.explicitAutoGrant).map((member) => member.userId).sort((a, b) => a - b))
+  const unrestrictedRoleGrantsMatch = draft.unrestrictedRoleGrants === undefined || after.unrestrictedRoleGrants === undefined
+    ? true
+    : JSON.stringify(draft.unrestrictedRoleGrants) === JSON.stringify(after.unrestrictedRoleGrants)
+  const unrestrictedMemberGrantsMatch = draft.unrestrictedMemberGrants === undefined || after.members === undefined
+    ? true
+    : JSON.stringify([...draft.unrestrictedMemberGrants].sort((a, b) => a - b)) ===
+      JSON.stringify(after.members.filter((member) => member.explicitUnrestrictedGrant).map((member) => member.userId).sort((a, b) => a - b))
   const matches =
     after.provider === draft.provider &&
     after.model === draft.model.trim() &&
     after.workspaceMonthlyBudgetCents === draft.workspaceMonthlyBudgetCents &&
     after.userMonthlyBudgetCents === draft.userMonthlyBudgetCents &&
     keyMatches && modelsMatch && roleGrantsMatch && memberGrantsMatch &&
-    autoRoleGrantsMatch && autoMemberGrantsMatch
+    autoRoleGrantsMatch && autoMemberGrantsMatch &&
+    unrestrictedRoleGrantsMatch && unrestrictedMemberGrantsMatch
   return matches ? 'saved' : 'changed_elsewhere'
 }
 
@@ -132,6 +146,25 @@ export function effectiveMemberAutoAccess(
   return { effective: true, source: 'member' }
 }
 
+export function effectiveMemberUnrestrictedAccess(
+  member: { role: string; userId?: number },
+  roleGrants: ReadonlyArray<AIRoleGrant>,
+  memberGrants: ReadonlySet<number>,
+  autoRoleGrants: ReadonlyArray<AIRoleGrant>,
+  autoMemberGrants: ReadonlySet<number>,
+  unrestrictedRoleGrants: ReadonlyArray<AIRoleGrant>,
+  unrestrictedMemberGrants: ReadonlySet<number>,
+): { effective: boolean; source: AutoSource } {
+  const auto = effectiveMemberAutoAccess(member, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants)
+  if (!auto.effective) return { effective: false, source: 'none' }
+  const roleGranted = Boolean(unrestrictedRoleGrants.find((grant) => grant.role === member.role)?.granted)
+  const memberGranted = member.userId !== undefined && unrestrictedMemberGrants.has(member.userId)
+  if (roleGranted && memberGranted) return { effective: true, source: 'role_and_member' }
+  if (roleGranted) return { effective: true, source: 'role' }
+  if (memberGranted) return { effective: true, source: 'member' }
+  return { effective: false, source: 'none' }
+}
+
 export interface AIMemberAutoChange {
   member: AIMemberAccess
   direction: 'granted' | 'revoked'
@@ -150,6 +183,59 @@ export function autoAccessChanges(
   for (const member of members) {
     const previous = effectiveMemberAutoAccess(member, before.roleGrants, before.memberGrants, before.autoRoleGrants, before.autoMemberGrants)
     const next = effectiveMemberAutoAccess(member, after.roleGrants, after.memberGrants, after.autoRoleGrants, after.autoMemberGrants)
+    if (previous.effective === next.effective) continue
+    changes.push({
+      member,
+      direction: next.effective ? 'granted' : 'revoked',
+      before: previous.effective,
+      after: next.effective,
+      beforeSource: previous.source,
+      afterSource: next.source,
+    })
+  }
+  return changes
+}
+
+export interface AIMemberUnrestrictedChange {
+  member: AIMemberAccess
+  direction: 'granted' | 'revoked'
+  before: boolean
+  after: boolean
+  beforeSource: AutoSource
+  afterSource: AutoSource
+}
+
+export function unrestrictedAccessChanges(
+  members: ReadonlyArray<AIMemberAccess>,
+  before: {
+    roleGrants: ReadonlyArray<AIRoleGrant>
+    memberGrants: ReadonlySet<number>
+    autoRoleGrants: ReadonlyArray<AIRoleGrant>
+    autoMemberGrants: ReadonlySet<number>
+    unrestrictedRoleGrants: ReadonlyArray<AIRoleGrant>
+    unrestrictedMemberGrants: ReadonlySet<number>
+  },
+  after: {
+    roleGrants: ReadonlyArray<AIRoleGrant>
+    memberGrants: ReadonlySet<number>
+    autoRoleGrants: ReadonlyArray<AIRoleGrant>
+    autoMemberGrants: ReadonlySet<number>
+    unrestrictedRoleGrants: ReadonlyArray<AIRoleGrant>
+    unrestrictedMemberGrants: ReadonlySet<number>
+  },
+): AIMemberUnrestrictedChange[] {
+  const changes: AIMemberUnrestrictedChange[] = []
+  for (const member of members) {
+    const previous = effectiveMemberUnrestrictedAccess(
+      member,
+      before.roleGrants, before.memberGrants, before.autoRoleGrants, before.autoMemberGrants,
+      before.unrestrictedRoleGrants, before.unrestrictedMemberGrants,
+    )
+    const next = effectiveMemberUnrestrictedAccess(
+      member,
+      after.roleGrants, after.memberGrants, after.autoRoleGrants, after.autoMemberGrants,
+      after.unrestrictedRoleGrants, after.unrestrictedMemberGrants,
+    )
     if (previous.effective === next.effective) continue
     changes.push({
       member,
