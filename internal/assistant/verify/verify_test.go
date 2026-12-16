@@ -119,7 +119,7 @@ func TestDefaultReportIsNonSecretChecklistWithClosedActivationGate(t *testing.T)
 	markdown := RenderMarkdown(report)
 	for _, secret := range []string{
 		"supersecretpassword", "worker-service-secret-value", "0123456789abcdef0123456789abcdef",
-		"restore-replay-secret-value", "sk-testkey1234567890", "appuser", "db.internal",
+		"restore-replay-secret-value", "fixture-provider-credential", "appuser", "db.internal",
 	} {
 		if strings.Contains(string(jsonReport), secret) || strings.Contains(string(markdown), secret) {
 			t.Errorf("rendered report leaked %q", secret)
@@ -274,7 +274,7 @@ func TestHealthyAIDisabledDeploymentPassesHealthCheck(t *testing.T) {
 }
 
 func TestLiveProbeFailuresAreReportedAndRedacted(t *testing.T) {
-	secret := "sk-livefailure123456"
+	secret := "fixture-live-provider-credential"
 	env := envLookup{
 		"DATABASE_DRIVER":            "postgres",
 		"DATABASE_URL":               "postgres://user:dbpassword123@db.internal:5432/appdb",
@@ -424,13 +424,13 @@ func TestProviderSmokeRequiresExplicitOptInAndDisposableProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(jsonReport), "sk-provider-smoke-secret-123") {
+	if strings.Contains(string(jsonReport), "fixture-smoke-provider-credential") {
 		t.Fatal("report leaked provider key")
 	}
 }
 
 func TestProviderSmokeFailureRedactsKey(t *testing.T) {
-	secret := "sk-smokefailuresecret123"
+	secret := "fixture-smoke-provider-credential"
 	env := envLookup{
 		"AI_VERIFY_PROVIDER_API_KEY":            secret,
 		"AI_VERIFY_PROVIDER_MODEL":              "test-model",
