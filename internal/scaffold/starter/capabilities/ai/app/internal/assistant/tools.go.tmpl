@@ -225,15 +225,20 @@ func (s *Service) recordToolEventAuditTx(ctx context.Context, tx *sql.Tx, worksp
 	if err := s.insertEventTx(ctx, tx, workspaceID, conversationID, runID, "tool."+status, toolEventPayload(row, status, summary, errorCode), now); err != nil {
 		return err
 	}
+	outcome := toolAuditOutcome(status, errorCode)
+	metadata := map[string]any{
+		"conversationId": conversationID, "runId": runID, "callId": row.CallID,
+		"operation": row.ToolName, "toolName": row.ToolName, "status": status,
+		"outcome": outcome, "errorCode": errorCode,
+	}
+	var mode string
+	if err := s.queryRow(ctx, tx, `SELECT mode FROM ai_runs WHERE id = ? AND workspace_id = ?`, runID, workspaceID).Scan(&mode); err == nil && mode != "" {
+		metadata["mode"] = mode
+	}
 	return s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 		EventType: "assistant.tool.executed", ActorUserID: actorID, AuthMethod: authMethod,
 		WorkspaceID: workspaceID, TargetType: "ai_tool_call", TargetKey: row.ID,
-		Action: row.ToolName, Outcome: toolAuditOutcome(status, errorCode),
-		Metadata: auditMetadata(map[string]any{
-			"conversationId": conversationID, "runId": runID, "callId": row.CallID,
-			"toolName": row.ToolName, "status": status, "errorCode": errorCode,
-		}),
-		CreatedAt: now,
+		Action: row.ToolName, Outcome: outcome, Metadata: auditMetadata(metadata), CreatedAt: now,
 	})
 }
 
