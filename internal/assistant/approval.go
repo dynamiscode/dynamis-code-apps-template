@@ -37,6 +37,9 @@ type approvalRow struct {
 	PreconditionSummary string
 	Status              string
 	Decision            string
+	Mode                string
+	RiskClass           string
+	RiskCategory        string
 	OperationID         string
 	DecisionSessionID   string
 	DecidedByUserID     sql.NullInt64
@@ -59,14 +62,14 @@ func loadApprovalRow(ctx context.Context, q interface {
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
-			error_code, created_at, updated_at, finished_at
+			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category
 		FROM ai_approvals WHERE id = ? AND workspace_id = ? AND conversation_id = ?
 	`), approvalKey, workspaceID, conversationID).Scan(
 		&row.ID, &row.WorkspaceID, &row.ConversationID, &row.RunID, &row.AuthorUserID, &row.ToolCallID, &row.CallID,
 		&row.Operation, &row.ToolName, &row.Title, &row.Arguments, &row.ArgsHash, &row.TargetType, &row.TargetKey, &row.TargetSummary,
 		&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
 		&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
-		&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt,
+		&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt, &row.Mode, &row.RiskClass, &row.RiskCategory,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return approvalRow{}, ErrApprovalNotFound
@@ -89,11 +92,18 @@ func approvalFromRow(row approvalRow) Approval {
 	}
 	view := Approval{
 		ID: ApprovalIDString(row.ID), Operation: row.Operation, ToolName: row.ToolName,
-		Title: row.Title, Arguments: arguments, TargetType: row.TargetType, TargetKey: row.TargetKey,
+		Title: row.Title, Mode: row.Mode, RiskClass: row.RiskClass, RiskCategory: row.RiskCategory,
+		Arguments: arguments, TargetType: row.TargetType, TargetKey: row.TargetKey,
 		TargetSummary: row.TargetSummary, Consequences: row.Consequences,
 		PreconditionSummary: row.PreconditionSummary, Status: row.Status, Decision: row.Decision,
 		Outcome: row.Outcome, OutcomeState: row.OutcomeState, ErrorCode: row.ErrorCode,
 		OperationID: row.OperationID, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+	}
+	if view.Mode == "" {
+		view.Mode = ModeRequireApproval
+	}
+	if view.RiskClass == "" {
+		view.RiskClass = workspacetools.ActionClassUnclassified
 	}
 	if view.Title == "" {
 		view.Title = row.ToolName
@@ -128,7 +138,7 @@ func (s *Service) loadApprovals(ctx context.Context, queryer approvalRowsQueryer
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
-			error_code, created_at, updated_at, finished_at
+			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category
 		FROM ai_approvals WHERE workspace_id = ? AND conversation_id = ? ORDER BY id
 	`), workspaceID, conversationID)
 	if err != nil {
@@ -143,7 +153,7 @@ func (s *Service) loadApprovals(ctx context.Context, queryer approvalRowsQueryer
 			&row.Operation, &row.ToolName, &row.Title, &row.Arguments, &row.ArgsHash, &row.TargetType, &row.TargetKey, &row.TargetSummary,
 			&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
 			&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
-			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt,
+			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt, &row.Mode, &row.RiskClass, &row.RiskCategory,
 		); err != nil {
 			return nil, err
 		}
@@ -157,6 +167,7 @@ func approvalEventPayload(row approvalRow, status, reason string) map[string]any
 		"approvalId": ApprovalIDString(row.ID), "callId": row.CallID,
 		"operation": row.Operation, "toolName": row.ToolName,
 		"status": status, "targetSummary": row.TargetSummary,
+		"mode": row.Mode, "riskClass": row.RiskClass, "riskCategory": row.RiskCategory,
 	}
 	if reason != "" {
 		payload["errorCode"] = reason
@@ -169,6 +180,7 @@ func approvalAuditMetadata(row approvalRow, extra map[string]any) string {
 		"conversationId": row.ConversationID, "runId": row.RunID, "approvalId": row.ID,
 		"callId": row.CallID, "operation": row.Operation, "toolName": row.ToolName,
 		"targetType": row.TargetType, "targetKey": row.TargetKey, "operationId": row.OperationID,
+		"mode": row.Mode, "riskClass": row.RiskClass, "riskCategory": row.RiskCategory,
 	}
 	for key, value := range extra {
 		metadata[key] = value
@@ -176,10 +188,24 @@ func approvalAuditMetadata(row approvalRow, extra map[string]any) string {
 	return auditMetadata(metadata)
 }
 
-func (s *Service) insertApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationID, runID int64, authorUserID identity.UserID, toolCallID int64, callID string, tool workspacetools.Tool, arguments, argsHash string, proposal workspacetools.Proposal, now time.Time) (approvalRow, error) {
+func (s *Service) insertApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationID, runID int64, authorUserID identity.UserID, toolCallID int64, callID string, tool workspacetools.Tool, arguments, argsHash string, proposal workspacetools.Proposal, mode string, automatic bool, now time.Time) (approvalRow, error) {
 	operationID, err := id.New()
 	if err != nil {
 		return approvalRow{}, err
+	}
+	classification := tool.Classify()
+	if mode != ModeRequireApproval && mode != ModeAuto {
+		mode = ModeRequireApproval
+	}
+	status := ApprovalStatusPending
+	decision := ""
+	dispatchState := DispatchStateNone
+	var decidedAt any
+	if automatic {
+		status = ApprovalStatusApproved
+		decision = ApprovalDecisionAuto
+		dispatchState = DispatchStatePrepared
+		decidedAt = stamp(now)
 	}
 	var key int64
 	err = s.queryRow(ctx, tx, `
@@ -187,25 +213,46 @@ func (s *Service) insertApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID 
 			workspace_id, conversation_id, run_id, author_user_id, tool_call_id, call_id,
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
-			decision_session_id, dispatch_state, outcome, outcome_state, error_code,
-			created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+			decision_session_id, dispatch_state, outcome, outcome_state, error_code, mode, risk_class, risk_category,
+			created_at, updated_at, decided_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
 	`, workspaceID, conversationID, runID, authorUserID, toolCallID, callID,
 		tool.Name, tool.Name, tool.Title, arguments, argsHash, proposal.TargetType, proposal.TargetKey, proposal.TargetSummary,
-		proposal.Consequences, proposal.PreconditionHash, proposal.PreconditionSummary, ApprovalStatusPending, "", operationID,
-		"", DispatchStateNone, "", OutcomeKnown, "", stamp(now), stamp(now)).Scan(&key)
+		proposal.Consequences, proposal.PreconditionHash, proposal.PreconditionSummary, status, decision, operationID,
+		"", dispatchState, "", OutcomeKnown, "", mode, classification.Class, classification.Category,
+		stamp(now), stamp(now), decidedAt).Scan(&key)
 	if err != nil {
 		return approvalRow{}, err
 	}
-	return approvalRow{
+	row := approvalRow{
 		ID: key, WorkspaceID: workspaceID, ConversationID: conversationID, RunID: runID,
 		AuthorUserID: authorUserID, ToolCallID: toolCallID, CallID: callID, Operation: tool.Name,
 		ToolName: tool.Name, Title: tool.Title, Arguments: arguments, ArgsHash: argsHash, TargetType: proposal.TargetType,
 		TargetKey: proposal.TargetKey, TargetSummary: proposal.TargetSummary, Consequences: proposal.Consequences,
 		PreconditionHash: proposal.PreconditionHash, PreconditionSummary: proposal.PreconditionSummary,
-		Status: ApprovalStatusPending, OperationID: operationID, DispatchState: DispatchStateNone,
+		Status: status, Decision: decision, Mode: mode, RiskClass: classification.Class, RiskCategory: classification.Category,
+		OperationID: operationID, DispatchState: dispatchState,
 		OutcomeState: OutcomeKnown, CreatedAt: stamp(now), UpdatedAt: stamp(now),
-	}, nil
+	}
+	if automatic {
+		row.DecidedAt = sql.NullString{String: stamp(now), Valid: true}
+	}
+	return row, nil
+}
+
+func (s *Service) recordAutoApprovalTx(ctx context.Context, tx *sql.Tx, row approvalRow, actorID identity.UserID, authMethod string, now time.Time) error {
+	if err := s.insertEventTx(ctx, tx, row.WorkspaceID, row.ConversationID, row.RunID, "approval.auto", approvalEventPayload(row, ApprovalStatusApproved, ""), now); err != nil {
+		return err
+	}
+	return s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+		EventType: "assistant.approval.auto_approved", ActorUserID: actorID, AuthMethod: authMethod,
+		WorkspaceID: row.WorkspaceID, TargetType: "ai_approval", TargetKey: row.ID,
+		Action: row.ToolName, Outcome: "pending",
+		Metadata: approvalAuditMetadata(row, map[string]any{
+			"status": ApprovalStatusApproved, "decision": ApprovalDecisionAuto, "automatic": true,
+		}),
+		CreatedAt: now,
+	})
 }
 
 func (s *Service) recordApprovalProposedTx(ctx context.Context, tx *sql.Tx, row approvalRow, actorID identity.UserID, authMethod string, now time.Time) error {
@@ -321,7 +368,7 @@ func (s *Service) cancelPendingApprovalsTx(ctx context.Context, tx *sql.Tx, work
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
-			error_code, created_at, updated_at, finished_at
+			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category
 		FROM ai_approvals WHERE workspace_id = ? AND status = ?`
 	args := []any{workspaceID, ApprovalStatusPending}
 	if conversationID > 0 {
@@ -344,7 +391,7 @@ func (s *Service) cancelPendingApprovalsTx(ctx context.Context, tx *sql.Tx, work
 			&row.Operation, &row.ToolName, &row.Title, &row.Arguments, &row.ArgsHash, &row.TargetType, &row.TargetKey, &row.TargetSummary,
 			&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
 			&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
-			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt,
+			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt, &row.Mode, &row.RiskClass, &row.RiskCategory,
 		); err != nil {
 			rows.Close()
 			return err
@@ -370,12 +417,18 @@ func (s *Service) cancelPendingForWorkspaceTx(ctx context.Context, tx *sql.Tx, w
 }
 
 func (s *Service) cancelPendingForUserTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, now time.Time) error {
+	if _, err := s.exec(ctx, tx, `
+		UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ?
+		WHERE workspace_id = ? AND author_user_id = ? AND mode = ?
+	`, ModeRequireApproval, PolicyReasonAccessRevoked, stamp(now), workspaceID, userID, ModeAuto); err != nil {
+		return err
+	}
 	rows, err := tx.QueryContext(ctx, s.bind(`
 		SELECT id, workspace_id, conversation_id, run_id, author_user_id, tool_call_id, call_id,
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
-			error_code, created_at, updated_at, finished_at
+			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category
 		FROM ai_approvals WHERE workspace_id = ? AND author_user_id = ? AND status = ?
 	`), workspaceID, userID, ApprovalStatusPending)
 	if err != nil {
@@ -389,7 +442,7 @@ func (s *Service) cancelPendingForUserTx(ctx context.Context, tx *sql.Tx, worksp
 			&row.Operation, &row.ToolName, &row.Title, &row.Arguments, &row.ArgsHash, &row.TargetType, &row.TargetKey, &row.TargetSummary,
 			&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
 			&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
-			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt,
+			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt, &row.Mode, &row.RiskClass, &row.RiskCategory,
 		); err != nil {
 			rows.Close()
 			return err
@@ -440,10 +493,24 @@ func (s *Service) cancelInaccessiblePending(ctx context.Context, workspaceID ide
 		status, err := s.settings.RuntimeStatus(ctx, workspaceID)
 		aiAvailable = err == nil && status.Status == workspaceai.StatusEnabled && status.Enabled && status.ActivationGateOpen
 	}
+	var roleText, conversationMode string
+	_ = s.queryRow(ctx, s.db, `SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&roleText)
+	_ = s.queryRow(ctx, s.db, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, conversationID, workspaceID).Scan(&conversationMode)
+	autoAllowed := true
+	if conversationMode == ModeAuto {
+		autoAllowed = false
+		if roleText != "" {
+			if auto, err := s.settings.AutoFor(ctx, workspaceID, userID, identity.Role(roleText)); err == nil && auto.Allowed {
+				autoAllowed = true
+			}
+		}
+	}
 	for _, ref := range pending {
 		reason := ""
 		if !aiAvailable {
 			reason = "ai_disabled"
+		} else if !autoAllowed {
+			reason = PolicyReasonAutoRevoked
 		} else {
 			tool, found := s.registeredTool(ref.toolName)
 			if !found || !tool.Writable() {
@@ -464,6 +531,13 @@ func (s *Service) cancelInaccessiblePending(ctx context.Context, workspaceID ide
 		if err != nil || row.Status != ApprovalStatusPending {
 			tx.Rollback()
 			continue
+		}
+		if reason == PolicyReasonAutoRevoked {
+			if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND mode = ?`,
+				ModeRequireApproval, reason, stamp(now), conversationID, workspaceID, ModeAuto); err != nil {
+				tx.Rollback()
+				continue
+			}
 		}
 		if err := s.cancelApprovalRowTx(ctx, tx, row, ApprovalStatusPending, reason, 0, "system", now); err != nil {
 			tx.Rollback()
@@ -546,7 +620,7 @@ func (s *Service) verifyApprovalAuthorityTx(ctx context.Context, tx *sql.Tx, row
 	if err != nil {
 		return identity.Principal{}, err
 	}
-	if mode != ModeRequireApproval {
+	if mode != ModeRequireApproval && mode != ModeAuto {
 		return identity.Principal{}, ErrModeNotGranted
 	}
 	run, err := s.loadRunTx(ctx, tx, row.WorkspaceID, row.ConversationID, row.RunID)
@@ -556,6 +630,9 @@ func (s *Service) verifyApprovalAuthorityTx(ctx context.Context, tx *sql.Tx, row
 	if run.AuthorUserID != row.AuthorUserID || run.Status != RunStatusAwaitingApproval {
 		return identity.Principal{}, ErrRunNotActive
 	}
+	if mode == ModeAuto && run.Mode != ModeAuto {
+		return identity.Principal{}, ErrModeNotGranted
+	}
 	if workspacetools.ValidateArguments(tool, json.RawMessage(row.Arguments)) != nil {
 		return identity.Principal{}, &InvalidError{Fields: map[string]string{"arguments": "The proposed arguments are invalid."}}
 	}
@@ -563,6 +640,15 @@ func (s *Service) verifyApprovalAuthorityTx(ctx context.Context, tx *sql.Tx, row
 	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, probe, row.WorkspaceID, tool.Permission)
 	if err != nil {
 		return identity.Principal{}, err
+	}
+	if mode == ModeAuto {
+		auto, err := s.settings.AutoForTx(ctx, tx, row.WorkspaceID, row.AuthorUserID, principal.Role)
+		if err != nil {
+			return identity.Principal{}, err
+		}
+		if !auto.Allowed {
+			return identity.Principal{}, ErrModeNotGranted
+		}
 	}
 	return principal, nil
 }
@@ -702,7 +788,7 @@ func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, 
 	if err := s.queryRow(ctx, tx, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, conversationKey, workspaceID).Scan(&mode); err != nil {
 		return ConversationView{}, err
 	}
-	if mode != ModeRequireApproval {
+	if mode != ModeRequireApproval && mode != ModeAuto {
 		if err := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationKey, 0, "mode_changed", actor.UserID, actor.AuthMethod, now); err != nil {
 			return ConversationView{}, err
 		}
@@ -710,6 +796,25 @@ func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, 
 			return ConversationView{}, err
 		}
 		return ConversationView{}, ErrModeNotGranted
+	}
+	if mode == ModeAuto {
+		auto, err := s.settings.AutoForTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
+		if err != nil {
+			return ConversationView{}, err
+		}
+		if !auto.Allowed {
+			if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND mode = ?`,
+				ModeRequireApproval, PolicyReasonAutoRevoked, stamp(now), conversationKey, workspaceID, ModeAuto); err != nil {
+				return ConversationView{}, err
+			}
+			if err := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationKey, 0, PolicyReasonAutoRevoked, actor.UserID, actor.AuthMethod, now); err != nil {
+				return ConversationView{}, err
+			}
+			if err := tx.Commit(); err != nil {
+				return ConversationView{}, err
+			}
+			return ConversationView{}, ErrModeNotGranted
+		}
 	}
 	run, err := s.loadRunTx(ctx, tx, workspaceID, conversationKey, row.RunID)
 	if err != nil || run.AuthorUserID != actor.UserID || run.Status != RunStatusAwaitingApproval {
@@ -720,6 +825,15 @@ func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, 
 			return ConversationView{}, commitErr
 		}
 		return ConversationView{}, ErrRunNotActive
+	}
+	if run.Mode != mode {
+		if err := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationKey, 0, "mode_changed", actor.UserID, actor.AuthMethod, now); err != nil {
+			return ConversationView{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return ConversationView{}, err
+		}
+		return ConversationView{}, ErrModeNotGranted
 	}
 	assistantMessageID = run.AssistantMessageID
 	if decision == ApprovalDecisionReject {
@@ -893,13 +1007,13 @@ func (s *Service) replaceStaleApprovalTx(ctx context.Context, row approvalRow, f
 				workspace_id, conversation_id, run_id, author_user_id, tool_call_id, call_id,
 				operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 				consequences, precondition_hash, precondition_summary, status, decision, operation_id,
-				decision_session_id, dispatch_state, outcome, outcome_state, error_code,
+				decision_session_id, dispatch_state, outcome, outcome_state, error_code, mode, risk_class, risk_category,
 				created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
 		`, row.WorkspaceID, row.ConversationID, row.RunID, row.AuthorUserID, row.ToolCallID, row.CallID,
 			row.Operation, row.ToolName, row.Title, arguments, argsHash, proposal.TargetType, proposal.TargetKey, proposal.TargetSummary,
 			proposal.Consequences, proposal.PreconditionHash, proposal.PreconditionSummary, ApprovalStatusPending, "", operationID,
-			"", DispatchStateNone, "", OutcomeKnown, "", stamp(now), stamp(now)).Scan(&newKey); err != nil {
+			"", DispatchStateNone, "", OutcomeKnown, "", row.Mode, row.RiskClass, row.RiskCategory, stamp(now), stamp(now)).Scan(&newKey); err != nil {
 			return false, err
 		}
 		// Keep the shared tool call visibly waiting for the fresh approval.
@@ -1193,6 +1307,459 @@ func (s *Service) approvalAIEnabled(ctx context.Context, workspaceID identity.Wo
 		return false, err
 	}
 	return status.Status == workspaceai.StatusEnabled && status.Enabled && status.ActivationGateOpen, nil
+}
+
+func (s *Service) loadToolCallByCallID(ctx context.Context, workspaceID identity.WorkspaceID, runID int64, callID string) (toolCallRow, error) {
+	var row toolCallRow
+	err := s.queryRow(ctx, s.db, `
+		SELECT id, call_id, tool_name, title, arguments, status, summary, detail, error_code,
+			created_at, updated_at, finished_at
+		FROM ai_tool_calls WHERE workspace_id = ? AND run_id = ? AND call_id = ?
+	`, workspaceID, runID, callID).Scan(
+		&row.ID, &row.CallID, &row.ToolName, &row.Title, &row.Arguments, &row.Status, &row.Summary,
+		&row.Detail, &row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return toolCallRow{}, ErrToolCallNotFound
+	}
+	return row, err
+}
+
+func autoAuthorityReason(err error) string {
+	switch {
+	case errors.Is(err, ErrModeNotGranted):
+		return PolicyReasonAutoRevoked
+	case errors.Is(err, ErrAccessNotGranted):
+		return PolicyReasonAccessRevoked
+	case errors.Is(err, ErrAIUnavailable), errors.Is(err, ErrActivationBlocked):
+		return PolicyReasonAIDisabled
+	case errors.Is(err, identity.ErrForbidden):
+		return "permission_revoked"
+	case errors.Is(err, ErrRunNotActive):
+		return "run_not_active"
+	default:
+		return "authority_revoked"
+	}
+}
+
+func (s *Service) failAutomaticBeforeExecution(ctx context.Context, req DelegationRequest, row approvalRow, errorCode, summary, auditOutcome, authMethod string, audit identity.AuditContext) (ToolCallResult, error) {
+	now := s.now().UTC()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	defer tx.Rollback()
+	current, err := s.loadApprovalRowTx(ctx, tx, req.WorkspaceID, req.ConversationID, row.ID)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	if current.Status != ApprovalStatusApproved || current.Decision != ApprovalDecisionAuto {
+		tx.Rollback()
+		existing, loadErr := s.loadToolCallByCallID(ctx, req.WorkspaceID, req.RunID, row.CallID)
+		if loadErr != nil {
+			return ToolCallResult{}, loadErr
+		}
+		return toolResultFromRow(existing), nil
+	}
+	result, err := s.exec(ctx, tx, `
+		UPDATE ai_approvals SET status = ?, dispatch_state = ?, outcome = 'failed', outcome_state = ?,
+			error_code = ?, finished_at = ?, updated_at = ?
+		WHERE id = ? AND status = ? AND decision = ?
+	`, ApprovalStatusFailed, DispatchStateRecorded, OutcomeKnown, errorCode, stamp(now), stamp(now), row.ID, ApprovalStatusApproved, ApprovalDecisionAuto)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	if changed, _ := result.RowsAffected(); changed != 1 {
+		return ToolCallResult{}, nil
+	}
+	if _, err := s.updateToolCallStatusFromTx(ctx, tx, row.ToolCallID, ToolStatusPending, ToolStatusFailed, summary, "", errorCode, now); err != nil {
+		return ToolCallResult{}, err
+	}
+	if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, "approval.failed", approvalEventPayload(row, ApprovalStatusFailed, errorCode), now); err != nil {
+		return ToolCallResult{}, err
+	}
+	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+		EventType: "assistant.approval.executed", ActorUserID: row.AuthorUserID, AuthMethod: authMethod,
+		WorkspaceID: req.WorkspaceID, TargetType: "ai_approval", TargetKey: row.ID,
+		Action: row.ToolName, Outcome: auditOutcome, RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
+		Metadata: approvalAuditMetadata(row, map[string]any{
+			"status": ApprovalStatusFailed, "decision": ApprovalDecisionAuto, "automatic": true,
+			"outcome": "failed", "outcomeState": OutcomeKnown, "errorCode": errorCode,
+		}),
+		CreatedAt: now,
+	}); err != nil {
+		return ToolCallResult{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ToolCallResult{}, err
+	}
+	return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: ToolStatusFailed, Summary: summary, ErrorCode: errorCode}, nil
+}
+
+func (s *Service) cancelAutomaticBeforeExecution(ctx context.Context, req DelegationRequest, row approvalRow, reason, summary, authMethod string, audit identity.AuditContext) (ToolCallResult, error) {
+	now := s.now().UTC()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	defer tx.Rollback()
+	current, err := s.loadApprovalRowTx(ctx, tx, req.WorkspaceID, req.ConversationID, row.ID)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	if current.Status != ApprovalStatusApproved || current.Decision != ApprovalDecisionAuto {
+		tx.Rollback()
+		existing, loadErr := s.loadToolCallByCallID(ctx, req.WorkspaceID, req.RunID, row.CallID)
+		if loadErr != nil {
+			return ToolCallResult{}, loadErr
+		}
+		return toolResultFromRow(existing), nil
+	}
+	result, err := s.exec(ctx, tx, `
+		UPDATE ai_approvals SET status = ?, dispatch_state = ?, outcome = '', outcome_state = ?,
+			error_code = ?, finished_at = ?, updated_at = ?
+		WHERE id = ? AND status = ? AND decision = ?
+	`, ApprovalStatusCanceled, DispatchStateRecorded, OutcomeKnown, reason, stamp(now), stamp(now), row.ID, ApprovalStatusApproved, ApprovalDecisionAuto)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	if changed, _ := result.RowsAffected(); changed != 1 {
+		return ToolCallResult{}, nil
+	}
+	if _, err := s.updateToolCallStatusFromTx(ctx, tx, row.ToolCallID, ToolStatusPending, ToolStatusFailed, summary, "", reason, now); err != nil {
+		return ToolCallResult{}, err
+	}
+	if err := s.auditApprovalCanceledTx(ctx, tx, row, ApprovalStatusCanceled, reason, row.AuthorUserID, authMethod, now); err != nil {
+		return ToolCallResult{}, err
+	}
+	// Authority loss blocks further work and returns the conversation to the
+	// safe Require approval mode; restored access never revives this action.
+	if reason == PolicyReasonAutoRevoked || reason == PolicyReasonAccessRevoked || reason == PolicyReasonAIDisabled || reason == "permission_revoked" || reason == "authority_revoked" {
+		if _, err := s.exec(ctx, tx, `
+			UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ?
+			WHERE id = ? AND workspace_id = ? AND mode = ?
+		`, ModeRequireApproval, reason, stamp(now), req.ConversationID, req.WorkspaceID, ModeAuto); err != nil {
+			return ToolCallResult{}, err
+		}
+		var runStatus string
+		var assistantMessageID int64
+		err := s.queryRow(ctx, tx, `SELECT status, assistant_message_id FROM ai_runs WHERE id = ? AND workspace_id = ?`, req.RunID, req.WorkspaceID).Scan(&runStatus, &assistantMessageID)
+		if err == nil && activeRunStatuses[runStatus] {
+			if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ? WHERE id = ?`,
+				RunStatusStopped, reason, stamp(now), stamp(now), req.RunID); err != nil {
+				return ToolCallResult{}, err
+			}
+			if _, err := s.exec(ctx, tx, `UPDATE ai_messages SET status = ?, updated_at = ? WHERE id = ?`, "stopped", stamp(now), assistantMessageID); err != nil {
+				return ToolCallResult{}, err
+			}
+			if err := s.revokeDelegationsTx(ctx, tx, req.RunID, now); err != nil {
+				return ToolCallResult{}, err
+			}
+			if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, "run.status", map[string]any{
+				"status": RunStatusStopped, "reason": reason, "undo": false,
+			}, now); err != nil {
+				return ToolCallResult{}, err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return ToolCallResult{}, err
+	}
+	return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: ToolStatusFailed, Summary: summary, ErrorCode: reason}, nil
+}
+
+func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationRequest, approvalKey int64, initial verifiedContext, audit identity.AuditContext) (ToolCallResult, error) {
+	req.Operation = OperationRunTool
+	row, err := s.loadApprovalRow(ctx, req.WorkspaceID, req.ConversationID, approvalKey)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	if row.Decision != ApprovalDecisionAuto || row.Status != ApprovalStatusApproved {
+		if row.Status == ApprovalStatusDispatching {
+			return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: ToolStatusUnknown, Summary: "The action did not report a result; its outcome is unknown.", ErrorCode: "outcome_unknown"}, nil
+		}
+		existing, err := s.loadToolCallByCallID(ctx, req.WorkspaceID, req.RunID, row.CallID)
+		if err != nil {
+			return ToolCallResult{}, err
+		}
+		return toolResultFromRow(existing), nil
+	}
+	tool, found := s.registeredTool(row.ToolName)
+	if !found || !tool.Writable() {
+		return s.cancelAutomaticBeforeExecution(ctx, req, row, "tool_not_allowed", "The action was canceled before execution.", initial.principal.AuthMethod, audit)
+	}
+	authMethod := initial.principal.AuthMethod
+	probe := identity.Principal{UserID: row.AuthorUserID, WorkspaceID: row.WorkspaceID, AuthMethod: authMethod}
+	fresh, err := s.auth.AuthorizePrincipal(ctx, probe, req.WorkspaceID, tool.Permission)
+	if err != nil {
+		return s.cancelAutomaticBeforeExecution(ctx, req, row, autoAuthorityReason(err), "You no longer have authority to run this action.", authMethod, audit)
+	}
+	auto, err := s.settings.AutoFor(ctx, req.WorkspaceID, row.AuthorUserID, fresh.Role)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	var runMode, conversationMode string
+	if err := s.queryRow(ctx, s.db, `SELECT mode FROM ai_runs WHERE id = ? AND workspace_id = ?`, req.RunID, req.WorkspaceID).Scan(&runMode); err != nil {
+		return ToolCallResult{}, err
+	}
+	if err := s.queryRow(ctx, s.db, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, req.ConversationID, req.WorkspaceID).Scan(&conversationMode); err != nil {
+		return ToolCallResult{}, err
+	}
+	if !auto.Allowed || runMode != ModeAuto || conversationMode != ModeAuto {
+		return s.cancelAutomaticBeforeExecution(ctx, req, row, PolicyReasonAutoRevoked, "Auto mode is no longer available. The action was canceled before execution.", authMethod, audit)
+	}
+	proposeCtx, proposeCancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	proposal, proposeErr := tool.Propose(proposeCtx, fresh, req.WorkspaceID, json.RawMessage(row.Arguments))
+	proposeCancel()
+	if proposeErr != nil {
+		if errors.Is(proposeErr, identity.ErrForbidden) {
+			return s.cancelAutomaticBeforeExecution(ctx, req, row, "permission_revoked", "You no longer have authority to run this action.", authMethod, audit)
+		}
+		return s.failAutomaticBeforeExecution(ctx, req, row, "record_unavailable", "The record is no longer available; nothing ran.", "failed", authMethod, audit)
+	}
+	if proposal.PreconditionHash != row.PreconditionHash {
+		return s.failAutomaticBeforeExecution(ctx, req, row, "record_changed", "The record changed; nothing ran.", "failed", authMethod, audit)
+	}
+	now := s.now().UTC()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	defer tx.Rollback()
+	_, run, err := s.verifyDelegationTx(ctx, tx, req, initial.principal.Role, now)
+	if err != nil {
+		tx.Rollback()
+		return s.cancelAutomaticBeforeExecution(ctx, req, row, autoAuthorityReason(err), "The action was canceled before execution.", authMethod, audit)
+	}
+	if run.Mode != ModeAuto {
+		tx.Rollback()
+		return s.cancelAutomaticBeforeExecution(ctx, req, row, PolicyReasonAutoRevoked, "Auto mode is no longer available. The action was canceled before execution.", authMethod, audit)
+	}
+	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, identity.Principal{
+		UserID: row.AuthorUserID, WorkspaceID: row.WorkspaceID, AuthMethod: authMethod,
+	}, req.WorkspaceID, tool.Permission)
+	if err != nil {
+		tx.Rollback()
+		return s.cancelAutomaticBeforeExecution(ctx, req, row, autoAuthorityReason(err), "You no longer have authority to run this action.", authMethod, audit)
+	}
+	auto, err = s.settings.AutoForTx(ctx, tx, req.WorkspaceID, row.AuthorUserID, principal.Role)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	if !auto.Allowed {
+		tx.Rollback()
+		return s.cancelAutomaticBeforeExecution(ctx, req, row, PolicyReasonAutoRevoked, "Auto mode is no longer available. The action was canceled before execution.", authMethod, audit)
+	}
+	if workspacetools.ValidateArguments(tool, json.RawMessage(row.Arguments)) != nil {
+		tx.Rollback()
+		return s.failAutomaticBeforeExecution(ctx, req, row, "invalid_arguments", "The change was invalid; nothing ran.", "failed", authMethod, audit)
+	}
+	current, err := s.loadApprovalRowTx(ctx, tx, req.WorkspaceID, req.ConversationID, approvalKey)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	if current.Status != ApprovalStatusApproved || current.Decision != ApprovalDecisionAuto || current.DispatchState != DispatchStatePrepared {
+		tx.Rollback()
+		existing, loadErr := s.loadToolCallByCallID(ctx, req.WorkspaceID, req.RunID, row.CallID)
+		if loadErr != nil {
+			return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: ToolStatusUnknown, Summary: "The action did not report a result; its outcome is unknown.", ErrorCode: "outcome_unknown"}, nil
+		}
+		return toolResultFromRow(existing), nil
+	}
+	if current.Arguments != row.Arguments {
+		tx.Rollback()
+		return s.failAutomaticBeforeExecution(ctx, req, row, "arguments_changed", "The proposed change no longer matches; nothing ran.", "failed", authMethod, audit)
+	}
+	result, err := s.exec(ctx, tx, `
+		UPDATE ai_approvals SET status = ?, dispatch_state = ?, updated_at = ?
+		WHERE id = ? AND status = ? AND decision = ? AND dispatch_state = ?
+	`, ApprovalStatusDispatching, DispatchStateExecuting, stamp(now), current.ID, ApprovalStatusApproved, ApprovalDecisionAuto, DispatchStatePrepared)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	if changed, _ := result.RowsAffected(); changed != 1 {
+		tx.Rollback()
+		existing, loadErr := s.loadToolCallByCallID(ctx, req.WorkspaceID, req.RunID, row.CallID)
+		if loadErr == nil && existing.Status != ToolStatusPending {
+			return toolResultFromRow(existing), nil
+		}
+		return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: ToolStatusUnknown, Summary: "The action did not report a result; its outcome is unknown.", ErrorCode: "outcome_unknown"}, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return ToolCallResult{}, err
+	}
+	row.Status, row.DispatchState = ApprovalStatusDispatching, DispatchStateExecuting
+	execCtx, execCancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	toolResult, execErr := executeAssistantTool(execCtx, tool, principal, req.WorkspaceID, json.RawMessage(row.Arguments))
+	execCancel()
+
+	recordNow := s.now().UTC()
+	outcomeStatus := ApprovalStatusCompleted
+	auditOutcome := "success"
+	eventType := "approval.completed"
+	errorCode := ""
+	outcomeState := OutcomeKnown
+	outcome := "succeeded"
+	summary := strings.TrimSpace(toolResult.Summary)
+	if summary == "" {
+		summary = "The change completed."
+	}
+	detail := ""
+	toolStatus := ToolStatusCompleted
+	var output json.RawMessage
+	stopRun := false
+	runUnknown := false
+	switch {
+	case execErr == nil:
+		if encoded, err := json.Marshal(toolResult.Output); err == nil && len(encoded) > 0 {
+			if len(encoded) > maxToolOutputBytes {
+				encoded, _ = json.Marshal(map[string]any{"truncated": true, "summary": summary})
+			}
+			detail = string(encoded)
+			output = json.RawMessage(encoded)
+		}
+	case errors.Is(execErr, workspacetools.ErrPreconditionFailed):
+		outcomeStatus = ApprovalStatusFailed
+		auditOutcome = "failed"
+		eventType = "approval.failed"
+		errorCode = "record_changed"
+		outcome = "failed"
+		summary = "The record changed; nothing ran."
+		toolStatus = ToolStatusFailed
+	case errors.Is(execErr, workspacetools.ErrOutcomeUnknown), errors.Is(execErr, context.DeadlineExceeded), errors.Is(execErr, context.Canceled):
+		outcomeStatus = ApprovalStatusUnknown
+		auditOutcome = "unknown"
+		eventType = "approval.unknown"
+		errorCode = "tool_outcome_unknown"
+		outcomeState = OutcomeUnknown
+		outcome = "unknown"
+		summary = "The action did not report a result; its outcome is unknown."
+		toolStatus = ToolStatusUnknown
+		runUnknown = true
+	case errors.Is(execErr, identity.ErrForbidden):
+		outcomeStatus = ApprovalStatusFailed
+		auditOutcome = "denied"
+		eventType = "approval.failed"
+		errorCode = "denied"
+		outcome = "failed"
+		summary = "You no longer have access to perform this change."
+		toolStatus = ToolStatusFailed
+		stopRun = true
+	case errors.Is(execErr, workspacetools.ErrNotFound):
+		outcomeStatus = ApprovalStatusFailed
+		auditOutcome = "failed"
+		eventType = "approval.failed"
+		errorCode = "not_found"
+		outcome = "failed"
+		summary = "The target record was not found."
+		toolStatus = ToolStatusFailed
+	case errors.Is(execErr, workspacetools.ErrInvalidArguments):
+		outcomeStatus = ApprovalStatusFailed
+		auditOutcome = "failed"
+		eventType = "approval.failed"
+		errorCode = "invalid_arguments"
+		outcome = "failed"
+		summary = "The change was invalid; nothing ran."
+		toolStatus = ToolStatusFailed
+	default:
+		outcomeStatus = ApprovalStatusFailed
+		auditOutcome = "failed"
+		eventType = "approval.failed"
+		errorCode = "failed"
+		outcome = "failed"
+		summary = "The change could not be completed."
+		toolStatus = ToolStatusFailed
+	}
+
+	recordCtx, recordCancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer recordCancel()
+	outcomeTx, err := s.db.BeginTx(recordCtx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	defer outcomeTx.Rollback()
+	result, err = s.exec(recordCtx, outcomeTx, `
+		UPDATE ai_approvals SET status = ?, dispatch_state = ?, outcome = ?, outcome_state = ?, error_code = ?,
+			finished_at = ?, updated_at = ?
+		WHERE id = ? AND status = ?
+	`, outcomeStatus, DispatchStateRecorded, outcome, outcomeState, errorCode, stamp(recordNow), stamp(recordNow), row.ID, ApprovalStatusDispatching)
+	if err != nil {
+		return ToolCallResult{}, err
+	}
+	if changed, _ := result.RowsAffected(); changed != 1 {
+		return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: ToolStatusUnknown, Summary: "The action did not report a result; its outcome is unknown.", ErrorCode: "outcome_unknown"}, nil
+	}
+	if _, err := s.updateToolCallStatusFromTx(recordCtx, outcomeTx, row.ToolCallID, ToolStatusPending, toolStatus, summary, detail, errorCode, recordNow); err != nil {
+		return ToolCallResult{}, err
+	}
+	row.Status, row.Outcome, row.OutcomeState, row.ErrorCode = outcomeStatus, outcome, outcomeState, errorCode
+	if err := s.insertEventTx(recordCtx, outcomeTx, req.WorkspaceID, req.ConversationID, row.RunID, eventType, approvalEventPayload(row, outcomeStatus, errorCode), recordNow); err != nil {
+		return ToolCallResult{}, err
+	}
+	if _, err := s.exec(recordCtx, outcomeTx, `UPDATE ai_conversations SET updated_at = ?, last_activity_at = ? WHERE id = ?`,
+		stamp(recordNow), stamp(recordNow), req.ConversationID); err != nil {
+		return ToolCallResult{}, err
+	}
+	switch {
+	case runUnknown:
+		if _, err := s.exec(recordCtx, outcomeTx, `
+			UPDATE ai_runs SET status = ?, error_code = ?, outcome_state = ?, budget_state = ?, finished_at = ?, updated_at = ?
+			WHERE id = ?
+		`, RunStatusOutcomeUnknown, "approval_outcome_unknown", OutcomeUnknown, BudgetHeld, stamp(recordNow), stamp(recordNow), req.RunID); err != nil {
+			return ToolCallResult{}, err
+		}
+		if _, err := s.exec(recordCtx, outcomeTx, `UPDATE ai_messages SET status = ?, updated_at = ? WHERE conversation_id = ? AND workspace_id = ? AND role = 'assistant' AND status = 'generating'`,
+			"outcome_unknown", stamp(recordNow), req.ConversationID, req.WorkspaceID); err != nil {
+			return ToolCallResult{}, err
+		}
+		if err := s.insertEventTx(recordCtx, outcomeTx, req.WorkspaceID, req.ConversationID, req.RunID, "run.status", map[string]any{
+			"status": RunStatusOutcomeUnknown, "error": "approval_outcome_unknown", "reason": "automatic_outcome_unknown", "outcome": outcome,
+		}, recordNow); err != nil {
+			return ToolCallResult{}, err
+		}
+	case stopRun:
+		if _, err := s.exec(recordCtx, outcomeTx, `
+			UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ? WHERE id = ?
+		`, RunStatusStopped, "permission_revoked", stamp(recordNow), stamp(recordNow), req.RunID); err != nil {
+			return ToolCallResult{}, err
+		}
+		if _, err := s.exec(recordCtx, outcomeTx, `UPDATE ai_messages SET status = ?, updated_at = ? WHERE conversation_id = ? AND workspace_id = ? AND role = 'assistant' AND status = 'generating'`,
+			"stopped", stamp(recordNow), req.ConversationID, req.WorkspaceID); err != nil {
+			return ToolCallResult{}, err
+		}
+		if err := s.revokeDelegationsTx(recordCtx, outcomeTx, req.RunID, recordNow); err != nil {
+			return ToolCallResult{}, err
+		}
+		if err := s.insertEventTx(recordCtx, outcomeTx, req.WorkspaceID, req.ConversationID, req.RunID, "run.status", map[string]any{
+			"status": RunStatusStopped, "reason": "permission_revoked", "undo": false,
+		}, recordNow); err != nil {
+			return ToolCallResult{}, err
+		}
+	default:
+		if _, err := s.exec(recordCtx, outcomeTx, `UPDATE ai_runs SET updated_at = ? WHERE id = ?`, stamp(recordNow), req.RunID); err != nil {
+			return ToolCallResult{}, err
+		}
+	}
+	if err := s.auth.RecordAuditInTx(recordCtx, outcomeTx, identity.AuditEvent{
+		EventType: "assistant.approval.executed", ActorUserID: row.AuthorUserID, AuthMethod: principal.AuthMethod,
+		WorkspaceID: req.WorkspaceID, TargetType: "ai_approval", TargetKey: row.ID,
+		Action: row.ToolName, Outcome: auditOutcome, RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
+		Metadata: approvalAuditMetadata(row, map[string]any{
+			"status": outcomeStatus, "decision": ApprovalDecisionAuto, "automatic": true,
+			"outcome": outcome, "outcomeState": outcomeState, "errorCode": errorCode,
+		}),
+		CreatedAt: recordNow,
+	}); err != nil {
+		return ToolCallResult{}, err
+	}
+	if err := outcomeTx.Commit(); err != nil {
+		return ToolCallResult{}, err
+	}
+	resultErrorCode := errorCode
+	if toolStatus == ToolStatusUnknown && resultErrorCode == "tool_outcome_unknown" {
+		resultErrorCode = "outcome_unknown"
+	}
+	return ToolCallResult{CallID: row.CallID, ToolName: row.ToolName, Status: toolStatus, Summary: summary, ErrorCode: resultErrorCode, Output: output}, nil
 }
 
 func canonicalJSON(raw string) (string, bool) {

@@ -19,6 +19,9 @@ export interface AIMemberAccess {
   explicitGrant: boolean
   effective: boolean
   source: string
+  explicitAutoGrant?: boolean
+  autoEffective?: boolean
+  autoSource?: string
 }
 
 export interface AISettingsSnapshot {
@@ -32,6 +35,7 @@ export interface AISettingsSnapshot {
   status: string
   models?: AIModelChoice[]
   roleGrants?: AIRoleGrant[]
+  autoRoleGrants?: AIRoleGrant[]
   members?: AIMemberAccess[]
 }
 
@@ -44,6 +48,8 @@ export interface AISaveDraft {
   models?: AIModelChoice[]
   roleGrants?: AIRoleGrant[]
   memberGrants?: number[]
+  autoRoleGrants?: AIRoleGrant[]
+  autoMemberGrants?: number[]
 }
 
 export type AIReconcileResult = 'saved' | 'not_saved' | 'changed_elsewhere'
@@ -63,12 +69,20 @@ export function reconcileAISave(draft: AISaveDraft, before: AISettingsSnapshot, 
     ? true
     : JSON.stringify([...draft.memberGrants].sort((a, b) => a - b)) ===
       JSON.stringify(after.members.filter((member) => member.explicitGrant).map((member) => member.userId).sort((a, b) => a - b))
+  const autoRoleGrantsMatch = draft.autoRoleGrants === undefined || after.autoRoleGrants === undefined
+    ? true
+    : JSON.stringify(draft.autoRoleGrants) === JSON.stringify(after.autoRoleGrants)
+  const autoMemberGrantsMatch = draft.autoMemberGrants === undefined || after.members === undefined
+    ? true
+    : JSON.stringify([...draft.autoMemberGrants].sort((a, b) => a - b)) ===
+      JSON.stringify(after.members.filter((member) => member.explicitAutoGrant).map((member) => member.userId).sort((a, b) => a - b))
   const matches =
     after.provider === draft.provider &&
     after.model === draft.model.trim() &&
     after.workspaceMonthlyBudgetCents === draft.workspaceMonthlyBudgetCents &&
     after.userMonthlyBudgetCents === draft.userMonthlyBudgetCents &&
-    keyMatches && modelsMatch && roleGrantsMatch && memberGrantsMatch
+    keyMatches && modelsMatch && roleGrantsMatch && memberGrantsMatch &&
+    autoRoleGrantsMatch && autoMemberGrantsMatch
   return matches ? 'saved' : 'changed_elsewhere'
 }
 
@@ -96,6 +110,57 @@ export function revokedMembers(
 ): AIMemberAccess[] {
   return members.filter((member) =>
     member.effective && member.role !== 'owner' && !effectiveMemberAccess(member, roleGrants, memberGrants).effective)
+}
+
+export type AutoSource = 'role' | 'member' | 'role_and_member' | 'none'
+
+// Mirrors the Go Auto grant rule: Auto requires current AI access plus a role
+// or individual Auto grant. Used for owner review before saving.
+export function effectiveMemberAutoAccess(
+  member: { role: string; userId?: number },
+  roleGrants: ReadonlyArray<AIRoleGrant>,
+  memberGrants: ReadonlySet<number>,
+  autoRoleGrants: ReadonlyArray<AIRoleGrant>,
+  autoMemberGrants: ReadonlySet<number>,
+): { effective: boolean; source: AutoSource } {
+  const access = effectiveMemberAccess(member, roleGrants, memberGrants)
+  const roleAuto = Boolean(autoRoleGrants.find((grant) => grant.role === member.role)?.granted)
+  const memberAuto = member.userId !== undefined && autoMemberGrants.has(member.userId)
+  if (!access.effective || (!roleAuto && !memberAuto)) return { effective: false, source: 'none' }
+  if (roleAuto && memberAuto) return { effective: true, source: 'role_and_member' }
+  if (roleAuto) return { effective: true, source: 'role' }
+  return { effective: true, source: 'member' }
+}
+
+export interface AIMemberAutoChange {
+  member: AIMemberAccess
+  direction: 'granted' | 'revoked'
+  before: boolean
+  after: boolean
+  beforeSource: AutoSource
+  afterSource: AutoSource
+}
+
+export function autoAccessChanges(
+  members: ReadonlyArray<AIMemberAccess>,
+  before: { roleGrants: ReadonlyArray<AIRoleGrant>; memberGrants: ReadonlySet<number>; autoRoleGrants: ReadonlyArray<AIRoleGrant>; autoMemberGrants: ReadonlySet<number> },
+  after: { roleGrants: ReadonlyArray<AIRoleGrant>; memberGrants: ReadonlySet<number>; autoRoleGrants: ReadonlyArray<AIRoleGrant>; autoMemberGrants: ReadonlySet<number> },
+): AIMemberAutoChange[] {
+  const changes: AIMemberAutoChange[] = []
+  for (const member of members) {
+    const previous = effectiveMemberAutoAccess(member, before.roleGrants, before.memberGrants, before.autoRoleGrants, before.autoMemberGrants)
+    const next = effectiveMemberAutoAccess(member, after.roleGrants, after.memberGrants, after.autoRoleGrants, after.autoMemberGrants)
+    if (previous.effective === next.effective) continue
+    changes.push({
+      member,
+      direction: next.effective ? 'granted' : 'revoked',
+      before: previous.effective,
+      after: next.effective,
+      beforeSource: previous.source,
+      afterSource: next.source,
+    })
+  }
+  return changes
 }
 
 export function reconcileAIPreference(

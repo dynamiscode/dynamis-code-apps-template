@@ -94,3 +94,30 @@ func TestAssistantToolsCallAuthorizedTransactionsUseCases(t *testing.T) {
 		t.Fatalf("cross-workspace tool execution err = %v", err)
 	}
 }
+
+func TestAssistantTransactionUpdateClassificationIsHighRiskFinancial(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, auth)
+	for _, tool := range service.AssistantTools() {
+		if tool.Name == "transactions_update_v1" {
+			got := tool.Classify()
+			if got.Class != workspacetools.ActionClassHighRisk || got.Category != workspacetools.ActionCategoryFinancial {
+				t.Fatalf("transactions_update_v1 classification = %+v", got)
+			}
+			return
+		}
+	}
+	t.Fatal("transactions_update_v1 tool not found")
+}

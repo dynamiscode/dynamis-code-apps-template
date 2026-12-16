@@ -64,3 +64,45 @@ test('effective access preview separates role and individual grants and lists re
   const revoked = revokedMembers(members, [{ role: 'admin', granted: false }, { role: 'member', granted: false }, { role: 'viewer', granted: false }], new Set())
   assert.deepEqual(revoked.map((m) => m.userId), [7, 8])
 })
+
+test('Auto preview composes access, role and individual Auto grants and lists affected users', async () => {
+  const { autoAccessChanges, effectiveMemberAutoAccess } = await import('./ai-settings.ts')
+  const roleGrants = [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }]
+  const memberGrants = new Set([7, 8])
+  const autoRoleGrants = [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }]
+  const autoMemberGrants = new Set([7])
+  assert.deepEqual(effectiveMemberAutoAccess({ role: 'member', userId: 7 }, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants), { effective: true, source: 'role_and_member' })
+  assert.deepEqual(effectiveMemberAutoAccess({ role: 'member', userId: 8 }, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants), { effective: true, source: 'role' })
+  assert.deepEqual(effectiveMemberAutoAccess({ role: 'admin', userId: 7 }, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants), { effective: true, source: 'member' })
+  // Auto requires current AI access.
+  assert.deepEqual(effectiveMemberAutoAccess({ role: 'viewer', userId: 9 }, roleGrants, memberGrants, autoRoleGrants, autoMemberGrants), { effective: false, source: 'none' })
+  const viewerAuto = [{ role: 'viewer', granted: true }]
+  assert.deepEqual(effectiveMemberAutoAccess({ role: 'viewer', userId: 9 }, roleGrants, memberGrants, viewerAuto, new Set()), { effective: false, source: 'none' })
+  const members = [
+    { userId: 1, email: 'owner@example.com', displayName: 'Owner', role: 'owner', explicitGrant: false, effective: true, source: 'owner' },
+    { userId: 7, email: 'm@example.com', displayName: 'M', role: 'member', explicitGrant: false, effective: true, source: 'role' },
+    { userId: 9, email: 'v@example.com', displayName: 'V', role: 'viewer', explicitGrant: false, effective: false, source: 'none' },
+  ]
+  const before = { roleGrants, memberGrants, autoRoleGrants: [{ role: 'admin', granted: false }, { role: 'member', granted: false }, { role: 'viewer', granted: false }], autoMemberGrants: new Set() }
+  const after = { roleGrants, memberGrants, autoRoleGrants: [{ role: 'admin', granted: false }, { role: 'member', granted: true }, { role: 'viewer', granted: false }], autoMemberGrants: new Set([1]) }
+  const changes = autoAccessChanges(members, before, after)
+  assert.deepEqual(changes.map((change) => [change.member.userId, change.direction, change.afterSource]), [[1, 'granted', 'member'], [7, 'granted', 'role']])
+  assert.deepEqual(autoAccessChanges(members, after, before).map((change) => [change.member.userId, change.direction]), [[1, 'revoked'], [7, 'revoked']])
+})
+
+test('Auto fields participate in ambiguous save reconciliation', async () => {
+  const { reconcileAISave } = await import('./ai-settings.ts')
+  const draft = {
+    provider: 'openai', model: 'gpt-approved', workspaceMonthlyBudgetCents: 5000, userMonthlyBudgetCents: 1000, apiKey: '',
+    autoRoleGrants: [{ role: 'member', granted: true }], autoMemberGrants: [7],
+  }
+  const before = snapshot({ revision: 3, autoRoleGrants: [{ role: 'member', granted: false }], members: [] })
+  const after = snapshot({
+    revision: 4,
+    autoRoleGrants: [{ role: 'member', granted: true }],
+    members: [{ userId: 7, email: 'm@example.com', displayName: 'M', role: 'member', explicitGrant: false, effective: true, source: 'role', explicitAutoGrant: true, autoEffective: true, autoSource: 'role_and_member' }],
+  })
+  assert.equal(reconcileAISave(draft, before, after), 'saved')
+  assert.equal(reconcileAISave(draft, before, { ...after, autoRoleGrants: [{ role: 'member', granted: false }] }), 'changed_elsewhere')
+  assert.equal(reconcileAISave(draft, before, { ...after, members: [{ ...after.members[0], explicitAutoGrant: false }] }), 'changed_elsewhere')
+})

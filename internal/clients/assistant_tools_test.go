@@ -82,3 +82,16 @@ func TestAssistantToolsCallAuthorizedClientUseCases(t *testing.T) {
 		t.Fatalf("timeline result = %s summary=%q", timelineJSON, timeline.Summary)
 	}
 }
+
+func TestAssistantClientUpdateClassificationIsOrdinary(t *testing.T) {
+	f := newFixture(t)
+	for _, tool := range f.service.AssistantTools() {
+		if tool.Name == "clients_update_v1" {
+			if got := tool.Classify(); got.Class != workspacetools.ActionClassOrdinary {
+				t.Fatalf("clients_update_v1 classification = %+v", got)
+			}
+			return
+		}
+	}
+	t.Fatal("clients_update_v1 tool not found")
+}

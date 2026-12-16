@@ -46,6 +46,7 @@ export type AssistantRunActionRequest = components['schemas']['AssistantRunActio
 export type AssistantPreferences = components['schemas']['AssistantPreferences']
 export type AssistantPreferencesRequest = components['schemas']['AssistantPreferencesRequest']
 export type AssistantConversationModelRequest = components['schemas']['AssistantConversationModelRequest']
+export type AssistantConversationModeRequest = components['schemas']['AssistantConversationModeRequest']
 export type RenameAssistantConversationRequest = components['schemas']['RenameAssistantConversationRequest']
 export type AssistantConversationDeletion = components['schemas']['AssistantConversationDeletion']
 export type WorkspaceEmailConnectionSummary = components['schemas']['ManagedConnectionSummary']

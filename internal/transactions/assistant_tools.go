@@ -64,8 +64,10 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 		},
 		{
 			Name: "transactions_update_v1", Title: "Update transaction",
-			Description: "Propose a change to one field of an authorized transaction entry. The change does not run until a member approves this exact proposal.",
-			Permission:  identity.Permission("transactions:update"), Risk: workspacetools.RiskWrite,
+			Description:    "Propose a change to one field of an authorized transaction entry. The change does not run until a member approves this exact proposal.",
+			Permission:     identity.Permission("transactions:update"),
+			Risk:           workspacetools.RiskWrite,
+			Classification: workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial),
 			Schema: workspacetools.ObjectSchema(map[string]any{
 				"entryId":          map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
 				"expectedRevision": map[string]any{"type": "integer", "minimum": 1},

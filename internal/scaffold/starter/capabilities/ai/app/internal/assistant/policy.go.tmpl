@@ -42,6 +42,34 @@ func sanitizeConversationSelection(summary *ConversationSummary, access workspac
 	summary.ModelState = ModelStateAvailable
 }
 
+func normalizeMode(mode string, allowEmpty bool) (string, error) {
+	mode = strings.TrimSpace(mode)
+	if mode == "" && allowEmpty {
+		return ModeRequireApproval, nil
+	}
+	if mode != ModeRequireApproval && mode != ModeAuto {
+		return "", &InvalidError{Fields: map[string]string{"mode": "Choose Require approval or Auto."}}
+	}
+	return mode, nil
+}
+
+func sanitizeConversationMode(summary *ConversationSummary, auto workspaceai.AutoDecision) {
+	if summary.Mode == ModeAuto && !auto.Allowed {
+		summary.Mode = ModeRequireApproval
+		if summary.ModeReason == "" {
+			summary.ModeReason = PolicyReasonAutoRevoked
+		}
+		return
+	}
+	if summary.Mode != ModeRequireApproval && summary.Mode != ModeAuto {
+		summary.Mode = ModeRequireApproval
+	}
+}
+
+func modeAllowed(auto workspaceai.AutoDecision, mode string) bool {
+	return mode == ModeRequireApproval || (mode == ModeAuto && auto.Allowed)
+}
+
 func (s *Service) effectiveUserSelectionTx(ctx context.Context, queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, workspaceID identity.WorkspaceID, userID identity.UserID, policy workspaceai.Policy) (model, reasoning string, state string, err error) {
@@ -285,6 +313,80 @@ func (s *Service) SetConversationSelection(ctx context.Context, actor identity.P
 	return s.view(ctx, s.db, actor.UserID, workspaceID, conversationKey)
 }
 
+// SetConversationMode selects Require approval or Auto for one conversation.
+// Auto requires a live Auto grant; the mode is locked while a run is active so
+// a pending proposal cannot change authority mid-flight.
+func (s *Service) SetConversationMode(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, conversationKey int64, input ConversationModeInput, audit identity.AuditContext) (ConversationView, error) {
+	principal, err := s.authorizeMember(ctx, actor, session, workspaceID)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	if strings.TrimSpace(input.Mode) == "" {
+		return ConversationView{}, &InvalidError{Fields: map[string]string{"mode": "Choose Require approval or Auto."}}
+	}
+	mode, err := normalizeMode(input.Mode, false)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	now := s.now().UTC()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return ConversationView{}, err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, principal, workspaceID, identity.WorkspaceRead); err != nil {
+		return ConversationView{}, err
+	}
+	access, err := s.authAccessTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	if !access.Allowed {
+		return ConversationView{}, ErrAccessNotGranted
+	}
+	if err := s.requireOwnConversationTx(ctx, tx, workspaceID, conversationKey, actor.UserID); err != nil {
+		return ConversationView{}, err
+	}
+	if mode == ModeAuto {
+		auto, err := s.settings.AutoForTx(ctx, tx, workspaceID, actor.UserID, principal.Role)
+		if err != nil {
+			return ConversationView{}, err
+		}
+		if !auto.Allowed {
+			return ConversationView{}, ErrModeNotGranted
+		}
+	}
+	if _, _, active, err := s.latestActiveRunTx(ctx, tx, workspaceID, conversationKey, actor.UserID); err != nil {
+		return ConversationView{}, err
+	} else if active {
+		return ConversationView{}, ErrModeLocked
+	}
+	result, err := s.exec(ctx, tx, `
+		UPDATE ai_conversations SET mode = ?, mode_reason = '', updated_at = ?
+		WHERE id = ? AND workspace_id = ? AND author_user_id = ?
+	`, mode, stamp(now), conversationKey, workspaceID, actor.UserID)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	if changed, _ := result.RowsAffected(); changed != 1 {
+		return ConversationView{}, ErrConversationNotFound
+	}
+	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+		EventType: "assistant.conversation.mode_updated", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
+		WorkspaceID: workspaceID, TargetType: "ai_conversation", TargetKey: conversationKey,
+		Action: "assistant.conversation.mode.update", Outcome: "success", RequestID: audit.RequestID,
+		SourceAddress: audit.SourceAddress,
+		Metadata:      auditMetadata(map[string]any{"conversationId": conversationKey, "mode": mode}),
+		CreatedAt:     now,
+	}); err != nil {
+		return ConversationView{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ConversationView{}, err
+	}
+	return s.view(ctx, s.db, actor.UserID, workspaceID, conversationKey)
+}
+
 func (s *Service) loadApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, approvalID int64) (ActionApproval, identity.UserID, error) {
 	var approval ActionApproval
 	var userID int64
@@ -470,9 +572,10 @@ func (s *Service) ReconcilePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID
 	}
 	workspaceReady := policy.Enabled && policy.Status == workspaceai.StatusEnabled
 	rows, err := tx.QueryContext(ctx, s.bind(`
-		SELECT id, conversation_id, author_user_id, provider_model, provider_reasoning, assistant_message_id
-		FROM ai_runs
-		WHERE workspace_id = ? AND status IN (?, ?, ?, ?)
+		SELECT r.id, r.conversation_id, r.author_user_id, r.provider_model, r.provider_reasoning, r.assistant_message_id, r.mode, c.mode
+		FROM ai_runs r
+		JOIN ai_conversations c ON c.id = r.conversation_id AND c.workspace_id = r.workspace_id
+		WHERE r.workspace_id = ? AND r.status IN (?, ?, ?, ?)
 	`), workspaceID, RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting, RunStatusAwaitingApproval)
 	if err != nil {
 		return nil, err
@@ -480,11 +583,12 @@ func (s *Service) ReconcilePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID
 	type activeRun struct {
 		id, conversationID, assistantMessageID, authorID int64
 		model, reasoning                                 string
+		runMode, convMode                                string
 	}
 	active := make([]activeRun, 0)
 	for rows.Next() {
 		var run activeRun
-		if err := rows.Scan(&run.id, &run.conversationID, &run.authorID, &run.model, &run.reasoning, &run.assistantMessageID); err != nil {
+		if err := rows.Scan(&run.id, &run.conversationID, &run.authorID, &run.model, &run.reasoning, &run.assistantMessageID, &run.runMode, &run.convMode); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -516,7 +620,16 @@ func (s *Service) ReconcilePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID
 				}
 				if !access.Allowed {
 					reason = PolicyReasonAccessRevoked
-				} else if !policy.Allows(run.model, run.reasoning) {
+				} else if run.runMode == ModeAuto {
+					if run.convMode != ModeAuto {
+						reason = PolicyReasonAutoRevoked
+					} else if auto, autoErr := s.settings.AutoForTx(ctx, tx, workspaceID, identity.UserID(run.authorID), role); autoErr != nil {
+						return nil, autoErr
+					} else if !auto.Allowed {
+						reason = PolicyReasonAutoRevoked
+					}
+				}
+				if reason == "" && run.model != "" && !policy.Allows(run.model, run.reasoning) {
 					reason = PolicyReasonModelChanged
 				}
 			}
@@ -529,6 +642,82 @@ func (s *Service) ReconcilePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID
 		}
 		stoppedReasons[run.id] = reason
 		cancelIDs = append(cancelIDs, run.id)
+	}
+	// Any Auto conversation whose author no longer has a live Auto grant falls
+	// back to the safe Require approval mode with an explanatory reason. Old
+	// conversations never silently resume Auto after access is restored.
+	autoRows, err := tx.QueryContext(ctx, s.bind(`
+		SELECT id, author_user_id FROM ai_conversations
+		WHERE workspace_id = ? AND mode = ?
+	`), workspaceID, ModeAuto)
+	if err != nil {
+		return nil, err
+	}
+	type autoConversation struct {
+		id, authorID int64
+	}
+	autoConversations := make([]autoConversation, 0)
+	for autoRows.Next() {
+		var conv autoConversation
+		if err := autoRows.Scan(&conv.id, &conv.authorID); err != nil {
+			autoRows.Close()
+			return nil, err
+		}
+		autoConversations = append(autoConversations, conv)
+	}
+	if err := autoRows.Close(); err != nil {
+		return nil, err
+	}
+	if err := autoRows.Err(); err != nil {
+		return nil, err
+	}
+	for _, conv := range autoConversations {
+		reason := ""
+		if !workspaceReady {
+			reason = PolicyReasonAIDisabled
+		} else {
+			role, err := s.currentMemberRoleTx(ctx, tx, workspaceID, identity.UserID(conv.authorID))
+			if err != nil {
+				return nil, err
+			}
+			if role == "" {
+				reason = PolicyReasonAccessRevoked
+			} else {
+				access, err := s.authAccessTx(ctx, tx, workspaceID, identity.UserID(conv.authorID), role)
+				if err != nil {
+					return nil, err
+				}
+				if !access.Allowed {
+					reason = PolicyReasonAccessRevoked
+				} else {
+					auto, err := s.settings.AutoForTx(ctx, tx, workspaceID, identity.UserID(conv.authorID), role)
+					if err != nil {
+						return nil, err
+					}
+					if !auto.Allowed {
+						reason = PolicyReasonAutoRevoked
+					}
+				}
+			}
+		}
+		if reason == "" {
+			continue
+		}
+		if _, err := s.exec(ctx, tx, `
+			UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ?
+			WHERE id = ? AND workspace_id = ? AND mode = ?
+		`, ModeRequireApproval, reason, stamp(now), conv.id, workspaceID, ModeAuto); err != nil {
+			return nil, err
+		}
+		if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+			EventType: "assistant.conversation.mode_fallback", ActorUserID: 0, AuthMethod: "system",
+			WorkspaceID: workspaceID, TargetType: "ai_conversation", TargetKey: conv.id,
+			Action: "assistant.conversation.mode.fallback", Outcome: "stopped",
+			Metadata:  auditMetadata(map[string]any{"conversationId": conv.id, "fromMode": ModeAuto, "toMode": ModeRequireApproval, "reason": reason}),
+			CreatedAt: now,
+		}); err != nil {
+			return nil, err
+		}
 	}
 	approvalRows, err := tx.QueryContext(ctx, s.bind(`
 		SELECT id, run_id, user_id FROM ai_action_approvals
@@ -618,7 +807,7 @@ func (s *Service) reconcileRichApprovalsTx(ctx context.Context, tx *sql.Tx, work
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
-			error_code, created_at, updated_at, finished_at
+			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category
 		FROM ai_approvals WHERE workspace_id = ? AND status = ?
 	`), workspaceID, ApprovalStatusPending)
 	if err != nil {
@@ -632,7 +821,7 @@ func (s *Service) reconcileRichApprovalsTx(ctx context.Context, tx *sql.Tx, work
 			&row.Operation, &row.ToolName, &row.Title, &row.Arguments, &row.ArgsHash, &row.TargetType, &row.TargetKey, &row.TargetSummary,
 			&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
 			&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
-			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt,
+			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt, &row.Mode, &row.RiskClass, &row.RiskCategory,
 		); err != nil {
 			rows.Close()
 			return err
@@ -664,6 +853,19 @@ func (s *Service) reconcileRichApprovalsTx(ctx context.Context, tx *sql.Tx, work
 				}
 				if !access.Allowed {
 					reason = PolicyReasonAccessRevoked
+				} else if row.Mode == ModeAuto {
+					var convMode string
+					err := s.queryRow(ctx, tx, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, row.ConversationID, workspaceID).Scan(&convMode)
+					if err != nil && !errors.Is(err, sql.ErrNoRows) {
+						return err
+					}
+					if convMode != ModeAuto {
+						reason = PolicyReasonAutoRevoked
+					} else if auto, autoErr := s.settings.AutoForTx(ctx, tx, workspaceID, row.AuthorUserID, role); autoErr != nil {
+						return autoErr
+					} else if !auto.Allowed {
+						reason = PolicyReasonAutoRevoked
+					}
 				}
 			}
 		}
@@ -732,6 +934,9 @@ func (s *Service) stopRunForPolicyTx(ctx context.Context, tx *sql.Tx, workspaceI
 		UPDATE ai_action_approvals SET state = ?, cancel_reason = ?, decided_at = ?
 		WHERE workspace_id = ? AND run_id = ? AND state = ?
 	`, ApprovalStateCanceled, reason, stamp(now), workspaceID, runKey, ApprovalStatePending); err != nil {
+		return err
+	}
+	if err := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationKey, runKey, reason, 0, "system", now); err != nil {
 		return err
 	}
 	if err := s.insertEventTx(ctx, tx, workspaceID, conversationKey, runKey, "run.status", map[string]any{
