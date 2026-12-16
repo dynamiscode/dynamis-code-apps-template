@@ -1,0 +1,65 @@
+package clients
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/workspacetools"
+)
+
+func TestAssistantToolsCallAuthorizedClientUseCases(t *testing.T) {
+	f := newFixture(t)
+	client, err := f.service.Create(f.ctx, f.owner, f.workspaceID, Input{DisplayName: "Acme"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.AddTimelineEntry(f.ctx, f.owner, f.workspaceID, client.ID, TimelineInput{Type: "note", Text: "Called today"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	tools := f.service.AssistantTools()
+	byName := map[string]workspacetools.Tool{}
+	for _, tool := range tools {
+		if !tool.ReadOnly() {
+			t.Fatalf("tool %s is not read-only", tool.Name)
+		}
+		if len(tool.Title) == 0 || len(tool.Description) == 0 {
+			t.Fatalf("tool %s lacks member-facing metadata", tool.Name)
+		}
+		byName[tool.Name] = tool
+	}
+	for _, name := range []string{"clients_list_v1", "clients_get_v1", "client_fields_list_v1", "clients_timeline_list_v1"} {
+		if _, ok := byName[name]; !ok {
+			t.Fatalf("missing read tool %s", name)
+		}
+	}
+	listTool := byName["clients_list_v1"]
+	if err := workspacetools.ValidateArguments(listTool, json.RawMessage(`{"search":"Acme","limit":5}`)); err != nil {
+		t.Fatalf("valid list arguments rejected: %v", err)
+	}
+	if err := workspacetools.ValidateArguments(listTool, json.RawMessage(`{"workspaceId":"other"}`)); !errors.Is(err, workspacetools.ErrInvalidArguments) {
+		t.Fatalf("unknown field validation err = %v", err)
+	}
+	result, err := listTool.Execute(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"search":"Acme","limit":5}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(result.Output)
+	if !strings.Contains(string(encoded), `"displayName":"Acme"`) || !strings.Contains(result.Summary, "Found 1") {
+		t.Fatalf("list result = %s summary=%q", encoded, result.Summary)
+	}
+	getResult, err := byName["clients_get_v1"].Execute(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"clientId":"`+client.ID.String()+`"}`))
+	if err != nil || !strings.Contains(getResult.Summary, "Acme") || getResult.TargetType != "client" {
+		t.Fatalf("get result = %+v, %v", getResult, err)
+	}
+	timeline, err := byName["clients_timeline_list_v1"].Execute(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"clientId":"`+client.ID.String()+`","limit":5}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	timelineJSON, _ := json.Marshal(timeline.Output)
+	if !strings.Contains(string(timelineJSON), "Called today") || !strings.Contains(timeline.Summary, "Listed 1") {
+		t.Fatalf("timeline result = %s summary=%q", timelineJSON, timeline.Summary)
+	}
+}

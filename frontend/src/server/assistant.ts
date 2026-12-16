@@ -7,6 +7,7 @@ import type {
   AssistantConversationSummary,
   AssistantConversationView,
   AssistantRunActionRequest,
+  AssistantToolDetail,
   CreateAssistantConversationRequest,
   Problem,
   SendAssistantMessageRequest,
@@ -141,3 +142,27 @@ export function assistantConversationsOptions(query: { workspaceId: number }) {
     select: (result) => result,
   })
 }
+
+
+export type AssistantToolDetailLoadResult =
+  | { status: 'ok'; detail: AssistantToolDetail }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'not-found' }
+
+export const loadAssistantToolDetail = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; conversationId: string; callId: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantToolDetailLoadResult> => {
+    const result = await loadAuthedGet<AssistantToolDetail, true>(
+      context,
+      {
+        path: `${conversationPath(data.workspaceId, data.conversationId)}/tools/${encodeURIComponent(data.callId)}`,
+        deniedStatuses: [403],
+        mapNotFound: true,
+        errorMessage: 'Unable to load tool details',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', detail: result.data }
+  })

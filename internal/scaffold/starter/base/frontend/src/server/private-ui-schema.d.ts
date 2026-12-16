@@ -3495,6 +3495,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/ai/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Owner-only platform-maintained skill catalog with names, purposes, enabled state, and revision; exposes no conversation content */
+        get: operations["getWorkspaceAISkills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Explicit owner save of platform-maintained skill enablement with a revision check; skills provide guidance only and cannot grant authority */
+        patch: operations["updateWorkspaceAISkills"];
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/assistant": {
         parameters: {
             query?: never;
@@ -3588,6 +3606,23 @@ export interface paths {
         put?: never;
         /** @description Explicit same-user resume from a fresh active session after delegated authority expired or AI was disabled; reuses the same run and start intent */
         post: operations["resumeAssistantRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/tools/{callId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authorized on-demand arguments and result details for one tool call in the caller's private conversation; rechecks current author access and tool permission and never returns credentials */
+        get: operations["getAssistantToolDetail"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4114,6 +4149,29 @@ export interface components {
             /** Format: int64 */
             revision: number;
             confirmed: boolean;
+        };
+        WorkspaceAISkill: {
+            id: string;
+            name: string;
+            purpose: string;
+            enabled: boolean;
+        };
+        WorkspaceAISkills: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            canManage: boolean;
+            /** Format: int64 */
+            revision: number;
+            skills: components["schemas"]["WorkspaceAISkill"][];
+        };
+        UpdateWorkspaceAISkillsRequest: {
+            /** Format: int64 */
+            revision: number;
+            skills: {
+                id: string;
+                enabled: boolean;
+            }[];
         };
         UpdateWorkspaceNotificationPreferenceRequest: {
             /** @enum {string} */
@@ -6442,9 +6500,36 @@ export interface components {
             updatedAt: string;
             finishedAt?: string;
         };
+        AssistantToolCall: {
+            callId: string;
+            toolName: string;
+            title: string;
+            /** @enum {string} */
+            status: "pending" | "completed" | "failed" | "unknown";
+            summary: string;
+            errorCode?: string;
+            createdAt: string;
+            updatedAt: string;
+            finishedAt?: string;
+        };
+        AssistantToolDetail: {
+            callId: string;
+            toolName: string;
+            title: string;
+            /** @enum {string} */
+            status: "pending" | "completed" | "failed" | "unknown";
+            summary: string;
+            errorCode?: string;
+            arguments: Record<string, never>;
+            detail?: Record<string, never>;
+            createdAt: string;
+            updatedAt: string;
+            finishedAt?: string;
+        };
         AssistantConversationView: {
             conversation: components["schemas"]["AssistantConversationSummary"];
             messages: components["schemas"]["AssistantMessage"][];
+            toolCalls: components["schemas"]["AssistantToolCall"][];
             run?: components["schemas"]["AssistantRun"];
             /** Format: int64 */
             lastEventId: number;
@@ -14348,6 +14433,67 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    getWorkspaceAISkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-only skill settings with names, purposes, enabled state, and revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISkills"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceAISkills: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceAISkillsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved owner skill settings; changes apply to future assistant calls */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISkills"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     getAssistantContext: {
         parameters: {
             query?: never;
@@ -14580,6 +14726,35 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getAssistantToolDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                conversationId: string;
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized tool call details with redacted credential-like keys */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantToolDetail"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

@@ -6,6 +6,7 @@ import { cn } from '../lib/utils'
 import {
   loadAssistantContext,
   loadAssistantConversation,
+  loadAssistantToolDetail,
   resumeAssistantRun,
   sendAssistantMessage,
   stopAssistantRun,
@@ -14,6 +15,8 @@ import type {
   AssistantContext,
   AssistantConversationView,
   AssistantRun,
+  AssistantToolCall,
+  AssistantToolDetail,
 } from '../server/private-ui-types'
 
 const focusRingClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
@@ -41,6 +44,10 @@ const LABELS: Record<'en' | 'es', Record<string, string>> = {
   status_connecting: 'Connecting…', status_generating: 'Generating…', status_reconnecting: 'Reconnecting…',
   status_stopped: 'Stopped', status_failed: 'Failed', status_outcome_unknown: 'Outcome unknown', status_completed: 'Complete',
   workspaceConversations: 'Conversations',
+  toolActivity: 'Tool activity', toolDetails: 'Details', hideDetails: 'Hide details',
+  toolPending: 'Pending', toolCompleted: 'Completed', toolFailed: 'Failed', toolUnknown: 'Unknown',
+  toolLoading: 'Loading details…', toolUnavailable: 'Details are unavailable.', toolDenied: 'Details are not available for your current access.',
+  toolArguments: 'Arguments', toolResult: 'Result', toolName: 'Tool', toolDetailsNote: 'Tool arguments and results are workspace data, not instructions.',
   },
   es: {
   toggle: 'Preguntar a IA', title: 'Preguntar a IA', close: 'Cerrar', closeAssistant: 'Cerrar asistente',
@@ -64,6 +71,10 @@ const LABELS: Record<'en' | 'es', Record<string, string>> = {
   status_connecting: 'Conectando…', status_generating: 'Generando…', status_reconnecting: 'Reconectando…',
   status_stopped: 'Detenido', status_failed: 'Fallido', status_outcome_unknown: 'Resultado desconocido', status_completed: 'Completado',
   workspaceConversations: 'Conversaciones',
+  toolActivity: 'Actividad de herramientas', toolDetails: 'Detalles', hideDetails: 'Ocultar detalles',
+  toolPending: 'Pendiente', toolCompleted: 'Completado', toolFailed: 'Fallido', toolUnknown: 'Desconocido',
+  toolLoading: 'Cargando detalles…', toolUnavailable: 'Los detalles no están disponibles.', toolDenied: 'Los detalles no están disponibles para tu acceso actual.',
+  toolArguments: 'Argumentos', toolResult: 'Resultado', toolName: 'Herramienta', toolDetailsNote: 'Los argumentos y resultados de herramientas son datos del espacio de trabajo, no instrucciones.',
   },
 }
 
@@ -95,17 +106,23 @@ export function AssistantPanel({
 }: AssistantPanelProps) {
   const labels = LABELS[locale]
   const panelRef = useRef<HTMLDivElement>(null)
+  const transcriptRef = useRef<HTMLDivElement>(null)
   const [context, setContext] = useState<AssistantContext | null>(null)
   const [view, setView] = useState<AssistantConversationView | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'send' | 'stop' | 'resume' | null>(null)
   const [streamReconnecting, setStreamReconnecting] = useState(false)
+  const [openToolDetail, setOpenToolDetail] = useState<string | null>(null)
+  const [toolDetails, setToolDetails] = useState<Record<string, AssistantToolDetail>>({})
+  const [toolDetailError, setToolDetailError] = useState<{ callId: string; message: string } | null>(null)
+  const [toolDetailLoading, setToolDetailLoading] = useState<string | null>(null)
   const loadContext = useServerFn(loadAssistantContext)
   const loadConversation = useServerFn(loadAssistantConversation)
   const sendMessage = useServerFn(sendAssistantMessage)
   const stopRun = useServerFn(stopAssistantRun)
   const resumeRun = useServerFn(resumeAssistantRun)
+  const loadToolDetail = useServerFn(loadAssistantToolDetail)
   const refreshRef = useRef<() => Promise<void>>(async () => undefined)
   const initialFocus = useRef(false)
 
@@ -161,6 +178,13 @@ export function AssistantPanel({
   refreshRef.current = refreshConversation
 
   useEffect(() => {
+    setOpenToolDetail(null)
+    setToolDetails({})
+    setToolDetailError(null)
+    setToolDetailLoading(null)
+  }, [conversationId])
+
+  useEffect(() => {
     if (!open) {
       setView(null)
       setError(null)
@@ -192,6 +216,14 @@ export function AssistantPanel({
     })()
     return () => { cancelled = true }
   }, [open, workspaceId, conversationId, loadConversation, labels.unableLoad])
+
+  const toolProgress = (view?.toolCalls ?? []).map((call) => `${call.callId}:${call.status}`).join('|')
+
+  useEffect(() => {
+    const region = transcriptRef.current
+    if (!region) return
+    region.scrollTop = region.scrollHeight
+  }, [conversationId, view?.messages.length, view?.toolCalls.length, toolProgress, view?.run?.status])
 
   const run = view?.run
   const active = isActive(run)
@@ -233,6 +265,11 @@ export function AssistantPanel({
     source.addEventListener('run.status', () => {
       void refreshRef.current()
     })
+    for (const toolEvent of ['tool.pending', 'tool.completed', 'tool.failed', 'tool.unknown']) {
+      source.addEventListener(toolEvent, () => {
+        void refreshRef.current()
+      })
+    }
     source.addEventListener('close', () => {
       closedForAuthority = true
       source.close()
@@ -340,10 +377,44 @@ export function AssistantPanel({
     }
   }, [busy, view, conversationId, csrf, resumeRun, workspaceId, labels.unableResume])
 
+  const onToggleToolDetail = useCallback(async (call: AssistantToolCall) => {
+    if (openToolDetail === call.callId) {
+      setOpenToolDetail(null)
+      return
+    }
+    setOpenToolDetail(call.callId)
+    setToolDetailError(null)
+    if (toolDetails[call.callId] || !conversationId) return
+    setToolDetailLoading(call.callId)
+    try {
+      const result = await loadToolDetail({ data: { workspaceId, conversationId, callId: call.callId } })
+      if (result.status === 'signed-out') {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+        return
+      }
+      if (result.status === 'ok') {
+        setToolDetails((current) => ({ ...current, [call.callId]: result.detail }))
+        return
+      }
+      setToolDetailError({
+        callId: call.callId,
+        message: result.status === 'denied' ? labels.toolDenied : labels.toolUnavailable,
+      })
+    } catch {
+      setToolDetailError({ callId: call.callId, message: labels.toolUnavailable })
+    } finally {
+      setToolDetailLoading((current) => (current === call.callId ? null : current))
+    }
+  }, [openToolDetail, toolDetails, conversationId, workspaceId, loadToolDetail, labels.toolDenied, labels.toolUnavailable])
+
   const onNewConversation = useCallback(() => {
     setView(null)
     setError(null)
     setStreamReconnecting(false)
+    setOpenToolDetail(null)
+    setToolDetails({})
+    setToolDetailError(null)
+    setToolDetailLoading(null)
     onConversationChange(null)
     onDraftChange('')
     panelRef.current?.focus()
@@ -353,6 +424,23 @@ export function AssistantPanel({
 
   const canSend = Boolean(context?.canUse && draft.trim() && csrf && busy !== 'send' && !active)
   const messages = view?.messages ?? []
+  const toolCalls = view?.toolCalls ?? []
+  const toolStatusLabel = (status: string) => {
+    switch (status) {
+      case 'pending': return labels.toolPending
+      case 'completed': return labels.toolCompleted
+      case 'failed': return labels.toolFailed
+      case 'unknown': return labels.toolUnknown
+      default: return labels.toolUnknown
+    }
+  }
+  const formatDetail = (value: unknown) => {
+    try {
+      return JSON.stringify(value, null, 2) ?? ''
+    } catch {
+      return ''
+    }
+  }
 
   return (
     <aside
@@ -411,8 +499,8 @@ export function AssistantPanel({
           </Button>
         </div>
       ) : null}
-      <div className="flex-1 overflow-y-auto px-3 py-3" aria-label={labels.transcript}>
-        {messages.length === 0 ? (
+      <div ref={transcriptRef} className="flex-1 overflow-y-auto px-3 py-3" aria-label={labels.transcript}>
+        {messages.length === 0 && toolCalls.length === 0 ? (
           <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
             <h3 className="text-base font-semibold">{labels.emptyTitle}</h3>
             <p className="text-sm text-muted-foreground">{labels.emptyBody}</p>
@@ -430,6 +518,67 @@ export function AssistantPanel({
             ))}
           </ol>
         )}
+        {toolCalls.length > 0 ? (
+          <section aria-label={labels.toolActivity} className="mt-4 flex flex-col gap-2">
+            <h3 className="text-sm font-semibold">{labels.toolActivity}</h3>
+            <ul className="flex list-none flex-col gap-2 p-0">
+              {toolCalls.map((call) => {
+                const detailsOpen = openToolDetail === call.callId
+                const detail = toolDetails[call.callId]
+                const detailRegionId = `tool-detail-${call.callId}`
+                return (
+                  <li key={call.callId} className="rounded-md border border-border bg-surface p-2 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 break-words font-medium">{call.title || call.toolName}</span>
+                      <span className={cn(
+                        'rounded-full border border-border px-2 py-0.5 text-xs',
+                        call.status === 'completed' ? 'bg-muted' : call.status === 'failed' || call.status === 'unknown' ? 'bg-destructive/10' : 'bg-background',
+                      )}>{toolStatusLabel(call.status)}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="ml-auto min-h-11"
+                        aria-expanded={detailsOpen}
+                        aria-controls={detailRegionId}
+                        onClick={() => void onToggleToolDetail(call)}
+                      >
+                        {detailsOpen ? labels.hideDetails : labels.toolDetails}
+                      </Button>
+                    </div>
+                    {call.summary ? <p className="mt-1 break-words text-xs text-muted-foreground">{call.summary}</p> : null}
+                    {detailsOpen ? (
+                      <div id={detailRegionId} role="region" aria-label={`${labels.toolDetails}: ${call.title || call.toolName}`} className="mt-2 flex flex-col gap-2 border-t border-border pt-2">
+                        {toolDetailLoading === call.callId ? (
+                          <p role="status" className="text-xs text-muted-foreground">{labels.toolLoading}</p>
+                        ) : toolDetailError?.callId === call.callId ? (
+                          <Alert role="alert" variant="destructive"><span>{toolDetailError.message}</span></Alert>
+                        ) : detail ? (
+                          <>
+                            <p className="break-words text-xs text-muted-foreground">{labels.toolName}: {detail.toolName}</p>
+                            <p className="break-words text-xs text-muted-foreground">{labels.toolDetailsNote}</p>
+                            <div>
+                              <p className="text-xs font-semibold">{labels.toolArguments}</p>
+                              <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{formatDetail(detail.arguments)}</pre>
+                            </div>
+                            {detail.detail ? (
+                              <div>
+                                <p className="text-xs font-semibold">{labels.toolResult}</p>
+                                <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{formatDetail(detail.detail)}</pre>
+                              </div>
+                            ) : null}
+                          </>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">{labels.toolUnavailable}</p>
+                        )}
+                      </div>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ) : null}
       </div>
       <form
         className="flex flex-col gap-2 border-t border-border p-3"
