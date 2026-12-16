@@ -1117,7 +1117,7 @@ func (s *Service) currentMemberRoleTx(ctx context.Context, tx *sql.Tx, workspace
 
 func (s *Service) stopRunForPolicyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationKey, runKey int64, authorID identity.UserID, assistantMessageID int64, reason string, now time.Time) error {
 	result, err := s.exec(ctx, tx, `
-		UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ?
+		UPDATE ai_runs SET status = ?, error_code = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ?
 		WHERE id = ? AND workspace_id = ? AND conversation_id = ? AND status IN (?, ?, ?, ?)
 	`, RunStatusStopped, reason, stamp(now), stamp(now), runKey, workspaceID, conversationKey,
 		RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting, RunStatusAwaitingApproval)

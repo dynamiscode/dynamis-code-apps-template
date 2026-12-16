@@ -92,7 +92,11 @@ func (o *OpenAICompatible) Stream(ctx context.Context, request Request, emit fun
 		body["tool_choice"] = "auto"
 	}
 	if request.ReasoningLevel != "" {
-		body["reasoning_effort"] = request.ReasoningLevel
+		if request.Provider == "openrouter" {
+			body["reasoning"] = map[string]any{"effort": request.ReasoningLevel}
+		} else {
+			body["reasoning_effort"] = request.ReasoningLevel
+		}
 	}
 	encoded, err := json.Marshal(body)
 	if err != nil {
@@ -134,8 +138,11 @@ func (o *OpenAICompatible) Stream(ctx context.Context, request Request, emit fun
 	var parsed struct {
 		Choices []struct {
 			Message struct {
-				Content   string `json:"content"`
-				ToolCalls []struct {
+				Content          string           `json:"content"`
+				Reasoning        string           `json:"reasoning"`
+				ReasoningContent string           `json:"reasoning_content"`
+				ReasoningDetails []map[string]any `json:"reasoning_details"`
+				ToolCalls        []struct {
 					ID       string `json:"id"`
 					Type     string `json:"type"`
 					Function struct {
@@ -147,14 +154,42 @@ func (o *OpenAICompatible) Stream(ctx context.Context, request Request, emit fun
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 		Usage struct {
-			PromptTokens     int `json:"prompt_tokens"`
-			CompletionTokens int `json:"completion_tokens"`
+			PromptTokens      int `json:"prompt_tokens"`
+			CompletionTokens  int `json:"completion_tokens"`
+			CompletionDetails struct {
+				ReasoningTokens int `json:"reasoning_tokens"`
+			} `json:"completion_tokens_details"`
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(payload, &parsed); err != nil || len(parsed.Choices) == 0 {
 		return Result{}, ErrProviderUnavailable
 	}
 	choice := parsed.Choices[0]
+	thinkingText := strings.TrimSpace(choice.Message.ReasoningContent)
+	if thinkingText == "" {
+		thinkingText = strings.TrimSpace(choice.Message.Reasoning)
+	}
+	if thinkingText == "" {
+		parts := make([]string, 0, len(choice.Message.ReasoningDetails))
+		for _, detail := range choice.Message.ReasoningDetails {
+			for _, key := range []string{"text", "summary"} {
+				if value, ok := detail[key].(string); ok && strings.TrimSpace(value) != "" {
+					parts = append(parts, strings.TrimSpace(value))
+					break
+				}
+			}
+		}
+		thinkingText = strings.Join(parts, "\n")
+	}
+	if thinkingText != "" {
+		if err := emit(Event{Type: "thinking_delta", Delta: thinkingText}); err != nil {
+			return Result{}, err
+		}
+	}
+	var thinking []ThinkingBlock
+	if thinkingText != "" {
+		thinking = append(thinking, ThinkingBlock{Text: thinkingText})
+	}
 	if choice.Message.Content != "" {
 		if err := emit(Event{Type: "text_delta", Delta: choice.Message.Content}); err != nil {
 			return Result{}, err
@@ -174,7 +209,10 @@ func (o *OpenAICompatible) Stream(ctx context.Context, request Request, emit fun
 			return Result{}, err
 		}
 	}
-	return Result{StopReason: stop, Usage: Usage{InputTokens: parsed.Usage.PromptTokens, OutputTokens: parsed.Usage.CompletionTokens}}, nil
+	return Result{StopReason: stop, Usage: Usage{
+		InputTokens: parsed.Usage.PromptTokens, OutputTokens: parsed.Usage.CompletionTokens,
+		ReasoningTokens: parsed.Usage.CompletionDetails.ReasoningTokens,
+	}, Thinking: thinking}, nil
 }
 
 func chatMessages(messages []Message) []map[string]any {
@@ -200,6 +238,30 @@ func chatMessages(messages []Message) []map[string]any {
 	return result
 }
 
+func reasoningBudget(level string, maxOutput int) int {
+	if strings.TrimSpace(level) == "" {
+		return 0
+	}
+	budget := 2048
+	switch strings.ToLower(level) {
+	case "minimal", "low":
+		budget = 1024
+	case "medium":
+		budget = 4096
+	case "high":
+		budget = 8192
+	case "xhigh", "max":
+		budget = 16384
+	}
+	if maxOutput > 0 && budget >= maxOutput {
+		budget = maxOutput - 1024
+	}
+	if budget < 1024 {
+		return 0
+	}
+	return budget
+}
+
 // Anthropic implements the Messages API adapter.
 type Anthropic struct{ Client *http.Client }
 
@@ -219,6 +281,13 @@ func (a *Anthropic) Stream(ctx context.Context, request Request, emit func(Event
 			messages = append(messages, map[string]any{"role": "user", "content": []map[string]any{{"type": "tool_result", "tool_use_id": message.ToolCallID, "content": message.Content}}})
 		case "assistant":
 			content := make([]map[string]any, 0)
+			for _, thinking := range message.Thinking {
+				if thinking.Redacted != "" {
+					content = append(content, map[string]any{"type": "redacted_thinking", "data": thinking.Redacted})
+				} else if thinking.Text != "" || thinking.Signature != "" {
+					content = append(content, map[string]any{"type": "thinking", "thinking": thinking.Text, "signature": thinking.Signature})
+				}
+			}
 			if message.Content != "" {
 				content = append(content, map[string]any{"type": "text", "text": message.Content})
 			}
@@ -251,8 +320,8 @@ func (a *Anthropic) Stream(ctx context.Context, request Request, emit func(Event
 		}
 		body["tools"] = tools
 	}
-	if request.ReasoningLevel != "" {
-		body["thinking"] = map[string]any{"type": "enabled", "budget_tokens": 1024}
+	if budget := reasoningBudget(request.ReasoningLevel, request.MaxOutputTokens); budget > 0 {
+		body["thinking"] = map[string]any{"type": "enabled", "budget_tokens": budget}
 	}
 	base := strings.TrimRight(request.BaseURL, "/")
 	if base == "" {
@@ -290,24 +359,40 @@ func (a *Anthropic) Stream(ctx context.Context, request Request, emit func(Event
 	}
 	var parsed struct {
 		Content []struct {
-			Type  string          `json:"type"`
-			Text  string          `json:"text"`
-			ID    string          `json:"id"`
-			Name  string          `json:"name"`
-			Input json.RawMessage `json:"input"`
+			Type      string          `json:"type"`
+			Text      string          `json:"text"`
+			Thinking  string          `json:"thinking"`
+			Signature string          `json:"signature"`
+			Data      string          `json:"data"`
+			ID        string          `json:"id"`
+			Name      string          `json:"name"`
+			Input     json.RawMessage `json:"input"`
 		} `json:"content"`
 		StopReason string `json:"stop_reason"`
 		Usage      struct {
-			InputTokens  int `json:"input_tokens"`
-			OutputTokens int `json:"output_tokens"`
+			InputTokens         int `json:"input_tokens"`
+			OutputTokens        int `json:"output_tokens"`
+			OutputTokensDetails struct {
+				ThinkingTokens int `json:"thinking_tokens"`
+			} `json:"output_tokens_details"`
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(payload, &parsed); err != nil {
 		return Result{}, ErrProviderUnavailable
 	}
 	stop := "completed"
+	thinking := make([]ThinkingBlock, 0)
 	for _, block := range parsed.Content {
 		switch block.Type {
+		case "thinking":
+			if block.Thinking != "" {
+				if err := emit(Event{Type: "thinking_delta", Delta: block.Thinking}); err != nil {
+					return Result{}, err
+				}
+			}
+			thinking = append(thinking, ThinkingBlock{Text: block.Thinking, Signature: block.Signature})
+		case "redacted_thinking":
+			thinking = append(thinking, ThinkingBlock{Redacted: block.Data})
 		case "text":
 			if block.Text != "" {
 				if err := emit(Event{Type: "text_delta", Delta: block.Text}); err != nil {
@@ -325,7 +410,10 @@ func (a *Anthropic) Stream(ctx context.Context, request Request, emit func(Event
 			}
 		}
 	}
-	return Result{StopReason: stop, Usage: Usage{InputTokens: parsed.Usage.InputTokens, OutputTokens: parsed.Usage.OutputTokens}}, nil
+	return Result{StopReason: stop, Usage: Usage{
+		InputTokens: parsed.Usage.InputTokens, OutputTokens: parsed.Usage.OutputTokens,
+		ReasoningTokens: parsed.Usage.OutputTokensDetails.ThinkingTokens,
+	}, Thinking: thinking}, nil
 }
 
 // Gemini implements the Google Generative Language API adapter.
@@ -347,13 +435,26 @@ func (g *Gemini) Stream(ctx context.Context, request Request, emit func(Event) e
 			contents = append(contents, map[string]any{"role": "user", "parts": []map[string]any{{"functionResponse": map[string]any{"name": message.Name, "response": map[string]any{"content": message.Content}}}}})
 		case "assistant":
 			parts := make([]map[string]any, 0)
+			for _, thinking := range message.Thinking {
+				if thinking.Text != "" || thinking.Signature != "" {
+					part := map[string]any{"text": thinking.Text, "thought": true}
+					if thinking.Signature != "" {
+						part["thoughtSignature"] = thinking.Signature
+					}
+					parts = append(parts, part)
+				}
+			}
 			if message.Content != "" {
 				parts = append(parts, map[string]any{"text": message.Content})
 			}
 			for _, call := range message.ToolCalls {
 				var args any = map[string]any{}
 				_ = json.Unmarshal([]byte(call.Arguments), &args)
-				parts = append(parts, map[string]any{"functionCall": map[string]any{"name": call.Name, "args": args}})
+				part := map[string]any{"functionCall": map[string]any{"name": call.Name, "args": args}}
+				if call.Signature != "" {
+					part["thoughtSignature"] = call.Signature
+				}
+				parts = append(parts, part)
 			}
 			if len(parts) > 0 {
 				contents = append(contents, map[string]any{"role": "model", "parts": parts})
@@ -362,7 +463,17 @@ func (g *Gemini) Stream(ctx context.Context, request Request, emit func(Event) e
 			contents = append(contents, map[string]any{"role": "user", "parts": []map[string]any{{"text": message.Content}}})
 		}
 	}
-	body := map[string]any{"contents": contents, "generationConfig": map[string]any{"maxOutputTokens": request.MaxOutputTokens}}
+	generationConfig := map[string]any{"maxOutputTokens": request.MaxOutputTokens}
+	if request.ReasoningLevel != "" {
+		thinkingConfig := map[string]any{"includeThoughts": true}
+		if strings.Contains(strings.ToLower(request.Model), "gemini-3") {
+			thinkingConfig["thinkingLevel"] = strings.ToLower(request.ReasoningLevel)
+		} else if budget := reasoningBudget(request.ReasoningLevel, request.MaxOutputTokens); budget > 0 {
+			thinkingConfig["thinkingBudget"] = budget
+		}
+		generationConfig["thinkingConfig"] = thinkingConfig
+	}
+	body := map[string]any{"contents": contents, "generationConfig": generationConfig}
 	if len(systemParts) > 0 {
 		body["systemInstruction"] = map[string]any{"parts": []map[string]any{{"text": strings.Join(systemParts, "\n\n")}}}
 	}
@@ -414,8 +525,10 @@ func (g *Gemini) Stream(ctx context.Context, request Request, emit func(Event) e
 		Candidates []struct {
 			Content struct {
 				Parts []struct {
-					Text         string `json:"text"`
-					FunctionCall *struct {
+					Text             string `json:"text"`
+					Thought          bool   `json:"thought"`
+					ThoughtSignature string `json:"thoughtSignature"`
+					FunctionCall     *struct {
 						Name string          `json:"name"`
 						Args json.RawMessage `json:"args"`
 					} `json:"functionCall"`
@@ -425,14 +538,26 @@ func (g *Gemini) Stream(ctx context.Context, request Request, emit func(Event) e
 		UsageMetadata struct {
 			PromptTokenCount     int `json:"promptTokenCount"`
 			CandidatesTokenCount int `json:"candidatesTokenCount"`
+			ThoughtsTokenCount   int `json:"thoughtsTokenCount"`
 		} `json:"usageMetadata"`
 	}
 	if err := json.Unmarshal(payload, &parsed); err != nil || len(parsed.Candidates) == 0 {
 		return Result{}, ErrProviderUnavailable
 	}
 	stop := "completed"
+	thinking := make([]ThinkingBlock, 0)
 	for _, part := range parsed.Candidates[0].Content.Parts {
-		if part.Text != "" {
+		if part.Thought {
+			if part.Text != "" {
+				if err := emit(Event{Type: "thinking_delta", Delta: part.Text}); err != nil {
+					return Result{}, err
+				}
+			}
+			thinking = append(thinking, ThinkingBlock{Text: part.Text, Signature: part.ThoughtSignature})
+		} else if part.ThoughtSignature != "" && part.FunctionCall == nil {
+			thinking = append(thinking, ThinkingBlock{Signature: part.ThoughtSignature})
+		}
+		if !part.Thought && part.Text != "" {
 			if err := emit(Event{Type: "text_delta", Delta: part.Text}); err != nil {
 				return Result{}, err
 			}
@@ -444,12 +569,15 @@ func (g *Gemini) Stream(ctx context.Context, request Request, emit func(Event) e
 				args = "{}"
 			}
 			id := part.FunctionCall.Name + "-" + sortedArgsHash(args)
-			if err := emit(Event{Type: "tool_call", ToolCall: &ToolCall{CallID: id, Name: part.FunctionCall.Name, Arguments: args}}); err != nil {
+			if err := emit(Event{Type: "tool_call", ToolCall: &ToolCall{CallID: id, Name: part.FunctionCall.Name, Arguments: args, Signature: part.ThoughtSignature}}); err != nil {
 				return Result{}, err
 			}
 		}
 	}
-	return Result{StopReason: stop, Usage: Usage{InputTokens: parsed.UsageMetadata.PromptTokenCount, OutputTokens: parsed.UsageMetadata.CandidatesTokenCount}}, nil
+	return Result{StopReason: stop, Usage: Usage{
+		InputTokens: parsed.UsageMetadata.PromptTokenCount, OutputTokens: parsed.UsageMetadata.CandidatesTokenCount,
+		ReasoningTokens: parsed.UsageMetadata.ThoughtsTokenCount,
+	}, Thinking: thinking}, nil
 }
 
 func sortedArgsHash(args string) string {
@@ -482,6 +610,15 @@ func (b *Bedrock) Stream(ctx context.Context, request Request, emit func(Event) 
 			role = "assistant"
 		}
 		content := make([]map[string]any, 0)
+		if message.Role == "assistant" {
+			for _, thinking := range message.Thinking {
+				if thinking.Redacted != "" {
+					content = append(content, map[string]any{"reasoningContent": map[string]any{"redactedContent": thinking.Redacted}})
+				} else if thinking.Text != "" || thinking.Signature != "" {
+					content = append(content, map[string]any{"reasoningContent": map[string]any{"reasoningText": map[string]any{"text": thinking.Text, "signature": thinking.Signature}}})
+				}
+			}
+		}
 		if message.Role == "tool" {
 			var result any
 			if json.Unmarshal([]byte(message.Content), &result) != nil {
@@ -501,6 +638,11 @@ func (b *Bedrock) Stream(ctx context.Context, request Request, emit func(Event) 
 		}
 	}
 	body := map[string]any{"messages": messages, "inferenceConfig": map[string]any{"maxTokens": request.MaxOutputTokens}}
+	if strings.Contains(strings.ToLower(request.Model), "claude") || strings.Contains(strings.ToLower(request.Model), "anthropic") {
+		if budget := reasoningBudget(request.ReasoningLevel, request.MaxOutputTokens); budget > 0 {
+			body["additionalModelRequestFields"] = map[string]any{"thinking": map[string]any{"type": "enabled", "budget_tokens": budget}}
+		}
+	}
 	if len(system) > 0 {
 		body["system"] = system
 	}
@@ -555,6 +697,13 @@ func (b *Bedrock) Stream(ctx context.Context, request Request, emit func(Event) 
 						Name      string          `json:"name"`
 						Input     json.RawMessage `json:"input"`
 					} `json:"toolUse"`
+					ReasoningContent *struct {
+						ReasoningText *struct {
+							Text      string `json:"text"`
+							Signature string `json:"signature"`
+						} `json:"reasoningText"`
+						RedactedContent string `json:"redactedContent"`
+					} `json:"reasoningContent"`
 				} `json:"content"`
 			} `json:"message"`
 		} `json:"output"`
@@ -568,7 +717,22 @@ func (b *Bedrock) Stream(ctx context.Context, request Request, emit func(Event) 
 		return Result{}, ErrProviderUnavailable
 	}
 	stop := "completed"
+	thinking := make([]ThinkingBlock, 0)
 	for _, block := range parsed.Output.Message.Content {
+		if block.ReasoningContent != nil {
+			if block.ReasoningContent.ReasoningText != nil {
+				reasoning := block.ReasoningContent.ReasoningText
+				if reasoning.Text != "" {
+					if err := emit(Event{Type: "thinking_delta", Delta: reasoning.Text}); err != nil {
+						return Result{}, err
+					}
+				}
+				thinking = append(thinking, ThinkingBlock{Text: reasoning.Text, Signature: reasoning.Signature})
+			}
+			if block.ReasoningContent.RedactedContent != "" {
+				thinking = append(thinking, ThinkingBlock{Redacted: block.ReasoningContent.RedactedContent})
+			}
+		}
 		if block.Text != "" {
 			if err := emit(Event{Type: "text_delta", Delta: block.Text}); err != nil {
 				return Result{}, err
@@ -589,5 +753,5 @@ func (b *Bedrock) Stream(ctx context.Context, request Request, emit func(Event) 
 			}
 		}
 	}
-	return Result{StopReason: stop, Usage: Usage{InputTokens: parsed.Usage.InputTokens, OutputTokens: parsed.Usage.OutputTokens}}, nil
+	return Result{StopReason: stop, Usage: Usage{InputTokens: parsed.Usage.InputTokens, OutputTokens: parsed.Usage.OutputTokens}, Thinking: thinking}, nil
 }

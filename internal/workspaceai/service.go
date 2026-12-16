@@ -361,6 +361,17 @@ func (s *Service) SetClock(now func() time.Time) {
 
 func (s *Service) ActivationGateOpen() bool { return s.activationVerified }
 
+// SealOpaque encrypts provider-native assistant state with the configured
+// keyring. It is used only for continuation state, never workspace credentials.
+func (s *Service) SealOpaque(plain string) (string, int, error) {
+	return s.secrets.Seal(plain)
+}
+
+// OpenOpaque decrypts provider-native assistant state sealed by SealOpaque.
+func (s *Service) OpenOpaque(version int, encrypted string) (string, error) {
+	return s.secrets.Open(version, encrypted)
+}
+
 // SetDisableHook registers the in-transaction callback that cancels dependent
 // pending work when an owner disables AI. It must be set at composition time.
 func (s *Service) SetDisableHook(hook func(context.Context, *sql.Tx, identity.WorkspaceID, time.Time) error) {

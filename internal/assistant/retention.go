@@ -560,7 +560,7 @@ func (s *Service) applyDeletionTx(ctx context.Context, tx *sql.Tx, workspaceID i
 			continue
 		}
 		result, err := s.exec(ctx, tx, `
-			UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ?
+			UPDATE ai_runs SET status = ?, error_code = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ?
 			WHERE id = ? AND workspace_id = ? AND status = ?
 		`, RunStatusStopped, code, stamp(now), stamp(now), run.ID, workspaceID, run.Status)
 		if err != nil {

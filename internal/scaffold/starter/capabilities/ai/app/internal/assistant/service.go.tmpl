@@ -977,7 +977,7 @@ func (s *Service) StopRun(ctx context.Context, actor identity.Principal, workspa
 		}
 		return s.view(ctx, s.db, actor.UserID, workspaceID, conversationKey)
 	}
-	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ? WHERE id = ?`,
+	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ? WHERE id = ?`,
 		RunStatusStopped, "stopped_by_user", stamp(now), stamp(now), runKey); err != nil {
 		return ConversationView{}, err
 	}
@@ -1225,7 +1225,7 @@ func (s *Service) dispatchRun(ctx context.Context, workspaceID identity.Workspac
 		messageStatus = "outcome_unknown"
 		eventPayload = map[string]any{"status": status, "error": code, "ambiguous": true}
 	}
-	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, dispatch_state = ?, error_code = ?, outcome_state = ?, budget_state = ?, finished_at = ?, updated_at = ? WHERE id = ? AND status = ?`,
+	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, dispatch_state = ?, error_code = ?, outcome_state = ?, budget_state = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ? WHERE id = ? AND status = ?`,
 		status, DispatchUnknown, code, outcomeState, budgetState, stamp(now), stamp(now), runKey, RunStatusConnecting); err != nil {
 		return
 	}

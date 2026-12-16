@@ -117,7 +117,8 @@ func (b *HTTPBackend) RunContext(ctx context.Context, ref RunRef, delegation str
 			Content string `json:"content"`
 			Status  string `json:"status"`
 		} `json:"messages"`
-		References []struct {
+		ProviderState json.RawMessage `json:"providerState"`
+		References    []struct {
 			Kind      string          `json:"kind"`
 			Type      string          `json:"type"`
 			Available bool            `json:"available"`
@@ -163,7 +164,7 @@ func (b *HTTPBackend) RunContext(ctx context.Context, ref RunRef, delegation str
 	return ConversationContext{
 		Model: response.Model, Messages: messages, Mode: response.Mode,
 		Policy: response.Policy, Guidance: response.Guidance, Tools: response.Tools,
-		References: references,
+		References: references, ProviderState: response.ProviderState,
 	}, nil
 }
 
@@ -195,6 +196,25 @@ func (b *HTTPBackend) ProviderConfig(ctx context.Context, ref RunRef, delegation
 		return ProviderConfig{}, err
 	}
 	return response.config(), nil
+}
+
+func (b *HTTPBackend) AppendThinking(ctx context.Context, ref RunRef, delegation, requestKey, text string) error {
+	body := runBody(ref)
+	body["requestKey"] = requestKey
+	body["text"] = text
+	return b.post(ctx, runPath(ref, "thinking"), ref, delegation, body, nil)
+}
+
+func (b *HTTPBackend) CompleteThinking(ctx context.Context, ref RunRef, delegation, requestKey string) error {
+	body := runBody(ref)
+	body["requestKey"] = requestKey
+	return b.post(ctx, runPath(ref, "thinking/complete"), ref, delegation, body, nil)
+}
+
+func (b *HTTPBackend) SaveReasoningState(ctx context.Context, ref RunRef, delegation string, state json.RawMessage) error {
+	body := runBody(ref)
+	body["state"] = state
+	return b.post(ctx, runPath(ref, "provider-state"), ref, delegation, body, nil)
 }
 
 func (b *HTTPBackend) AppendText(ctx context.Context, ref RunRef, delegation, text string) error {
@@ -249,6 +269,7 @@ func (b *HTTPBackend) SettleModelRequest(ctx context.Context, ref RunRef, delega
 	body["outcome"] = outcome
 	body["inputTokens"] = usage.InputTokens
 	body["outputTokens"] = usage.OutputTokens
+	body["reasoningTokens"] = usage.ReasoningTokens
 	if actualCents != nil {
 		body["actualCents"] = *actualCents
 		body["actualKnown"] = true
@@ -258,6 +279,8 @@ func (b *HTTPBackend) SettleModelRequest(ctx context.Context, ref RunRef, delega
 }
 
 var _ Backend = (*HTTPBackend)(nil)
+var _ ThinkingBackend = (*HTTPBackend)(nil)
+var _ ReasoningStateBackend = (*HTTPBackend)(nil)
 
 var _ ToolBackend = (*HTTPBackend)(nil)
 

@@ -564,6 +564,48 @@ export function AssistantPanel({
         // Ignore malformed delta; persisted conversation state remains authoritative.
       }
     })
+    source.addEventListener('thinking.delta', (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as { messageId?: string; text?: string }
+        if (!payload.text) return
+        setView((current) => {
+          if (!current) return current
+          const messages = current.messages.map((message) => ({ ...message }))
+          const existing = messages.find((message) => message.id === payload.messageId && message.role === 'thinking')
+          if (existing) {
+            existing.content += payload.text!
+            existing.status = 'generating'
+          } else {
+            messages.push({
+              id: payload.messageId ?? `thinking-${Date.now()}`,
+              role: 'thinking',
+              content: payload.text!,
+              status: 'generating',
+              createdAt: new Date().toISOString(),
+            })
+          }
+          return { ...current, messages }
+        })
+      } catch {
+        // Ignore malformed thinking delta; persisted messages remain authoritative.
+      }
+    })
+    source.addEventListener('thinking.complete', (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as { messageId?: string }
+        if (!payload.messageId) return
+        setView((current) => {
+          if (!current) return current
+          return {
+            ...current,
+            messages: current.messages.map((message) =>
+              message.id === payload.messageId && message.role === 'thinking' ? { ...message, status: 'complete' } : message),
+          }
+        })
+      } catch {
+        // Ignore malformed completion; the next snapshot recovers.
+      }
+    })
     source.addEventListener('run.status', () => {
       void refreshRef.current()
       void refreshContextRef.current()
@@ -1155,17 +1197,18 @@ export function AssistantPanel({
   }
   const userMessages = messages.filter((message) => message.role === 'user')
   const inlineActivity = [
+    ...messages.filter((message) => message.role === 'thinking').map((message) => ({ kind: 'thinking' as const, id: message.id, at: parseTime(message.createdAt), message })),
     ...toolCalls.map((call) => ({ kind: 'tool' as const, id: call.callId, at: parseTime(call.createdAt), call })),
     ...approvals.map((approval) => ({ kind: 'approval' as const, id: approval.id, at: parseTime(approval.createdAt), approval })),
   ]
   const turns = userMessages.length === 0
-    ? [{ user: null, activities: [...inlineActivity].sort((a, b) => a.at - b.at), responses: messages }]
+    ? [{ user: null, activities: [...inlineActivity].sort((a, b) => a.at - b.at), responses: messages.filter((message) => message.role !== 'thinking') }]
     : userMessages.map((user, index) => {
       const start = parseTime(user.createdAt)
       const nextStart = index + 1 < userMessages.length ? parseTime(userMessages[index + 1].createdAt) : Number.POSITIVE_INFINITY
       const inTurn = (at: number) => index === userMessages.length - 1 ? at >= start : at >= start && at < nextStart
       const activities = inlineActivity.filter((item) => inTurn(item.at)).sort((a, b) => a.at - b.at)
-      const responses = messages.filter((message) => message.role !== 'user' && inTurn(parseTime(message.createdAt)))
+      const responses = messages.filter((message) => message.role !== 'user' && message.role !== 'thinking' && inTurn(parseTime(message.createdAt)))
       return { user, activities, responses }
     })
   const renderToolCall = (call: AssistantToolCall) => {
@@ -1317,6 +1360,7 @@ export function AssistantPanel({
             if (next !== thinkingOpen) setOpenThinking((current) => ({ ...current, [message.id]: next }))
           }}>
             <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 text-xs text-muted-foreground">
+              {message.status === 'generating' ? <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true" /> : null}
               <span className="font-medium text-foreground">{labels.thinking}</span>
               <span className="ml-auto">{thinkingOpen ? labels.hideThinking : labels.showThinking}</span>
             </summary>
@@ -1473,7 +1517,11 @@ export function AssistantPanel({
                 {turn.user ? renderMessage(turn.user) : null}
                 {turn.activities.length > 0 ? (
                   <ul className="flex list-none flex-col gap-1 border-l-2 border-border/70 pl-3 p-0">
-                    {turn.activities.map((activity) => activity.kind === 'tool' ? renderToolCall(activity.call) : renderApproval(activity.approval))}
+                    {turn.activities.map((activity) => activity.kind === 'tool'
+                      ? renderToolCall(activity.call)
+                      : activity.kind === 'thinking'
+                        ? <li key={`thinking-${activity.id}`} className="list-none">{renderMessage(activity.message)}</li>
+                        : renderApproval(activity.approval))}
                   </ul>
                 ) : null}
                 {turn.responses.map((message) => renderMessage(message))}

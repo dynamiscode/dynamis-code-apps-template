@@ -19,13 +19,14 @@ type RunRef struct {
 }
 
 type ConversationContext struct {
-	Model      string
-	Messages   []provider.Message
-	Mode       string
-	Policy     string
-	Guidance   []string
-	Tools      []provider.ToolDef
-	References []string
+	Model         string
+	Messages      []provider.Message
+	Mode          string
+	Policy        string
+	Guidance      []string
+	Tools         []provider.ToolDef
+	References    []string
+	ProviderState json.RawMessage
 }
 
 // ToolCallState is the safe, serializable result of beginning or executing one
@@ -69,6 +70,18 @@ type ProviderConfig struct {
 // HTTP backend. When present, each model request obtains its own held budget
 // reservation before provider credentials are returned and reports the
 // authoritative provider outcome afterwards.
+// ThinkingBackend is the optional streaming-reasoning extension implemented by
+// HTTPBackend. Failures are handled conservatively by the caller.
+type ThinkingBackend interface {
+	AppendThinking(ctx context.Context, ref RunRef, delegation, requestKey, text string) error
+	CompleteThinking(ctx context.Context, ref RunRef, delegation, requestKey string) error
+}
+
+// ReasoningStateBackend persists encrypted provider-native continuation state.
+type ReasoningStateBackend interface {
+	SaveReasoningState(ctx context.Context, ref RunRef, delegation string, state json.RawMessage) error
+}
+
 type UsageBackend interface {
 	ReserveModelRequest(ctx context.Context, ref RunRef, delegation, requestKey string, promptBytes int64) (ProviderConfig, error)
 	SettleModelRequest(ctx context.Context, ref RunRef, delegation, requestKey, outcome string, usage provider.Usage, actualCents *int64, reason string) error

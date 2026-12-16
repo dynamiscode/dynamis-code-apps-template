@@ -57,7 +57,7 @@ type OperationApply func(ctx context.Context, tx *sql.Tx, principal identity.Pri
 func DefaultAllowedOperations() []string {
 	return []string{
 		OperationRunContext, OperationRunEmit, OperationRunComplete, OperationRunFail,
-		OperationRunRenew, OperationRunOperation, OperationRunTool, OperationProviderCredential,
+		OperationRunRenew, OperationRunOperation, OperationRunTool, OperationProviderCredential, OperationProviderState,
 		OperationBudgetReserve, OperationBudgetSettle,
 	}
 }
@@ -633,8 +633,21 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 		return WorkerRunContext{}, err
 	}
 	var model, reasoning, runMode, mode string
-	if err := s.queryRow(ctx, s.db, `SELECT provider_model, provider_reasoning, mode FROM ai_runs WHERE id = ?`, req.RunID).Scan(&model, &reasoning, &runMode); err != nil {
+	var providerState string
+	var providerStateKeyVersion int
+	if err := s.queryRow(ctx, s.db, `SELECT provider_model, provider_reasoning, mode, provider_state, provider_state_key_version FROM ai_runs WHERE id = ?`, req.RunID).Scan(&model, &reasoning, &runMode, &providerState, &providerStateKeyVersion); err != nil {
 		return WorkerRunContext{}, err
+	}
+	var providerStateJSON json.RawMessage
+	if providerState != "" {
+		if s.settings == nil {
+			return WorkerRunContext{}, ErrProviderStateUnavailable
+		}
+		plain, openErr := s.settings.OpenOpaque(providerStateKeyVersion, providerState)
+		if openErr != nil || !json.Valid([]byte(plain)) {
+			return WorkerRunContext{}, ErrProviderStateUnavailable
+		}
+		providerStateJSON = json.RawMessage(plain)
 	}
 	if err := s.queryRow(ctx, s.db, `SELECT mode FROM ai_conversations WHERE id = ?`, req.ConversationID).Scan(&mode); err != nil {
 		return WorkerRunContext{}, err
@@ -737,7 +750,7 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 	encodedTools, _ := json.Marshal(toolDefs)
 	encodedReferences, _ := json.Marshal(workerReferences)
 	encodedGuidance, _ := json.Marshal(guidance)
-	upperBound := int64(len(encodedMessages) + len(encodedTools) + len(encodedReferences) + len(encodedGuidance) + len(AssistantPolicy))
+	upperBound := int64(len(encodedMessages) + len(encodedTools) + len(encodedReferences) + len(encodedGuidance) + len(AssistantPolicy) + len(providerStateJSON))
 	if upperBound > option.MaxInputTokens {
 		return WorkerRunContext{}, &workspaceai.BudgetError{Code: "budget_context_exceeded", Scope: workspaceai.BudgetScopeModel}
 	}
@@ -745,7 +758,7 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 		WorkspaceID: int64(req.WorkspaceID), ConversationID: ConversationIDString(req.ConversationID),
 		RunID: RunIDString(req.RunID), Model: model, ReasoningLevel: reasoning, Messages: messages, Mode: mode,
 		Policy: AssistantPolicy, Guidance: guidance, Tools: toolDefs,
-		References: workerReferences,
+		References: workerReferences, ProviderState: providerStateJSON,
 	}, nil
 }
 
@@ -835,6 +848,96 @@ func (s *Service) WorkerAppendText(ctx context.Context, req DelegationRequest, t
 	})
 }
 
+func (s *Service) WorkerAppendThinking(ctx context.Context, req DelegationRequest, requestKey, text string) error {
+	if len(text) == 0 || len(text) > 16*1024 || !validModelRequestKey(req.RunID, requestKey) {
+		return &InvalidError{Fields: map[string]string{"text": "The streamed thinking is invalid."}}
+	}
+	sourceKey := requestKey + ":thinking"
+	req.Operation = OperationRunEmit
+	return s.withDelegationTx(ctx, req, func(ctx context.Context, tx *sql.Tx, verified verifiedContext, run runRow) error {
+		now := s.now().UTC()
+		var messageID int64
+		var content string
+		err := s.queryRow(ctx, tx, `
+			SELECT id, content FROM ai_messages
+			WHERE conversation_id = ? AND workspace_id = ? AND role = 'thinking' AND source_key = ?
+		`, req.ConversationID, req.WorkspaceID, sourceKey).Scan(&messageID, &content)
+		if errors.Is(err, sql.ErrNoRows) {
+			if insertErr := s.queryRow(ctx, tx, `
+				INSERT INTO ai_messages (workspace_id, conversation_id, author_user_id, role, content, status, references_json, source_key, created_at, updated_at)
+				VALUES (?, ?, ?, 'thinking', ?, 'generating', '[]', ?, ?, ?) RETURNING id
+			`, req.WorkspaceID, req.ConversationID, run.AuthorUserID, text, sourceKey, stamp(now), stamp(now)).Scan(&messageID); insertErr != nil {
+				return insertErr
+			}
+		} else if err != nil {
+			return err
+		} else {
+			if len(content)+len(text) > maxAssistantBytes {
+				return &InvalidError{Fields: map[string]string{"text": "The thinking content is too long."}}
+			}
+			if _, err := s.exec(ctx, tx, `UPDATE ai_messages SET content = ?, status = 'generating', updated_at = ? WHERE id = ?`, content+text, stamp(now), messageID); err != nil {
+				return err
+			}
+		}
+		if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, updated_at = ? WHERE id = ?`, RunStatusGenerating, stamp(now), run.ID); err != nil {
+			return err
+		}
+		if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET updated_at = ?, last_activity_at = ? WHERE id = ?`, stamp(now), stamp(now), req.ConversationID); err != nil {
+			return err
+		}
+		return s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, run.ID, "thinking.delta", map[string]any{"messageId": MessageIDString(messageID), "text": text}, now)
+	})
+}
+
+func (s *Service) WorkerCompleteThinking(ctx context.Context, req DelegationRequest, requestKey string) error {
+	if !validModelRequestKey(req.RunID, requestKey) {
+		return &InvalidError{Fields: map[string]string{"text": "The thinking key is invalid."}}
+	}
+	sourceKey := requestKey + ":thinking"
+	req.Operation = OperationRunEmit
+	return s.withDelegationTx(ctx, req, func(ctx context.Context, tx *sql.Tx, verified verifiedContext, run runRow) error {
+		now := s.now().UTC()
+		var messageID int64
+		err := s.queryRow(ctx, tx, `
+			SELECT id FROM ai_messages
+			WHERE conversation_id = ? AND workspace_id = ? AND role = 'thinking' AND source_key = ?
+		`, req.ConversationID, req.WorkspaceID, sourceKey).Scan(&messageID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := s.exec(ctx, tx, `UPDATE ai_messages SET status = 'complete', updated_at = ? WHERE id = ?`, stamp(now), messageID); err != nil {
+			return err
+		}
+		return s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, run.ID, "thinking.complete", map[string]any{"messageId": MessageIDString(messageID)}, now)
+	})
+}
+
+func (s *Service) WorkerSaveProviderState(ctx context.Context, req DelegationRequest, state json.RawMessage) error {
+	if len(state) > 2<<20 || (len(state) > 0 && !json.Valid(state)) {
+		return &InvalidError{Fields: map[string]string{"state": "The provider state is invalid."}}
+	}
+	req.Operation = OperationProviderState
+	return s.withDelegationTx(ctx, req, func(ctx context.Context, tx *sql.Tx, verified verifiedContext, run runRow) error {
+		now := s.now().UTC()
+		if len(state) == 0 {
+			_, err := s.exec(ctx, tx, `UPDATE ai_runs SET provider_state = '', provider_state_key_version = 0, updated_at = ? WHERE id = ?`, stamp(now), run.ID)
+			return err
+		}
+		if s.settings == nil {
+			return ErrProviderStateUnavailable
+		}
+		sealed, version, err := s.settings.SealOpaque(string(state))
+		if err != nil {
+			return ErrProviderStateUnavailable
+		}
+		_, err = s.exec(ctx, tx, `UPDATE ai_runs SET provider_state = ?, provider_state_key_version = ?, updated_at = ? WHERE id = ?`, sealed, version, stamp(now), run.ID)
+		return err
+	})
+}
+
 func (s *Service) WorkerComplete(ctx context.Context, req DelegationRequest, finalText string) error {
 	if len(finalText) > maxAssistantBytes {
 		return &InvalidError{Fields: map[string]string{"content": "The assistant response is too long."}}
@@ -851,7 +954,7 @@ func (s *Service) WorkerComplete(ctx context.Context, req DelegationRequest, fin
 		}
 		if _, err := s.exec(ctx, tx, `
 			UPDATE ai_runs SET status = ?, dispatch_state = ?, error_code = '', outcome_state = ?,
-				finished_at = ?, updated_at = ?
+				provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ?
 			WHERE id = ?
 		`, RunStatusCompleted, DispatchDispatched, OutcomeKnown, stamp(now), stamp(now), run.ID); err != nil {
 			return err
@@ -906,7 +1009,7 @@ func (s *Service) WorkerFail(ctx context.Context, req DelegationRequest, code st
 		}
 		if _, err := s.exec(ctx, tx, `
 			UPDATE ai_runs SET status = ?, error_code = ?, outcome_state = ?, budget_state = ?,
-				finished_at = ?, updated_at = ? WHERE id = ?
+				provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ? WHERE id = ?
 		`, status, code, outcome, budget, stamp(now), stamp(now), run.ID); err != nil {
 			return err
 		}

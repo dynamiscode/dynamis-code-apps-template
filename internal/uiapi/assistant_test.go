@@ -167,6 +167,22 @@ func (f *fakeAssistant) WorkerAppendText(_ context.Context, req assistant.Delega
 	f.appendText = text
 	return f.err
 }
+func (f *fakeAssistant) WorkerAppendThinking(_ context.Context, req assistant.DelegationRequest, requestKey, text string) error {
+	f.verifyReq = req
+	_ = requestKey
+	_ = text
+	return f.err
+}
+func (f *fakeAssistant) WorkerCompleteThinking(_ context.Context, req assistant.DelegationRequest, requestKey string) error {
+	f.verifyReq = req
+	_ = requestKey
+	return f.err
+}
+func (f *fakeAssistant) WorkerSaveProviderState(_ context.Context, req assistant.DelegationRequest, state json.RawMessage) error {
+	f.verifyReq = req
+	_ = state
+	return f.err
+}
 func (f *fakeAssistant) WorkerComplete(_ context.Context, req assistant.DelegationRequest, text string) error {
 	f.verifyReq = req
 	f.completeText = text

@@ -12,12 +12,21 @@ import (
 	"example.com/dynamis-code/apps-template/internal/workspacetools"
 )
 
+type ThinkingBlock struct {
+	Text       string `json:"text,omitempty"`
+	Signature  string `json:"signature,omitempty"`
+	Redacted   string `json:"redacted,omitempty"`
+	ProviderID string `json:"providerId,omitempty"`
+	Encrypted  string `json:"encrypted,omitempty"`
+}
+
 type Message struct {
-	Role       string     `json:"role"`
-	Content    string     `json:"content"`
-	ToolCallID string     `json:"toolCallId,omitempty"`
-	Name       string     `json:"name,omitempty"`
-	ToolCalls  []ToolCall `json:"toolCalls,omitempty"`
+	Role       string          `json:"role"`
+	Content    string          `json:"content"`
+	ToolCallID string          `json:"toolCallId,omitempty"`
+	Name       string          `json:"name,omitempty"`
+	ToolCalls  []ToolCall      `json:"toolCalls,omitempty"`
+	Thinking   []ThinkingBlock `json:"thinking,omitempty"`
 }
 
 type ToolDef struct {
@@ -32,11 +41,13 @@ type ToolCall struct {
 	CallID    string `json:"callId"`
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
+	Signature string `json:"signature,omitempty"`
 }
 
 type Usage struct {
-	InputTokens  int `json:"inputTokens"`
-	OutputTokens int `json:"outputTokens"`
+	InputTokens     int `json:"inputTokens"`
+	OutputTokens    int `json:"outputTokens"`
+	ReasoningTokens int `json:"reasoningTokens,omitempty"`
 }
 
 type Request struct {
@@ -62,8 +73,9 @@ type Event struct {
 }
 
 type Result struct {
-	StopReason string `json:"stopReason"`
-	Usage      Usage  `json:"usage"`
+	StopReason string          `json:"stopReason"`
+	Usage      Usage           `json:"usage"`
+	Thinking   []ThinkingBlock `json:"thinking,omitempty"`
 }
 
 type Provider interface {

@@ -7,11 +7,13 @@ import (
 
 // ScriptedResponse is one deterministic fake-provider response.
 type ScriptedResponse struct {
-	Deltas     []string
-	ToolCalls  []ToolCall
-	Usage      Usage
-	StopReason string
-	Err        error
+	Deltas         []string
+	ThinkingDeltas []string
+	Thinking       []ThinkingBlock
+	ToolCalls      []ToolCall
+	Usage          Usage
+	StopReason     string
+	Err            error
 	// OnStream observes the request and may cancel a simulated interruption.
 	OnStream func(context.Context, Request)
 }
@@ -50,6 +52,14 @@ func (f *Fake) Stream(ctx context.Context, request Request, emit func(Event) err
 	if response.OnStream != nil {
 		response.OnStream(ctx, request)
 	}
+	for _, delta := range response.ThinkingDeltas {
+		if ctx.Err() != nil {
+			return Result{}, ctx.Err()
+		}
+		if err := emit(Event{Type: "thinking_delta", Delta: delta}); err != nil {
+			return Result{}, err
+		}
+	}
 	for _, delta := range response.Deltas {
 		if ctx.Err() != nil {
 			return Result{}, ctx.Err()
@@ -70,5 +80,5 @@ func (f *Fake) Stream(ctx context.Context, request Request, emit func(Event) err
 	if stop == "" {
 		stop = "completed"
 	}
-	return Result{StopReason: stop, Usage: response.Usage}, nil
+	return Result{StopReason: stop, Usage: response.Usage, Thinking: response.Thinking}, nil
 }

@@ -132,22 +132,24 @@ type BudgetReservation struct {
 }
 
 type BudgetSettlement struct {
-	Outcome      string
-	InputTokens  int64
-	OutputTokens int64
-	ActualCents  int64
-	ActualKnown  bool
-	Reason       string
+	Outcome         string
+	InputTokens     int64
+	OutputTokens    int64
+	ReasoningTokens int64
+	ActualCents     int64
+	ActualKnown     bool
+	Reason          string
 }
 
 type BudgetReconciliationInput struct {
-	ReservationID int64  `json:"reservationId"`
-	Outcome       string `json:"outcome"`
-	InputTokens   int64  `json:"inputTokens"`
-	OutputTokens  int64  `json:"outputTokens"`
-	ActualCents   int64  `json:"actualCents"`
-	ActualKnown   bool   `json:"actualKnown"`
-	Reason        string `json:"reason"`
+	ReservationID   int64  `json:"reservationId"`
+	Outcome         string `json:"outcome"`
+	InputTokens     int64  `json:"inputTokens"`
+	OutputTokens    int64  `json:"outputTokens"`
+	ReasoningTokens int64  `json:"reasoningTokens"`
+	ActualCents     int64  `json:"actualCents"`
+	ActualKnown     bool   `json:"actualKnown"`
+	Reason          string `json:"reason"`
 }
 
 func budgetPeriods(now time.Time) (start, reset time.Time) {
@@ -453,7 +455,7 @@ func (s *Service) ReserveBudgetTx(ctx context.Context, tx *sql.Tx, workspaceID i
 		reservedCents, reservedCents, BudgetStatusHeld, nowStamp, nowStamp).Scan(&reservationID); err != nil {
 		return BudgetReservation{}, err
 	}
-	if err := s.insertBudgetLedgerTx(ctx, tx, workspaceID, userID, runID, reservationID, stamp(start), budgetLedgerReserved, reservedCents, 0, 0, 0, 0, 0, 0, "reserve", now); err != nil {
+	if err := s.insertBudgetLedgerTx(ctx, tx, workspaceID, userID, runID, reservationID, stamp(start), budgetLedgerReserved, reservedCents, 0, 0, 0, 0, 0, 0, 0, "reserve", now); err != nil {
 		return BudgetReservation{}, err
 	}
 	if err := s.refreshRunBudgetTx(ctx, tx, workspaceID, runID, now); err != nil {
@@ -481,15 +483,15 @@ func (s *Service) ReserveBudgetTx(ctx context.Context, tx *sql.Tx, workspaceID i
 	return row, nil
 }
 
-func (s *Service) insertBudgetLedgerTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, runID, reservationID int64, periodStart, entryType string, amount, actual, estimated, released, overage, inputTokens, outputTokens int64, reason string, now time.Time) error {
+func (s *Service) insertBudgetLedgerTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, runID, reservationID int64, periodStart, entryType string, amount, actual, estimated, released, overage, inputTokens, outputTokens, reasoningTokens int64, reason string, now time.Time) error {
 	_, err := s.exec(ctx, tx, `
 		INSERT INTO ai_usage_ledger (
 			workspace_id, user_id, run_id, reservation_id, period_start, entry_type,
 			amount_cents, actual_cents, estimated_cents, released_cents, overage_cents,
-			input_tokens, output_tokens, reason, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			input_tokens, output_tokens, reasoning_tokens, reason, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, workspaceID, userID, runID, reservationID, periodStart, entryType,
-		amount, actual, estimated, released, overage, inputTokens, outputTokens, reason, stamp(now))
+		amount, actual, estimated, released, overage, inputTokens, outputTokens, reasoningTokens, reason, stamp(now))
 	return err
 }
 
@@ -549,7 +551,7 @@ func (s *Service) MarkRunBudgetUnknownTx(ctx context.Context, tx *sql.Tx, worksp
 		`, BudgetStatusUnknown, reason, stamp(now), row.id, workspaceID, BudgetStatusHeld); err != nil {
 			return err
 		}
-		if err := s.insertBudgetLedgerTx(ctx, tx, workspaceID, identity.UserID(row.userID), runID, row.reservationID, row.periodStart, budgetLedgerUnknown, 0, 0, 0, 0, 0, 0, 0, reason, now); err != nil {
+		if err := s.insertBudgetLedgerTx(ctx, tx, workspaceID, identity.UserID(row.userID), runID, row.reservationID, row.periodStart, budgetLedgerUnknown, 0, 0, 0, 0, 0, 0, 0, 0, reason, now); err != nil {
 			return err
 		}
 		if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
@@ -590,7 +592,7 @@ func (s *Service) SettleBudgetTx(ctx context.Context, tx *sql.Tx, workspaceID id
 }
 
 func (s *Service) applySettlementTx(ctx context.Context, tx *sql.Tx, row BudgetReservation, settlement BudgetSettlement, actor identity.Principal, audit identity.AuditContext, now time.Time) (BudgetReservation, error) {
-	if settlement.InputTokens < 0 || settlement.OutputTokens < 0 || settlement.ActualCents < 0 {
+	if settlement.InputTokens < 0 || settlement.OutputTokens < 0 || settlement.ReasoningTokens < 0 || settlement.ActualCents < 0 {
 		return BudgetReservation{}, &InvalidError{Fields: map[string]string{"usage": "Usage values must not be negative."}}
 	}
 	if len(settlement.Reason) > 240 || containsControl(settlement.Reason) {
@@ -613,7 +615,7 @@ func (s *Service) applySettlementTx(ctx context.Context, tx *sql.Tx, row BudgetR
 		`, BudgetStatusUnknown, BudgetOutcomeUnknown, settlement.Reason, stamp(now), row.ID, row.WorkspaceID, BudgetStatusHeld, BudgetStatusUnknown); err != nil {
 			return BudgetReservation{}, err
 		}
-		if err := s.insertBudgetLedgerTx(ctx, tx, row.WorkspaceID, row.UserID, row.RunID, row.ID, row.PeriodStart, budgetLedgerUnknown, 0, 0, 0, 0, 0, 0, 0, settlement.Reason, now); err != nil {
+		if err := s.insertBudgetLedgerTx(ctx, tx, row.WorkspaceID, row.UserID, row.RunID, row.ID, row.PeriodStart, budgetLedgerUnknown, 0, 0, 0, 0, 0, 0, 0, 0, settlement.Reason, now); err != nil {
 			return BudgetReservation{}, err
 		}
 		if err := s.recordBudgetAuditTx(ctx, tx, row, "assistant.budget.unknown", outcome, actor, audit, now, map[string]any{
@@ -664,9 +666,9 @@ func (s *Service) applySettlementTx(ctx context.Context, tx *sql.Tx, row BudgetR
 	result, err := s.exec(ctx, tx, `
 		UPDATE ai_budget_reservations SET
 			status = ?, outcome = ?, reason = ?, held_cents = ?, estimated_cents = ?, actual_cents = ?,
-			billed_known = ?, released_cents = ?, overage_cents = ?, settled_at = ?, updated_at = ?
+			billed_known = ?, released_cents = ?, overage_cents = ?, reasoning_tokens = ?, settled_at = ?, updated_at = ?
 		WHERE id = ? AND workspace_id = ? AND status IN (?, ?)
-	`, status, outcome, settlement.Reason, held, estimated, actual, billedKnown, released, overage, settled, settled,
+	`, status, outcome, settlement.Reason, held, estimated, actual, billedKnown, released, overage, settlement.ReasoningTokens, settled, settled,
 		row.ID, row.WorkspaceID, BudgetStatusHeld, BudgetStatusUnknown)
 	if err != nil {
 		return BudgetReservation{}, err
@@ -703,14 +705,14 @@ func (s *Service) applySettlementTx(ctx context.Context, tx *sql.Tx, row BudgetR
 			continue
 		}
 		if err := s.insertBudgetLedgerTx(ctx, tx, row.WorkspaceID, row.UserID, row.RunID, row.ID, row.PeriodStart, entry.entryType,
-			entry.amount, actual, estimated, released, overage, settlement.InputTokens, settlement.OutputTokens, settlement.Reason, now); err != nil {
+			entry.amount, actual, estimated, released, overage, settlement.InputTokens, settlement.OutputTokens, settlement.ReasoningTokens, settlement.Reason, now); err != nil {
 			return BudgetReservation{}, err
 		}
 	}
 	if err := s.recordBudgetAuditTx(ctx, tx, row, "assistant.budget.settled", outcome, actor, audit, now, map[string]any{
 		"status": status, "estimatedCents": estimated, "actualCents": actual, "billedKnown": billedKnown != 0,
 		"reservedCents": row.ReservedCents, "releasedCents": released, "overageCents": overage,
-		"inputTokens": settlement.InputTokens, "outputTokens": settlement.OutputTokens, "reason": settlement.Reason,
+		"inputTokens": settlement.InputTokens, "outputTokens": settlement.OutputTokens, "reasoningTokens": settlement.ReasoningTokens, "reason": settlement.Reason,
 	}); err != nil {
 		return BudgetReservation{}, err
 	}
@@ -795,13 +797,13 @@ func (s *Service) ReconcileBudget(ctx context.Context, actor identity.Principal,
 			newOverage = newCharge - row.ReservedCents
 		}
 		if _, err := s.exec(ctx, tx, `
-			UPDATE ai_budget_reservations SET actual_cents = ?, billed_known = 1, released_cents = ?, overage_cents = ?, updated_at = ?
+			UPDATE ai_budget_reservations SET actual_cents = ?, billed_known = 1, released_cents = ?, overage_cents = ?, reasoning_tokens = ?, updated_at = ?
 			WHERE id = ? AND workspace_id = ? AND status = ?
-		`, input.ActualCents, newReleased, newOverage, stamp(now), row.ID, workspaceID, BudgetStatusSettled); err != nil {
+		`, input.ActualCents, newReleased, newOverage, input.ReasoningTokens, stamp(now), row.ID, workspaceID, BudgetStatusSettled); err != nil {
 			return BudgetReservation{}, err
 		}
 		if err := s.insertBudgetLedgerTx(ctx, tx, row.WorkspaceID, row.UserID, row.RunID, row.ID, row.PeriodStart, budgetLedgerCorrection,
-			newCharge-oldCharge, input.ActualCents, row.EstimatedCents, newReleased, newOverage, input.InputTokens, input.OutputTokens, reason, now); err != nil {
+			newCharge-oldCharge, input.ActualCents, row.EstimatedCents, newReleased, newOverage, input.InputTokens, input.OutputTokens, input.ReasoningTokens, reason, now); err != nil {
 			return BudgetReservation{}, err
 		}
 		if err := s.recordBudgetAuditTx(ctx, tx, row, "assistant.budget.corrected", BudgetOutcomeCorrection, actor, audit, now, map[string]any{
@@ -822,7 +824,7 @@ func (s *Service) ReconcileBudget(ctx context.Context, actor identity.Principal,
 		return BudgetReservation{}, ErrBudgetClosed
 	}
 	result, err := s.applySettlementTx(ctx, tx, row, BudgetSettlement{
-		Outcome: outcome, InputTokens: input.InputTokens, OutputTokens: input.OutputTokens,
+		Outcome: outcome, InputTokens: input.InputTokens, OutputTokens: input.OutputTokens, ReasoningTokens: input.ReasoningTokens,
 		ActualCents: input.ActualCents, ActualKnown: input.ActualKnown, Reason: reason,
 	}, actor, audit, now)
 	if err != nil {
@@ -898,7 +900,7 @@ func (s *Service) ReleaseRunBudgetNoChargeTx(ctx context.Context, tx *sql.Tx, wo
 			continue
 		}
 		if err := s.insertBudgetLedgerTx(ctx, tx, workspaceID, identity.UserID(row.userID), runID, row.id, row.period,
-			budgetLedgerReleased, row.held, 0, 0, row.held, 0, 0, 0, reason, now); err != nil {
+			budgetLedgerReleased, row.held, 0, 0, row.held, 0, 0, 0, 0, reason, now); err != nil {
 			return err
 		}
 		if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{

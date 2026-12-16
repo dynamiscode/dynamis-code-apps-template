@@ -50,6 +50,7 @@ const (
 	OperationRunOperation       = "run.operation"
 	OperationRunTool            = "run.tool"
 	OperationProviderCredential = "provider.credential"
+	OperationProviderState      = "provider.state"
 	OperationBudgetReserve      = "budget.reserve"
 	OperationBudgetSettle       = "budget.settle"
 
@@ -116,6 +117,7 @@ var (
 	ErrAIUnavailable            = errors.New("workspace AI is unavailable")
 	ErrActivationBlocked        = errors.New("workspace AI activation is blocked")
 	ErrProviderModelChanged     = errors.New("workspace AI model changed; explicit resume required")
+	ErrProviderStateUnavailable = errors.New("provider continuation state is unavailable")
 	ErrModeNotGranted           = errors.New("assistant action mode is not granted")
 	ErrProviderOutcomeUnknown   = errors.New("provider outcome is unknown")
 	ErrAccessNotGranted         = errors.New("workspace AI access is not granted")
@@ -533,6 +535,7 @@ type WorkerRunContext struct {
 	Guidance       []string           `json:"guidance,omitempty"`
 	Tools          []provider.ToolDef `json:"tools,omitempty"`
 	References     []WorkerReference  `json:"references,omitempty"`
+	ProviderState  json.RawMessage    `json:"providerState,omitempty"`
 }
 
 type DelegationRequest struct {

@@ -361,7 +361,7 @@ func (s *Service) stopRunForApprovalCancelTx(ctx context.Context, tx *sql.Tx, ro
 	if status != RunStatusAwaitingApproval {
 		return nil
 	}
-	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ? WHERE id = ?`,
+	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ? WHERE id = ?`,
 		RunStatusStopped, reason, stamp(now), stamp(now), row.RunID); err != nil {
 		return err
 	}
@@ -928,7 +928,7 @@ func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, 
 		if err := s.insertEventTx(ctx, tx, workspaceID, conversationKey, row.RunID, "approval.rejected", approvalEventPayload(row, ApprovalStatusRejected, "rejected"), now); err != nil {
 			return ConversationView{}, err
 		}
-		if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ? WHERE id = ?`,
+		if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ? WHERE id = ?`,
 			RunStatusStopped, "approval_rejected", stamp(now), stamp(now), row.RunID); err != nil {
 			return ConversationView{}, err
 		}
@@ -1333,7 +1333,7 @@ func (s *Service) dispatchApprovedApproval(ctx context.Context, workspaceID iden
 		return ConversationView{}, err
 	}
 	if _, err := s.exec(recordCtx, outcomeTx, `
-		UPDATE ai_runs SET status = ?, error_code = ?, outcome_state = ?, finished_at = ?, updated_at = ? WHERE id = ?
+		UPDATE ai_runs SET status = ?, error_code = ?, outcome_state = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ? WHERE id = ?
 	`, runStatus, runError, outcomeState, stamp(recordNow), stamp(recordNow), row.RunID); err != nil {
 		return ConversationView{}, err
 	}
@@ -1519,7 +1519,7 @@ func (s *Service) cancelAutomaticBeforeExecution(ctx context.Context, req Delega
 		var assistantMessageID int64
 		err := s.queryRow(ctx, tx, `SELECT status, assistant_message_id FROM ai_runs WHERE id = ? AND workspace_id = ?`, req.RunID, req.WorkspaceID).Scan(&runStatus, &assistantMessageID)
 		if err == nil && activeRunStatuses[runStatus] {
-			if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ? WHERE id = ?`,
+			if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ? WHERE id = ?`,
 				RunStatusStopped, reason, stamp(now), stamp(now), req.RunID); err != nil {
 				return ToolCallResult{}, err
 			}
@@ -1816,7 +1816,7 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	switch {
 	case runUnknown:
 		if _, err := s.exec(recordCtx, outcomeTx, `
-			UPDATE ai_runs SET status = ?, error_code = ?, outcome_state = ?, budget_state = ?, finished_at = ?, updated_at = ?
+			UPDATE ai_runs SET status = ?, error_code = ?, outcome_state = ?, budget_state = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ?
 			WHERE id = ?
 		`, RunStatusOutcomeUnknown, "approval_outcome_unknown", OutcomeUnknown, BudgetHeld, stamp(recordNow), stamp(recordNow), req.RunID); err != nil {
 			return ToolCallResult{}, err
@@ -1832,7 +1832,7 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 		}
 	case stopRun:
 		if _, err := s.exec(recordCtx, outcomeTx, `
-			UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ? WHERE id = ?
+			UPDATE ai_runs SET status = ?, error_code = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ? WHERE id = ?
 		`, RunStatusStopped, "permission_revoked", stamp(recordNow), stamp(recordNow), req.RunID); err != nil {
 			return ToolCallResult{}, err
 		}

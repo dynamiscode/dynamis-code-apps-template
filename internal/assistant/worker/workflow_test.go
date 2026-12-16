@@ -15,16 +15,19 @@ import (
 )
 
 type fakeBackend struct {
-	context      ConversationContext
-	config       ProviderConfig
-	appendCalls  []string
-	completeText string
-	completed    bool
-	failedCode   string
-	failedAmbig  bool
-	ops          []string
-	delegations  []string
-	contextErr   error
+	context       ConversationContext
+	config        ProviderConfig
+	appendCalls   []string
+	thinkingCalls []string
+	thinkingDone  []string
+	savedStates   []json.RawMessage
+	completeText  string
+	completed     bool
+	failedCode    string
+	failedAmbig   bool
+	ops           []string
+	delegations   []string
+	contextErr    error
 }
 
 func (f *fakeBackend) RunContext(_ context.Context, _ RunRef, delegation string) (ConversationContext, error) {
@@ -40,6 +43,18 @@ func (f *fakeBackend) ProviderConfig(_ context.Context, _ RunRef, delegation str
 }
 func (f *fakeBackend) AppendText(_ context.Context, _ RunRef, _ string, text string) error {
 	f.appendCalls = append(f.appendCalls, text)
+	return nil
+}
+func (f *fakeBackend) AppendThinking(_ context.Context, _ RunRef, _ string, requestKey string, text string) error {
+	f.thinkingCalls = append(f.thinkingCalls, requestKey+":"+text)
+	return nil
+}
+func (f *fakeBackend) CompleteThinking(_ context.Context, _ RunRef, _ string, requestKey string) error {
+	f.thinkingDone = append(f.thinkingDone, requestKey)
+	return nil
+}
+func (f *fakeBackend) SaveReasoningState(_ context.Context, _ RunRef, _ string, state json.RawMessage) error {
+	f.savedStates = append(f.savedStates, append(json.RawMessage(nil), state...))
 	return nil
 }
 func (f *fakeBackend) Complete(_ context.Context, _ RunRef, _ string, text string) error {

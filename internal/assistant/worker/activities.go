@@ -186,6 +186,21 @@ func (a *Activities) settleModelCall(ctx context.Context, ref RunRef, delegation
 	_ = usageBackend.SettleModelRequest(settleCtx, ref, delegation, requestKey, outcome, usage, actualCents, reason)
 }
 
+func (a *Activities) saveReasoningState(ctx context.Context, ref RunRef, delegation string, state []provider.Message) {
+	if len(state) == 0 {
+		return
+	}
+	backend, ok := a.Backend.(ReasoningStateBackend)
+	if !ok {
+		return
+	}
+	encoded, err := json.Marshal(state)
+	if err != nil {
+		return
+	}
+	_ = backend.SaveReasoningState(ctx, ref, delegation, encoded)
+}
+
 func (a *Activities) selectProvider(name string) (provider.Provider, error) {
 	if a.Providers != nil {
 		if selected, ok := a.Providers[name]; ok && selected != nil {
@@ -278,6 +293,15 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 		})
 	}
 	messages = append(messages, conversation.Messages...)
+	var providerStateMessages []provider.Message
+	if len(conversation.ProviderState) > 0 {
+		_ = json.Unmarshal(conversation.ProviderState, &providerStateMessages)
+		if len(providerStateMessages) > 0 {
+			messages = append(messages, providerStateMessages...)
+		} else {
+			providerStateMessages = nil
+		}
+	}
 	conversationTools := conversation.Tools
 	request := provider.Request{
 		Provider: config.Provider, Model: config.Model, ReasoningLevel: config.ReasoningLevel,
@@ -303,6 +327,8 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 		}
 		var roundText strings.Builder
 		var calls []provider.ToolCall
+		sawThinking := false
+		thinkingBackend, hasThinkingBackend := a.Backend.(ThinkingBackend)
 		result, streamErr := selectedProvider.Stream(ctx, request, func(event provider.Event) error {
 			switch event.Type {
 			case "text_delta":
@@ -312,6 +338,22 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 				accumulated.WriteString(event.Delta)
 				roundText.WriteString(event.Delta)
 				return a.Backend.AppendText(ctx, ref, delegation, event.Delta)
+			case "thinking_delta":
+				if event.Delta == "" || !hasThinkingBackend {
+					return nil
+				}
+				sawThinking = true
+				runes := []rune(event.Delta)
+				for start := 0; start < len(runes); start += 4000 {
+					end := start + 4000
+					if end > len(runes) {
+						end = len(runes)
+					}
+					if err := thinkingBackend.AppendThinking(ctx, ref, delegation, requestKey, string(runes[start:end])); err != nil {
+						return err
+					}
+				}
+				return nil
 			case "tool_call":
 				if event.ToolCall == nil {
 					return provider.ErrInvalidToolArguments
@@ -322,6 +364,9 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 				return nil
 			}
 		})
+		if hasThinkingBackend && sawThinking {
+			_ = thinkingBackend.CompleteThinking(ctx, ref, delegation, requestKey)
+		}
 		if streamErr != nil {
 			code, ambiguous := classifyProviderFailure(streamErr, ctx)
 			outcome := "failed_no_charge"
@@ -346,7 +391,9 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 		if len(calls) == 0 {
 			break
 		}
-		messages = append(messages, provider.Message{Role: "assistant", Content: roundText.String(), ToolCalls: calls})
+		assistantMessage := provider.Message{Role: "assistant", Content: roundText.String(), ToolCalls: calls, Thinking: result.Thinking}
+		messages = append(messages, assistantMessage)
+		providerStateMessages = append(providerStateMessages, assistantMessage)
 		for _, call := range calls {
 			state, toolErr := a.runToolCall(ctx, ref, delegation, call, request.Tools)
 			if toolErr != nil {
@@ -365,13 +412,17 @@ func (a *Activities) ExecuteRun(ctx context.Context, ref RunRef) (ActivityOutcom
 			if state.Status == "awaiting_approval" {
 				// Durable human approval pauses the run; no further model
 				// generation happens until the exact proposal is decided.
+				a.saveReasoningState(ctx, ref, delegation, providerStateMessages)
 				a.Delegations.Delete(ref.RunID)
 				return ActivityOutcome{Status: "awaiting_approval", ErrorCode: "approval_pending"}, nil
 			}
-			messages = append(messages, provider.Message{
+			toolMessage := provider.Message{
 				Role: "tool", ToolCallID: call.CallID, Name: call.Name, Content: toolResultContent(state),
-			})
+			}
+			messages = append(messages, toolMessage)
+			providerStateMessages = append(providerStateMessages, toolMessage)
 		}
+		a.saveReasoningState(ctx, ref, delegation, providerStateMessages)
 		if round+1 >= maxToolRounds {
 			a.failRun(ctx, ref, delegation, "tool_round_limit", false)
 			return ActivityOutcome{Status: "failed", ErrorCode: "tool_round_limit"}, nil

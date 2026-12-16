@@ -49,7 +49,8 @@ func (o *OpenAI) Stream(ctx context.Context, request Request, emit func(Event) e
 		"tool_choice":       "auto",
 	}
 	if request.ReasoningLevel != "" {
-		body["reasoning"] = map[string]any{"effort": request.ReasoningLevel}
+		body["reasoning"] = map[string]any{"effort": request.ReasoningLevel, "summary": "auto"}
+		body["include"] = []string{"reasoning.encrypted_content"}
 	}
 	if len(request.Tools) > 0 {
 		tools := make([]map[string]any, 0, len(request.Tools))
@@ -120,6 +121,24 @@ func responsesInput(messages []Message) []map[string]any {
 			continue
 		}
 		if message.Role == "assistant" && len(message.ToolCalls) > 0 {
+			for _, thinking := range message.Thinking {
+				if thinking.ProviderID == "" && thinking.Encrypted == "" {
+					continue
+				}
+				item := map[string]any{"type": "reasoning"}
+				if thinking.ProviderID != "" {
+					item["id"] = thinking.ProviderID
+				}
+				if thinking.Encrypted != "" {
+					item["encrypted_content"] = thinking.Encrypted
+				}
+				if thinking.Text != "" {
+					item["summary"] = []map[string]any{
+						{"type": "summary_text", "text": thinking.Text},
+					}
+				}
+				input = append(input, item)
+			}
 			if message.Content != "" {
 				content := map[string]any{"type": "output_text", "text": message.Content}
 				input = append(input, map[string]any{
@@ -154,6 +173,7 @@ func parseOpenAIStream(reader io.Reader, tools []ToolDef, emit func(Event) error
 	scanner.Buffer(make([]byte, 0, 64*1024), 2*1024*1024)
 	result := Result{StopReason: "completed"}
 	sawTerminal := false
+	emittedThinking := false
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, ":") || !strings.HasPrefix(line, "data:") {
@@ -168,16 +188,24 @@ func parseOpenAIStream(reader io.Reader, tools []ToolDef, emit func(Event) error
 			Type  string `json:"type"`
 			Delta string `json:"delta"`
 			Item  struct {
-				Type      string `json:"type"`
-				Name      string `json:"name"`
-				CallID    string `json:"call_id"`
-				Arguments string `json:"arguments"`
+				Type             string `json:"type"`
+				Name             string `json:"name"`
+				CallID           string `json:"call_id"`
+				Arguments        string `json:"arguments"`
+				ID               string `json:"id"`
+				EncryptedContent string `json:"encrypted_content"`
+				Summary          []struct {
+					Text string `json:"text"`
+				} `json:"summary"`
 			} `json:"item"`
 			Response struct {
 				Status string `json:"status"`
 				Usage  struct {
-					InputTokens  int `json:"input_tokens"`
-					OutputTokens int `json:"output_tokens"`
+					InputTokens         int `json:"input_tokens"`
+					OutputTokens        int `json:"output_tokens"`
+					OutputTokensDetails struct {
+						ReasoningTokens int `json:"reasoning_tokens"`
+					} `json:"output_tokens_details"`
 				} `json:"usage"`
 			} `json:"response"`
 			Error struct {
@@ -194,6 +222,13 @@ func parseOpenAIStream(reader io.Reader, tools []ToolDef, emit func(Event) error
 					return Result{}, err
 				}
 			}
+		case "response.reasoning_summary_text.delta":
+			if event.Delta != "" {
+				emittedThinking = true
+				if err := emit(Event{Type: "thinking_delta", Delta: event.Delta}); err != nil {
+					return Result{}, err
+				}
+			}
 		case "response.output_item.done":
 			if event.Item.Type == "function_call" {
 				if err := ValidateToolArguments(event.Item.Name, event.Item.Arguments, tools); err != nil {
@@ -202,6 +237,24 @@ func parseOpenAIStream(reader io.Reader, tools []ToolDef, emit func(Event) error
 				call := ToolCall{CallID: event.Item.CallID, Name: event.Item.Name, Arguments: event.Item.Arguments}
 				if err := emit(Event{Type: "tool_call", ToolCall: &call}); err != nil {
 					return Result{}, err
+				}
+			}
+			if event.Item.Type == "reasoning" {
+				texts := make([]string, 0, len(event.Item.Summary))
+				for _, summary := range event.Item.Summary {
+					if summary.Text != "" {
+						texts = append(texts, summary.Text)
+					}
+				}
+				text := strings.Join(texts, "\n")
+				if text != "" && !emittedThinking {
+					emittedThinking = true
+					if err := emit(Event{Type: "thinking_delta", Delta: text}); err != nil {
+						return Result{}, err
+					}
+				}
+				if text != "" || event.Item.ID != "" || event.Item.EncryptedContent != "" {
+					result.Thinking = append(result.Thinking, ThinkingBlock{Text: text, ProviderID: event.Item.ID, Encrypted: event.Item.EncryptedContent})
 				}
 			}
 		case "response.completed", "response.incomplete":
@@ -214,7 +267,10 @@ func parseOpenAIStream(reader io.Reader, tools []ToolDef, emit func(Event) error
 					result.StopReason = "completed"
 				}
 			}
-			result.Usage = Usage{InputTokens: event.Response.Usage.InputTokens, OutputTokens: event.Response.Usage.OutputTokens}
+			result.Usage = Usage{
+				InputTokens: event.Response.Usage.InputTokens, OutputTokens: event.Response.Usage.OutputTokens,
+				ReasoningTokens: event.Response.Usage.OutputTokensDetails.ReasoningTokens,
+			}
 		case "response.failed":
 			return Result{}, fmt.Errorf("provider failed (%s)", safeProviderCode(event.Error.Code))
 		case "error":

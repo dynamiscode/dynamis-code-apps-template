@@ -41,6 +41,9 @@ type assistantService interface {
 	WorkerRunContext(context.Context, assistant.DelegationRequest) (assistant.WorkerRunContext, error)
 	WorkerProviderConfig(context.Context, assistant.DelegationRequest) (assistant.WorkerProviderConfig, error)
 	WorkerAppendText(context.Context, assistant.DelegationRequest, string) error
+	WorkerAppendThinking(context.Context, assistant.DelegationRequest, string, string) error
+	WorkerCompleteThinking(context.Context, assistant.DelegationRequest, string) error
+	WorkerSaveProviderState(context.Context, assistant.DelegationRequest, json.RawMessage) error
 	WorkerComplete(context.Context, assistant.DelegationRequest, string) error
 	WorkerFail(context.Context, assistant.DelegationRequest, string, bool) error
 	WorkerRecordOperation(context.Context, assistant.DelegationRequest, assistant.OperationInput, string, bool) (assistant.OperationResult, error)
@@ -921,19 +924,20 @@ func (h *Handler) workerBudgetReserve(w http.ResponseWriter, r *http.Request) {
 }
 
 type workerBudgetSettleRequest struct {
-	WorkspaceID    int64  `json:"workspaceId"`
-	ConversationID int64  `json:"conversationId"`
-	RunID          int64  `json:"runId"`
-	RequestKey     string `json:"requestKey"`
-	Outcome        string `json:"outcome"`
-	InputTokens    int64  `json:"inputTokens"`
-	OutputTokens   int64  `json:"outputTokens"`
-	ActualCents    int64  `json:"actualCents"`
-	ActualKnown    bool   `json:"actualKnown"`
-	Reason         string `json:"reason"`
-	UserID         *int64 `json:"userId"`
-	ActorUserID    *int64 `json:"actorUserId"`
-	ActorID        *int64 `json:"actorId"`
+	WorkspaceID     int64  `json:"workspaceId"`
+	ConversationID  int64  `json:"conversationId"`
+	RunID           int64  `json:"runId"`
+	RequestKey      string `json:"requestKey"`
+	Outcome         string `json:"outcome"`
+	InputTokens     int64  `json:"inputTokens"`
+	OutputTokens    int64  `json:"outputTokens"`
+	ReasoningTokens int64  `json:"reasoningTokens"`
+	ActualCents     int64  `json:"actualCents"`
+	ActualKnown     bool   `json:"actualKnown"`
+	Reason          string `json:"reason"`
+	UserID          *int64 `json:"userId"`
+	ActorUserID     *int64 `json:"actorUserId"`
+	ActorID         *int64 `json:"actorId"`
 }
 
 func (h *Handler) workerBudgetSettle(w http.ResponseWriter, r *http.Request) {
@@ -945,7 +949,7 @@ func (h *Handler) workerBudgetSettle(w http.ResponseWriter, r *http.Request) {
 	req.Operation = assistant.OperationBudgetSettle
 	err := h.assistant.WorkerSettleModelRequest(r.Context(), req, input.RequestKey, workspaceai.BudgetSettlement{
 		Outcome: input.Outcome, InputTokens: input.InputTokens, OutputTokens: input.OutputTokens,
-		ActualCents: input.ActualCents, ActualKnown: input.ActualKnown, Reason: input.Reason,
+		ReasoningTokens: input.ReasoningTokens, ActualCents: input.ActualCents, ActualKnown: input.ActualKnown, Reason: input.Reason,
 	})
 	if err != nil {
 		writeAssistantError(w, r, err)
@@ -955,13 +959,14 @@ func (h *Handler) workerBudgetSettle(w http.ResponseWriter, r *http.Request) {
 }
 
 type reconcileAssistantBudgetRequest struct {
-	ReservationID int64  `json:"reservationId"`
-	Outcome       string `json:"outcome"`
-	InputTokens   int64  `json:"inputTokens"`
-	OutputTokens  int64  `json:"outputTokens"`
-	ActualCents   int64  `json:"actualCents"`
-	ActualKnown   bool   `json:"actualKnown"`
-	Reason        string `json:"reason"`
+	ReservationID   int64  `json:"reservationId"`
+	Outcome         string `json:"outcome"`
+	InputTokens     int64  `json:"inputTokens"`
+	OutputTokens    int64  `json:"outputTokens"`
+	ReasoningTokens int64  `json:"reasoningTokens"`
+	ActualCents     int64  `json:"actualCents"`
+	ActualKnown     bool   `json:"actualKnown"`
+	Reason          string `json:"reason"`
 }
 
 func (h *Handler) reconcileAssistantBudget(w http.ResponseWriter, r *http.Request) {
@@ -989,7 +994,8 @@ func (h *Handler) reconcileAssistantBudget(w http.ResponseWriter, r *http.Reques
 	reservation, err := h.assistant.ReconcileBudget(r.Context(), principal, session, workspaceID, workspaceai.BudgetReconciliationInput{
 		ReservationID: input.ReservationID, Outcome: input.Outcome,
 		InputTokens: input.InputTokens, OutputTokens: input.OutputTokens,
-		ActualCents: input.ActualCents, ActualKnown: input.ActualKnown, Reason: input.Reason,
+		ReasoningTokens: input.ReasoningTokens,
+		ActualCents:     input.ActualCents, ActualKnown: input.ActualKnown, Reason: input.Reason,
 	}, audit)
 	if err != nil {
 		writeAssistantError(w, r, err)
@@ -1034,6 +1040,66 @@ func (h *Handler) workerAppendText(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.assistant.WorkerAppendText(r.Context(), req, input.Text); err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type workerThinkingRequest struct {
+	WorkspaceID    int64  `json:"workspaceId"`
+	ConversationID int64  `json:"conversationId"`
+	RunID          int64  `json:"runId"`
+	RequestKey     string `json:"requestKey"`
+	Text           string `json:"text"`
+	UserID         *int64 `json:"userId"`
+	ActorUserID    *int64 `json:"actorUserId"`
+	ActorID        *int64 `json:"actorId"`
+}
+
+func (h *Handler) workerAppendThinking(w http.ResponseWriter, r *http.Request) {
+	var input workerThinkingRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	if err := h.assistant.WorkerAppendThinking(r.Context(), req, input.RequestKey, input.Text); err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) workerCompleteThinking(w http.ResponseWriter, r *http.Request) {
+	var input workerThinkingRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	if err := h.assistant.WorkerCompleteThinking(r.Context(), req, input.RequestKey); err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type workerProviderStateRequest struct {
+	WorkspaceID    int64           `json:"workspaceId"`
+	ConversationID int64           `json:"conversationId"`
+	RunID          int64           `json:"runId"`
+	State          json.RawMessage `json:"state"`
+	UserID         *int64          `json:"userId"`
+	ActorUserID    *int64          `json:"actorUserId"`
+	ActorID        *int64          `json:"actorId"`
+}
+
+func (h *Handler) workerSaveProviderState(w http.ResponseWriter, r *http.Request) {
+	var input workerProviderStateRequest
+	req, ok := h.decodeWorkerRequest(w, r, &input)
+	if !ok {
+		return
+	}
+	if err := h.assistant.WorkerSaveProviderState(r.Context(), req, input.State); err != nil {
 		writeAssistantError(w, r, err)
 		return
 	}
