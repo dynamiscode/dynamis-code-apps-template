@@ -54,6 +54,10 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			if err := db.QueryRow(`SELECT id FROM users WHERE email = ?`, fixtureOwnerEmail).Scan(&ownerID); err != nil {
 				t.Fatal(err)
 			}
+			var memberID int64
+			if err := db.QueryRow(`SELECT id FROM users WHERE email = ?`, fixtureMemberEmail).Scan(&memberID); err != nil {
+				t.Fatal(err)
+			}
 			service, err := identity.NewService(db, config.SQLite)
 			if err != nil {
 				t.Fatal(err)
@@ -336,10 +340,11 @@ func TestSSRRemainingNativeFormsNoJavaScript(t *testing.T) {
 			click(t, tab, `form:has(input[name="operation"][value="attest"]) input[name="attested"]`)
 			click(t, tab, `form:has(input[name="operation"][value="attest"]) button[type="submit"]`)
 			eventually(t, tab, `document.querySelectorAll('script').length > 0 && !!document.querySelector('input[name="limit"]')`, "attest did not return to allowances page")
-			fill(t, tab, `form:has(input[name="operation"][value="allowance"]) input[name="limit"]`, "abc")
-			click(t, tab, `form:has(input[name="operation"][value="allowance"]) button[type="submit"]`)
+			allowanceForm := fmt.Sprintf(`form:has(input[name="operation"][value="allowance"]):has(input[name="userId"][value="%d"])`, memberID)
+			fill(t, tab, allowanceForm+` input[name="limit"]`, "abc")
+			click(t, tab, allowanceForm+` button[type="submit"]`)
 			waitVisible(t, tab, `[role="alert"]`)
-			eventually(t, tab, `document.querySelector('input[name="limit"]')?.value === 'abc'`, "allowance draft not preserved")
+			eventually(t, tab, fmt.Sprintf(`document.querySelector(%s)?.value === 'abc'`, jsString(allowanceForm+` input[name="limit"]`)), "allowance draft not preserved")
 
 			// Public intake: valid submit thanks, invalid submit keeps drafts.
 			navigate(t, tab, origin+"/intake/"+string(intakeToken))
