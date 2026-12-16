@@ -1357,6 +1357,10 @@ export function AssistantPanel({
         if (event.key === 'Escape') {
           event.stopPropagation()
           onClose()
+          return
+        }
+        if (['End', 'Home', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(event.key)) {
+          event.stopPropagation()
         }
       }}
       style={{ ['--assistant-panel-width' as string]: `${panelWidth}px` }}
@@ -1437,7 +1441,15 @@ export function AssistantPanel({
           </Button>
         </div>
       ) : null}
-      <div ref={transcriptRef} className="flex-1 overflow-y-auto px-3 py-3" aria-label={labels.transcript}>
+      <div
+        ref={transcriptRef}
+        tabIndex={0}
+        onWheel={() => {
+          if (!composerRef.current?.contains(document.activeElement)) transcriptRef.current?.focus({ preventScroll: true })
+        }}
+        className="flex-1 overflow-y-auto px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        aria-label={labels.transcript}
+      >
         {messages.length === 0 && toolCalls.length === 0 && approvals.length === 0 ? (
           <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
             <h3 className="text-base font-semibold">{labels.emptyTitle}</h3>
