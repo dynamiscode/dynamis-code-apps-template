@@ -474,6 +474,9 @@ func (s *Service) cancelInaccessiblePending(ctx context.Context, workspaceID ide
 }
 
 func (s *Service) ListApprovals(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, conversationKey int64) ([]Approval, error) {
+	if err := s.recoveryBlocked(ctx); err != nil {
+		return nil, err
+	}
 	if _, err := s.auth.Authorize(ctx, actor.UserID, workspaceID, identity.WorkspaceRead); err != nil {
 		return nil, err
 	}
@@ -612,6 +615,9 @@ func approvalDispatchError(err error) error {
 // executing. Any changed precondition supersedes the stale proposal and creates
 // a fresh pending proposal. Retries and duplicate decisions never execute twice.
 func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, conversationKey, approvalKey int64, decision string, audit identity.AuditContext) (ConversationView, error) {
+	if err := s.recoveryBlocked(ctx); err != nil {
+		return ConversationView{}, err
+	}
 	decision = strings.TrimSpace(decision)
 	if decision != ApprovalDecisionApprove && decision != ApprovalDecisionReject {
 		return ConversationView{}, &InvalidError{Fields: map[string]string{"decision": "Choose Approve or Reject."}}

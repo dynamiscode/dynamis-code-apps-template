@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test'
 const calls = []
 const loads = []
 let loadResult = null
+let loadTransportStatus = null
 let mutationResult = null
 let mutationProblem = null
 
@@ -28,6 +29,9 @@ mock.module('./private-ui', () => ({
   clearSessionOn401: () => undefined,
   loadAuthedGet: async (_context, input) => {
     loads.push(input)
+    if (loadTransportStatus !== null) {
+      return input.mapStatus?.(loadTransportStatus, undefined, undefined) ?? { status: 'denied' }
+    }
     return loadResult
   },
   mutateAuthed: async (_context, input) => {
@@ -39,11 +43,12 @@ mock.module('./private-ui', () => ({
 mock.module('./middleware', () => ({ sessionMiddleware: {} }))
 mock.module('./session', () => ({ clearSessionCookies: () => undefined }))
 
-const { listAssistantConversations, renameAssistantConversation, deleteAssistantConversation, assistantConversationsOptions } = await import('./assistant.ts')
+const { listAssistantConversations, loadAssistantConversation, renameAssistantConversation, deleteAssistantConversation, assistantConversationsOptions } = await import('./assistant.ts')
 
 beforeEach(() => {
   calls.length = 0
   loads.length = 0
+  loadTransportStatus = null
   mutationProblem = null
   loadResult = {
     status: 'ok',
@@ -76,6 +81,12 @@ describe('assistant conversation management BFF', () => {
     expect((await listAssistantConversations({ data: { workspaceId: 3 }, context: {} })).status).toBe('denied')
     loadResult = { status: 'signed-out' }
     expect((await listAssistantConversations({ data: { workspaceId: 3 }, context: {} })).status).toBe('signed-out')
+  })
+
+  test('maps recovery-unavailable list and conversation responses to unavailable', async () => {
+    loadTransportStatus = 503
+    expect((await listAssistantConversations({ data: { workspaceId: 3 }, context: {} })).status).toBe('unavailable')
+    expect((await loadAssistantConversation({ data: { workspaceId: 3, conversationId: 'c1' }, context: {} })).status).toBe('unavailable')
   })
 
   test('query options include workspaceId and search identity', () => {

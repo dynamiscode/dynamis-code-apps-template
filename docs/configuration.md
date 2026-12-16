@@ -62,6 +62,8 @@ begins. Changes require restart.
 | `MCP_OAUTH_AUTHORIZATION_SERVER` | HTTPS or loopback HTTP issuer URL without credentials, query, or fragment | none (discovery off) | Requires origin-only `APP_PUBLIC_URL` | No |
 | `CLIENT_FIELDS_MAX_PER_WORKSPACE` | integer 1-50 (the slot count in ADR 0012) | `50` | Clients profile only; archived fields count | No |
 | `AI_ACTIVATION_VERIFIED` | boolean | `false` | AI profile only; keep closed until DCS-504 verifies the provider and deployment | No |
+| `AI_RESTORE_REPLAY_REQUIRED` | boolean | `false` | AI profile only; set during restore until deletion tombstones are replayed | No |
+| `AI_RESTORE_REPLAY_TOKEN` | non-empty token (max 256 bytes, no newline) | none | Required when `AI_RESTORE_REPLAY_REQUIRED=true`; hash stored only as restore replay proof | Yes |
 | `EXPORT_MAX_RECORDS` | integer 1-10000 | `1000` | No | No |
 | `EXPORT_MAX_BYTES` | bytes 65536-4194304 | `4194304` | No | No |
 | `AUDIT_RETENTION` | duration 30 days-10 years | `8760h` | No | No |

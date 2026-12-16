@@ -135,6 +135,9 @@ func (s *Service) preferencesView(ctx context.Context, queryer interface {
 // GetPreferences returns the caller's own AI default model and reasoning state.
 // Members without granted access see no model details.
 func (s *Service) GetPreferences(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) (Preferences, error) {
+	if err := s.recoveryBlocked(ctx); err != nil {
+		return Preferences{}, err
+	}
 	principal, err := s.auth.Authorize(ctx, actor.UserID, workspaceID, identity.WorkspaceRead)
 	if err != nil {
 		return Preferences{}, err
@@ -153,6 +156,9 @@ func (s *Service) GetPreferences(ctx context.Context, actor identity.Principal, 
 // SavePreferences explicitly saves the caller's default model and supported
 // reasoning choice. It rechecks live membership, access and allowlist.
 func (s *Service) SavePreferences(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, input PreferencesInput, audit identity.AuditContext) (Preferences, error) {
+	if err := s.recoveryBlocked(ctx); err != nil {
+		return Preferences{}, err
+	}
 	principal, err := s.authorizeMember(ctx, actor, session, workspaceID)
 	if err != nil {
 		return Preferences{}, err
@@ -219,6 +225,9 @@ func (s *Service) authAccessTx(ctx context.Context, tx *sql.Tx, workspaceID iden
 // of one conversation. Disallowed or unavailable models are rejected, never
 // substituted, and an active run locks its model.
 func (s *Service) SetConversationSelection(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, conversationKey int64, input ConversationSelectionInput, audit identity.AuditContext) (ConversationView, error) {
+	if err := s.recoveryBlocked(ctx); err != nil {
+		return ConversationView{}, err
+	}
 	principal, err := s.authorizeMember(ctx, actor, session, workspaceID)
 	if err != nil {
 		return ConversationView{}, err
@@ -315,6 +324,9 @@ func (s *Service) loadApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID id
 // RecordPendingApproval stores a durable pending approval for the author's
 // active run after rechecking live membership, access, policy and model.
 func (s *Service) RecordPendingApproval(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, conversationKey, runKey int64, operation, argsHash string) (ActionApproval, error) {
+	if err := s.recoveryBlocked(ctx); err != nil {
+		return ActionApproval{}, err
+	}
 	principal, err := s.authorizeMember(ctx, actor, session, workspaceID)
 	if err != nil {
 		return ActionApproval{}, err
@@ -374,6 +386,9 @@ func (s *Service) RecordPendingApproval(ctx context.Context, actor identity.Prin
 // DecideApproval approves or rejects an exact pending approval. A canceled or
 // decided approval cannot be revived, and current authority is rechecked.
 func (s *Service) DecideActionApproval(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, approvalID int64, approve bool, audit identity.AuditContext) (ActionApproval, error) {
+	if err := s.recoveryBlocked(ctx); err != nil {
+		return ActionApproval{}, err
+	}
 	principal, err := s.authorizeMember(ctx, actor, session, workspaceID)
 	if err != nil {
 		return ActionApproval{}, err

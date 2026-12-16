@@ -49,6 +49,7 @@ const LABELS = createLabels({
   stopped: 'Stopped', stoppedAuthority: 'Stopped — sign in again and choose Resume.', failed: 'Failed', outcomeUnknown: 'Outcome unknown',
   completed: 'Complete', unavailable: 'AI is not available for this workspace.',
   activationBlocked: 'AI is not activated for this installation yet.',
+  restoreUnavailable: 'Private conversations are unavailable until restore deletion replay completes.',
   unavailableReason: 'AI is unavailable until the workspace owner finishes AI configuration and installation verification.',
   emptyTitle: 'Start a conversation', emptyBody: 'Ask a question or describe work you want help with. Your conversation stays private to you.',
   assistant: 'Assistant', you: 'You',
@@ -102,6 +103,7 @@ const LABELS = createLabels({
   stopped: 'Detenido', stoppedAuthority: 'Detenido: vuelve a iniciar sesión y elige Reanudar.', failed: 'Fallido', outcomeUnknown: 'Resultado desconocido',
   completed: 'Completado', unavailable: 'La IA no está disponible para este espacio de trabajo.',
   activationBlocked: 'La IA aún no está activada en esta instalación.',
+  restoreUnavailable: 'Las conversaciones privadas no están disponibles hasta que finalice la reproducción de eliminaciones tras una restauración.',
   unavailableReason: 'La IA no está disponible hasta que el propietario del espacio termine la configuración y la verificación de la instalación.',
   emptyTitle: 'Inicia una conversación', emptyBody: 'Haz una pregunta o describe el trabajo en el que quieres ayuda. Tu conversación es privada.',
   assistant: 'Asistente', you: 'Tú',
@@ -460,6 +462,7 @@ export function AssistantPanel({
       case 'assistant-invalid': return labels.invalid
       case 'assistant-run-active': return labels.runActive
       case 'assistant-activation-blocked': return labels.activationBlocked
+      case 'assistant-recovery-required': return labels.restoreUnavailable
       case 'assistant-unavailable': return labels.unavailable
       case 'assistant-model-changed': return labels.modelChanged
       case 'assistant-mode-not-granted': return labels.modeNotGranted
@@ -887,7 +890,7 @@ export function AssistantPanel({
       {referenceError ? <Alert role="alert" variant="destructive" className="m-3"><span>{referenceError}</span></Alert> : null}
       {context && !context.canUse ? (
         <Alert role="status" className="m-3">
-          <span>{context.reason === 'access_denied' ? `${labels.accessDenied} ${labels.accessDeniedBody}` : context.reason === 'activation_blocked' ? labels.activationBlocked : `${labels.unavailable} ${labels.unavailableReason}`}</span>
+          <span>{context.reason === 'access_denied' ? `${labels.accessDenied} ${labels.accessDeniedBody}` : context.reason === 'activation_blocked' ? labels.activationBlocked : context.reason === 'restore_replay_required' ? labels.restoreUnavailable : `${labels.unavailable} ${labels.unavailableReason}`}</span>
         </Alert>
       ) : null}
       {conversationModelUnavailable ? (

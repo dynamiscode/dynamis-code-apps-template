@@ -1042,6 +1042,10 @@ func writeAssistantError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusForbidden, "assistant-activation-blocked", "AI is not activated for this installation yet.", requestID(r))
 	case errors.Is(err, assistant.ErrAIUnavailable):
 		writeProblem(w, http.StatusConflict, "assistant-unavailable", "AI is not available for this workspace.", requestID(r))
+	case errors.Is(err, assistant.ErrRecoveryRequired):
+		writeProblem(w, http.StatusServiceUnavailable, "assistant-recovery-required", "Private conversations are unavailable until restore deletion replay completes.", requestID(r))
+	case errors.Is(err, assistant.ErrRecoveryToken), errors.Is(err, assistant.ErrTombstoneConflict):
+		writeProblem(w, http.StatusConflict, "assistant-recovery-conflict", "The deletion replay could not be applied.", requestID(r))
 	case errors.Is(err, assistant.ErrDelegationInvalid):
 		writeProblem(w, http.StatusUnauthorized, "delegation-invalid", "The run delegation is invalid.", requestID(r))
 	case errors.Is(err, assistant.ErrDelegationExpired):

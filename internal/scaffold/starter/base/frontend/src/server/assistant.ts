@@ -34,7 +34,7 @@ export type AssistantConversationsLoadResult =
   | { status: 'signed-out' }
   | { status: 'denied' }
   | { status: 'unavailable' }
-export type AssistantConversationLoadResult = { status: 'ok'; view: AssistantConversationView; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' } | { status: 'not-found' }
+export type AssistantConversationLoadResult = { status: 'ok'; view: AssistantConversationView; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' } | { status: 'not-found' } | { status: 'unavailable' }
 export type AssistantMutationResult = { status: number; view: AssistantConversationView | null; conversation: AssistantConversationSummary | null; problem: Problem | null }
 export type AssistantConversationRenameResult = { status: number; conversation: AssistantConversationSummary | null; problem: Problem | null }
 export type AssistantConversationDeleteResult = { status: number; deletion: AssistantConversationDeletion | null; problem: Problem | null }
@@ -62,12 +62,13 @@ export const listAssistantConversations = createServerFn({ method: 'GET' }).midd
     if (data.page) params.set('page', String(data.page))
     if (data.limit) params.set('limit', String(data.limit))
     const suffix = params.toString() ? `?${params.toString()}` : ''
-    const result = await loadAuthedGet<AssistantConversationList, true>(
+    const result = await loadAuthedGet<AssistantConversationList, true, { status: 'unavailable' }>(
       context,
       {
         path: `${basePath(data.workspaceId)}/conversations${suffix}`,
         deniedStatuses: [403],
         mapNotFound: true,
+        mapStatus: (status) => (status === 503 ? { status: 'unavailable' } : null),
         errorMessage: 'Unable to load conversations',
       },
       { onUnauthorized: () => clearSessionCookies() },
@@ -87,9 +88,15 @@ export const listAssistantConversations = createServerFn({ method: 'GET' }).midd
 export const loadAssistantConversation = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; conversationId: string }) => input)
   .handler(async ({ data, context }): Promise<AssistantConversationLoadResult> => {
-    const result = await loadAuthedGet<AssistantConversationView, true>(
+    const result = await loadAuthedGet<AssistantConversationView, true, { status: 'unavailable' }>(
       context,
-      { path: conversationPath(data.workspaceId, data.conversationId), deniedStatuses: [403], mapNotFound: true, errorMessage: 'Unable to load conversation' },
+      {
+        path: conversationPath(data.workspaceId, data.conversationId),
+        deniedStatuses: [403],
+        mapNotFound: true,
+        mapStatus: (status) => (status === 503 ? { status: 'unavailable' } : null),
+        errorMessage: 'Unable to load conversation',
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result

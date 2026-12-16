@@ -649,6 +649,9 @@ func (s *Service) loadToolCalls(ctx context.Context, queryer interface {
 // demand, recheck the conversation author and current tool permission, and
 // redact credential-like keys defensively.
 func (s *Service) ToolDetails(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, conversationKey int64, callID string) (ToolCallDetail, error) {
+	if err := s.recoveryBlocked(ctx); err != nil {
+		return ToolCallDetail{}, err
+	}
 	if !validToolIdentifier(callID, true) {
 		return ToolCallDetail{}, ErrToolCallNotFound
 	}

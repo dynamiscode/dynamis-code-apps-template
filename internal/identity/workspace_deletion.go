@@ -262,7 +262,13 @@ func (s *Service) DeleteWorkspace(ctx context.Context, actor Principal, conseque
 	if err = s.deleteWorkspaceInTx(ctx, tx, actor, snapshot, audit); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.workspaceDeletedEffect != nil {
+		s.workspaceDeletedEffect(ctx, actor.WorkspaceID)
+	}
+	return nil
 }
 
 func (s *Service) deletionAudit(ctx context.Context, tx *sql.Tx, actor Principal, action string, audit AuditContext) error {
@@ -271,6 +277,11 @@ func (s *Service) deletionAudit(ctx context.Context, tx *sql.Tx, actor Principal
 
 func (s *Service) deleteWorkspaceInTx(ctx context.Context, tx *sql.Tx, actor Principal, snapshot deletionSnapshot, audit AuditContext) error {
 	now := s.now().UTC()
+	if s.workspaceDeleted != nil {
+		if err := s.workspaceDeleted(ctx, tx, actor.WorkspaceID, now); err != nil {
+			return err
+		}
+	}
 	var creator sql.NullInt64
 	err := s.queryRow(ctx, tx, `SELECT creator_user_id FROM workspace_creator_attributions WHERE workspace_id = ?`, actor.WorkspaceID).Scan(&creator)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -551,5 +562,11 @@ func (s *Service) processScheduledWorkspaceDeletion(ctx context.Context, workspa
 	if err := s.deleteWorkspaceInTx(ctx, tx, actor, snapshot, AuditContext{}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.workspaceDeletedEffect != nil {
+		s.workspaceDeletedEffect(ctx, workspace)
+	}
+	return nil
 }

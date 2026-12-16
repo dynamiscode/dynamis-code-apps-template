@@ -68,6 +68,11 @@ func (s *Service) finalizeWorkspaceCleanup(ctx context.Context, workspace Worksp
 	if blocked != 0 {
 		return ErrWorkspaceCleanupPending
 	}
+	if s.workspaceCleanupCheck != nil {
+		if err := s.workspaceCleanupCheck(ctx, tx, workspace, s.now().UTC()); err != nil {
+			return err
+		}
+	}
 	for _, query := range []string{
 		`UPDATE engagements SET agreement_file_id = NULL WHERE workspace_id = ?`,
 		`DELETE FROM browser_file_operations WHERE file_id IN (SELECT id FROM files WHERE workspace_id = ?)`,
