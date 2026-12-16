@@ -31,7 +31,8 @@ maintainable, and evidenced.
 - Treat existing Go-rendered pages as migration source only. Do not add or extend
   Go page handlers, templates, UI assets, or HTMX behavior.
 - Build new browser UI in the separate TanStack Start SSR service with React,
-  shadcn/ui, and Vercel UI SDK, not Vercel AI SDK. Do not add AI integration.
+  shadcn/ui, and Vercel UI SDK, not Vercel AI SDK. For AI work, follow the
+  scoped architecture and safeguards in [ADR 0029](docs/decisions/0029-ai-integration-amendment-proposed.md).
 - Do not add an ORM, DI container, broker, cache, protocol, or additional backend
   service until its trigger in `docs/capabilities.md` is accepted.
 - Pass workspace scope explicitly. Deny authorization by default in shared

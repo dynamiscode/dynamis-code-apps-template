@@ -78,7 +78,9 @@ part names (`SelectTrigger`, `CheckboxIndicator`, … stay internal).
    policy; SSR-safe rendering (server-rendered markup hydrates without
    mismatch; plain links and form posts where they are the existing
    transport); EN+ES copy meaning unchanged; WCAG 2.2
-   AA; no AI integration (Vercel **UI** SDK only — gates the `agent` module).
+   AA. AI work follows the scoped architecture and safeguards in
+   [ADR 0029](decisions/0029-ai-integration-amendment-proposed.md); Vercel
+   **AI** SDK is not adopted.
    Browser evidence in a real browser blocks `done`; automated checks alone
    do not establish usability.
 
@@ -146,7 +148,7 @@ this table records the adoption decision per subpath.
 | accordion, autocomplete, avatar, calendar, collapsible, drawer, hover-card, scroll-area, separator, tabs, timeline | Create wrapper (create-ready; create only with a named first caller — no speculative wrappers) |
 | alert-dialog | Create wrapper; starter `ConfirmationDialog` transformed onto it |
 | async-options | Create-ready with combobox |
-| agent | Defer — gated by no-AI invariant (WebMCP only); needs ADR 0021 exception |
+| agent | Defer — not adopted; scoped AI approval in [ADR 0029](decisions/0029-ai-integration-amendment-proposed.md) does not adopt this module |
 | button, primitive | **Keep local `cva` button** (SDK-015 decision); SDK `Button`/`primitive` not adopted. Starter `asChild` now uses a minimal local Slot in `ui/button.tsx` (cloneElement; className/style merge, child-first handler composition, merged ref) — **SDK-032 done: no `@radix-ui/react-slot` dependency or import** |
 | calendar (with date-picker) | Create wrapper, composed by `date-picker` |
 | carousel, color-picker, image-cropper, rating, resizable, slider, menubar, toolbar, token-input, waterfall (evaluate vs `charts.tsx`; custom SVG likely stays) | Defer — no current use case; revisit only when a real workflow names them (record as non-goals, SDK-028) |
@@ -205,8 +207,9 @@ starter `files/index` `type=file` (SDK-083), starter `ui/atoms.tsx`
 internals, and `clients/$clientId` `type={props.inputType}` (callers pass
 only text/email/tel); SDK `Button`/`primitive` not adopted
 (SDK-015); SDK-032 Slot removal done via the local Slot in starter
-`ui/button.tsx` (no Radix dep); `agent` gated by the no-AI
-invariant; `DialogViewport` evaluated SDK-108 → defer until `@stable` + named caller need (spike kept in `dev-gallery.tsx` only; no production use).
+`ui/button.tsx` (no Radix dep); `agent` remains unadopted under the scoped
+[ADR 0029](decisions/0029-ai-integration-amendment-proposed.md) decision;
+`DialogViewport` evaluated SDK-108 → defer until `@stable` + named caller need (spike kept in `dev-gallery.tsx` only; no production use).
 
 ## Form-compatibility rules (SDK-034 verdicts)
 
