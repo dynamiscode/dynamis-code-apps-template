@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ func TestPostgresApprovalLifecycle(t *testing.T) {
 	if err := database.Migrate(ctx, db, config.Postgres); err != nil {
 		t.Fatal(err)
 	}
-	suffix := time.Now().UTC().Format("20060102150405.000000000")
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var ownerID identity.UserID
 	var workspaceID identity.WorkspaceID

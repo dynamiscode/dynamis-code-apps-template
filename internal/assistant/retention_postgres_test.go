@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -32,7 +33,7 @@ func TestPostgresRetentionTombstoneAndRestoreReplay(t *testing.T) {
 	if err := database.Migrate(ctx, db, config.Postgres); err != nil {
 		t.Fatal(err)
 	}
-	suffix := time.Now().UTC().Format("20060102150405.000000000")
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var userID identity.UserID
 	var workspaceID identity.WorkspaceID
@@ -60,6 +61,10 @@ func TestPostgresRetentionTombstoneAndRestoreReplay(t *testing.T) {
 		secretbox.New(map[int][]byte{config.GeneralKeyVersion: testKey}, config.GeneralKeyVersion), true)
 	saved, err := settings.Save(ctx, owner, workspaceID, workspaceai.SaveInput{
 		Provider: workspaceai.ProviderOpenAI, Model: "gpt-approved",
+		Models: []workspaceai.ModelInput{{
+			Model: "gpt-approved", MaxInputTokens: 1_000_000,
+			InputPriceMicrosPerMillion: 1000, OutputPriceMicrosPerMillion: 1000,
+		}},
 		WorkspaceMonthlyBudgetCents: 5000, UserMonthlyBudgetCents: 1000, APIKey: "sk-provider-secret-key",
 	}, identity.AuditContext{})
 	if err != nil {
