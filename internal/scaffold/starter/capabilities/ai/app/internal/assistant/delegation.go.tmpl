@@ -749,6 +749,33 @@ func (s *Service) WorkerRunContext(ctx context.Context, req DelegationRequest) (
 	}, nil
 }
 
+func (s *Service) applyPinnedTraits(ctx context.Context, workspaceID identity.WorkspaceID, runID int64, runtime workspaceai.Runtime) workspaceai.Runtime {
+	var raw string
+	if err := s.queryRow(ctx, s.db, `SELECT provider_traits FROM ai_runs WHERE id = ? AND workspace_id = ?`, runID, workspaceID).Scan(&raw); err != nil {
+		return runtime
+	}
+	var snapshot struct {
+		Known            bool   `json:"known"`
+		Provider         string `json:"provider"`
+		Tools            bool   `json:"tools"`
+		Vision           bool   `json:"vision"`
+		Streaming        bool   `json:"streaming"`
+		StructuredOutput bool   `json:"structuredOutput"`
+	}
+	if err := json.Unmarshal([]byte(raw), &snapshot); err != nil || !snapshot.Known {
+		return runtime
+	}
+	runtime.TraitsKnown = true
+	runtime.Tools = snapshot.Tools
+	runtime.Vision = snapshot.Vision
+	runtime.Streaming = snapshot.Streaming
+	runtime.StructuredOutput = snapshot.StructuredOutput
+	if snapshot.Provider != "" {
+		runtime.Provider = snapshot.Provider
+	}
+	return runtime
+}
+
 func (s *Service) WorkerProviderConfig(ctx context.Context, req DelegationRequest) (WorkerProviderConfig, error) {
 	req.Operation = OperationProviderCredential
 	if _, err := s.precheckDelegation(ctx, req); err != nil {
@@ -770,6 +797,7 @@ func (s *Service) WorkerProviderConfig(ctx context.Context, req DelegationReques
 	if err != nil {
 		return WorkerProviderConfig{}, mapRuntimeError(err)
 	}
+	runtime = s.applyPinnedTraits(ctx, req.WorkspaceID, req.RunID, runtime)
 	maxOutput := reservation.MaxOutputTokens
 	if maxOutput <= 0 || maxOutput > workspaceai.DefaultMaxOutputTokens {
 		return WorkerProviderConfig{}, &workspaceai.BudgetError{Code: "budget_output_bound_unknown", Scope: workspaceai.BudgetScopeWorkspace}

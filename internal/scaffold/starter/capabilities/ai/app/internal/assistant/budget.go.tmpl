@@ -63,6 +63,7 @@ func (s *Service) WorkerReserveModelRequest(ctx context.Context, req DelegationR
 	if err != nil {
 		return WorkerProviderConfig{}, mapRuntimeError(err)
 	}
+	runtime = s.applyPinnedTraits(ctx, req.WorkspaceID, req.RunID, runtime)
 	return WorkerProviderConfig{
 		Provider: runtime.Provider, Model: runtime.Model, ReasoningLevel: runtime.ReasoningLevel,
 		APIKey: runtime.APIKey, BaseURL: runtime.BaseURL, Endpoint: runtime.Endpoint, Region: runtime.Region,
