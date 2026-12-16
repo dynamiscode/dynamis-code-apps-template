@@ -82,7 +82,15 @@ func TestPostgresRetentionTombstoneAndRestoreReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	convKey, _ := ParseConversationID(view.Conversation.ID)
-	if err := service.WorkerComplete(ctx, delegationRequest(dispatcher.last(), OperationRunComplete), "done"); err != nil {
+	runKey, _ := ParseRunID(view.Run.ID)
+	req := dispatcher.last()
+	if err := service.WorkerSettleModelRequest(ctx, delegationRequest(req, OperationBudgetSettle),
+		ModelRequestKey(runKey, 1), workspaceai.BudgetSettlement{
+			Outcome: workspaceai.BudgetOutcomeFailedNoCharge, Reason: "postgres test settlement",
+		}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.WorkerComplete(ctx, delegationRequest(req, OperationRunComplete), "done"); err != nil {
 		t.Fatal(err)
 	}
 	deleted, err := service.DeleteConversation(ctx, owner, workspaceID, convKey, identity.AuditContext{})

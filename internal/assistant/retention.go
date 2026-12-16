@@ -580,6 +580,9 @@ func (s *Service) applyDeletionTx(ctx context.Context, tx *sql.Tx, workspaceID i
 		if err := s.resolvePendingToolsTx(ctx, tx, workspaceID, conversationKey, run.ID, code, "The conversation was deleted before this tool reported a result.", now); err != nil {
 			return "", err
 		}
+		if err := s.settings.MarkRunBudgetUnknownTx(ctx, tx, workspaceID, run.ID, code, identity.Principal{UserID: actorID, AuthMethod: authMethod}, identity.AuditContext{}, now); err != nil {
+			return "", err
+		}
 		if err := s.insertEventTx(ctx, tx, workspaceID, conversationKey, run.ID, "run.status", map[string]any{
 			"status": RunStatusStopped, "reason": code, "undo": false,
 		}, now); err != nil {

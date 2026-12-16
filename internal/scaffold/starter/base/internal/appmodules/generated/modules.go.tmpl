@@ -148,18 +148,22 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	return nil
 }
 
+func Migrations() []database.MigrationSource {
+	return []database.MigrationSource{
+		coremigrations.Migrations(),
+{{if .AI}}		aimigrations.Migrations(),
+{{end}}
+{{if .Catalog}}		catalogmigrations.Migrations(),
+{{end}}{{if .Files}}		filesmigrations.Migrations(),
+{{end}}{{if .Clients}}		clientsmigrations.Migrations(),
+{{end}}{{if and .Clients .Catalog}}		catalogclientmigrations.Migrations(),
+{{end}}{{if .Transactions}}		transactionmigrations.Migrations(),
+{{end}}	}
+}
+
 func Plan({{if .Agent}}agentConfig config.AgentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig config.FilesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig config.ClientsConfig{{end}}{{if .AI}}{{if or .Agent .Files .Clients}}, {{end}}aiConfig config.AIConfig{{end}}) bootstrap.Plan {
 	return bootstrap.Plan{
-		Migrations: []database.MigrationSource{
-			coremigrations.Migrations(),
-{{if .AI}}			aimigrations.Migrations(),
-{{end}}
-{{if .Catalog}}			catalogmigrations.Migrations(),
-{{end}}{{if .Files}}			filesmigrations.Migrations(),
-{{end}}{{if .Clients}}			clientsmigrations.Migrations(),
-{{end}}{{if and .Clients .Catalog}}			catalogclientmigrations.Migrations(),
-{{end}}{{if .Transactions}}			transactionmigrations.Migrations(),
-{{end}}		},
+		Migrations: Migrations(),
 		Compose: func(baseServices *base.Services) error {
 			return Compose(baseServices{{if .Agent}}, agentConfig{{end}}{{if .Files}}, filesConfig{{end}}{{if .Clients}}, clientsConfig{{end}}{{if .AI}}, aiConfig{{end}})
 		},

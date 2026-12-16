@@ -14,6 +14,7 @@ import (
 func completeActiveRun(t *testing.T, f *fixture) {
 	t.Helper()
 	req := f.dispatcher.last()
+	settleRunBudget(t, f, req)
 	if err := f.service.WorkerComplete(context.Background(), delegationRequest(req, OperationRunComplete), "done"); err != nil {
 		t.Fatalf("complete run: %v", err)
 	}
@@ -245,6 +246,7 @@ func TestDeleteActiveWaitsForCancellationAndShowsPendingUntilReconciled(t *testi
 	}
 	f.dispatcher.cancelErr = nil
 	f.oneNow()
+	settleRunBudget(t, f, req)
 	finalized, err := f.service.DeleteConversation(ctx, f.owner, f.boot.WorkspaceID, convKey, identity.AuditContext{RequestID: "active-delete-2"})
 	if err != nil || finalized.DeletionState != DeletionStateDeleted || finalized.ReconciliationRequired {
 		t.Fatalf("finalized delete = %+v, %v", finalized, err)

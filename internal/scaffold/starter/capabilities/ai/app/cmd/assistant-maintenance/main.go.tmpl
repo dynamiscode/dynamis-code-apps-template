@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"{{.Module}}/internal/appmodules/generated"
 	"{{.Module}}/internal/assistant"
 	"{{.Module}}/internal/identity"
 	"{{.Module}}/internal/platform/config"
@@ -48,7 +49,7 @@ func run(args []string) error {
 		return err
 	}
 	defer db.Close()
-	if err := database.Migrate(ctx, db, shared.Database.Driver); err != nil {
+	if err := database.MigrateFrom(ctx, db, shared.Database.Driver, generated.Migrations()...); err != nil {
 		return err
 	}
 	auth, err := identity.NewService(db, shared.Database.Driver)

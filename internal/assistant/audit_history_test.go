@@ -65,6 +65,7 @@ func TestAssistantAuditRecordsRequiredMetadataWithoutSensitiveContent(t *testing
 	if err != nil || executedRead.Status != ToolStatusCompleted {
 		t.Fatalf("execute read = %+v, %v", executedRead, err)
 	}
+	settleRunBudget(t, f, secondReq)
 	if err := f.service.WorkerComplete(ctx, delegationRequest(secondReq, OperationRunComplete), completionSecret); err != nil {
 		t.Fatal(err)
 	}
@@ -190,6 +191,8 @@ func TestAssistantAuditRecordsRequiredMetadataWithoutSensitiveContent(t *testing
 
 	// Deleting the private conversation removes its content and operational
 	// tables but preserves the required AI audit events in the owner view.
+	settleRunBudget(t, f, req)
+	settleRunBudget(t, f, secondReq)
 	deletion, err := f.service.DeleteConversation(ctx, f.owner, f.boot.WorkspaceID, convKey, identity.AuditContext{RequestID: "audit-497-delete"})
 	if err != nil || deletion.DeletionState != DeletionStateDeleted || deletion.ReconciliationRequired {
 		t.Fatalf("delete = %+v, %v", deletion, err)

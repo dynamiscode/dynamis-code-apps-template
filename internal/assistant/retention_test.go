@@ -26,8 +26,20 @@ func createRunConversation(t *testing.T, f *fixture, content, requestID string) 
 	return convKey, runKey, f.dispatcher.last()
 }
 
+func settleRunBudget(t *testing.T, f *fixture, req DispatchRequest) {
+	t.Helper()
+	err := f.service.WorkerSettleModelRequest(context.Background(), delegationRequest(req, OperationBudgetSettle),
+		ModelRequestKey(req.RunID, 1), workspaceai.BudgetSettlement{
+			Outcome: workspaceai.BudgetOutcomeFailedNoCharge, Reason: "test settlement",
+		})
+	if err != nil && !errors.Is(err, workspaceai.ErrBudgetClosed) && !errors.Is(err, workspaceai.ErrBudgetNotFound) {
+		t.Fatalf("settle run budget: %v", err)
+	}
+}
+
 func completeRun(t *testing.T, f *fixture, req DispatchRequest) {
 	t.Helper()
+	settleRunBudget(t, f, req)
 	if err := f.service.WorkerComplete(context.Background(), delegationRequest(req, OperationRunComplete), "finished"); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +141,11 @@ func TestInactivityExpiryUsesActivityClockAndPendingApprovalDoesNotReset(t *test
 	if err != nil || result.Expired < 1 {
 		t.Fatalf("expired conversations = %+v, %v", result, err)
 	}
+	settleRunBudget(t, f, proposalReq)
+	result, err = f.service.ReconcileRetention(ctx)
+	if err != nil || result.Deleted < 1 || result.Pending != 0 {
+		t.Fatalf("reconciled expiry = %+v, %v", result, err)
+	}
 	var deletionState string
 	if err := f.db.QueryRow(`SELECT deletion_state FROM ai_conversations WHERE id = ?`, approvalConv).Scan(&deletionState); err != nil || deletionState != DeletionStateDeleted {
 		t.Fatalf("approval conversation state = %q, %v", deletionState, err)
@@ -172,7 +189,7 @@ func TestAssistantActivityResetsInactivityClock(t *testing.T) {
 func TestExpiryWithUnavailableWorkerStaysDeletionPendingAndRetriesIdempotently(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	convKey, runKey, _ := createRunConversation(t, f, "Active expired work", "expiry-pending-1")
+	convKey, runKey, req := createRunConversation(t, f, "Active expired work", "expiry-pending-1")
 	advanceRetentionClock(t, f, 91*24*time.Hour)
 	f.dispatcher.cancelErr = errors.New("worker unavailable")
 	result, err := f.service.ReconcileRetention(ctx)
@@ -208,6 +225,7 @@ func TestExpiryWithUnavailableWorkerStaysDeletionPendingAndRetriesIdempotently(t
 		t.Fatalf("pending audit outcomes = %v", beforeOutcomes)
 	}
 	f.dispatcher.cancelErr = nil
+	settleRunBudget(t, f, req)
 	result, err = f.service.ReconcileRetention(ctx)
 	if err != nil || result.Deleted != 1 || result.Pending != 0 {
 		t.Fatalf("reconcile expiry = %+v, %v", result, err)
@@ -306,6 +324,7 @@ func TestUnknownExternalOperationBlocksDeletionPendingUntilKnown(t *testing.T) {
 	if _, err := f.db.Exec(`UPDATE ai_runs SET outcome_state = ?, budget_state = ? WHERE conversation_id = ?`, OutcomeKnown, BudgetClosed, convKey); err != nil {
 		t.Fatal(err)
 	}
+	settleRunBudget(t, f, req)
 	finalized, err := f.service.DeleteConversation(ctx, f.owner, f.boot.WorkspaceID, convKey, identity.AuditContext{})
 	if err != nil || finalized.DeletionState != DeletionStateDeleted {
 		t.Fatalf("known operation delete = %+v, %v", finalized, err)
@@ -360,6 +379,7 @@ func TestMembershipRemovalDeletesPrivateConversationsAndCancelsActiveWork(t *tes
 		t.Fatal("removed member could read conversation")
 	}
 	f.dispatcher.cancelErr = nil
+	settleRunBudget(t, f, req)
 	result, err := f.service.ReconcileRetention(ctx)
 	if err != nil || result.Deleted != 1 || result.Pending != 0 {
 		t.Fatalf("membership reconcile = %+v, %v", result, err)
@@ -383,7 +403,7 @@ func TestMembershipRemovalDeletesPrivateConversationsAndCancelsActiveWork(t *tes
 func TestWorkspaceDeletionHookMarksConversationsPendingAndBlocksCleanupUntilReconciled(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	convKey, runKey, _ := createRunConversation(t, f, "Workspace work", "workspace-delete-1")
+	convKey, runKey, req := createRunConversation(t, f, "Workspace work", "workspace-delete-1")
 	f.dispatcher.cancelErr = errors.New("worker unavailable")
 	tx, err := f.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -413,6 +433,7 @@ func TestWorkspaceDeletionHookMarksConversationsPendingAndBlocksCleanupUntilReco
 	}
 	_ = cleanupTx.Rollback()
 	f.dispatcher.cancelErr = nil
+	settleRunBudget(t, f, req)
 	f.service.reconcileWorkspaceAfterCommit(ctx, f.boot.WorkspaceID)
 	if _, _, state := tombstoneFor(t, f, convKey); state != TombstoneStateDeleted {
 		t.Fatalf("workspace tombstone state = %q", state)
@@ -456,6 +477,7 @@ func TestRestoreReplayDeletesRevivedBackupContentWithoutRevival(t *testing.T) {
 		t.Fatalf("fixture ids differ live=%d restored=%d", liveConv, seedConv)
 	}
 	seedReq := restored.dispatcher.last()
+	settleRunBudget(t, restored, seedReq)
 	runAuditBefore := auditOutcomes(t, restored, "assistant.run.started")
 	gated := NewService(restored.db, config.SQLite, restored.auth, restored.settings,
 		WithDispatcher(restored.dispatcher), WithClock(func() time.Time { return restored.now }),
@@ -565,6 +587,8 @@ func TestRestoreReplayPendingCancellationStaysHiddenAndReconciles(t *testing.T) 
 		t.Fatal(err)
 	}
 	seedConv, _ := ParseConversationID(seedView.Conversation.ID)
+	seedReq := restored.dispatcher.last()
+	settleRunBudget(t, restored, seedReq)
 	restored.dispatcher.cancelErr = errors.New("worker still unavailable")
 	gated := NewService(restored.db, config.SQLite, restored.auth, restored.settings,
 		WithDispatcher(restored.dispatcher), WithClock(func() time.Time { return restored.now }),
