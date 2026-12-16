@@ -576,8 +576,8 @@ func (s *Service) ToolDetails(ctx context.Context, actor identity.Principal, wor
 			t.created_at, t.updated_at, t.finished_at
 		FROM ai_tool_calls t
 		JOIN ai_conversations c ON c.id = t.conversation_id AND c.workspace_id = t.workspace_id
-		WHERE t.workspace_id = ? AND t.conversation_id = ? AND t.call_id = ? AND c.author_user_id = ?
-	`, workspaceID, conversationKey, callID, principal.UserID).Scan(
+		WHERE t.workspace_id = ? AND t.conversation_id = ? AND t.call_id = ? AND c.author_user_id = ? AND c.deletion_state = ?
+	`, workspaceID, conversationKey, callID, principal.UserID, DeletionStateActive).Scan(
 		&row.ID, &row.CallID, &row.ToolName, &row.Title, &row.Arguments, &row.Status, &row.Summary,
 		&detailSQL, &row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt,
 	)

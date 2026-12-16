@@ -20,11 +20,12 @@ import (
 var testKey = []byte("01234567890123456789012345678901")
 
 type recordingDispatcher struct {
-	mu       sync.Mutex
-	requests []DispatchRequest
-	cancels  []int64
-	err      error
-	on       func(context.Context, DispatchRequest) error
+	mu        sync.Mutex
+	requests  []DispatchRequest
+	cancels   []int64
+	err       error
+	cancelErr error
+	on        func(context.Context, DispatchRequest) error
 }
 
 func (d *recordingDispatcher) Dispatch(ctx context.Context, request DispatchRequest) error {
@@ -43,7 +44,7 @@ func (d *recordingDispatcher) Cancel(_ context.Context, _ identity.WorkspaceID, 
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.cancels = append(d.cancels, runID)
-	return nil
+	return d.cancelErr
 }
 
 func (d *recordingDispatcher) count() int {
@@ -646,7 +647,7 @@ func TestActivationGateClosedAndCrossWorkspaceIsolation(t *testing.T) {
 	if _, err := f.service.GetConversation(ctx, other, f.boot.WorkspaceID, convKey); !errors.Is(err, ErrConversationNotFound) {
 		t.Fatalf("other member read err = %v", err)
 	}
-	if list, err := f.service.ListConversations(ctx, other, f.boot.WorkspaceID); err != nil || len(list) != 0 {
+	if list, err := f.service.ListConversations(ctx, other, f.boot.WorkspaceID, ListConversationsInput{}); err != nil || len(list.Conversations) != 0 {
 		t.Fatalf("other member list = %+v, %v", list, err)
 	}
 }

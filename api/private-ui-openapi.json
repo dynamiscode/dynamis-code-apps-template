@@ -16799,11 +16799,43 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive title search",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The calling author's private workspace conversations only",
+            "description": "The calling author's private workspace conversations only, paginated and searchable",
             "content": {
               "application/json": {
                 "schema": {
@@ -16915,6 +16947,170 @@
       }
     },
     "/workspaces/{workspaceId}/assistant/conversations/{conversationId}": {
+      "patch": {
+        "operationId": "renameAssistantConversation",
+        "description": "Rename one of the calling author's active private conversations",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameAssistantConversationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed private conversation summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAssistantConversation",
+        "description": "Request deletion of one of the calling author's private conversations. Active runs are canceled first; unresolved cancellation or unknown outcomes stay deletion_pending and retry finalizes after reconciliation.",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion state; deleted or deletion_pending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationDeletion"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
       "get": {
         "operationId": "getAssistantConversation",
         "security": [
@@ -29117,42 +29313,68 @@
       "AssistantConversationSummary": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "id",
-          "title",
-          "mode",
-          "model",
-          "createdAt",
-          "updatedAt",
-          "lastActivityAt",
-          "reasoningLevel",
-          "modelState"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "require_approval"
-            ]
-          },
-          "model": {
-            "type": "string"
-          },
-          "activeRunId": {
-            "type": "string"
-          },
-          "activeStatus": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string"
-          },
+    "required": [
+      "id",
+      "title",
+      "mode",
+      "model",
+      "createdAt",
+      "updatedAt",
+      "lastActivityAt",
+      "reasoningLevel",
+      "modelState",
+      "deletionState"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "require_approval"
+        ]
+      },
+      "model": {
+        "type": "string"
+      },
+      "activeRunId": {
+        "type": "string"
+      },
+      "activeStatus": {
+        "type": "string",
+        "enum": [
+          "connecting",
+          "generating",
+          "reconnecting"
+        ]
+      },
+      "runStatus": {
+        "type": "string",
+        "enum": [
+          "connecting",
+          "generating",
+          "reconnecting",
+          "stopped",
+          "failed",
+          "outcome_unknown",
+          "completed"
+        ]
+      },
+      "deletionState": {
+        "type": "string",
+        "enum": [
+          "active",
+          "deletion_pending",
+          "deleted"
+        ]
+      },
+      "createdAt": {
+        "type": "string"
+      },
           "updatedAt": {
             "type": "string"
           },
@@ -29175,7 +29397,10 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "conversations"
+          "conversations",
+          "total",
+          "page",
+          "limit"
         ],
         "properties": {
           "conversations": {
@@ -29183,6 +29408,59 @@
             "items": {
               "$ref": "#/components/schemas/AssistantConversationSummary"
             }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "RenameAssistantConversationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      },
+      "AssistantConversationDeletion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "deletionState",
+          "reconciliationRequired"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "deletionState": {
+            "type": "string",
+            "enum": [
+              "deletion_pending",
+              "deleted"
+            ]
+          },
+          "activeRunId": {
+            "type": "string"
+          },
+          "reconciliationRequired": {
+            "type": "boolean"
           }
         }
       },

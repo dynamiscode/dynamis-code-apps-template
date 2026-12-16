@@ -3555,10 +3555,12 @@ export interface paths {
         get: operations["getAssistantConversation"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** @description Request deletion of one of the calling author's private conversations. Active runs are canceled first; unresolved cancellation or unknown outcomes stay deletion_pending and retry finalizes after reconciliation. */
+        delete: operations["deleteAssistantConversation"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Rename one of the calling author's active private conversations */
+        patch: operations["renameAssistantConversation"];
         trace?: never;
     };
     "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages": {
@@ -6522,7 +6524,12 @@ export interface components {
             mode: "require_approval";
             model: string;
             activeRunId?: string;
-            activeStatus?: string;
+            /** @enum {string} */
+            activeStatus?: "connecting" | "generating" | "reconnecting";
+            /** @enum {string} */
+            runStatus?: "connecting" | "generating" | "reconnecting" | "stopped" | "failed" | "outcome_unknown" | "completed";
+            /** @enum {string} */
+            deletionState: "active" | "deletion_pending" | "deleted";
             createdAt: string;
             updatedAt: string;
             lastActivityAt: string;
@@ -6532,6 +6539,19 @@ export interface components {
         };
         AssistantConversationList: {
             conversations: components["schemas"]["AssistantConversationSummary"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        RenameAssistantConversationRequest: {
+            title: string;
+        };
+        AssistantConversationDeletion: {
+            id: string;
+            /** @enum {string} */
+            deletionState: "deletion_pending" | "deleted";
+            activeRunId?: string;
+            reconciliationRequired: boolean;
         };
         AssistantMessage: {
             id: string;
@@ -14628,7 +14648,12 @@ export interface operations {
     };
     listAssistantConversations: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Case-insensitive title search */
+                q?: string;
+                page?: number;
+                limit?: number;
+            };
             header?: never;
             path: {
                 workspaceId: number;
@@ -14637,7 +14662,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The calling author's private workspace conversations only */
+            /** @description The calling author's private workspace conversations only, paginated and searchable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -14710,6 +14735,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    deleteAssistantConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deletion state; deleted or deletion_pending */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationDeletion"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    renameAssistantConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameAssistantConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed private conversation summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationSummary"];
                 };
             };
             400: components["responses"]["Problem"];

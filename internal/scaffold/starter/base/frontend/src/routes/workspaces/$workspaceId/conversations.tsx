@@ -1,53 +1,728 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
-import { useEffect, useState } from 'react'
-import { listAssistantConversations } from '../../../server/assistant'
+import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { flexRender, type ColumnDef } from '@tanstack/react-table'
+import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { z } from 'zod'
+import { Alert } from '../../../components/ui/alert'
+import { Button, buttonVariants } from '../../../components/ui/button'
+import { Dialog } from '../../../components/ui/dialog'
+import { Input } from '../../../components/ui/input'
+import { Menu } from '../../../components/ui/menu'
+import { PageHeader } from '../../../components/PageHeader'
+import { EmptyState } from '../../../lib/empty-state'
+import {
+  formatDateTimeMedium,
+  useLabels,
+  useLocale,
+  withCommonLabels,
+} from '../../../lib/locale'
+import { PaginationFooter } from '../../../lib/pagination-footer'
+import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
+import { parseRouteId } from '../../../lib/route-id'
+import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../lib/search-params'
+import { HiddenInputs } from '../../../lib/search-hidden-inputs'
+import { DeniedScreen } from '../../../lib/status-screen'
+import { useServerTable, type ServerTableFeatures } from '../../../lib/server-table'
+import {
+  headingPageClass,
+  pageStackClass,
+  tableClassName,
+  textLinkClass,
+  toolbarRowClass,
+} from '../../../lib/table-classes'
+import { pageCount as pageCountFor, usePageRecovery } from '../../../lib/table-helpers'
+import { cn } from '../../../lib/utils'
+import { focusRingClass } from '../../../components/ui/class-names'
+import {
+  assistantConversationsOptions,
+  deleteAssistantConversation,
+  renameAssistantConversation,
+  type AssistantConversationsQuery,
+} from '../../../server/assistant'
 import type { AssistantConversationSummary } from '../../../server/private-ui-types'
 
+const LABELS = withCommonLabels({
+  eyebrow: 'Ask AI',
+  title: 'Conversations',
+  description: 'Private conversations you started in this workspace. Only you can see them.',
+  signedOut: 'Sign in to view your conversations.',
+  unavailable: 'Conversations are not available',
+  unavailableBody: 'Conversations are not available for this workspace right now.',
+  search: 'Search conversations',
+  searchPlaceholder: 'Search conversation titles',
+  clearSearch: 'Clear search',
+  submitSearch: 'Search',
+  noMatches: 'No conversations match your search.',
+  emptyTitle: 'No conversations yet',
+  emptyBody: 'Open Ask AI from the top bar and send a message to start a conversation.',
+  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
+  conversation: 'Conversation',
+  lastActivity: 'Last activity',
+  status: 'Status',
+  actions: 'Actions',
+  open: 'Open in assistant',
+  openLabel: 'Open conversation in assistant: {title}',
+  menuLabel: 'Conversation actions: {title}',
+  rename: 'Rename',
+  delete: 'Delete',
+  retryDelete: 'Retry deletion',
+  newConversation: 'New conversation',
+  active: 'Active',
+  idle: 'Idle',
+  connecting: 'Connecting…',
+  generating: 'Generating…',
+  reconnecting: 'Reconnecting…',
+  stopped: 'Stopped',
+  failed: 'Failed',
+  outcomeUnknown: 'Outcome unknown',
+  completed: 'Complete',
+  deleting: 'Deletion pending',
+  deletionPendingHint: 'Waiting to confirm cancellation before removal.',
+  renameTitle: 'Rename conversation',
+  renameLabel: 'Conversation title',
+  renameHelp: 'Use 1 to 80 characters.',
+  renameInvalid: 'Enter a title between 1 and 80 characters.',
+  renameFailed: 'Unable to rename the conversation. Your title was kept.',
+  renameSave: 'Save title',
+  renaming: 'Saving…',
+  renamed: 'Conversation renamed.',
+  deleteTitle: 'Delete conversation',
+  deleteBody: 'Delete "{title}"? This removes it from your conversation history and cannot be undone.',
+  deleteActiveRun: 'An active run will be canceled first, and the conversation stays deletion pending until cancellation is confirmed.',
+  deleteInactiveRun: 'If a run becomes active, it will be canceled before deletion completes.',
+  deletePendingBody: 'Deletion for "{title}" is still pending reconciliation. Retry to finish removing it once cancellation is confirmed.',
+  deleteConfirm: 'Delete conversation',
+  deleteRetry: 'Retry deletion',
+  deletingBusy: 'Deleting…',
+  deleteFailed: 'Unable to delete the conversation. It was kept and you can try again.',
+  deletePendingNotice: 'Deletion pending. The conversation stays visible until cancellation is confirmed.',
+  deletedNotice: 'Conversation deleted.',
+  cancel: 'Cancel',
+  close: 'Close',
+  previous: 'Previous',
+  next: 'Next',
+  pageSize: 'Rows per page',
+  pageOf: 'Page {page} of {pages}',
+  apply: 'Apply',
+  searchLabel: 'Search',
+}, {
+  eyebrow: 'Preguntar a IA',
+  title: 'Conversaciones',
+  description: 'Conversaciones privadas que iniciaste en este espacio de trabajo. Solo tú puedes verlas.',
+  signedOut: 'Inicia sesión para ver tus conversaciones.',
+  unavailable: 'Conversaciones no disponibles',
+  unavailableBody: 'Las conversaciones no están disponibles para este espacio de trabajo en este momento.',
+  search: 'Buscar conversaciones',
+  searchPlaceholder: 'Buscar por título de conversación',
+  clearSearch: 'Borrar búsqueda',
+  submitSearch: 'Buscar',
+  noMatches: 'Ninguna conversación coincide con tu búsqueda.',
+  emptyTitle: 'Aún no hay conversaciones',
+  emptyBody: 'Abre Preguntar a IA en la barra superior y envía un mensaje para iniciar una conversación.',
+  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
+  conversation: 'Conversación',
+  lastActivity: 'Última actividad',
+  status: 'Estado',
+  actions: 'Acciones',
+  open: 'Abrir en el asistente',
+  openLabel: 'Abrir conversación en el asistente: {title}',
+  menuLabel: 'Acciones de la conversación: {title}',
+  rename: 'Renombrar',
+  delete: 'Eliminar',
+  retryDelete: 'Reintentar eliminación',
+  newConversation: 'Nueva conversación',
+  active: 'Activa',
+  idle: 'Inactiva',
+  connecting: 'Conectando…',
+  generating: 'Generando…',
+  reconnecting: 'Reconectando…',
+  stopped: 'Detenida',
+  failed: 'Fallida',
+  outcomeUnknown: 'Resultado desconocido',
+  completed: 'Completada',
+  deleting: 'Eliminación pendiente',
+  deletionPendingHint: 'Esperando confirmar la cancelación antes de eliminar.',
+  renameTitle: 'Renombrar conversación',
+  renameLabel: 'Título de la conversación',
+  renameHelp: 'Usa de 1 a 80 caracteres.',
+  renameInvalid: 'Introduce un título de 1 a 80 caracteres.',
+  renameFailed: 'No se pudo renombrar la conversación. Se conservó tu título.',
+  renameSave: 'Guardar título',
+  renaming: 'Guardando…',
+  renamed: 'Conversación renombrada.',
+  deleteTitle: 'Eliminar conversación',
+  deleteBody: '¿Eliminar "{title}"? Se quitará de tu historial de conversaciones y no se puede deshacer.',
+  deleteActiveRun: 'Una ejecución activa se cancelará primero y la conversación quedará con eliminación pendiente hasta confirmar la cancelación.',
+  deleteInactiveRun: 'Si una ejecución está activa, se cancelará antes de completar la eliminación.',
+  deletePendingBody: 'La eliminación de "{title}" sigue pendiente de reconciliación. Reintenta para terminar de quitarla cuando se confirme la cancelación.',
+  deleteConfirm: 'Eliminar conversación',
+  deleteRetry: 'Reintentar eliminación',
+  deletingBusy: 'Eliminando…',
+  deleteFailed: 'No se pudo eliminar la conversación. Se conservó y puedes intentarlo de nuevo.',
+  deletePendingNotice: 'Eliminación pendiente. La conversación sigue visible hasta que se confirme la cancelación.',
+  deletedNotice: 'Conversación eliminada.',
+  cancel: 'Cancelar',
+  close: 'Cerrar',
+  previous: 'Anterior',
+  next: 'Siguiente',
+  pageSize: 'Filas por página',
+  pageOf: 'Página {page} de {pages}',
+  apply: 'Aplicar',
+  searchLabel: 'Buscar',
+})
+
+const conversationsSearchSchema = z.object({
+  q: z.string().max(200).optional().catch(undefined),
+  page: z.coerce.number().int().positive().optional().catch(undefined).prefault(undefined),
+  limit: z.coerce.number().int().positive().max(100).optional().catch(undefined).prefault(undefined),
+})
+
+type ConversationsSearch = z.infer<typeof conversationsSearchSchema>
+
+function conversationsQueryFor(workspaceId: number, search: ConversationsSearch): AssistantConversationsQuery {
+  return { workspaceId, q: search.q, page: search.page, limit: search.limit }
+}
+
+const serializeConversations: SearchParamsSerializer<ConversationsSearch> = (merged, params) => {
+  if (merged.q) params.set('q', merged.q)
+  if (merged.page && merged.page > 1) params.set('page', String(merged.page))
+  if (merged.limit) params.set('limit', String(merged.limit))
+}
+
+function buildParams(search: ConversationsSearch, overrides: Partial<ConversationsSearch>): URLSearchParams {
+  return buildSearchParams(search, overrides, serializeConversations)
+}
+
+function hrefFor(path: string, search: ConversationsSearch, overrides: Partial<ConversationsSearch>): string {
+  return buildHref(path, search, overrides, serializeConversations)
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/conversations')({
+  validateSearch: conversationsSearchSchema,
+  loaderDeps: ({ search }: { search: ConversationsSearch }) => search,
+  loader: async ({ params, deps, context }: {
+    params: { workspaceId: string }
+    deps: ConversationsSearch
+    context: { queryClient: QueryClient }
+  }) => {
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
+    return context.queryClient.query(assistantConversationsOptions(conversationsQueryFor(workspaceId, deps)))
+  },
+  pendingComponent: RoutePending,
+  errorComponent: TableRouteError,
   head: () => ({ meta: [{ title: 'Conversations' }] }),
   component: AssistantConversationsPage,
 })
 
 function AssistantConversationsPage() {
-  const { workspaceId: rawWorkspaceId } = Route.useParams()
-  const workspaceId = Number(rawWorkspaceId)
-  const listConversations = useServerFn(listAssistantConversations)
-  const [conversations, setConversations] = useState<AssistantConversationSummary[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const { workspaceId: workspaceIdParam } = Route.useParams()
+  const workspaceId = Number(workspaceIdParam)
+  const labels = useLabels(LABELS)
+  if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+  }
+  return <AssistantConversationsContent workspaceId={workspaceId} />
+}
+
+function statusKey(conversation: AssistantConversationSummary): keyof typeof LABELS['en'] {
+  if (conversation.deletionState === 'deletion_pending') return 'deleting'
+  switch (conversation.runStatus) {
+    case 'connecting': return 'connecting'
+    case 'generating': return 'generating'
+    case 'reconnecting': return 'reconnecting'
+    case 'stopped': return 'stopped'
+    case 'failed': return 'failed'
+    case 'outcome_unknown': return 'outcomeUnknown'
+    case 'completed': return 'completed'
+    default: return 'idle'
+  }
+}
+
+function isActiveConversation(conversation: AssistantConversationSummary): boolean {
+  return conversation.activeStatus === 'connecting'
+    || conversation.activeStatus === 'generating'
+    || conversation.activeStatus === 'reconnecting'
+    || conversation.runStatus === 'connecting'
+    || conversation.runStatus === 'generating'
+    || conversation.runStatus === 'reconnecting'
+}
+
+function AssistantConversationsContent({ workspaceId }: { workspaceId: number }) {
+  const search: ConversationsSearch = Route.useSearch()
+  const { data } = useSuspenseQuery(assistantConversationsOptions(conversationsQueryFor(workspaceId, search)))
+  const queryClient = useQueryClient()
+  const locale = useLocale()
+  const labels = LABELS[locale]
+  const pagePath = `/workspaces/${workspaceId}/conversations`
+  const [searchText, setSearchText] = useState(search.q ?? '')
+  const [renameTarget, setRenameTarget] = useState<AssistantConversationSummary | null>(null)
+  const [renameTitle, setRenameTitle] = useState('')
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const [renameBusy, setRenameBusy] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<AssistantConversationSummary | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [focusRequest, setFocusRequest] = useState<string | null>(null)
+  const renameInputRef = useRef<HTMLInputElement>(null)
+  const renameErrorRef = useRef<HTMLDivElement>(null)
+  const deleteErrorRef = useRef<HTMLDivElement>(null)
+  const statusRef = useRef<HTMLDivElement>(null)
+  const renameConversationFn = useServerFn(renameAssistantConversation)
+  const deleteConversationFn = useServerFn(deleteAssistantConversation)
+
   useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      try {
-        const result = await listConversations({ data: { workspaceId } })
-        if (cancelled) return
-        if (result.status === 'signed-out') {
-          window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/conversations`)}`
+    setSearchText(search.q ?? '')
+  }, [search.q])
+
+  usePageRecovery(search.page, data.status === 'ok' ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
+
+  useEffect(() => {
+    if (renameError) renameErrorRef.current?.focus()
+  }, [renameError])
+
+  useEffect(() => {
+    if (deleteError) deleteErrorRef.current?.focus()
+  }, [deleteError])
+
+  useEffect(() => {
+    if (!focusRequest) return
+    const targetId = focusRequest
+    let attempts = 0
+    let stable = 0
+    const timer = window.setInterval(() => {
+      attempts += 1
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+      // The SDK dialog restores focus after its exit animation; wait out that restore.
+      if (attempts < 7) return
+      const target = document.getElementById(targetId)
+      if (target) {
+        target.focus()
+        stable = document.activeElement === target ? stable + 1 : 0
+        if (stable >= 15) {
+          window.clearInterval(timer)
+          setFocusRequest(null)
           return
         }
-        if (result.status !== 'ok') { setError('Conversations are not available.'); return }
-        setConversations(result.conversations)
-      } catch {
-        if (!cancelled) setError('Unable to load conversations.')
       }
-    })()
-    return () => { cancelled = true }
-  }, [listConversations, workspaceId])
+      if (attempts >= 50) {
+        window.clearInterval(timer)
+        setFocusRequest(null)
+      }
+    }, 40)
+    return () => window.clearInterval(timer)
+  }, [focusRequest, data])
+
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
+        <p className="mt-2"><Link className={textLinkClass} to="/">{labels.home}</Link></p>
+      </main>
+    )
+  }
+  if (data.status === 'denied') {
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+  }
+  if (data.status !== 'ok') {
+    return <DeniedScreen title={labels.unavailable} body={labels.unavailableBody} />
+  }
+
+  const conversations = data.conversations
+  const total = data.total
+  const page = search.page ?? data.page
+  const limit = search.limit ?? data.limit
+  const pageCount = pageCountFor(total, limit)
+  const returnHref = hrefFor(pagePath, search, {})
+  const csrf = data.csrf
+
+  async function refreshList() {
+    await queryClient.invalidateQueries({ queryKey: ['assistant-conversations', { workspaceId }] })
+  }
+
+  function openRename(conversation: AssistantConversationSummary) {
+    setRenameTarget(conversation)
+    setRenameTitle(conversation.title)
+    setRenameError(null)
+    setNotice(null)
+  }
+
+  function closeRename() {
+    if (renameBusy) return
+    const targetId = renameTarget?.id
+    setRenameTarget(null)
+    setRenameError(null)
+    if (targetId) setFocusRequest(`conversation-open-${targetId}`)
+  }
+
+  async function submitRename(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!renameTarget || renameBusy || !csrf) return
+    const title = renameTitle.trim()
+    if (title.length === 0 || [...title].length > 80) {
+      setRenameError(labels.renameInvalid)
+      return
+    }
+    setRenameBusy(true)
+    setRenameError(null)
+    try {
+      const outcome = await renameConversationFn({
+        data: { workspaceId, conversationId: renameTarget.id, csrf, title },
+      })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(pagePath)}`
+        return
+      }
+      if (outcome.status !== 200 || !outcome.conversation) {
+        setRenameError(outcome.problem?.code === 'assistant-invalid' ? labels.renameInvalid : labels.renameFailed)
+        return
+      }
+      const renamedId = renameTarget.id
+      setRenameTarget(null)
+      await refreshList()
+      setNotice(labels.renamed)
+      setFocusRequest(`conversation-open-${renamedId}`)
+    } catch {
+      setRenameError(labels.renameFailed)
+    } finally {
+      setRenameBusy(false)
+    }
+  }
+
+  function openDelete(conversation: AssistantConversationSummary) {
+    setDeleteTarget(conversation)
+    setDeleteError(null)
+    setNotice(null)
+  }
+
+  function closeDelete() {
+    if (deleteBusy) return
+    setDeleteTarget(null)
+    setDeleteError(null)
+    if (deleteTarget) {
+      setFocusRequest(deleteTarget.deletionState === 'deletion_pending' ? 'conversation-search' : `conversation-open-${deleteTarget.id}`)
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget || deleteBusy || !csrf) return
+    const target = deleteTarget
+    setDeleteBusy(true)
+    setDeleteError(null)
+    try {
+      const outcome = await deleteConversationFn({
+        data: { workspaceId, conversationId: target.id, csrf },
+      })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(pagePath)}`
+        return
+      }
+      if (outcome.status !== 200 || !outcome.deletion) {
+        setDeleteError(labels.deleteFailed)
+        return
+      }
+      setDeleteTarget(null)
+      await refreshList()
+      if (outcome.deletion.deletionState === 'deletion_pending') {
+        setNotice(labels.deletePendingNotice)
+        setFocusRequest('conversation-status')
+      } else {
+        setNotice(labels.deletedNotice)
+        const next = conversations.find((item) => item.id !== target.id && item.deletionState !== 'deletion_pending')
+        setFocusRequest(next ? `conversation-open-${next.id}` : 'conversation-search')
+      }
+    } catch {
+      setDeleteError(labels.deleteFailed)
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
+  const tableColumns: ColumnDef<ServerTableFeatures, AssistantConversationSummary>[] = [
+    {
+      id: 'title',
+      header: labels.conversation,
+      accessorFn: (conversation) => conversation.title,
+      cell: ({ row }) => {
+        const conversation = row.original
+        const title = conversation.title || labels.newConversation
+        return (
+          <div className="min-w-0">
+            <p className="break-words font-medium">{title}</p>
+            <p className="mt-1 text-sm text-muted-foreground sm:hidden">
+              {formatDateTimeMedium(locale, conversation.lastActivityAt)}
+            </p>
+            {conversation.deletionState === 'deletion_pending' ? (
+              <p className="mt-1 break-words text-sm text-muted-foreground">{labels.deletionPendingHint}</p>
+            ) : null}
+          </div>
+        )
+      },
+    },
+    {
+      id: 'lastActivity',
+      header: labels.lastActivity,
+      accessorFn: (conversation) => conversation.lastActivityAt,
+      cell: ({ row }) => <span className="whitespace-nowrap">{formatDateTimeMedium(locale, row.original.lastActivityAt)}</span>,
+    },
+    {
+      id: 'status',
+      header: labels.status,
+      accessorFn: (conversation) => statusKey(conversation),
+      cell: ({ row }) => {
+        const key = statusKey(row.original)
+        const pending = row.original.deletionState === 'deletion_pending'
+        return (
+          <span className={cn(
+            'inline-flex rounded-full border border-border px-2 py-0.5 text-xs',
+            pending ? 'bg-destructive/10 text-destructive' : 'bg-muted',
+          )}>
+            {labels[key]}
+          </span>
+        )
+      },
+    },
+    {
+      id: 'actions',
+      header: labels.actions,
+      cell: ({ row }) => {
+        const conversation = row.original
+        const title = conversation.title || labels.newConversation
+        const pending = conversation.deletionState === 'deletion_pending'
+        return (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {pending ? null : (
+              <Link
+                id={`conversation-open-${conversation.id}`}
+                to="/workspaces/$workspaceId"
+                params={{ workspaceId: String(workspaceId) }}
+                search={{ assistantConversation: conversation.id, assistantReturn: returnHref }}
+                aria-label={labels.openLabel.replace('{title}', title)}
+                className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-11', focusRingClass)}
+              >
+                {labels.open}
+              </Link>
+            )}
+            <Menu
+              triggerLabel={labels.menuLabel.replace('{title}', title)}
+              trigger={<MoreHorizontal size={16} aria-hidden="true" />}
+              items={[
+                {
+                  value: 'rename',
+                  label: labels.rename,
+                  icon: <Pencil size={16} aria-hidden="true" />,
+                  disabled: pending,
+                  onSelect: () => openRename(conversation),
+                },
+                { type: 'separator' },
+                {
+                  value: 'delete',
+                  label: pending ? labels.retryDelete : labels.delete,
+                  icon: <Trash2 size={16} aria-hidden="true" />,
+                  destructive: true,
+                  onSelect: () => openDelete(conversation),
+                },
+              ]}
+            />
+          </div>
+        )
+      },
+    },
+  ]
+
+  const table = useServerTable({
+    columns: tableColumns,
+    getRowId: (row) => row.id,
+    data: conversations,
+    rowCount: total,
+    sorting: [],
+    columnFilters: [],
+    globalFilter: search.q,
+    pagination: { pageIndex: Math.max(0, page - 1), pageSize: limit },
+    onSortingChange: () => undefined,
+    onColumnFiltersChange: () => undefined,
+    onGlobalFilterChange: () => undefined,
+    onPaginationChange: () => undefined,
+  })
+
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">Conversations</h1>
-      <p className="text-sm text-muted-foreground">Private conversations you started in this workspace. Only you can see them.</p>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      {conversations.length === 0 && !error ? <p className="text-sm text-muted-foreground">No conversations yet.</p> : null}
-      <ul className="flex list-none flex-col gap-3 p-0">
-        {conversations.map((conversation) => (
-          <li key={conversation.id} className="rounded-sm border border-border bg-surface p-4">
-            <h2 className="text-base font-semibold">{conversation.title || 'New conversation'}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{conversation.updatedAt}</p>
-            <a className="underline" href={`/workspaces/${workspaceId}?assistantConversation=${encodeURIComponent(conversation.id)}`}>Open in assistant</a>
-          </li>
-        ))}
-      </ul>
+    <div className={pageStackClass}>
+      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
+
+      <div className={cn(toolbarRowClass, 'flex flex-wrap items-end gap-3')}>
+        <form method="get" action={pagePath} className="flex flex-wrap items-end gap-2">
+          <div className="min-w-0">
+            <label htmlFor="conversation-search" className="block text-sm font-medium">{labels.search}</label>
+            <Input
+              id="conversation-search"
+              name="q"
+              type="search"
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              placeholder={labels.searchPlaceholder}
+              className="mt-1 min-h-11 w-full sm:w-72"
+            />
+          </div>
+          <HiddenInputs fields={[['limit', search.limit]]} />
+          <Button type="submit" variant="outline" className="min-h-11">{labels.submitSearch}</Button>
+        </form>
+        {search.q ? (
+          <Link to={hrefFor(pagePath, search, { q: undefined, page: undefined })} className={cn(buttonVariants({ variant: 'ghost' }), 'min-h-11', focusRingClass)}>
+            {labels.clearSearch}
+          </Link>
+        ) : null}
+      </div>
+
+      <div id="conversation-status" role="status" aria-live="polite" tabIndex={-1} ref={statusRef} className={cn('rounded-md text-sm outline-none', notice ? 'border border-border bg-surface p-3' : 'sr-only')}>
+        {notice ?? ''}
+      </div>
+
+      {conversations.length === 0 ? (
+        search.q || total > 0 ? (
+          <EmptyState title={labels.noMatches} description={labels.search} role="status" />
+        ) : (
+          <EmptyState title={labels.emptyTitle} description={labels.emptyBody} role="status" />
+        )
+      ) : (
+        <>
+          <p id="conversations-table-scroll-help" className="sr-only">{labels.tableScroll}</p>
+          <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+            <table className={tableClassName} aria-describedby="conversations-table-scroll-help">
+              <thead>
+                {table.getHeaderGroups().map((headerGroup) => (
+                  <tr key={headerGroup.id}>
+                    {headerGroup.headers.map((header) => (
+                      <th key={header.id} scope="col" className={cn('text-left', header.column.id === 'lastActivity' && 'hidden sm:table-cell', header.column.id === 'actions' && 'text-right')}>
+                        {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                      </th>
+                    ))}
+                  </tr>
+                ))}
+              </thead>
+              <tbody>
+                {table.getRowModel().rows.map((row) => (
+                  <tr key={row.id}>
+                    {row.getAllCells().map((cell) => (
+                      <td key={cell.id} className={cn(cell.column.id === 'lastActivity' && 'hidden sm:table-cell', cell.column.id === 'actions' && 'text-right')}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <PaginationFooter
+              page={page}
+              pageCount={pageCount}
+              hrefFor={(nextPage) => hrefFor(pagePath, search, { page: nextPage })}
+              labels={labels}
+              navLabel={labels.title}
+              navClassName="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3"
+            >
+              <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
+                <div>
+                  <label htmlFor="conversation-limit" className="block text-sm font-medium">{labels.pageSize}</label>
+                  <select
+                    id="conversation-limit"
+                    name="limit"
+                    defaultValue={String(limit)}
+                    className={cn('mt-1 min-h-11 rounded-md border border-input bg-background px-2 py-1 text-sm', focusRingClass)}
+                  >
+                    {[10, 20, 50, 100].map((size) => (
+                      <option key={size} value={String(size)}>{size}</option>
+                    ))}
+                  </select>
+                </div>
+                <HiddenInputs fields={[['q', search.q]]} />
+                <button type="submit" className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11')}>{labels.apply}</button>
+              </form>
+            </PaginationFooter>
+          </div>
+        </>
+      )}
+
+      <Dialog
+        open={renameTarget !== null}
+        onClose={closeRename}
+        title={labels.renameTitle}
+        closeLabel={labels.close}
+        size="sm"
+        preventClose={renameBusy}
+        initialFocusRef={renameInputRef}
+      >
+        <form method="post" className="flex flex-col gap-4" noValidate onSubmit={(event) => { void submitRename(event) }}>
+          <div>
+            <label htmlFor="conversation-rename-title" className="block text-sm font-medium">{labels.renameLabel}</label>
+            <Input
+              ref={renameInputRef}
+              id="conversation-rename-title"
+              name="title"
+              type="text"
+              maxLength={80}
+              value={renameTitle}
+              disabled={renameBusy}
+              onChange={(event) => setRenameTitle(event.target.value)}
+              aria-invalid={renameError ? true : undefined}
+              aria-describedby="conversation-rename-help conversation-rename-error"
+              className="mt-1 min-h-11"
+            />
+            <p id="conversation-rename-help" className="mt-1 text-xs text-muted-foreground">{labels.renameHelp}</p>
+            {renameError ? (
+              <div ref={renameErrorRef} id="conversation-rename-error" tabIndex={-1} role="alert" className="mt-2 text-sm text-destructive outline-none">
+                {renameError}
+              </div>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" className="min-h-11" onClick={closeRename} disabled={renameBusy}>
+              {labels.cancel}
+            </Button>
+            <Button type="submit" className="min-h-11" disabled={renameBusy || !csrf}>
+              {renameBusy ? labels.renaming : labels.renameSave}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={deleteTarget !== null}
+        onClose={closeDelete}
+        title={labels.deleteTitle}
+        closeLabel={labels.close}
+        size="sm"
+        preventClose={deleteBusy}
+        aria-modal="true"
+        role="alertdialog"
+      >
+        {deleteTarget ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm">
+              {deleteTarget.deletionState === 'deletion_pending'
+                ? labels.deletePendingBody.replace('{title}', deleteTarget.title || labels.newConversation)
+                : labels.deleteBody.replace('{title}', deleteTarget.title || labels.newConversation)}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {isActiveConversation(deleteTarget) ? labels.deleteActiveRun : labels.deleteInactiveRun}
+            </p>
+            {deleteError ? (
+              <Alert ref={deleteErrorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
+                <span>{deleteError}</span>
+              </Alert>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" className="min-h-11" onClick={closeDelete} disabled={deleteBusy}>
+                {labels.cancel}
+              </Button>
+              <Button type="button" variant="destructive" className="min-h-11" onClick={() => { void confirmDelete() }} disabled={deleteBusy || !csrf}>
+                {deleteBusy ? labels.deletingBusy : deleteTarget.deletionState === 'deletion_pending' ? labels.deleteRetry : labels.deleteConfirm}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
     </div>
   )
 }

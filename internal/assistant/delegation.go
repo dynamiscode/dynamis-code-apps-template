@@ -350,8 +350,9 @@ func (s *Service) verifyDelegationTx(ctx context.Context, tx *sql.Tx, req Delega
 		return delegationRow{}, runRow{}, ErrAccessNotGranted
 	}
 	var convAuthor int64
-	err = s.queryRow(ctx, tx, `SELECT author_user_id FROM ai_conversations WHERE id = ? AND workspace_id = ?`, row.ConversationID, row.WorkspaceID).Scan(&convAuthor)
-	if errors.Is(err, sql.ErrNoRows) || convAuthor != int64(row.UserID) {
+	var deletionState string
+	err = s.queryRow(ctx, tx, `SELECT author_user_id, deletion_state FROM ai_conversations WHERE id = ? AND workspace_id = ?`, row.ConversationID, row.WorkspaceID).Scan(&convAuthor, &deletionState)
+	if errors.Is(err, sql.ErrNoRows) || convAuthor != int64(row.UserID) || deletionState != DeletionStateActive {
 		return delegationRow{}, runRow{}, ErrDelegationInvalid
 	}
 	if err != nil {

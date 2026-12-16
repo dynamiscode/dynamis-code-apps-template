@@ -108,13 +108,14 @@ export type AssistantPanelProps = {
   open: boolean
   conversationId: string | null
   draft: string
+  conversationsHref?: string
   onConversationChange: (conversationId: string | null) => void
   onDraftChange: (draft: string) => void
   onClose: () => void
 }
 
 export function AssistantPanel({
-  workspaceId, csrf, open, conversationId, draft, onConversationChange, onDraftChange, onClose,
+  workspaceId, csrf, open, conversationId, draft, conversationsHref, onConversationChange, onDraftChange, onClose,
 }: AssistantPanelProps) {
   const labels = useLabels(LABELS)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -467,9 +468,8 @@ export function AssistantPanel({
     setToolDetailError(null)
     setToolDetailLoading(null)
     onConversationChange(null)
-    onDraftChange('')
     panelRef.current?.focus()
-  }, [onConversationChange, onDraftChange])
+  }, [onConversationChange])
 
   const allowedModels = context?.models ?? []
   const selectedOption = allowedModels.find((option) => option.model === selectionModel)
@@ -585,8 +585,7 @@ export function AssistantPanel({
           {labels.newConversation}
         </Button>
         <Link
-          to="/workspaces/$workspaceId/conversations"
-          params={{ workspaceId: String(workspaceId) }}
+          to={conversationsHref ?? `/workspaces/${workspaceId}/conversations`}
           className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-11', focusRingClass)}
         >
           {labels.conversations}

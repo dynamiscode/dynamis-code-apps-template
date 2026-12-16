@@ -447,11 +447,11 @@ func TestListConversationsReadsRowsAndActiveRunsWithoutBlocking(t *testing.T) {
 	if _, err := f.service.CreateConversation(ctx, f.owner, f.session, f.boot.WorkspaceID, CreateConversationInput{Title: "Second list"}); err != nil {
 		t.Fatal(err)
 	}
-	list, err := f.service.ListConversations(ctx, f.owner, f.boot.WorkspaceID)
-	if err != nil || len(list) != 2 {
+	list, err := f.service.ListConversations(ctx, f.owner, f.boot.WorkspaceID, ListConversationsInput{})
+	if err != nil || len(list.Conversations) != 2 {
 		t.Fatalf("list conversations = %+v, %v", list, err)
 	}
-	if list[0].ModelState != ModelStateAvailable || list[1].ModelState != ModelStateAvailable {
+	if list.Conversations[0].ModelState != ModelStateAvailable || list.Conversations[1].ModelState != ModelStateAvailable {
 		t.Fatalf("list model states = %+v", list)
 	}
 	_ = first

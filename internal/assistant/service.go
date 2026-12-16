@@ -27,6 +27,10 @@ const (
 	maxAssistantBytes     = 1 << 20
 	maxClientRequestIDLen = 128
 	maxTitleRunes         = 80
+	defaultListLimit      = 20
+	maxListLimit          = 100
+	maxListPage           = 10000
+	maxSearchRunes        = 200
 )
 
 var activeRunStatuses = map[string]bool{
@@ -115,66 +119,489 @@ func (s *Service) Context(ctx context.Context, actor identity.Principal, session
 	return result, nil
 }
 
-func (s *Service) ListConversations(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) ([]ConversationSummary, error) {
+func normalizeListInput(input ListConversationsInput) (string, int, int, error) {
+	search := strings.TrimSpace(input.Search)
+	if utf8.RuneCountInString(search) > maxSearchRunes {
+		return "", 0, 0, &InvalidError{Fields: map[string]string{"q": "The search is too long."}}
+	}
+	page := input.Page
+	if page == 0 {
+		page = 1
+	}
+	if page < 1 || page > maxListPage {
+		return "", 0, 0, &InvalidError{Fields: map[string]string{"page": "The page is invalid."}}
+	}
+	limit := input.Limit
+	if limit == 0 {
+		limit = defaultListLimit
+	}
+	if limit < 1 || limit > maxListLimit {
+		return "", 0, 0, &InvalidError{Fields: map[string]string{"limit": "The page size is invalid."}}
+	}
+	return search, page, limit, nil
+}
+
+func (s *Service) ListConversations(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input ListConversationsInput) (ConversationList, error) {
+	search, page, limit, err := normalizeListInput(input)
+	if err != nil {
+		return ConversationList{}, err
+	}
 	principal, err := s.auth.Authorize(ctx, actor.UserID, workspaceID, identity.WorkspaceRead)
 	if err != nil {
-		return nil, err
+		return ConversationList{}, err
 	}
 	policy, err := s.settings.PolicyFor(ctx, workspaceID)
 	if err != nil {
-		return nil, err
+		return ConversationList{}, err
 	}
 	access, err := s.settings.AccessFor(ctx, workspaceID, actor.UserID, principal.Role)
 	if err != nil {
-		return nil, err
+		return ConversationList{}, err
+	}
+	where := `workspace_id = ? AND author_user_id = ? AND deletion_state <> ?`
+	args := []any{workspaceID, actor.UserID, DeletionStateDeleted}
+	if search != "" {
+		where += ` AND LOWER(title) LIKE ? ESCAPE '!'`
+		args = append(args, "%"+escapeLike(strings.ToLower(search))+"%")
+	}
+	var total int
+	if err := s.queryRow(ctx, s.db, `SELECT COUNT(*) FROM ai_conversations WHERE `+where, args...).Scan(&total); err != nil {
+		return ConversationList{}, err
 	}
 	rows, err := s.db.QueryContext(ctx, s.bind(`
-		SELECT id, title, mode, model, reasoning_level, created_at, updated_at, last_activity_at
+		SELECT id, title, mode, model, reasoning_level, deletion_state, created_at, updated_at, last_activity_at
 		FROM ai_conversations
-		WHERE workspace_id = ? AND author_user_id = ?
-		ORDER BY updated_at DESC, id DESC
-	`), workspaceID, actor.UserID)
+		WHERE `+where+`
+		ORDER BY last_activity_at DESC, id DESC
+		LIMIT ? OFFSET ?
+	`), append(append([]any{}, args...), limit, (page-1)*limit)...)
+	if err != nil {
+		return ConversationList{}, err
+	}
+	type listedRow struct {
+		key     int64
+		summary ConversationSummary
+	}
+	listed := make([]listedRow, 0)
+	for rows.Next() {
+		var key int64
+		var title, mode, model, reasoning, deletionState, createdAt, updatedAt, lastActivity string
+		if err := rows.Scan(&key, &title, &mode, &model, &reasoning, &deletionState, &createdAt, &updatedAt, &lastActivity); err != nil {
+			rows.Close()
+			return ConversationList{}, err
+		}
+		summary := ConversationSummary{
+			ID: ConversationIDString(key), Title: title, Mode: mode, Model: model,
+			ReasoningLevel: reasoning, ModelState: ModelStateUnavailable, DeletionState: deletionState,
+			CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
+		}
+		sanitizeConversationSelection(&summary, access, policy)
+		listed = append(listed, listedRow{key: key, summary: summary})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return ConversationList{}, err
+	}
+	if err := rows.Close(); err != nil {
+		return ConversationList{}, err
+	}
+	summaries := make([]ConversationSummary, 0, len(listed))
+	for _, item := range listed {
+		summary := item.summary
+		runID, status, found, err := s.latestRun(ctx, workspaceID, item.key, actor.UserID)
+		if err != nil {
+			return ConversationList{}, err
+		}
+		if found {
+			summary.RunStatus = status
+			if activeRunStatuses[status] {
+				summary.ActiveRunID = RunIDString(runID)
+				summary.ActiveStatus = status
+			}
+		}
+		summaries = append(summaries, summary)
+	}
+	return ConversationList{Conversations: summaries, Total: total, Page: page, Limit: limit}, nil
+}
+
+func escapeLike(value string) string {
+	var b strings.Builder
+	for _, r := range value {
+		switch r {
+		case '!', '%', '_':
+			b.WriteRune('!')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func (s *Service) RenameConversation(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, conversationKey int64, input RenameConversationInput, audit identity.AuditContext) (ConversationSummary, error) {
+	principal, err := s.auth.Authorize(ctx, actor.UserID, workspaceID, identity.WorkspaceRead)
+	if err != nil {
+		return ConversationSummary{}, err
+	}
+	title := strings.TrimSpace(input.Title)
+	if title == "" || utf8.RuneCountInString(title) > maxTitleRunes || len(title) > 512 || !validUnicode(title) ||
+		strings.ContainsFunc(title, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return ConversationSummary{}, &InvalidError{Fields: map[string]string{"title": "Enter a title between 1 and 80 characters."}}
+	}
+	now := s.now().UTC()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return ConversationSummary{}, err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, principal, workspaceID, identity.WorkspaceRead); err != nil {
+		return ConversationSummary{}, err
+	}
+	result, err := s.exec(ctx, tx, `
+		UPDATE ai_conversations SET title = ?, updated_at = ?
+		WHERE id = ? AND workspace_id = ? AND author_user_id = ? AND deletion_state = ?
+	`, title, stamp(now), conversationKey, workspaceID, actor.UserID, DeletionStateActive)
+	if err != nil {
+		return ConversationSummary{}, err
+	}
+	if changed, _ := result.RowsAffected(); changed != 1 {
+		return ConversationSummary{}, ErrConversationNotFound
+	}
+	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+		EventType: "assistant.conversation.renamed", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
+		WorkspaceID: workspaceID, TargetType: "ai_conversation", TargetKey: conversationKey,
+		Action: "assistant.conversation.rename", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
+		Metadata:  auditMetadata(map[string]any{"conversationId": conversationKey}),
+		CreatedAt: now,
+	}); err != nil {
+		return ConversationSummary{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ConversationSummary{}, err
+	}
+	return s.conversationSummary(ctx, s.db, workspaceID, actor.UserID, conversationKey)
+}
+
+func (s *Service) conversationSummary(ctx context.Context, queryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, workspaceID identity.WorkspaceID, userID identity.UserID, conversationKey int64) (ConversationSummary, error) {
+	var title, mode, model, reasoning, deletionState, createdAt, updatedAt, lastActivity string
+	err := s.queryRowQ(ctx, queryer, `
+		SELECT title, mode, model, reasoning_level, deletion_state, created_at, updated_at, last_activity_at
+		FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ?
+	`, conversationKey, workspaceID, userID).Scan(&title, &mode, &model, &reasoning, &deletionState, &createdAt, &updatedAt, &lastActivity)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ConversationSummary{}, ErrConversationNotFound
+	}
+	if err != nil {
+		return ConversationSummary{}, err
+	}
+	summary := ConversationSummary{
+		ID: ConversationIDString(conversationKey), Title: title, Mode: mode, Model: model,
+		ReasoningLevel: reasoning, ModelState: ModelStateUnavailable, DeletionState: deletionState,
+		CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
+	}
+	policy, err := s.settings.PolicyFor(ctx, workspaceID)
+	if err != nil {
+		return ConversationSummary{}, err
+	}
+	var roleText string
+	_ = s.queryRowQ(ctx, queryer, `SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&roleText)
+	access := workspaceai.AccessDecision{Allowed: false, Source: workspaceai.AccessSourceNone}
+	if roleText != "" {
+		access, err = s.settings.AccessFor(ctx, workspaceID, userID, identity.Role(roleText))
+		if err != nil {
+			return ConversationSummary{}, err
+		}
+	}
+	sanitizeConversationSelection(&summary, access, policy)
+	runID, status, found, err := s.latestRunQuery(ctx, queryer, workspaceID, conversationKey, userID)
+	if err != nil {
+		return ConversationSummary{}, err
+	}
+	if found {
+		summary.RunStatus = status
+		if activeRunStatuses[status] {
+			summary.ActiveRunID = RunIDString(runID)
+			summary.ActiveStatus = status
+		}
+	}
+	return summary, nil
+}
+
+func (s *Service) DeleteConversation(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, conversationKey int64, audit identity.AuditContext) (ConversationDeletion, error) {
+	principal, err := s.auth.Authorize(ctx, actor.UserID, workspaceID, identity.WorkspaceRead)
+	if err != nil {
+		return ConversationDeletion{}, err
+	}
+	now := s.now().UTC()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return ConversationDeletion{}, err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, principal, workspaceID, identity.WorkspaceRead); err != nil {
+		return ConversationDeletion{}, err
+	}
+	var deletionState string
+	err = s.queryRow(ctx, tx, `
+		SELECT deletion_state FROM ai_conversations
+		WHERE id = ? AND workspace_id = ? AND author_user_id = ?
+	`, conversationKey, workspaceID, actor.UserID).Scan(&deletionState)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ConversationDeletion{}, ErrConversationNotFound
+	}
+	if err != nil {
+		return ConversationDeletion{}, err
+	}
+	result := ConversationDeletion{ID: ConversationIDString(conversationKey)}
+	if deletionState == DeletionStateDeleted {
+		if err := tx.Commit(); err != nil {
+			return ConversationDeletion{}, err
+		}
+		result.DeletionState = DeletionStateDeleted
+		return result, nil
+	}
+	wasActive := deletionState == DeletionStateActive
+	if wasActive {
+		if _, err := s.exec(ctx, tx, `
+			UPDATE ai_conversations SET deletion_state = ?, deletion_requested_at = ?, updated_at = ?
+			WHERE id = ? AND workspace_id = ? AND author_user_id = ? AND deletion_state = ?
+		`, DeletionStatePending, stamp(now), stamp(now), conversationKey, workspaceID, actor.UserID, DeletionStateActive); err != nil {
+			return ConversationDeletion{}, err
+		}
+	}
+	if _, err := s.exec(ctx, tx, `
+		UPDATE ai_action_approvals SET state = ?, cancel_reason = ?, decided_at = ?
+		WHERE workspace_id = ? AND conversation_id = ? AND state = ?
+	`, ApprovalStateCanceled, "conversation_deleted", stamp(now), workspaceID, conversationKey, ApprovalStatePending); err != nil {
+		return ConversationDeletion{}, err
+	}
+	activeRuns, err := s.activeConversationRunsTx(ctx, tx, workspaceID, conversationKey, actor.UserID)
+	if err != nil {
+		return ConversationDeletion{}, err
+	}
+	if len(activeRuns) > 0 {
+		result.ActiveRunID = RunIDString(activeRuns[len(activeRuns)-1].ID)
+	}
+	for _, run := range activeRuns {
+		if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, error_code = ?, finished_at = ?, updated_at = ? WHERE id = ? AND status IN (?, ?, ?)`,
+			RunStatusStopped, "deleted_by_user", stamp(now), stamp(now), run.ID, RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting); err != nil {
+			return ConversationDeletion{}, err
+		}
+		if _, err := s.exec(ctx, tx, `UPDATE ai_messages SET status = ?, updated_at = ? WHERE id = ? AND status = ?`,
+			"stopped", stamp(now), run.AssistantMessageID, "generating"); err != nil {
+			return ConversationDeletion{}, err
+		}
+		if err := s.revokeDelegationsTx(ctx, tx, run.ID, now); err != nil {
+			return ConversationDeletion{}, err
+		}
+		if err := s.resolvePendingToolsTx(ctx, tx, workspaceID, conversationKey, run.ID, "run_stopped", "The conversation was deleted before this tool reported a result.", now); err != nil {
+			return ConversationDeletion{}, err
+		}
+		if err := s.insertEventTx(ctx, tx, workspaceID, conversationKey, run.ID, "run.status", map[string]any{"status": RunStatusStopped, "reason": "conversation_deleted", "undo": false}, now); err != nil {
+			return ConversationDeletion{}, err
+		}
+		if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+			EventType: "assistant.run.stopped", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
+			WorkspaceID: workspaceID, TargetType: "ai_run", TargetKey: run.ID,
+			Action: "assistant.run.stop", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
+			Metadata:  auditMetadata(map[string]any{"conversationId": conversationKey, "runId": run.ID, "reason": "conversation_deleted"}),
+			CreatedAt: now,
+		}); err != nil {
+			return ConversationDeletion{}, err
+		}
+	}
+	unknownOutcomes, err := s.unknownOutcomeRunsTx(ctx, tx, workspaceID, conversationKey, actor.UserID)
+	if err != nil {
+		return ConversationDeletion{}, err
+	}
+	pendingStops, err := s.deletedStopRunsTx(ctx, tx, workspaceID, conversationKey, actor.UserID)
+	if err != nil {
+		return ConversationDeletion{}, err
+	}
+	// Without an active run and without an unresolved outcome, deletion can
+	// remove the primary content immediately in this transaction.
+	if len(activeRuns) == 0 && unknownOutcomes == 0 && len(pendingStops) == 0 {
+		if err := s.finalizeConversationDeletionTx(ctx, tx, workspaceID, conversationKey, actor.UserID, now); err != nil {
+			return ConversationDeletion{}, err
+		}
+		if wasActive {
+			if err := s.recordConversationDeletionAuditTx(ctx, tx, actor, workspaceID, conversationKey, "success", audit, now); err != nil {
+				return ConversationDeletion{}, err
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return ConversationDeletion{}, err
+		}
+		result.DeletionState = DeletionStateDeleted
+		return result, nil
+	}
+	if wasActive {
+		if err := s.recordConversationDeletionAuditTx(ctx, tx, actor, workspaceID, conversationKey, "pending", audit, now); err != nil {
+			return ConversationDeletion{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return ConversationDeletion{}, err
+	}
+	// Request cancellation for runs stopped by this deletion. When a
+	// cancellation cannot be confirmed, keep deletion pending for reconciliation.
+	cancelFailed := false
+	runsToCancel := append([]runRow{}, activeRuns...)
+	runsToCancel = append(runsToCancel, pendingStops...)
+	seen := map[int64]bool{}
+	for _, run := range runsToCancel {
+		if seen[run.ID] {
+			continue
+		}
+		seen[run.ID] = true
+		if s.dispatcher == nil {
+			cancelFailed = true
+			continue
+		}
+		if err := s.requestCancel(ctx, workspaceID, run.ID); err != nil {
+			cancelFailed = true
+		}
+	}
+	if cancelFailed || unknownOutcomes > 0 {
+		result.DeletionState = DeletionStatePending
+		result.ReconciliationRequired = true
+		return result, nil
+	}
+	// Cancellation is confirmed and no unknown outcome blocks removal; finish
+	// in a second transaction that rechecks ownership and current state.
+	finalTx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return ConversationDeletion{}, err
+	}
+	defer finalTx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, finalTx, principal, workspaceID, identity.WorkspaceRead); err != nil {
+		return ConversationDeletion{}, err
+	}
+	unknownOutcomes, err = s.unknownOutcomeRunsTx(ctx, finalTx, workspaceID, conversationKey, actor.UserID)
+	if err != nil {
+		return ConversationDeletion{}, err
+	}
+	if unknownOutcomes > 0 {
+		result.DeletionState = DeletionStatePending
+		result.ReconciliationRequired = true
+		return result, nil
+	}
+	if err := s.finalizeConversationDeletionTx(ctx, finalTx, workspaceID, conversationKey, actor.UserID, now); err != nil {
+		return ConversationDeletion{}, err
+	}
+	if err := s.recordConversationDeletionAuditTx(ctx, finalTx, actor, workspaceID, conversationKey, "success", audit, now); err != nil {
+		return ConversationDeletion{}, err
+	}
+	if err := finalTx.Commit(); err != nil {
+		return ConversationDeletion{}, err
+	}
+	result.DeletionState = DeletionStateDeleted
+	result.ReconciliationRequired = false
+	return result, nil
+}
+
+func (s *Service) requestCancel(ctx context.Context, workspaceID identity.WorkspaceID, runKey int64) error {
+	if s.dispatcher == nil {
+		return errors.New("assistant worker is not configured")
+	}
+	cancelCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	return s.dispatcher.Cancel(cancelCtx, workspaceID, runKey)
+}
+
+func (s *Service) activeConversationRunsTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID) ([]runRow, error) {
+	rows, err := tx.QueryContext(ctx, s.bind(`
+		SELECT id, assistant_message_id FROM ai_runs
+		WHERE workspace_id = ? AND conversation_id = ? AND author_user_id = ?
+			AND status IN (?, ?, ?)
+		ORDER BY id
+	`), workspaceID, conversationKey, userID, RunStatusConnecting, RunStatusGenerating, RunStatusReconnecting)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	type listedConversation struct {
-		key     int64
-		summary ConversationSummary
-	}
-	listed := make([]listedConversation, 0)
+	runs := make([]runRow, 0)
 	for rows.Next() {
-		var key int64
-		var title, mode, model, reasoning, createdAt, updatedAt, lastActivity string
-		if err := rows.Scan(&key, &title, &mode, &model, &reasoning, &createdAt, &updatedAt, &lastActivity); err != nil {
+		var run runRow
+		if err := rows.Scan(&run.ID, &run.AssistantMessageID); err != nil {
 			return nil, err
 		}
-		summary := ConversationSummary{
-			ID: ConversationIDString(key), Title: title, Mode: mode, Model: model,
-			ReasoningLevel: reasoning, CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
+func (s *Service) unknownOutcomeRunsTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID) (int, error) {
+	var count int
+	err := s.queryRow(ctx, tx, `
+		SELECT COUNT(*) FROM ai_runs
+		WHERE workspace_id = ? AND conversation_id = ? AND author_user_id = ?
+			AND (status = ? OR outcome_state = ?)
+	`, workspaceID, conversationKey, userID, RunStatusOutcomeUnknown, OutcomeUnknown).Scan(&count)
+	return count, err
+}
+
+func (s *Service) deletedStopRunsTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID) ([]runRow, error) {
+	rows, err := tx.QueryContext(ctx, s.bind(`
+		SELECT id, assistant_message_id FROM ai_runs
+		WHERE workspace_id = ? AND conversation_id = ? AND author_user_id = ?
+			AND status = ? AND error_code = ?
+		ORDER BY id
+	`), workspaceID, conversationKey, userID, RunStatusStopped, "deleted_by_user")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	runs := make([]runRow, 0)
+	for rows.Next() {
+		var run runRow
+		if err := rows.Scan(&run.ID, &run.AssistantMessageID); err != nil {
+			return nil, err
 		}
-		sanitizeConversationSelection(&summary, access, policy)
-		listed = append(listed, listedConversation{key: key, summary: summary})
+		runs = append(runs, run)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	return runs, rows.Err()
+}
+
+func (s *Service) finalizeConversationDeletionTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID, now time.Time) error {
+	statements := []string{
+		`DELETE FROM ai_operations WHERE workspace_id = ? AND run_id IN (SELECT id FROM ai_runs WHERE workspace_id = ? AND conversation_id = ?)`,
+		`DELETE FROM ai_action_approvals WHERE workspace_id = ? AND conversation_id = ?`,
+		`DELETE FROM ai_tool_calls WHERE workspace_id = ? AND conversation_id = ?`,
+		`DELETE FROM ai_run_events WHERE workspace_id = ? AND conversation_id = ?`,
+		`DELETE FROM ai_run_delegations WHERE workspace_id = ? AND conversation_id = ?`,
+		`DELETE FROM ai_runs WHERE workspace_id = ? AND conversation_id = ?`,
+		`DELETE FROM ai_messages WHERE workspace_id = ? AND conversation_id = ?`,
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	summaries := make([]ConversationSummary, 0, len(listed))
-	for _, item := range listed {
-		runID, status, found, err := s.latestActiveRun(ctx, workspaceID, item.key, actor.UserID)
+	for index, statement := range statements {
+		var err error
+		if index == 0 {
+			_, err = s.exec(ctx, tx, statement, workspaceID, workspaceID, conversationKey)
+		} else {
+			_, err = s.exec(ctx, tx, statement, workspaceID, conversationKey)
+		}
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if found {
-			item.summary.ActiveRunID = RunIDString(runID)
-			item.summary.ActiveStatus = status
-		}
-		summaries = append(summaries, item.summary)
 	}
-	return summaries, nil
+	if _, err := s.exec(ctx, tx, `
+		UPDATE ai_conversations SET title = '', model = '', reasoning_level = '', deletion_state = ?, deleted_at = ?, updated_at = ?
+		WHERE id = ? AND workspace_id = ? AND author_user_id = ?
+	`, DeletionStateDeleted, stamp(now), stamp(now), conversationKey, workspaceID, userID); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *Service) recordConversationDeletionAuditTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, conversationKey int64, outcome string, audit identity.AuditContext, now time.Time) error {
+	return s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+		EventType: "assistant.conversation.deleted", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
+		WorkspaceID: workspaceID, TargetType: "ai_conversation", TargetKey: conversationKey,
+		Action: "assistant.conversation.delete", Outcome: outcome, RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
+		Metadata:  auditMetadata(map[string]any{"conversationId": conversationKey}),
+		CreatedAt: now,
+	})
 }
 
 func (s *Service) CreateConversation(ctx context.Context, actor identity.Principal, session identity.Session, workspaceID identity.WorkspaceID, input CreateConversationInput) (ConversationSummary, error) {
@@ -228,7 +655,7 @@ func (s *Service) CreateConversation(ctx context.Context, actor identity.Princip
 	}
 	return ConversationSummary{
 		ID: ConversationIDString(key), Title: title, Mode: ModeRequireApproval, Model: model,
-		ReasoningLevel: reasoning, ModelState: ModelStateAvailable,
+		ReasoningLevel: reasoning, ModelState: ModelStateAvailable, DeletionState: DeletionStateActive,
 		CreatedAt: stamp(now), UpdatedAt: stamp(now), LastActivityAt: stamp(now),
 	}, nil
 }
@@ -276,8 +703,8 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 		var existingRun, existingConv int64
 		query := `SELECT r.id, r.conversation_id FROM ai_runs r
 			JOIN ai_conversations c ON c.id = r.conversation_id AND c.workspace_id = r.workspace_id AND c.author_user_id = r.author_user_id
-			WHERE r.workspace_id = ? AND r.author_user_id = ? AND r.client_request_id = ?`
-		err := s.queryRow(ctx, tx, query, workspaceID, actor.UserID, requestID).Scan(&existingRun, &existingConv)
+			WHERE r.workspace_id = ? AND r.author_user_id = ? AND r.client_request_id = ? AND c.deletion_state = ?`
+		err := s.queryRow(ctx, tx, query, workspaceID, actor.UserID, requestID, DeletionStateActive).Scan(&existingRun, &existingConv)
 		if err == nil {
 			if err := tx.Commit(); err != nil {
 				return ConversationView{}, err
@@ -302,7 +729,7 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 		}
 		mode = ModeRequireApproval
 	} else {
-		err = s.queryRow(ctx, tx, `SELECT mode, model, reasoning_level FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ?`, conversationKey, workspaceID, actor.UserID).Scan(&mode, &model, &reasoning)
+		err = s.queryRow(ctx, tx, `SELECT mode, model, reasoning_level FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ? AND deletion_state = ?`, conversationKey, workspaceID, actor.UserID, DeletionStateActive).Scan(&mode, &model, &reasoning)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ConversationView{}, ErrConversationNotFound
 		}
@@ -662,12 +1089,12 @@ func (s *Service) view(ctx context.Context, queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, userID identity.UserID, workspaceID identity.WorkspaceID, conversationKey int64) (ConversationView, error) {
-	var title, mode, model, reasoning, createdAt, updatedAt, lastActivity string
+	var title, mode, model, reasoning, deletionState, createdAt, updatedAt, lastActivity string
 	err := s.queryRowQ(ctx, queryer, `
-		SELECT title, mode, model, reasoning_level, created_at, updated_at, last_activity_at
+		SELECT title, mode, model, reasoning_level, deletion_state, created_at, updated_at, last_activity_at
 		FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ?
-	`, conversationKey, workspaceID, userID).Scan(&title, &mode, &model, &reasoning, &createdAt, &updatedAt, &lastActivity)
-	if errors.Is(err, sql.ErrNoRows) {
+	`, conversationKey, workspaceID, userID).Scan(&title, &mode, &model, &reasoning, &deletionState, &createdAt, &updatedAt, &lastActivity)
+	if errors.Is(err, sql.ErrNoRows) || deletionState != DeletionStateActive {
 		return ConversationView{}, ErrConversationNotFound
 	}
 	if err != nil {
@@ -690,7 +1117,7 @@ func (s *Service) view(ctx context.Context, queryer interface {
 	}
 	summary := ConversationSummary{
 		ID: ConversationIDString(conversationKey), Title: title, Mode: mode, Model: model,
-		ReasoningLevel: reasoning, CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
+		ReasoningLevel: reasoning, DeletionState: deletionState, CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
 	}
 	sanitizeConversationSelection(&summary, access, policy)
 	view := ConversationView{Conversation: summary, StopDoesNotUndo: true}
@@ -737,6 +1164,7 @@ func (s *Service) view(ctx context.Context, queryer interface {
 			run.FinishedAt = &value
 		}
 		view.Run = &run
+		view.Conversation.RunStatus = run.Status
 		if activeRunStatuses[run.Status] {
 			view.Conversation.ActiveRunID = run.ID
 			view.Conversation.ActiveStatus = run.Status
@@ -748,6 +1176,29 @@ func (s *Service) view(ctx context.Context, queryer interface {
 		return ConversationView{}, err
 	}
 	return view, nil
+}
+
+func (s *Service) latestRun(ctx context.Context, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID) (int64, string, bool, error) {
+	return s.latestRunQuery(ctx, s.db, workspaceID, conversationKey, userID)
+}
+
+func (s *Service) latestRunQuery(ctx context.Context, queryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID) (int64, string, bool, error) {
+	var key int64
+	var status string
+	err := s.queryRowQ(ctx, queryer, `
+		SELECT id, status FROM ai_runs
+		WHERE workspace_id = ? AND conversation_id = ? AND author_user_id = ?
+		ORDER BY id DESC LIMIT 1
+	`, workspaceID, conversationKey, userID).Scan(&key, &status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", false, nil
+	}
+	if err != nil {
+		return 0, "", false, err
+	}
+	return key, status, true, nil
 }
 
 func (s *Service) latestActiveRun(ctx context.Context, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID) (int64, string, bool, error) {
@@ -836,7 +1287,7 @@ func (s *Service) insertEventTx(ctx context.Context, tx *sql.Tx, workspaceID ide
 
 func (s *Service) requireOwnConversationTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID) error {
 	var found int64
-	err := s.queryRow(ctx, tx, `SELECT id FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ?`, conversationKey, workspaceID, userID).Scan(&found)
+	err := s.queryRow(ctx, tx, `SELECT id FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ? AND deletion_state = ?`, conversationKey, workspaceID, userID, DeletionStateActive).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrConversationNotFound
 	}
@@ -845,7 +1296,7 @@ func (s *Service) requireOwnConversationTx(ctx context.Context, tx *sql.Tx, work
 
 func (s *Service) requireOwnConversation(ctx context.Context, workspaceID identity.WorkspaceID, conversationKey int64, userID identity.UserID) error {
 	var found int64
-	err := s.queryRow(ctx, s.db, `SELECT id FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ?`, conversationKey, workspaceID, userID).Scan(&found)
+	err := s.queryRow(ctx, s.db, `SELECT id FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ? AND deletion_state = ?`, conversationKey, workspaceID, userID, DeletionStateActive).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrConversationNotFound
 	}

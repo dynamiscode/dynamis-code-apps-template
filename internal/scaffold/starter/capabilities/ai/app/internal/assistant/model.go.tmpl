@@ -55,6 +55,10 @@ const (
 	ToolStatusFailed    = "failed"
 	ToolStatusUnknown   = "unknown"
 
+	DeletionStateActive  = "active"
+	DeletionStatePending = "deletion_pending"
+	DeletionStateDeleted = "deleted"
+
 	DelegationMaxLifetime = 15 * time.Minute
 )
 
@@ -147,9 +151,35 @@ type ConversationSummary struct {
 	ModelState     string `json:"modelState"`
 	ActiveRunID    string `json:"activeRunId,omitempty"`
 	ActiveStatus   string `json:"activeStatus,omitempty"`
+	RunStatus      string `json:"runStatus,omitempty"`
+	DeletionState  string `json:"deletionState"`
 	CreatedAt      string `json:"createdAt"`
 	UpdatedAt      string `json:"updatedAt"`
 	LastActivityAt string `json:"lastActivityAt"`
+}
+
+type ListConversationsInput struct {
+	Search string `json:"search,omitempty"`
+	Page   int    `json:"page,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+}
+
+type ConversationList struct {
+	Conversations []ConversationSummary `json:"conversations"`
+	Total         int                   `json:"total"`
+	Page          int                   `json:"page"`
+	Limit         int                   `json:"limit"`
+}
+
+type RenameConversationInput struct {
+	Title string `json:"title"`
+}
+
+type ConversationDeletion struct {
+	ID                     string `json:"id"`
+	DeletionState          string `json:"deletionState"`
+	ActiveRunID            string `json:"activeRunId,omitempty"`
+	ReconciliationRequired bool   `json:"reconciliationRequired"`
 }
 
 type Message struct {

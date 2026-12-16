@@ -17,6 +17,7 @@ import { BrandMark } from './BrandMark'
 import { SettingsNav } from './SettingsNav'
 import { ShortcutsHelp } from './ShortcutsHelp'
 import { AssistantPanel } from './AssistantPanel'
+import { assistantDraftFor, safeConversationsReturnHref, withAssistantDraft } from '../lib/assistant-drafts'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 
 const LABELS = createLabels({
@@ -276,17 +277,32 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   // itself) is open, replacing the old `dialog[open]` check, which never
   // matched SDK Dialogs. `when` preserves the off-while-open short-circuit.
   // Delta: SDK preventDefaults '/' even when no search field exists.
-  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, { open: boolean; conversationId: string | null; draft: string }>>({})
+  type AssistantWorkspaceState = { open: boolean; conversationId: string | null; drafts: Record<string, string> }
+  const emptyAssistantState: AssistantWorkspaceState = { open: false, conversationId: null, drafts: {} }
+  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, AssistantWorkspaceState>>({})
   const assistantToggleRef = useRef<HTMLButtonElement>(null)
   const assistantWorkspaceKey = current ? String(current.id) : ''
   const assistantState = assistantWorkspaceKey
-    ? assistantByWorkspace[assistantWorkspaceKey] ?? { open: false, conversationId: null, draft: '' }
-    : { open: false, conversationId: null, draft: '' }
-  const updateAssistant = useCallback((patch: Partial<{ open: boolean; conversationId: string | null; draft: string }>) => {
+    ? assistantByWorkspace[assistantWorkspaceKey] ?? emptyAssistantState
+    : emptyAssistantState
+  const updateAssistant = useCallback((patch: Partial<AssistantWorkspaceState>) => {
     if (!assistantWorkspaceKey) return
     setAssistantByWorkspace((previous) => {
-      const existing = previous[assistantWorkspaceKey] ?? { open: false, conversationId: null, draft: '' }
+      const existing = previous[assistantWorkspaceKey] ?? { open: false, conversationId: null, drafts: {} }
       return { ...previous, [assistantWorkspaceKey]: { ...existing, ...patch } }
+    })
+  }, [assistantWorkspaceKey])
+  const updateAssistantDraft = useCallback((conversationId: string | null, draft: string) => {
+    if (!assistantWorkspaceKey) return
+    setAssistantByWorkspace((previous) => {
+      const existing = previous[assistantWorkspaceKey] ?? { open: false, conversationId: null, drafts: {} }
+      return {
+        ...previous,
+        [assistantWorkspaceKey]: {
+          ...existing,
+          drafts: withAssistantDraft(existing.drafts, conversationId, draft),
+        },
+      }
     })
   }, [assistantWorkspaceKey])
   const closeAssistant = useCallback(() => {
@@ -300,6 +316,9 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     if (!conversation) return
     updateAssistant({ open: true, conversationId: conversation })
   }, [assistantWorkspaceKey, searchStr, updateAssistant])
+  const assistantReturnHref = current
+    ? safeConversationsReturnHref(current.id, new URLSearchParams(searchStr).get('assistantReturn'))
+    : undefined
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   useShortcut('?', () => setShortcutsOpen(true), { when: () => !shortcutsOpen })
   useShortcut('/', () => {
@@ -500,9 +519,10 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             csrf={csrf}
             open={assistantState.open}
             conversationId={assistantState.conversationId}
-            draft={assistantState.draft}
+            draft={assistantDraftFor(assistantState.drafts, assistantState.conversationId)}
+            conversationsHref={assistantReturnHref}
             onConversationChange={(conversationId) => updateAssistant({ conversationId })}
-            onDraftChange={(draft) => updateAssistant({ draft })}
+            onDraftChange={(draft) => updateAssistantDraft(assistantState.conversationId, draft)}
             onClose={closeAssistant}
           />
         ) : null}

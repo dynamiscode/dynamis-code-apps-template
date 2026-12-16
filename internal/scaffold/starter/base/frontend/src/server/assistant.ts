@@ -3,6 +3,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import type {
   AssistantContext,
+  AssistantConversationDeletion,
   AssistantConversationList,
   AssistantConversationModelRequest,
   AssistantConversationSummary,
@@ -24,9 +25,16 @@ const conversationPath = (workspaceId: number, conversationId: string) =>
   `${basePath(workspaceId)}/conversations/${encodeURIComponent(conversationId)}`
 
 export type AssistantContextLoadResult = { status: 'ok'; context: AssistantContext; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }
-export type AssistantConversationsLoadResult = { status: 'ok'; conversations: AssistantConversationSummary[]; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }
+export type AssistantConversationsLoadResult =
+  | { status: 'ok'; conversations: AssistantConversationSummary[]; total: number; page: number; limit: number; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'unavailable' }
 export type AssistantConversationLoadResult = { status: 'ok'; view: AssistantConversationView; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' } | { status: 'not-found' }
 export type AssistantMutationResult = { status: number; view: AssistantConversationView | null; conversation: AssistantConversationSummary | null; problem: Problem | null }
+export type AssistantConversationRenameResult = { status: number; conversation: AssistantConversationSummary | null; problem: Problem | null }
+export type AssistantConversationDeleteResult = { status: number; deletion: AssistantConversationDeletion | null; problem: Problem | null }
+export type AssistantConversationsQuery = { workspaceId: number; q?: string; page?: number; limit?: number }
 export type AssistantPreferencesLoadResult = { status: 'ok'; preferences: AssistantPreferences; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }
 export type AssistantPreferencesMutationResult = { status: number; preferences: AssistantPreferences | null; problem: Problem | null }
 
@@ -43,15 +51,33 @@ export const loadAssistantContext = createServerFn({ method: 'GET' }).middleware
   })
 
 export const listAssistantConversations = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
-  .validator((input: { workspaceId: number }) => input)
+  .validator((input: AssistantConversationsQuery) => input)
   .handler(async ({ data, context }): Promise<AssistantConversationsLoadResult> => {
-    const result = await loadAuthedGet<AssistantConversationList>(
+    const params = new URLSearchParams()
+    if (data.q) params.set('q', data.q)
+    if (data.page) params.set('page', String(data.page))
+    if (data.limit) params.set('limit', String(data.limit))
+    const suffix = params.toString() ? `?${params.toString()}` : ''
+    const result = await loadAuthedGet<AssistantConversationList, true>(
       context,
-      { path: `${basePath(data.workspaceId)}/conversations`, deniedStatuses: [403], errorMessage: 'Unable to load conversations' },
+      {
+        path: `${basePath(data.workspaceId)}/conversations${suffix}`,
+        deniedStatuses: [403],
+        mapNotFound: true,
+        errorMessage: 'Unable to load conversations',
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
+    if (result.status === 'not-found') return { status: 'unavailable' }
     if (result.status !== 'ok') return result
-    return { status: 'ok', conversations: result.data.conversations, csrf: context.csrfCookie }
+    return {
+      status: 'ok',
+      conversations: result.data.conversations,
+      total: result.data.total,
+      page: result.data.page,
+      limit: result.data.limit,
+      csrf: context.csrfCookie,
+    }
   })
 
 export const loadAssistantConversation = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
@@ -184,14 +210,44 @@ export const proxyAssistantStream = createServerOnlyFn(async (request: Request, 
   return new Response(response.body, { status: response.status, headers })
 })
 
-export function assistantConversationsOptions(query: { workspaceId: number }) {
+export function assistantConversationsOptions(query: AssistantConversationsQuery) {
   return queryOptions({
     staleTime: 0,
-    queryKey: ['assistant-conversations', { workspaceId: query.workspaceId }] as const,
-    queryFn: () => listAssistantConversations({ data: { workspaceId: query.workspaceId } }),
+    queryKey: [
+      'assistant-conversations',
+      { workspaceId: query.workspaceId, q: query.q, page: query.page, limit: query.limit },
+    ] as const,
+    queryFn: () =>
+      listAssistantConversations({
+        data: { workspaceId: query.workspaceId, q: query.q, page: query.page, limit: query.limit },
+      }),
     select: (result) => result,
   })
 }
+
+export const renameAssistantConversation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; conversationId: string; csrf: string; title: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantConversationRenameResult> => {
+    const { workspaceId, conversationId, csrf, title } = data
+    const outcome = await mutateAuthed<AssistantConversationSummary>(
+      context,
+      { path: conversationPath(workspaceId, conversationId), method: 'PATCH', csrf, body: { title } },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, conversation: outcome.result, problem: outcome.problem }
+  })
+
+export const deleteAssistantConversation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; conversationId: string; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantConversationDeleteResult> => {
+    const { workspaceId, conversationId, csrf } = data
+    const outcome = await mutateAuthed<AssistantConversationDeletion>(
+      context,
+      { path: conversationPath(workspaceId, conversationId), method: 'DELETE', csrf },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, deletion: outcome.result, problem: outcome.problem }
+  })
 
 
 export type AssistantToolDetailLoadResult =

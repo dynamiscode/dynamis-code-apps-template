@@ -14,10 +14,16 @@ const workspaceSearchSchema = z
       .optional()
       .catch(undefined),
     assistantConversation: z.string().min(1).optional().catch(undefined),
+    assistantReturn: z.string().min(1).max(2048).optional().catch(undefined),
   })
-  .transform(({ workspaceId, assistantConversation }): { workspaceId?: string; assistantConversation?: string } => ({
+  .transform(({ workspaceId, assistantConversation, assistantReturn }): {
+    workspaceId?: string
+    assistantConversation?: string
+    assistantReturn?: string
+  } => ({
     ...(workspaceId === undefined ? {} : { workspaceId }),
     ...(assistantConversation === undefined ? {} : { assistantConversation }),
+    ...(assistantReturn === undefined ? {} : { assistantReturn }),
   }))
 
 export const Route = createFileRoute('/workspaces/$workspaceId')({

@@ -19,7 +19,12 @@ import (
 
 type fakeAssistant struct {
 	contextView      assistant.Context
-	conversations    []assistant.ConversationSummary
+	conversations    assistant.ConversationList
+	listInput        assistant.ListConversationsInput
+	renamedTitle     string
+	renamedID        int64
+	deletedID        int64
+	deletion         assistant.ConversationDeletion
 	view             assistant.ConversationView
 	events           []assistant.RunEvent
 	sendInput        assistant.SendInput
@@ -51,7 +56,8 @@ type fakeAssistant struct {
 func (f *fakeAssistant) Context(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID) (assistant.Context, error) {
 	return f.contextView, f.err
 }
-func (f *fakeAssistant) ListConversations(_ context.Context, _ identity.Principal, _ identity.WorkspaceID) ([]assistant.ConversationSummary, error) {
+func (f *fakeAssistant) ListConversations(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, input assistant.ListConversationsInput) (assistant.ConversationList, error) {
+	f.listInput = input
 	return f.conversations, f.err
 }
 func (f *fakeAssistant) CreateConversation(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, _ assistant.CreateConversationInput) (assistant.ConversationSummary, error) {
@@ -59,6 +65,24 @@ func (f *fakeAssistant) CreateConversation(_ context.Context, _ identity.Princip
 }
 func (f *fakeAssistant) GetConversation(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, _ int64) (assistant.ConversationView, error) {
 	return f.view, f.err
+}
+func (f *fakeAssistant) RenameConversation(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, conversationID int64, input assistant.RenameConversationInput, _ identity.AuditContext) (assistant.ConversationSummary, error) {
+	f.renamedID = conversationID
+	f.renamedTitle = input.Title
+	if f.err != nil {
+		return assistant.ConversationSummary{}, f.err
+	}
+	return assistant.ConversationSummary{ID: assistant.ConversationIDString(conversationID), Title: input.Title, DeletionState: assistant.DeletionStateActive}, nil
+}
+func (f *fakeAssistant) DeleteConversation(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, conversationID int64, _ identity.AuditContext) (assistant.ConversationDeletion, error) {
+	f.deletedID = conversationID
+	if f.err != nil {
+		return assistant.ConversationDeletion{}, f.err
+	}
+	if f.deletion.ID != "" {
+		return f.deletion, nil
+	}
+	return assistant.ConversationDeletion{ID: assistant.ConversationIDString(conversationID), DeletionState: assistant.DeletionStateDeleted}, nil
 }
 func (f *fakeAssistant) SendMessage(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, conversationID int64, input assistant.SendInput, _ identity.AuditContext) (assistant.ConversationView, error) {
 	f.sendConversation = conversationID
@@ -211,6 +235,50 @@ func (f assistantHTTPFixture) request(method, target, bearer, sessionSecret, csr
 	response := httptest.NewRecorder()
 	f.handler.ServeHTTP(response, request)
 	return response
+}
+
+func TestAssistantConversationManagementEndpoints(t *testing.T) {
+	f := newAssistantHTTPFixture(t, true)
+	f.fake.conversations = assistant.ConversationList{
+		Conversations: []assistant.ConversationSummary{{ID: f.convID, Title: "Private", DeletionState: assistant.DeletionStateActive}},
+		Total:         1, Page: 2, Limit: 1,
+	}
+	base := fmt.Sprintf("/workspaces/%d/assistant", f.workspaceID)
+	response := f.request(http.MethodGet, base+"/conversations?q=plan&page=2&limit=1", "service-secret", f.secret, "", "", "")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"total":1`) || !strings.Contains(response.Body.String(), `"page":2`) {
+		t.Fatalf("list = %d: %s", response.Code, response.Body.String())
+	}
+	if f.fake.listInput.Search != "plan" || f.fake.listInput.Page != 2 || f.fake.listInput.Limit != 1 {
+		t.Fatalf("list input = %+v", f.fake.listInput)
+	}
+	for _, bad := range []string{"?unknown=1", "?page=1&page=2", "?page=0", "?limit=101", "?q=" + strings.Repeat("a", 201)} {
+		if resp := f.request(http.MethodGet, base+"/conversations"+bad, "service-secret", f.secret, "", "", ""); resp.Code != http.StatusBadRequest || !strings.Contains(resp.Body.String(), "invalid-conversations-query") {
+			t.Fatalf("bad query %q = %d: %s", bad, resp.Code, resp.Body.String())
+		}
+	}
+	renamePath := base + "/conversations/" + f.convID
+	if resp := f.request(http.MethodPatch, renamePath, "service-secret", f.secret, "", "", `{"title":"Renamed"}`); resp.Code != http.StatusForbidden || f.fake.renamedTitle != "" {
+		t.Fatalf("rename without csrf = %d, title=%q", resp.Code, f.fake.renamedTitle)
+	}
+	if resp := f.request(http.MethodPatch, renamePath, "service-secret", f.secret, f.csrf, "", `{"title":"Renamed"}`); resp.Code != http.StatusOK || f.fake.renamedTitle != "Renamed" || !strings.Contains(resp.Body.String(), `"title":"Renamed"`) {
+		t.Fatalf("rename = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.conversations.Total = 0
+	f.fake.deletion = assistant.ConversationDeletion{ID: f.convID, DeletionState: assistant.DeletionStatePending, ReconciliationRequired: true}
+	if resp := f.request(http.MethodDelete, renamePath, "service-secret", f.secret, "", "", ""); resp.Code != http.StatusForbidden || f.fake.deletedID != 0 {
+		t.Fatalf("delete without csrf = %d", resp.Code)
+	}
+	if resp := f.request(http.MethodDelete, renamePath, "service-secret", f.secret, f.csrf, "", ""); resp.Code != http.StatusOK || f.fake.deletedID == 0 || !strings.Contains(resp.Body.String(), "deletion_pending") {
+		t.Fatalf("delete = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.err = &assistant.InvalidError{Fields: map[string]string{"title": "bad"}}
+	if resp := f.request(http.MethodPatch, renamePath, "service-secret", f.secret, f.csrf, "", `{"title":""}`); resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), `"title":"bad"`) {
+		t.Fatalf("invalid rename = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.err = assistant.ErrConversationNotFound
+	if resp := f.request(http.MethodDelete, renamePath, "service-secret", f.secret, f.csrf, "", ""); resp.Code != http.StatusNotFound {
+		t.Fatalf("missing delete = %d: %s", resp.Code, resp.Body.String())
+	}
 }
 
 func TestAssistantEndpointsRequireSessionCSRFAndExposeNoSecrets(t *testing.T) {

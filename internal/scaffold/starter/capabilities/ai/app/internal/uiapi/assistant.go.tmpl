@@ -19,9 +19,11 @@ import (
 // the private UI API boundary.
 type assistantService interface {
 	Context(context.Context, identity.Principal, identity.Session, identity.WorkspaceID) (assistant.Context, error)
-	ListConversations(context.Context, identity.Principal, identity.WorkspaceID) ([]assistant.ConversationSummary, error)
+	ListConversations(context.Context, identity.Principal, identity.WorkspaceID, assistant.ListConversationsInput) (assistant.ConversationList, error)
 	CreateConversation(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, assistant.CreateConversationInput) (assistant.ConversationSummary, error)
 	GetConversation(context.Context, identity.Principal, identity.WorkspaceID, int64) (assistant.ConversationView, error)
+	RenameConversation(context.Context, identity.Principal, identity.WorkspaceID, int64, assistant.RenameConversationInput, identity.AuditContext) (assistant.ConversationSummary, error)
+	DeleteConversation(context.Context, identity.Principal, identity.WorkspaceID, int64, identity.AuditContext) (assistant.ConversationDeletion, error)
 	SendMessage(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, int64, assistant.SendInput, identity.AuditContext) (assistant.ConversationView, error)
 	StopRun(context.Context, identity.Principal, identity.WorkspaceID, int64, int64, identity.AuditContext) (assistant.ConversationView, error)
 	ResumeRun(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, int64, int64, identity.AuditContext) (assistant.ConversationView, error)
@@ -107,6 +109,43 @@ func (h *Handler) assistantContext(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+func parseConversationsListQuery(w http.ResponseWriter, r *http.Request) (assistant.ListConversationsInput, bool) {
+	fail := func() (assistant.ListConversationsInput, bool) {
+		writeProblem(w, http.StatusBadRequest, "invalid-conversations-query", "The conversation list selection is invalid.", requestID(r))
+		return assistant.ListConversationsInput{}, false
+	}
+	query := r.URL.Query()
+	for key, entries := range query {
+		if key != "q" && key != "page" && key != "limit" {
+			return fail()
+		}
+		if len(entries) > 1 {
+			return fail()
+		}
+	}
+	input := assistant.ListConversationsInput{}
+	search := strings.TrimSpace(query.Get("q"))
+	if len([]rune(search)) > 200 {
+		return fail()
+	}
+	input.Search = search
+	if raw := query.Get("page"); raw != "" {
+		page, err := strconv.Atoi(raw)
+		if err != nil || page < 1 || page > 10000 {
+			return fail()
+		}
+		input.Page = page
+	}
+	if raw := query.Get("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 1 || limit > 100 {
+			return fail()
+		}
+		input.Limit = limit
+	}
+	return input, true
+}
+
 func (h *Handler) assistantConversations(w http.ResponseWriter, r *http.Request) {
 	session, ok := h.accountSession(w, r)
 	if !ok {
@@ -120,12 +159,16 @@ func (h *Handler) assistantConversations(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	conversations, err := h.assistant.ListConversations(r.Context(), principal, workspaceID)
+	input, ok := parseConversationsListQuery(w, r)
+	if !ok {
+		return
+	}
+	list, err := h.assistant.ListConversations(r.Context(), principal, workspaceID, input)
 	if err != nil {
 		writeAssistantError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"conversations": conversations})
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (h *Handler) createAssistantConversation(w http.ResponseWriter, r *http.Request) {
@@ -155,6 +198,74 @@ func (h *Handler) createAssistantConversation(w http.ResponseWriter, r *http.Req
 		return
 	}
 	writeJSON(w, http.StatusCreated, conversation)
+}
+
+type assistantRenameConversationRequest struct {
+	Title string `json:"title"`
+}
+
+func (h *Handler) renameAssistantConversation(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	conversationID, ok := parseAssistantConversationID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input assistantRenameConversationRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	summary, err := h.assistant.RenameConversation(r.Context(), principal, workspaceID, conversationID,
+		assistant.RenameConversationInput{Title: input.Title},
+		identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr})
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
+}
+
+func (h *Handler) deleteAssistantConversation(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	conversationID, ok := parseAssistantConversationID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	deletion, err := h.assistant.DeleteConversation(r.Context(), principal, workspaceID, conversationID,
+		identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr})
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, deletion)
 }
 
 func (h *Handler) assistantConversation(w http.ResponseWriter, r *http.Request) {

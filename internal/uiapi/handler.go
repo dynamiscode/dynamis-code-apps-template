@@ -349,6 +349,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations", h.assistantConversations)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations", h.createAssistantConversation)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}", h.assistantConversation)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}", h.renameAssistantConversation)
+		mux.HandleFunc("DELETE "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}", h.deleteAssistantConversation)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages", h.sendAssistantMessage)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/model", h.setAssistantConversationModel)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stop", h.stopAssistantRun)
