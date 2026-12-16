@@ -821,7 +821,7 @@ export function AssistantPanel({
             disabled={!context?.canUse || modeBusy || busy !== null || active}
             aria-describedby="assistant-mode-help"
             onChange={(event) => void onModeSelect(event.target.value as 'require_approval' | 'auto')}
-            className={cn('min-h-11 min-w-0 max-w-40 rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none', focusRingClass)}
+            className={cn('min-h-11 min-w-0 max-w-56 rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none', focusRingClass)}
           >
             <option value="require_approval">{labels.modeRequireApproval}</option>
             <option value="auto" disabled={!autoAllowed}>{labels.modeAuto}</option>
@@ -871,8 +871,8 @@ export function AssistantPanel({
                 id="assistant-reasoning-select"
                 value={selectedLevels.includes(selectionReasoning) ? selectionReasoning : ''}
                 disabled={selectionBusy || busy !== null || active}
-                onChange={(event) => onReasoningSelect(event.target.value)}
-                className={cn('min-h-11 min-w-0 max-w-40 rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none', focusRingClass)}
+              onChange={(event) => onReasoningSelect(event.target.value)}
+              className={cn('min-h-11 min-w-0 max-w-56 rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none', focusRingClass)}
               >
                 <option value="">{labels.selectReasoning}</option>
                 {selectedLevels.map((level) => (
