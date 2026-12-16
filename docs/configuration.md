@@ -254,3 +254,31 @@ OTLP exporter authentication headers use the standard
 `OTEL_EXPORTER_OTLP_HEADERS` deployment secret. The endpoint is a base URL;
 the application appends `/v1/traces` and `/v1/metrics`.
 The optional AI capability applies server-side budget defaults independent of environment configuration: USD 50 per workspace per month and USD 10 per user per month reset at 00:00 UTC on the first day of each month, 20 requests per user per minute, 100 requests per workspace per minute, and 4,096 maximum output tokens per model request. Owners may lower these bounds; approved model input limits and prices come from the workspace-approved model catalog and fail closed when unknown. OpenAI project spending controls are a second boundary and do not guarantee against delayed or unknown provider overages. Keep `AI_ACTIVATION_VERIFIED=false` until DCS-504 accepts the deployment and provider evidence.
+
+## AI deployment verification
+
+`cmd/assistant-verify` reads the deployment AI/database environment plus
+explicit operator-supplied non-secret values. Default invocation is offline and
+read-only; live probes require `-live`, and the synthetic provider call requires
+`-provider-smoke`. The verification-only variables are not required by the
+running application and must not contain secrets except the provider key noted
+below:
+
+| Variable | Type | Purpose | Secret |
+|---|---|---|---|
+| `AI_VERIFY_APP_URL` | HTTP(S) origin | Read-only `/health/live` and `/health/ready` probes. | No |
+| `AI_VERIFY_APP_VERSION` | non-empty string | Deployed app version/revision when not observed live. | No |
+| `AI_VERIFY_WORKER_VERSION` | non-empty string | Deployed assistant worker version/revision. | No |
+| `AI_VERIFY_TEMPORAL_VERSION` | non-empty string | Deployed Temporal server version when not observed live. | No |
+| `AI_VERIFY_TEMPORAL_SCHEMA_VERSION` | non-empty string | Deployed Temporal schema tool version when not observed live. | No |
+| `AI_VERIFY_TEMPORAL_SCHEMA_BIN` | path | Optional schema tool binary used by the `--version` probe. | No |
+| `AI_VERIFY_TEMPORAL_DATABASE_NAME` | database name | Non-secret Temporal PostgreSQL database name for the separation check. | No |
+| `AI_VERIFY_APP_DATABASE_VERSION` | non-empty string | Application database engine version when not observed live. | No |
+| `AI_VERIFY_PROVIDER_MODEL` | non-empty string | Approved model for the explicit provider smoke check. | No |
+| `AI_VERIFY_PROVIDER_DISPOSABLE_PROJECT` | boolean | Must be `true` to confirm a separate disposable OpenAI project before `-provider-smoke` runs. | No |
+| `AI_VERIFY_PROVIDER_API_KEY` | provider key | Explicit provider smoke only; never write, print, persist, or commit it. | Yes |
+
+Reports contain only non-secret observations and are redacted before rendering.
+The harness never accepts release evidence and never changes
+`AI_ACTIVATION_VERIFIED`. See [AI deployment verification](ai-deployment-verification.md)
+for the complete runbook and status meanings.

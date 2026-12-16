@@ -85,6 +85,11 @@ go run ./cmd/assistant-maintenance reconcile
 go run ./cmd/assistant-maintenance recovery-state
 ```
 
+Operators preparing DCS-504 evidence can run the read-only deployment report
+`go run ./cmd/assistant-verify -format markdown` (add `-live` only for explicit
+read-only deployment probes; see [AI deployment verification](ai-deployment-verification.md)).
+The harness never accepts release evidence or enables AI for real users.
+
 On expiry, user deletion, membership removal or workspace deletion, pending
 approvals are canceled, active-run cancellation is requested, and a durable
 workspace+conversation tombstone/deletion identity is recorded before deletion
@@ -196,10 +201,16 @@ the recovered database keeps AI disabled with reason `restore_replay_required`
 and exposes unresolved recovery state (`recovery-state`); do not enable AI or
 start workers for real users until replay is proven. Pending cancellations or
 unknown outcomes remain visible as `deletion_pending` and reconcile later.
-Actual Temporal/provider versions, encrypted backup retention, delete/restore
+actual Temporal/provider versions, encrypted backup retention, delete/restore
 and no-revival evidence remain the DCS-504 deployment gate (AI stays disabled
 for real users until accepted); these application tests do not certify a
 deployment.
+
+The operator-run harness in [AI deployment verification](ai-deployment-verification.md)
+prepares the non-secret backup, restore, retention, deletion, tombstone replay,
+and reconciliation checklist for DCS-504. It does not execute backups or
+restores and does not accept deployment evidence; record observed results and
+limitations in DCS-504 without credentials or connection strings.
 
 ## Upgrades and alerts
 
