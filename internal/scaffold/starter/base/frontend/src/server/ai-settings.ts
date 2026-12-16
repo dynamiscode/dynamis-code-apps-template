@@ -7,6 +7,8 @@ import type {
   Problem,
   SaveWorkspaceAISettingsRequest,
   UpdateWorkspaceAISkillsRequest,
+  UpdateWorkspaceAIExceptionsRequest,
+  WorkspaceAIExceptions,
   WorkspaceAISettings,
   WorkspaceAISkills,
 } from './private-ui-types'
@@ -18,6 +20,7 @@ export type WorkspaceAISettingsLoadResult = PostSelectView<{ settings: Workspace
 
 const settingsPath = (workspaceId: number) => `/_internal/ui/v1/workspaces/${workspaceId}/settings/ai`
 const skillsPath = (workspaceId: number) => `${settingsPath(workspaceId)}/skills`
+const exceptionsPath = (workspaceId: number) => `${settingsPath(workspaceId)}/exceptions`
 
 export const loadWorkspaceAISettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -132,4 +135,50 @@ export const updateWorkspaceAISkills = createServerFn({ method: 'POST' }).middle
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, skills: outcome.result, problem: outcome.problem }
+  })
+
+export type WorkspaceAIExceptionsLoadResult = PostSelectView<{ exceptions: WorkspaceAIExceptions; csrf: string | null }>
+
+export const loadWorkspaceAIExceptions = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceAIExceptionsLoadResult> => {
+    const result = await loadAuthedGet<WorkspaceAIExceptions>(
+      context,
+      {
+        path: exceptionsPath(data.workspaceId),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load workspace approval exceptions',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', exceptions: result.data, csrf: context.csrfCookie }
+  })
+
+export type WorkspaceAIExceptionsView = PostSelectView<{ exceptions: WorkspaceAIExceptions; csrf: string | null }>
+
+export function workspaceAIExceptionsOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['workspace-ai-exceptions', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceAIExceptions({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceAIExceptionsView =>
+      result.status === 'ok'
+        ? { status: 'ok', exceptions: result.exceptions, csrf: result.csrf }
+        : result,
+  })
+}
+
+export type WorkspaceAIExceptionsMutationResult = { status: number; exceptions: WorkspaceAIExceptions | null; problem: Problem | null }
+
+export const updateWorkspaceAIExceptions = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: UpdateWorkspaceAIExceptionsRequest & { workspaceId: number; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceAIExceptionsMutationResult> => {
+    const { workspaceId, csrf, ...body } = data
+    const outcome = await mutateAuthed<WorkspaceAIExceptions>(
+      context,
+      { path: exceptionsPath(workspaceId), method: 'PATCH', csrf, body },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, exceptions: outcome.result, problem: outcome.problem }
   })

@@ -40,7 +40,11 @@ const LABELS = createLabels({
   mode: 'Mode', model: 'Model', reasoning: 'Reasoning', modeRequireApproval: 'Require approval', modeAuto: 'Auto', modeUnrestricted: 'Unrestricted',
   modeHelp: 'Require approval asks before every change. Auto runs server-classified ordinary allowed changes without confirmation; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.',
   modeHelpAuto: 'Auto mode: ordinary allowed changes may run automatically. High-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.',
-  modeHelpUnrestricted: 'Unrestricted mode is active for this conversation: ordinary allowed changes may run automatically without confirmation. High-risk, unclassified and mandatory approvals still require your approval. Your permissions, grants and workspace policy always apply.',
+  modeHelpUnrestricted: 'Unrestricted mode is active for this conversation: ordinary allowed changes may run automatically without confirmation. High-risk, unclassified and mandatory approvals still require your approval. No approval exceptions are enabled for you. Your permissions, grants and workspace policy always apply.',
+  modeHelpUnrestrictedWithExceptions: 'Unrestricted mode is active for this conversation. The only actions that may skip confirmation are your individually granted, security-approved exceptions: {actions}. All other mandatory approvals continue, including high-risk, unclassified and destructive actions. Your permissions, grants and workspace policy always apply.',
+  exceptionScopeLabel: 'Actions that may skip approval in Unrestricted mode',
+  exceptionScopeNote: 'Every other change still requires your explicit approval unless it is an ordinary Auto action or one of these individually granted exceptions.',
+  approvalExceptionNoteUnrestricted: 'Ran under an individually granted Unrestricted approval exception.',
   modeUnavailable: 'Auto mode is not granted for your account. Require approval stays active.',
   modeUnavailableUnrestricted: 'Unrestricted mode requires both Auto and Unrestricted grants. Require approval stays active.',
   modeReasonAutoRevoked: 'Auto mode was revoked for this conversation. It returned to Require approval.',
@@ -133,7 +137,11 @@ const LABELS = createLabels({
   mode: 'Modo', model: 'Modelo', reasoning: 'Razonamiento', modeRequireApproval: 'Requiere aprobación', modeAuto: 'Automático', modeUnrestricted: 'Sin restricciones',
   modeHelp: 'Requiere aprobación pregunta antes de cada cambio. El modo automático ejecuta cambios ordinarios permitidos clasificados por el servidor sin confirmación; los cambios de alto riesgo y no clasificados siguen necesitando tu aprobación. Tus permisos y la política del espacio siempre se aplican.',
   modeHelpAuto: 'Modo automático: los cambios ordinarios permitidos pueden ejecutarse automáticamente. Los cambios de alto riesgo y no clasificados siguen necesitando tu aprobación. Tus permisos y la política del espacio siempre se aplican.',
-  modeHelpUnrestricted: 'El modo sin restricciones está activo para esta conversación: los cambios ordinarios permitidos pueden ejecutarse automáticamente sin confirmación. Las aprobaciones de alto riesgo, no clasificadas y obligatorias siguen necesitando tu aprobación. Tus permisos, concesiones y la política del espacio siempre se aplican.',
+  modeHelpUnrestricted: 'El modo sin restricciones está activo para esta conversación: los cambios ordinarios permitidos pueden ejecutarse automáticamente sin confirmación. Las aprobaciones de alto riesgo, no clasificadas y obligatorias siguen necesitando tu aprobación. No tienes excepciones de aprobación activadas. Tus permisos, concesiones y la política del espacio siempre se aplican.',
+  modeHelpUnrestrictedWithExceptions: 'El modo sin restricciones está activo para esta conversación. Las únicas acciones que pueden omitir la confirmación son tus excepciones aprobadas por seguridad y concedidas individualmente: {actions}. Todas las demás aprobaciones obligatorias continúan, incluidas las acciones de alto riesgo, no clasificadas y destructivas. Tus permisos, concesiones y la política del espacio siempre se aplican.',
+  exceptionScopeLabel: 'Acciones que pueden omitir la aprobación en modo sin restricciones',
+  exceptionScopeNote: 'Cada otro cambio sigue necesitando tu aprobación explícita, salvo una acción ordinaria automática o una de estas excepciones concedidas individualmente.',
+  approvalExceptionNoteUnrestricted: 'Se ejecutó bajo una excepción de aprobación sin restricciones concedida individualmente.',
   modeUnavailable: 'El modo automático no está concedido para tu cuenta. Requiere aprobación sigue activo.',
   modeUnavailableUnrestricted: 'El modo sin restricciones requiere las concesiones de Automático y Sin restricciones. Requiere aprobación sigue activo.',
   modeReasonAutoRevoked: 'El modo automático fue revocado para esta conversación. Volvió a Requiere aprobación.',
@@ -806,7 +814,7 @@ export function AssistantPanel({
   }
   const approvalModeNote = (approval: AssistantApproval) => {
     if (approval.mode === 'unrestricted') {
-      if (approval.decision === 'auto') return labels.approvalAutoNoteUnrestricted
+      if (approval.decision === 'auto') return approval.exceptionUsed ? labels.approvalExceptionNoteUnrestricted : labels.approvalAutoNoteUnrestricted
       return `${approvalRiskLabel(approval)} — ${labels.approvalNeedsEvenInUnrestricted}`
     }
     if (approval.mode !== 'auto') return labels.approvalRequireNote
@@ -1083,12 +1091,16 @@ export function AssistantPanel({
           : view?.conversation.modeReason === 'unrestricted_switched'
             ? labels.modeReasonUnrestrictedSwitched
             : ''
+  const exceptionScope = context?.exceptionScope ?? []
+  const exceptionScopeText = exceptionScope.map((entry) => entry.title).join(', ')
   const modeExplanation = !context?.canUse
     ? ''
     : modeReasonText
       ? `${modeReasonText}${!autoAllowed ? ` ${labels.modeUnavailable}` : ''}${!unrestrictedAllowed ? ` ${labels.modeUnavailableUnrestricted}` : ''}`
       : effectiveMode === 'unrestricted'
-        ? labels.modeHelpUnrestricted
+        ? exceptionScope.length > 0
+          ? labels.modeHelpUnrestrictedWithExceptions.replace('{actions}', exceptionScopeText)
+          : labels.modeHelpUnrestricted
         : effectiveMode === 'auto'
           ? labels.modeHelpAuto
           : !autoAllowed
@@ -1509,6 +1521,17 @@ export function AssistantPanel({
         size="md"
       >
         <p className="break-words text-sm">{labels.modeActivationBody}</p>
+        {exceptionScope.length > 0 ? (
+          <>
+            <p className="mt-2 break-words text-sm font-medium">{labels.exceptionScopeLabel}</p>
+            <ul className="mt-1 list-disc pl-5 text-sm">
+              {exceptionScope.map((entry) => (
+                <li key={entry.action} className="break-words">{entry.title} — {entry.riskClass}</li>
+              ))}
+            </ul>
+            <p className="mt-2 break-words text-sm opacity-80">{labels.exceptionScopeNote}</p>
+          </>
+        ) : null}
         <p className="break-words text-sm font-medium">
           {labels.modeActivationNamed.replace('{title}', view?.conversation.title || labels.untitledConversation)}
         </p>

@@ -16,41 +16,50 @@ import (
 
 const maxApprovalArgumentsBytes = 4096
 
+type exceptionUse struct {
+	Used           bool
+	CatalogVersion string
+	GrantVersion   string
+}
+
 type approvalRow struct {
-	ID                  int64
-	WorkspaceID         identity.WorkspaceID
-	ConversationID      int64
-	RunID               int64
-	AuthorUserID        identity.UserID
-	ToolCallID          int64
-	CallID              string
-	Operation           string
-	ToolName            string
-	Title               string
-	Arguments           string
-	ArgsHash            string
-	TargetType          string
-	TargetKey           int64
-	TargetSummary       string
-	Consequences        string
-	PreconditionHash    string
-	PreconditionSummary string
-	Status              string
-	Decision            string
-	Mode                string
-	RiskClass           string
-	RiskCategory        string
-	OperationID         string
-	DecisionSessionID   string
-	DecidedByUserID     sql.NullInt64
-	DecidedAt           sql.NullString
-	DispatchState       string
-	Outcome             string
-	OutcomeState        string
-	ErrorCode           string
-	CreatedAt           string
-	UpdatedAt           string
-	FinishedAt          sql.NullString
+	ID                      int64
+	WorkspaceID             identity.WorkspaceID
+	ConversationID          int64
+	RunID                   int64
+	AuthorUserID            identity.UserID
+	ToolCallID              int64
+	CallID                  string
+	Operation               string
+	ToolName                string
+	Title                   string
+	Arguments               string
+	ArgsHash                string
+	TargetType              string
+	TargetKey               int64
+	TargetSummary           string
+	Consequences            string
+	PreconditionHash        string
+	PreconditionSummary     string
+	Status                  string
+	Decision                string
+	Mode                    string
+	RiskClass               string
+	RiskCategory            string
+	ExceptionUsed           int
+	ExceptionCatalogVersion string
+	ExceptionGrantVersion   string
+	OperationID             string
+	DecisionSessionID       string
+	DecidedByUserID         sql.NullInt64
+	DecidedAt               sql.NullString
+	DispatchState           string
+	Outcome                 string
+	OutcomeState            string
+	ErrorCode               string
+	CreatedAt               string
+	UpdatedAt               string
+	FinishedAt              sql.NullString
 }
 
 func loadApprovalRow(ctx context.Context, q interface {
@@ -62,7 +71,8 @@ func loadApprovalRow(ctx context.Context, q interface {
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
-			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category
+			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category,
+			exception_used, exception_catalog_version, exception_grant_version
 		FROM ai_approvals WHERE id = ? AND workspace_id = ? AND conversation_id = ?
 	`), approvalKey, workspaceID, conversationID).Scan(
 		&row.ID, &row.WorkspaceID, &row.ConversationID, &row.RunID, &row.AuthorUserID, &row.ToolCallID, &row.CallID,
@@ -70,6 +80,7 @@ func loadApprovalRow(ctx context.Context, q interface {
 		&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
 		&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
 		&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt, &row.Mode, &row.RiskClass, &row.RiskCategory,
+		&row.ExceptionUsed, &row.ExceptionCatalogVersion, &row.ExceptionGrantVersion,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return approvalRow{}, ErrApprovalNotFound
@@ -93,6 +104,7 @@ func approvalFromRow(row approvalRow) Approval {
 	view := Approval{
 		ID: ApprovalIDString(row.ID), Operation: row.Operation, ToolName: row.ToolName,
 		Title: row.Title, Mode: row.Mode, RiskClass: row.RiskClass, RiskCategory: row.RiskCategory,
+		ExceptionUsed: row.ExceptionUsed != 0, ExceptionCatalogVersion: row.ExceptionCatalogVersion,
 		Arguments: arguments, TargetType: row.TargetType, TargetKey: row.TargetKey,
 		TargetSummary: row.TargetSummary, Consequences: row.Consequences,
 		PreconditionSummary: row.PreconditionSummary, Status: row.Status, Decision: row.Decision,
@@ -138,7 +150,8 @@ func (s *Service) loadApprovals(ctx context.Context, queryer approvalRowsQueryer
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
-			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category
+			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category,
+			exception_used, exception_catalog_version, exception_grant_version
 		FROM ai_approvals WHERE workspace_id = ? AND conversation_id = ? ORDER BY id
 	`), workspaceID, conversationID)
 	if err != nil {
@@ -154,6 +167,7 @@ func (s *Service) loadApprovals(ctx context.Context, queryer approvalRowsQueryer
 			&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
 			&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
 			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt, &row.Mode, &row.RiskClass, &row.RiskCategory,
+			&row.ExceptionUsed, &row.ExceptionCatalogVersion, &row.ExceptionGrantVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -172,6 +186,10 @@ func approvalEventPayload(row approvalRow, status, reason string) map[string]any
 	if reason != "" {
 		payload["errorCode"] = reason
 	}
+	if row.ExceptionUsed != 0 {
+		payload["exceptionUsed"] = true
+		payload["exceptionCatalogVersion"] = row.ExceptionCatalogVersion
+	}
 	return payload
 }
 
@@ -181,6 +199,11 @@ func approvalAuditMetadata(row approvalRow, extra map[string]any) string {
 		"callId": row.CallID, "operation": row.Operation, "toolName": row.ToolName,
 		"targetType": row.TargetType, "targetKey": row.TargetKey, "targetSummary": row.TargetSummary,
 		"operationId": row.OperationID, "mode": row.Mode, "riskClass": row.RiskClass, "riskCategory": row.RiskCategory,
+		"exceptionUsed": row.ExceptionUsed != 0,
+	}
+	if row.ExceptionUsed != 0 {
+		metadata["exceptionCatalogVersion"] = row.ExceptionCatalogVersion
+		metadata["exceptionGrantVersion"] = row.ExceptionGrantVersion
 	}
 	for key, value := range extra {
 		metadata[key] = value
@@ -188,7 +211,7 @@ func approvalAuditMetadata(row approvalRow, extra map[string]any) string {
 	return auditMetadata(metadata)
 }
 
-func (s *Service) insertApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationID, runID int64, authorUserID identity.UserID, toolCallID int64, callID string, tool workspacetools.Tool, arguments, argsHash string, proposal workspacetools.Proposal, mode string, automatic bool, now time.Time) (approvalRow, error) {
+func (s *Service) insertApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, conversationID, runID int64, authorUserID identity.UserID, toolCallID int64, callID string, tool workspacetools.Tool, arguments, argsHash string, proposal workspacetools.Proposal, mode string, exception exceptionUse, automatic bool, now time.Time) (approvalRow, error) {
 	operationID, err := id.New()
 	if err != nil {
 		return approvalRow{}, err
@@ -214,13 +237,14 @@ func (s *Service) insertApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID 
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, dispatch_state, outcome, outcome_state, error_code, mode, risk_class, risk_category,
+			exception_used, exception_catalog_version, exception_grant_version,
 			created_at, updated_at, decided_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
 	`, workspaceID, conversationID, runID, authorUserID, toolCallID, callID,
 		tool.Name, tool.Name, tool.Title, arguments, argsHash, proposal.TargetType, proposal.TargetKey, proposal.TargetSummary,
 		proposal.Consequences, proposal.PreconditionHash, proposal.PreconditionSummary, status, decision, operationID,
 		"", dispatchState, "", OutcomeKnown, "", mode, classification.Class, classification.Category,
-		stamp(now), stamp(now), decidedAt).Scan(&key)
+		boolInt(exception.Used), exception.CatalogVersion, exception.GrantVersion, stamp(now), stamp(now), decidedAt).Scan(&key)
 	if err != nil {
 		return approvalRow{}, err
 	}
@@ -232,6 +256,7 @@ func (s *Service) insertApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID 
 		PreconditionHash: proposal.PreconditionHash, PreconditionSummary: proposal.PreconditionSummary,
 		Status: status, Decision: decision, Mode: mode, RiskClass: classification.Class, RiskCategory: classification.Category,
 		OperationID: operationID, DispatchState: dispatchState,
+		ExceptionUsed: boolInt(exception.Used), ExceptionCatalogVersion: exception.CatalogVersion, ExceptionGrantVersion: exception.GrantVersion,
 		OutcomeState: OutcomeKnown, CreatedAt: stamp(now), UpdatedAt: stamp(now),
 	}
 	if automatic {
@@ -240,9 +265,27 @@ func (s *Service) insertApprovalTx(ctx context.Context, tx *sql.Tx, workspaceID 
 	return row, nil
 }
 
+func boolInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
+}
+
 func (s *Service) recordAutoApprovalTx(ctx context.Context, tx *sql.Tx, row approvalRow, actorID identity.UserID, authMethod string, now time.Time) error {
 	if err := s.insertEventTx(ctx, tx, row.WorkspaceID, row.ConversationID, row.RunID, "approval.auto", approvalEventPayload(row, ApprovalStatusApproved, ""), now); err != nil {
 		return err
+	}
+	if row.ExceptionUsed != 0 {
+		if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+			EventType: "assistant.exception.used", ActorUserID: actorID, AuthMethod: authMethod,
+			WorkspaceID: row.WorkspaceID, TargetType: "ai_approval", TargetKey: row.ID,
+			Action: row.ToolName, Outcome: "pending",
+			Metadata:  approvalAuditMetadata(row, map[string]any{"status": ApprovalStatusApproved}),
+			CreatedAt: now,
+		}); err != nil {
+			return err
+		}
 	}
 	return s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 		EventType: "assistant.approval.auto_approved", ActorUserID: actorID, AuthMethod: authMethod,
@@ -368,7 +411,8 @@ func (s *Service) cancelPendingApprovalsTx(ctx context.Context, tx *sql.Tx, work
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
-			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category
+			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category,
+			exception_used, exception_catalog_version, exception_grant_version
 		FROM ai_approvals WHERE workspace_id = ? AND status = ?`
 	args := []any{workspaceID, ApprovalStatusPending}
 	if conversationID > 0 {
@@ -392,6 +436,7 @@ func (s *Service) cancelPendingApprovalsTx(ctx context.Context, tx *sql.Tx, work
 			&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
 			&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
 			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt, &row.Mode, &row.RiskClass, &row.RiskCategory,
+			&row.ExceptionUsed, &row.ExceptionCatalogVersion, &row.ExceptionGrantVersion,
 		); err != nil {
 			rows.Close()
 			return err
@@ -428,7 +473,8 @@ func (s *Service) cancelPendingForUserTx(ctx context.Context, tx *sql.Tx, worksp
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
-			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category
+			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category,
+			exception_used, exception_catalog_version, exception_grant_version
 		FROM ai_approvals WHERE workspace_id = ? AND author_user_id = ? AND status = ?
 	`), workspaceID, userID, ApprovalStatusPending)
 	if err != nil {
@@ -443,6 +489,7 @@ func (s *Service) cancelPendingForUserTx(ctx context.Context, tx *sql.Tx, worksp
 			&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
 			&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
 			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt, &row.Mode, &row.RiskClass, &row.RiskCategory,
+			&row.ExceptionUsed, &row.ExceptionCatalogVersion, &row.ExceptionGrantVersion,
 		); err != nil {
 			rows.Close()
 			return err
@@ -1030,12 +1077,13 @@ func (s *Service) replaceStaleApprovalTx(ctx context.Context, row approvalRow, f
 				operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 				consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 				decision_session_id, dispatch_state, outcome, outcome_state, error_code, mode, risk_class, risk_category,
+				exception_used, exception_catalog_version, exception_grant_version,
 				created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
 		`, row.WorkspaceID, row.ConversationID, row.RunID, row.AuthorUserID, row.ToolCallID, row.CallID,
 			row.Operation, row.ToolName, row.Title, arguments, argsHash, proposal.TargetType, proposal.TargetKey, proposal.TargetSummary,
 			proposal.Consequences, proposal.PreconditionHash, proposal.PreconditionSummary, ApprovalStatusPending, "", operationID,
-			"", DispatchStateNone, "", OutcomeKnown, "", row.Mode, row.RiskClass, row.RiskCategory, stamp(now), stamp(now)).Scan(&newKey); err != nil {
+			"", DispatchStateNone, "", OutcomeKnown, "", row.Mode, row.RiskClass, row.RiskCategory, 0, "", "", stamp(now), stamp(now)).Scan(&newKey); err != nil {
 			return false, err
 		}
 		// Keep the shared tool call visibly waiting for the fresh approval.
@@ -1538,6 +1586,19 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	if reason := automaticModeStopReason(row.Mode, runMode, conversationMode, auto, unrestricted); reason != "" {
 		return s.cancelAutomaticBeforeExecution(ctx, req, row, reason, "The selected action mode is no longer available. The action was canceled before execution.", authMethod, audit)
 	}
+	if row.ExceptionUsed != 0 {
+		decision, decisionErr := s.settings.ExceptionFor(ctx, req.WorkspaceID, row.AuthorUserID, fresh.Role, row.ToolName)
+		if decisionErr != nil {
+			return ToolCallResult{}, decisionErr
+		}
+		if !decision.Allowed || decision.GrantVersion != row.ExceptionGrantVersion || decision.CatalogVersion != row.ExceptionCatalogVersion {
+			reason := decision.Reason
+			if reason == "" {
+				reason = "exception_stale"
+			}
+			return s.cancelAutomaticBeforeExecution(ctx, req, row, reason, "The approved exception is no longer active. The action was canceled before execution.", authMethod, audit)
+		}
+	}
 	proposeCtx, proposeCancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	proposal, proposeErr := tool.Propose(proposeCtx, fresh, req.WorkspaceID, json.RawMessage(row.Arguments))
 	proposeCancel()
@@ -1587,6 +1648,20 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	if reason := automaticModeStopReason(row.Mode, run.Mode, conversationModeTx, auto, unrestricted); reason != "" {
 		tx.Rollback()
 		return s.cancelAutomaticBeforeExecution(ctx, req, row, reason, "The selected action mode is no longer available. The action was canceled before execution.", authMethod, audit)
+	}
+	if row.ExceptionUsed != 0 {
+		decision, decisionErr := s.settings.ExceptionForTx(ctx, tx, req.WorkspaceID, row.AuthorUserID, principal.Role, row.ToolName)
+		if decisionErr != nil {
+			return ToolCallResult{}, decisionErr
+		}
+		if !decision.Allowed || decision.GrantVersion != row.ExceptionGrantVersion || decision.CatalogVersion != row.ExceptionCatalogVersion {
+			reason := decision.Reason
+			if reason == "" {
+				reason = "exception_stale"
+			}
+			tx.Rollback()
+			return s.cancelAutomaticBeforeExecution(ctx, req, row, reason, "The approved exception is no longer active. The action was canceled before execution.", authMethod, audit)
+		}
 	}
 	if workspacetools.ValidateArguments(tool, json.RawMessage(row.Arguments)) != nil {
 		tx.Rollback()

@@ -44,6 +44,29 @@ Before enabling each candidate, security review must accept the action's consequ
 
 Drive the owner grant and revoke journey and member activation flow with accessible warnings and actual outcome states. Record the deployment, storage, backup and restore evidence for each supported configuration. Security-owner approval of this policy is not evidence that the implementation, provider, or recovery tests passed.
 
+## Implementation acceptance record (DCS-496)
+
+The server owns the versioned modification-action catalog in
+`internal/workspacetools/unrestricted_catalog.go`. Each registered write tool
+must carry classification, audit action and recovery metadata; read tools,
+non-delegable controls and incomplete descriptors never enter the catalog.
+
+Real-user activation stays closed. The compiled `serverUnrestrictedAcceptances`
+list is empty until the security owner accepts, action by action, both the
+deterministic security/recovery evidence and the DCS-504 encrypted
+backup/restore/no-revival evidence. Later acceptance is recorded only by a
+reviewed server code change that adds a pinned `UnrestrictedAcceptance` entry
+naming the action, exact catalog version, security review reference, DCS-504
+evidence reference and review date. Changing an action's material behavior
+requires a new catalog version and a new acceptance entry. Workspace owners,
+API payloads, database rows and model output cannot write this list or open
+the real-user AI activation gate.
+
+Tests and disposable synthetic browser stacks may exercise approved entries
+only through the explicit fixture seam (`SetUnrestrictedCatalogFixture` in Go
+tests or a binary built with `-tags dcs496fixture`). Production builds compile
+the seam to false.
+
 ## Consequences
 
 A workspace can explicitly delegate a bounded confirmation exception without granting new underlying permissions. The change adds grant management, security review, audit, and recovery obligations. A blanket Unrestricted bypass is rejected because it would make an untrusted model or prompt the effective authority for irreversible actions.

@@ -108,8 +108,19 @@ type Tool struct {
 	Risk           string
 	Classification ActionClassification
 	Schema         json.RawMessage
-	Execute        func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, arguments json.RawMessage) (Result, error)
-	Propose        func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, arguments json.RawMessage) (Proposal, error)
+	// AuditAction names the durable product audit action recorded when the use
+	// case runs. Exception catalog entries require non-empty audit metadata.
+	AuditAction string
+	// Recovery states the recovery limit for a write. Exception catalog entries
+	// require non-empty recovery metadata.
+	Recovery string
+	// ExceptionCandidate marks an ADR 0030 candidate action. Activation is still
+	// server-owned and disabled until separately accepted.
+	ExceptionCandidate bool
+	// NonDelegable marks an ADR 0030 control that an exception can never bypass.
+	NonDelegable bool
+	Execute      func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, arguments json.RawMessage) (Result, error)
+	Propose      func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, arguments json.RawMessage) (Proposal, error)
 }
 
 // ReadOnly reports whether a tool may be executed as a read tool.

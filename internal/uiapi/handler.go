@@ -341,6 +341,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/disable", h.disableWorkspaceAISettings)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/skills", h.workspaceAISkills)
 		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai/skills", h.updateWorkspaceAISkills)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/exceptions", h.workspaceAIExceptions)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai/exceptions", h.updateWorkspaceAIExceptions)
 	}
 	if h.assistant != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant", h.assistantContext)

@@ -20,6 +20,8 @@ type aiSettingsService interface {
 	Disable(context.Context, identity.Principal, identity.WorkspaceID, int64, bool, identity.AuditContext) (workspaceai.Settings, error)
 	Skills(context.Context, identity.Principal, identity.WorkspaceID) (workspaceai.SkillsView, error)
 	UpdateSkills(context.Context, identity.Principal, identity.WorkspaceID, int64, []workspaceai.SkillSelection, identity.AuditContext) (workspaceai.SkillsView, error)
+	Exceptions(context.Context, identity.Principal, identity.WorkspaceID) (workspaceai.ExceptionsView, error)
+	SaveExceptions(context.Context, identity.Principal, identity.WorkspaceID, workspaceai.SaveExceptionsInput, identity.AuditContext) (workspaceai.ExceptionsView, error)
 }
 
 // WithAI enables the owner-only workspace AI settings operations backed by the
@@ -396,6 +398,131 @@ func (h *Handler) updateWorkspaceAISkills(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, view)
 }
 
+type workspaceAIExceptionsJSON struct {
+	WorkspaceID    int64                             `json:"workspaceId"`
+	WorkspaceName  string                            `json:"workspaceName"`
+	Role           identity.Role                     `json:"role"`
+	CanManage      bool                              `json:"canManage"`
+	CatalogVersion string                            `json:"catalogVersion"`
+	Revision       int64                             `json:"revision"`
+	Actions        []workspaceai.ExceptionActionView `json:"actions"`
+	Grants         []workspaceai.ExceptionGrantView  `json:"grants"`
+	Members        []workspaceai.MemberAccess        `json:"members"`
+}
+
+type updateWorkspaceAIExceptionsRequest struct {
+	Revision       int64    `json:"revision"`
+	CatalogVersion string   `json:"catalogVersion"`
+	EnabledActions []string `json:"enabledActions"`
+	Grants         []struct {
+		UserID int64  `json:"userId"`
+		Action string `json:"action"`
+	} `json:"grants"`
+	Confirmed bool `json:"confirmed"`
+}
+
+func (h *Handler) aiExceptionsJSON(w http.ResponseWriter, r *http.Request, session identity.Session, workspaceID identity.WorkspaceID) (workspaceAIExceptionsJSON, bool) {
+	principal, ok := h.authorizeAIOwner(w, r, session, workspaceID)
+	if !ok {
+		return workspaceAIExceptionsJSON{}, false
+	}
+	view, err := h.ai.Exceptions(r.Context(), principal, workspaceID)
+	if err != nil {
+		writeAIError(w, r, err)
+		return workspaceAIExceptionsJSON{}, false
+	}
+	name := ""
+	if summaries, err := h.identity.ListWorkspaces(r.Context(), session.UserID); err == nil {
+		for _, summary := range summaries {
+			if summary.ID == workspaceID {
+				name = summary.Name
+				break
+			}
+		}
+	}
+	actions := view.Actions
+	if actions == nil {
+		actions = []workspaceai.ExceptionActionView{}
+	}
+	grants := view.Grants
+	if grants == nil {
+		grants = []workspaceai.ExceptionGrantView{}
+	}
+	members := view.Members
+	if members == nil {
+		members = []workspaceai.MemberAccess{}
+	}
+	return workspaceAIExceptionsJSON{
+		WorkspaceID: int64(workspaceID), WorkspaceName: name, Role: principal.Role, CanManage: true,
+		CatalogVersion: view.CatalogVersion, Revision: view.Revision,
+		Actions: actions, Grants: grants, Members: members,
+	}, true
+}
+
+func (h *Handler) workspaceAIExceptions(w http.ResponseWriter, r *http.Request) {
+	if h.ai == nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+		return
+	}
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	view, ok := h.aiExceptionsJSON(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) updateWorkspaceAIExceptions(w http.ResponseWriter, r *http.Request) {
+	if h.ai == nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+		return
+	}
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	principal, ok := h.authorizeAIOwner(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input updateWorkspaceAIExceptionsRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	grants := make([]workspaceai.ExceptionGrantInput, 0, len(input.Grants))
+	for _, grant := range input.Grants {
+		grants = append(grants, workspaceai.ExceptionGrantInput{UserID: grant.UserID, Action: grant.Action})
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	if _, err := h.ai.SaveExceptions(r.Context(), principal, workspaceID, workspaceai.SaveExceptionsInput{
+		Revision: input.Revision, CatalogVersion: input.CatalogVersion,
+		EnabledActions: input.EnabledActions, Grants: grants, Confirmed: input.Confirmed,
+	}, audit); err != nil {
+		writeAIError(w, r, err)
+		return
+	}
+	view, ok := h.aiExceptionsJSON(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 func writeAIError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *workspaceai.InvalidError
 	switch {
@@ -423,6 +550,16 @@ func writeAIError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-auto-confirmation", "Review the affected users and confirm the Auto mode change before saving.", requestID(r))
 	case errors.Is(err, workspaceai.ErrUnrestrictedConfirmation):
 		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-unrestricted-confirmation", "Review the affected users and confirm the Unrestricted mode change before saving.", requestID(r))
+	case errors.Is(err, workspaceai.ErrExceptionConfirmation):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-exceptions-confirmation-required", "Review the affected grants and confirm the approval exception change before saving.", requestID(r))
+	case errors.Is(err, workspaceai.ErrExceptionStale):
+		writeProblem(w, http.StatusConflict, "ai-exceptions-stale", "Approval exception settings changed while you were saving. Review them and try again.", requestID(r))
+	case errors.Is(err, workspaceai.ErrExceptionCatalogStale):
+		writeProblem(w, http.StatusConflict, "ai-exceptions-catalog-stale", "The approval exception catalog changed. Reload and review the actions again.", requestID(r))
+	case errors.Is(err, workspaceai.ErrExceptionNotApproved):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-exceptions-not-approved", "The selected action is not approved for activation.", requestID(r))
+	case errors.Is(err, workspaceai.ErrExceptionNotEnabled):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-exceptions-not-enabled", "Enable the selected action for this workspace before granting it to a member.", requestID(r))
 	case errors.Is(err, workspaceai.ErrAccessNotGranted):
 		writeProblem(w, http.StatusForbidden, "ai-access-denied", "AI access is not granted for this workspace.", requestID(r))
 	case errors.Is(err, workspaceai.ErrModelUnavailable):

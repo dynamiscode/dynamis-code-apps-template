@@ -258,6 +258,16 @@ type Context struct {
 	ActivationGateOpen  bool                      `json:"activationGateOpen"`
 	Reason              string                    `json:"reason,omitempty"`
 	Budget              *workspaceai.BudgetUsage  `json:"budget,omitempty"`
+	ExceptionScope      []ExceptionScopeEntry     `json:"exceptionScope,omitempty"`
+}
+
+// ExceptionScopeEntry is one security-approved, workspace-enabled,
+// member-granted action that may skip confirmation in Unrestricted mode.
+type ExceptionScopeEntry struct {
+	Action       string `json:"action"`
+	Title        string `json:"title"`
+	RiskClass    string `json:"riskClass"`
+	RiskCategory string `json:"riskCategory,omitempty"`
 }
 
 type ConversationSummary struct {
@@ -406,29 +416,31 @@ type ToolCallResult struct {
 }
 
 type Approval struct {
-	ID                  string          `json:"id"`
-	Operation           string          `json:"operation"`
-	ToolName            string          `json:"toolName"`
-	Title               string          `json:"title"`
-	Mode                string          `json:"mode"`
-	RiskClass           string          `json:"riskClass"`
-	RiskCategory        string          `json:"riskCategory,omitempty"`
-	Arguments           json.RawMessage `json:"arguments"`
-	TargetType          string          `json:"targetType,omitempty"`
-	TargetKey           int64           `json:"targetKey,omitempty"`
-	TargetSummary       string          `json:"targetSummary"`
-	Consequences        string          `json:"consequences"`
-	PreconditionSummary string          `json:"preconditionSummary"`
-	Status              string          `json:"status"`
-	Decision            string          `json:"decision,omitempty"`
-	Outcome             string          `json:"outcome,omitempty"`
-	OutcomeState        string          `json:"outcomeState"`
-	ErrorCode           string          `json:"errorCode,omitempty"`
-	OperationID         string          `json:"operationId"`
-	CreatedAt           string          `json:"createdAt"`
-	UpdatedAt           string          `json:"updatedAt"`
-	DecidedAt           *string         `json:"decidedAt,omitempty"`
-	FinishedAt          *string         `json:"finishedAt,omitempty"`
+	ID                      string          `json:"id"`
+	Operation               string          `json:"operation"`
+	ToolName                string          `json:"toolName"`
+	Title                   string          `json:"title"`
+	Mode                    string          `json:"mode"`
+	RiskClass               string          `json:"riskClass"`
+	RiskCategory            string          `json:"riskCategory,omitempty"`
+	ExceptionUsed           bool            `json:"exceptionUsed,omitempty"`
+	ExceptionCatalogVersion string          `json:"exceptionCatalogVersion,omitempty"`
+	Arguments               json.RawMessage `json:"arguments"`
+	TargetType              string          `json:"targetType,omitempty"`
+	TargetKey               int64           `json:"targetKey,omitempty"`
+	TargetSummary           string          `json:"targetSummary"`
+	Consequences            string          `json:"consequences"`
+	PreconditionSummary     string          `json:"preconditionSummary"`
+	Status                  string          `json:"status"`
+	Decision                string          `json:"decision,omitempty"`
+	Outcome                 string          `json:"outcome,omitempty"`
+	OutcomeState            string          `json:"outcomeState"`
+	ErrorCode               string          `json:"errorCode,omitempty"`
+	OperationID             string          `json:"operationId"`
+	CreatedAt               string          `json:"createdAt"`
+	UpdatedAt               string          `json:"updatedAt"`
+	DecidedAt               *string         `json:"decidedAt,omitempty"`
+	FinishedAt              *string         `json:"finishedAt,omitempty"`
 }
 
 type ConversationView struct {

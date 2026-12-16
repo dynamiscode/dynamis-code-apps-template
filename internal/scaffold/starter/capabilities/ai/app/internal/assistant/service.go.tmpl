@@ -179,6 +179,17 @@ func (s *Service) Context(ctx context.Context, actor identity.Principal, session
 		} else {
 			result.UnrestrictedReason = "unrestricted_not_granted"
 		}
+	} else {
+		scope, scopeErr := s.settings.ExceptionScope(ctx, workspaceID, actor.UserID, principal.Role)
+		if scopeErr != nil {
+			return Context{}, scopeErr
+		}
+		for _, entry := range scope {
+			result.ExceptionScope = append(result.ExceptionScope, ExceptionScopeEntry{
+				Action: entry.Action, Title: entry.Title,
+				RiskClass: entry.RiskClass, RiskCategory: entry.RiskCategory,
+			})
+		}
 	}
 	if policy.Configured {
 		result.Provider = policy.Provider

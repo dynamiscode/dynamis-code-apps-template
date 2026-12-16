@@ -70,6 +70,8 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 			Permission:     identity.Permission("transactions:update"),
 			Risk:           workspacetools.RiskWrite,
 			Classification: workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial),
+			AuditAction:    "transactions.entry.updated",
+			Recovery:       "Point-in-time restore from an operator-encrypted backup; no in-app undo.",
 			Schema: workspacetools.ObjectSchema(map[string]any{
 				"entryId":          map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
 				"expectedRevision": map[string]any{"type": "integer", "minimum": 1},
@@ -81,6 +83,23 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 			}, "entryId", "expectedRevision", "field", "value"),
 			Propose: s.assistantProposeUpdateTransaction,
 			Execute: s.assistantUpdateTransaction,
+		},
+		{
+			Name: "transactions_void_v1", Title: "Void a transaction",
+			Description:        "Propose voiding one authorized transaction entry with a reason. Voiding preserves the original entry and records the correction. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
+			Permission:         identity.Permission("transactions:void"),
+			Risk:               workspacetools.RiskWrite,
+			Classification:     workspacetools.HighRiskAction(workspacetools.ActionCategoryFinancial),
+			AuditAction:        "transactions.entry.voided",
+			Recovery:           "Voids the entry while preserving the original row. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app unvoid.",
+			ExceptionCandidate: true,
+			Schema: workspacetools.ObjectSchema(map[string]any{
+				"entryId": map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+				"reason":  map[string]any{"type": "string", "minLength": 1, "maxLength": 1000},
+				"kind":    map[string]any{"type": "string", "enum": []any{"refund", "non_refund"}},
+			}, "entryId", "reason"),
+			Propose: s.assistantProposeVoidTransaction,
+			Execute: s.assistantVoidTransaction,
 		},
 	}
 }
@@ -308,6 +327,124 @@ func (s *Service) assistantCategories(ctx context.Context, actor identity.Princi
 	return workspacetools.Result{
 		Output:  map[string]any{"categories": categories},
 		Summary: fmt.Sprintf("Listed %d expense categor(y/ies).", len(categories)),
+	}, nil
+}
+
+type assistantTransactionVoidArgs struct {
+	EntryID string `json:"entryId"`
+	Reason  string `json:"reason"`
+	Kind    string `json:"kind"`
+}
+
+func decodeTransactionVoidArgs(raw json.RawMessage) (assistantTransactionVoidArgs, error) {
+	var args assistantTransactionVoidArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return assistantTransactionVoidArgs{}, workspacetools.ErrInvalidArguments
+	}
+	args.Reason = strings.TrimSpace(args.Reason)
+	if strings.TrimSpace(args.EntryID) == "" || args.Reason == "" {
+		return assistantTransactionVoidArgs{}, workspacetools.ErrInvalidArguments
+	}
+	if args.Kind != "" && args.Kind != "refund" && args.Kind != "non_refund" {
+		return assistantTransactionVoidArgs{}, workspacetools.ErrInvalidArguments
+	}
+	return args, nil
+}
+
+func transactionVoidKind(entry Entry) string {
+	if entry.RefundOfEntryID != 0 {
+		return "refund"
+	}
+	return "non_refund"
+}
+
+func transactionVoidPrecondition(entry Entry) (string, string) {
+	hash := sha256.Sum256([]byte(fmt.Sprintf("%d|%d|%s", entry.ID, entry.Revision, entry.VoidedAt)))
+	return hex.EncodeToString(hash[:]), fmt.Sprintf("Transaction revision %d, voided state %q.", entry.Revision, entry.VoidedAt)
+}
+
+func (s *Service) assistantProposeVoidTransaction(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Proposal, error) {
+	args, err := decodeTransactionVoidArgs(raw)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	entryID, err := ParseEntryID(args.EntryID)
+	if err != nil {
+		return workspacetools.Proposal{}, workspacetools.ErrInvalidArguments
+	}
+	entry, err := s.assistantEntry(ctx, actor, workspaceID, entryID)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	if entry.VoidedAt != "" {
+		return workspacetools.Proposal{}, workspacetools.ErrPreconditionFailed
+	}
+	kind := transactionVoidKind(entry)
+	if args.Kind != "" && args.Kind != kind {
+		return workspacetools.Proposal{}, workspacetools.ErrInvalidArguments
+	}
+	hash, summary := transactionVoidPrecondition(entry)
+	description := strings.TrimSpace(entry.Description)
+	if runes := []rune(description); len(runes) > 80 {
+		description = string(runes[:80])
+	}
+	encoded, err := json.Marshal(map[string]any{
+		"entryId": entry.ID.String(), "reason": args.Reason, "kind": kind,
+	})
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	return workspacetools.Proposal{
+		TargetType: "transactions_entry", TargetKey: int64(entry.ID),
+		TargetSummary:       fmt.Sprintf("Transaction %s (%s %d %s on %s)", description, entry.Direction, entry.AmountMinor, entry.Currency, entry.OccurredOn),
+		Consequences:        fmt.Sprintf("Voids transaction %s with reason %q. The original entry is preserved and excluded from active totals; no in-app unvoid exists. The entry must still be at revision %d and not voided.", description, args.Reason, entry.Revision),
+		PreconditionHash:    hash,
+		PreconditionSummary: summary,
+		Arguments:           encoded,
+	}, nil
+}
+
+func (s *Service) assistantVoidTransaction(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
+	args, err := decodeTransactionVoidArgs(raw)
+	if err != nil {
+		return workspacetools.Result{}, err
+	}
+	entryID, err := ParseEntryID(args.EntryID)
+	if err != nil {
+		return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+	}
+	entry, err := s.assistantEntry(ctx, actor, workspaceID, entryID)
+	if err != nil {
+		return workspacetools.Result{}, err
+	}
+	if entry.VoidedAt != "" {
+		return workspacetools.Result{}, workspacetools.ErrPreconditionFailed
+	}
+	kind := transactionVoidKind(entry)
+	if args.Kind != "" && args.Kind != kind {
+		return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+	}
+	updated, err := s.Void(ctx, actor, workspaceID, entryID, args.Reason, kind)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrActiveRefunds):
+			return workspacetools.Result{}, workspacetools.ErrPreconditionFailed
+		case errors.Is(err, ErrInvalidInput):
+			return workspacetools.Result{}, workspacetools.ErrPreconditionFailed
+		case errors.Is(err, identity.ErrNotFound):
+			return workspacetools.Result{}, workspacetools.ErrNotFound
+		default:
+			return workspacetools.Result{}, assistantToolError(err)
+		}
+	}
+	description := strings.TrimSpace(updated.Description)
+	if runes := []rune(description); len(runes) > 80 {
+		description = string(runes[:80])
+	}
+	return workspacetools.Result{
+		Output:     updated,
+		Summary:    "Voided transaction " + description + ".",
+		TargetType: "transactions_entry", TargetKey: int64(updated.ID),
 	}, nil
 }
 

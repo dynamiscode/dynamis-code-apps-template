@@ -87,6 +87,8 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 			Permission:     clientUpdate,
 			Risk:           workspacetools.RiskWrite,
 			Classification: workspacetools.OrdinaryAction(),
+			AuditAction:    "client.update",
+			Recovery:       "Point-in-time restore from an operator-encrypted backup; no in-app undo.",
 			Schema: workspacetools.ObjectSchema(map[string]any{
 				"clientId":        map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
 				"expectedVersion": map[string]any{"type": "integer", "minimum": 1},
@@ -97,6 +99,53 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 			}, "clientId", "expectedVersion"),
 			Propose: s.assistantProposeUpdateClient,
 			Execute: s.assistantUpdateClient,
+		},
+		{
+			Name: "clients_delete_v1", Title: "Permanently delete a client",
+			Description:        "Propose permanently deleting one authorized client, its custom values and linked engagements. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
+			Permission:         clientDelete,
+			Risk:               workspacetools.RiskWrite,
+			Classification:     workspacetools.HighRiskAction(workspacetools.ActionCategoryDestructive),
+			AuditAction:        "client.delete",
+			Recovery:           "Permanently removes the client row, custom values and linked engagements. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.",
+			ExceptionCandidate: true,
+			Schema: workspacetools.ObjectSchema(map[string]any{
+				"clientId":        map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+				"expectedVersion": map[string]any{"type": "integer", "minimum": 1},
+			}, "clientId", "expectedVersion"),
+			Propose: s.assistantProposeDeleteClient,
+			Execute: s.assistantDeleteClient,
+		},
+		{
+			Name: "client_fields_delete_v1", Title: "Delete an archived client custom field",
+			Description:        "Propose permanently deleting one archived client custom field. This clears its values from every client. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
+			Permission:         identity.Permission("client_fields:delete"),
+			Risk:               workspacetools.RiskWrite,
+			Classification:     workspacetools.HighRiskAction(workspacetools.ActionCategoryDestructive),
+			AuditAction:        "client_field.delete",
+			Recovery:           "Clears the field value from every client and deletes the field definition. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.",
+			ExceptionCandidate: true,
+			Schema: workspacetools.ObjectSchema(map[string]any{
+				"fieldId": map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+			}, "fieldId"),
+			Propose: s.assistantProposeDeleteField,
+			Execute: s.assistantDeleteField,
+		},
+		{
+			Name: "client_field_options_delete_v1", Title: "Delete a custom-field choice option",
+			Description:        "Propose deleting one choice option from a client custom field. This clears that choice from every client holding it. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.",
+			Permission:         identity.Permission("client_fields:delete"),
+			Risk:               workspacetools.RiskWrite,
+			Classification:     workspacetools.HighRiskAction(workspacetools.ActionCategoryDestructive),
+			AuditAction:        "client_field_option.delete",
+			Recovery:           "Clears the choice from every client holding it and deletes the option. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.",
+			ExceptionCandidate: true,
+			Schema: workspacetools.ObjectSchema(map[string]any{
+				"fieldId":  map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+				"optionId": map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
+			}, "fieldId", "optionId"),
+			Propose: s.assistantProposeDeleteOption,
+			Execute: s.assistantDeleteOption,
 		},
 	}
 }
@@ -378,6 +427,275 @@ func (s *Service) assistantListTimeline(ctx context.Context, actor identity.Prin
 		Output:     map[string]any{"entries": entries, "page": page, "limit": limit},
 		TargetType: "client", TargetKey: int64(clientID),
 		Summary: fmt.Sprintf("Listed %d timeline entr(y/ies).", len(entries)),
+	}, nil
+}
+
+type assistantClientDeleteArgs struct {
+	ClientID        string `json:"clientId"`
+	ExpectedVersion int64  `json:"expectedVersion"`
+}
+
+func decodeClientDeleteArgs(raw json.RawMessage) (assistantClientDeleteArgs, error) {
+	var args assistantClientDeleteArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return assistantClientDeleteArgs{}, workspacetools.ErrInvalidArguments
+	}
+	if args.ExpectedVersion < 1 || strings.TrimSpace(args.ClientID) == "" {
+		return assistantClientDeleteArgs{}, workspacetools.ErrInvalidArguments
+	}
+	return args, nil
+}
+
+func (s *Service) assistantProposeDeleteClient(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Proposal, error) {
+	args, err := decodeClientDeleteArgs(raw)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	client, err := s.Get(ctx, actor, workspaceID, ParseClientIDOrZero(args.ClientID))
+	if err != nil {
+		return workspacetools.Proposal{}, assistantToolError(err)
+	}
+	if client.Version != args.ExpectedVersion {
+		return workspacetools.Proposal{}, workspacetools.ErrPreconditionFailed
+	}
+	hash, summary := clientPrecondition(client)
+	name := strings.TrimSpace(client.DisplayName)
+	if runes := []rune(name); len(runes) > 80 {
+		name = string(runes[:80])
+	}
+	if name == "" {
+		name = client.ID.String()
+	}
+	encoded, err := json.Marshal(map[string]any{"clientId": client.ID.String(), "expectedVersion": client.Version})
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	return workspacetools.Proposal{
+		TargetType: "client", TargetKey: int64(client.ID),
+		TargetSummary:       fmt.Sprintf("Client %s (%s)", name, client.ID),
+		Consequences:        fmt.Sprintf("Permanently deletes client %s (%s), its custom values, and linked engagements. This cannot be undone in the app. The client must still be at version %d.", name, client.ID, client.Version),
+		PreconditionHash:    hash,
+		PreconditionSummary: summary,
+		Arguments:           encoded,
+	}, nil
+}
+
+func (s *Service) assistantDeleteClient(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
+	args, err := decodeClientDeleteArgs(raw)
+	if err != nil {
+		return workspacetools.Result{}, err
+	}
+	clientID := ParseClientIDOrZero(args.ClientID)
+	client, err := s.Get(ctx, actor, workspaceID, clientID)
+	if err != nil {
+		return workspacetools.Result{}, assistantToolError(err)
+	}
+	if client.Version != args.ExpectedVersion {
+		return workspacetools.Result{}, workspacetools.ErrPreconditionFailed
+	}
+	if err := s.DeleteAtVersion(ctx, actor, workspaceID, clientID, args.ExpectedVersion, identity.AuditContext{}); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return workspacetools.Result{}, workspacetools.ErrNotFound
+		}
+		return workspacetools.Result{}, assistantToolError(err)
+	}
+	return workspacetools.Result{
+		Output:     map[string]any{"clientId": clientID.String(), "deleted": true},
+		Summary:    "Permanently deleted client " + clientID.String() + ".",
+		TargetType: "client", TargetKey: int64(clientID),
+	}, nil
+}
+
+type assistantFieldDeleteArgs struct {
+	FieldID string `json:"fieldId"`
+}
+
+func decodeFieldDeleteArgs(raw json.RawMessage) (assistantFieldDeleteArgs, error) {
+	var args assistantFieldDeleteArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return assistantFieldDeleteArgs{}, workspacetools.ErrInvalidArguments
+	}
+	if strings.TrimSpace(args.FieldID) == "" {
+		return assistantFieldDeleteArgs{}, workspacetools.ErrInvalidArguments
+	}
+	return args, nil
+}
+
+func (s *Service) assistantField(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fieldID FieldID) (Field, error) {
+	if fieldID == 0 {
+		return Field{}, workspacetools.ErrInvalidArguments
+	}
+	fields, err := s.ListFields(ctx, actor, workspaceID, ListFieldsInput{IncludeArchived: true})
+	if err != nil {
+		return Field{}, assistantToolError(err)
+	}
+	for _, field := range fields {
+		if field.ID == fieldID {
+			return field, nil
+		}
+	}
+	return Field{}, workspacetools.ErrNotFound
+}
+
+func fieldPrecondition(field Field, usage int) (string, string) {
+	archivedAt := "active"
+	if field.ArchivedAt != nil {
+		archivedAt = field.ArchivedAt.UTC().Format(time.RFC3339Nano)
+	}
+	hash := sha256.Sum256([]byte(fmt.Sprintf("%d|%s|%s|%s|%s|%d", field.ID, field.Label, field.Type, archivedAt, field.UpdatedAt.UTC().Format(time.RFC3339Nano), usage)))
+	return hex.EncodeToString(hash[:]), fmt.Sprintf("Field %s is archived at %s, last updated %s, with %d client value(s).", field.Label, archivedAt, field.UpdatedAt.UTC().Format(time.RFC3339), usage)
+}
+
+func (s *Service) assistantProposeDeleteField(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Proposal, error) {
+	args, err := decodeFieldDeleteArgs(raw)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	fieldID := ParseFieldIDOrZero(args.FieldID)
+	field, err := s.assistantField(ctx, actor, workspaceID, fieldID)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	if field.ArchivedAt == nil {
+		return workspacetools.Proposal{}, workspacetools.ErrPreconditionFailed
+	}
+	usage, err := s.FieldUsageCount(ctx, actor, workspaceID, fieldID)
+	if err != nil {
+		return workspacetools.Proposal{}, assistantToolError(err)
+	}
+	hash, summary := fieldPrecondition(field, usage)
+	encoded, err := json.Marshal(map[string]any{"fieldId": field.ID.String()})
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	return workspacetools.Proposal{
+		TargetType: "client_field", TargetKey: int64(field.ID),
+		TargetSummary:       fmt.Sprintf("Custom field %s (%s)", field.Label, field.ID),
+		Consequences:        fmt.Sprintf("Permanently deletes archived custom field %s (%s), clears its value from %d client(s), deletes its options, and removes its list column preference. This cannot be undone in the app.", field.Label, field.ID, usage),
+		PreconditionHash:    hash,
+		PreconditionSummary: summary,
+		Arguments:           encoded,
+	}, nil
+}
+
+func (s *Service) assistantDeleteField(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
+	args, err := decodeFieldDeleteArgs(raw)
+	if err != nil {
+		return workspacetools.Result{}, err
+	}
+	fieldID := ParseFieldIDOrZero(args.FieldID)
+	if fieldID == 0 {
+		return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+	}
+	if _, err := s.assistantField(ctx, actor, workspaceID, fieldID); err != nil {
+		return workspacetools.Result{}, err
+	}
+	if err := s.DeleteField(ctx, actor, workspaceID, fieldID, identity.AuditContext{}); err != nil {
+		switch {
+		case errors.Is(err, ErrFieldNotArchived), errors.Is(err, errInvalidFieldTransition):
+			return workspacetools.Result{}, workspacetools.ErrPreconditionFailed
+		case errors.Is(err, ErrFieldNotFound):
+			return workspacetools.Result{}, workspacetools.ErrNotFound
+		default:
+			return workspacetools.Result{}, assistantToolError(err)
+		}
+	}
+	return workspacetools.Result{
+		Output:     map[string]any{"fieldId": fieldID.String(), "deleted": true},
+		Summary:    "Deleted custom field " + fieldID.String() + ".",
+		TargetType: "client_field", TargetKey: int64(fieldID),
+	}, nil
+}
+
+type assistantOptionDeleteArgs struct {
+	FieldID  string `json:"fieldId"`
+	OptionID string `json:"optionId"`
+}
+
+func decodeOptionDeleteArgs(raw json.RawMessage) (assistantOptionDeleteArgs, error) {
+	var args assistantOptionDeleteArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return assistantOptionDeleteArgs{}, workspacetools.ErrInvalidArguments
+	}
+	if strings.TrimSpace(args.FieldID) == "" || strings.TrimSpace(args.OptionID) == "" {
+		return assistantOptionDeleteArgs{}, workspacetools.ErrInvalidArguments
+	}
+	return args, nil
+}
+
+func (s *Service) assistantOption(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fieldID FieldID, optionID OptionID) (Field, Option, error) {
+	field, err := s.assistantField(ctx, actor, workspaceID, fieldID)
+	if err != nil {
+		return Field{}, Option{}, err
+	}
+	if optionID == 0 {
+		return Field{}, Option{}, workspacetools.ErrInvalidArguments
+	}
+	options, err := s.ListOptions(ctx, actor, workspaceID, fieldID)
+	if err != nil {
+		return Field{}, Option{}, assistantToolError(err)
+	}
+	for _, option := range options {
+		if option.ID == optionID {
+			return field, option, nil
+		}
+	}
+	return Field{}, Option{}, workspacetools.ErrNotFound
+}
+
+func (s *Service) assistantProposeDeleteOption(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Proposal, error) {
+	args, err := decodeOptionDeleteArgs(raw)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	fieldID := ParseFieldIDOrZero(args.FieldID)
+	optionID := ParseOptionIDOrZero(args.OptionID)
+	field, option, err := s.assistantOption(ctx, actor, workspaceID, fieldID, optionID)
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	usage, err := s.OptionUsageCount(ctx, actor, workspaceID, fieldID, optionID)
+	if err != nil {
+		return workspacetools.Proposal{}, assistantToolError(err)
+	}
+	hash, summary := fieldPrecondition(field, usage)
+	optionHash := sha256.Sum256([]byte(hash + "|" + option.ID.String() + "|" + option.Label))
+	encoded, err := json.Marshal(map[string]any{"fieldId": field.ID.String(), "optionId": option.ID.String()})
+	if err != nil {
+		return workspacetools.Proposal{}, err
+	}
+	return workspacetools.Proposal{
+		TargetType: "client_field_option", TargetKey: int64(option.ID),
+		TargetSummary:       fmt.Sprintf("Option %s of custom field %s (%s)", option.Label, field.Label, field.ID),
+		Consequences:        fmt.Sprintf("Deletes choice option %s from custom field %s (%s) and clears that choice from %d client(s). This cannot be undone in the app.", option.Label, field.Label, field.ID, usage),
+		PreconditionHash:    hex.EncodeToString(optionHash[:]),
+		PreconditionSummary: fmt.Sprintf("Option %s is present; %s", option.Label, summary),
+		Arguments:           encoded,
+	}, nil
+}
+
+func (s *Service) assistantDeleteOption(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
+	args, err := decodeOptionDeleteArgs(raw)
+	if err != nil {
+		return workspacetools.Result{}, err
+	}
+	fieldID := ParseFieldIDOrZero(args.FieldID)
+	optionID := ParseOptionIDOrZero(args.OptionID)
+	if _, _, err := s.assistantOption(ctx, actor, workspaceID, fieldID, optionID); err != nil {
+		return workspacetools.Result{}, err
+	}
+	if err := s.DeleteOption(ctx, actor, workspaceID, fieldID, optionID, identity.AuditContext{}); err != nil {
+		switch {
+		case errors.Is(err, ErrOptionNotFound), errors.Is(err, ErrFieldNotFound):
+			return workspacetools.Result{}, workspacetools.ErrNotFound
+		default:
+			return workspacetools.Result{}, assistantToolError(err)
+		}
+	}
+	return workspacetools.Result{
+		Output:     map[string]any{"fieldId": fieldID.String(), "optionId": optionID.String(), "deleted": true},
+		Summary:    "Deleted custom field option " + optionID.String() + ".",
+		TargetType: "client_field_option", TargetKey: int64(optionID),
 	}, nil
 }
 

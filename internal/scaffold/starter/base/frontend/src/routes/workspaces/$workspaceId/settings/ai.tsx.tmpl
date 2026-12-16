@@ -16,10 +16,12 @@ import {
   enableWorkspaceAISettings,
   saveWorkspaceAISettings,
   updateWorkspaceAISkills,
+  updateWorkspaceAIExceptions,
   workspaceAISettingsOptions,
   workspaceAISkillsOptions,
+  workspaceAIExceptionsOptions,
 } from '../../../../server/ai-settings'
-import type { WorkspaceAIMemberAccess, WorkspaceAISettings, WorkspaceAISkills } from '../../../../server/private-ui-types'
+import type { WorkspaceAIExceptions, WorkspaceAIMemberAccess, WorkspaceAISettings, WorkspaceAISkills } from '../../../../server/private-ui-types'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -108,17 +110,64 @@ const LABELS = withCommonLabels({
     autoReviewNote: 'Saving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.',
     autoChangedLabel: 'Auto mode access changes', autoConfirmation: 'Review and confirm the Auto mode changes before saving.',
     autoAccess: 'Auto', autoUnavailableForMember: 'Requires AI access',
-    unrestrictedSection: 'Unrestricted mode', unrestrictedHelp: 'Unrestricted mode requires both a live Auto grant and a separate Unrestricted grant. Members explicitly activate it per conversation after a confirmation warning naming the conversation and consequences. Switching conversations, losing Auto or Unrestricted access, demotion, membership loss or disabling AI returns to Require approval. High-risk, unclassified and existing mandatory approvals remain binding; no approval exceptions are enabled.',
+    unrestrictedSection: 'Unrestricted mode',     unrestrictedHelp: 'Unrestricted mode requires both a live Auto grant and a separate Unrestricted grant. Members explicitly activate it per conversation after a confirmation warning naming the conversation and consequences. Switching conversations, losing Auto or Unrestricted access, demotion, membership loss or disabling AI returns to Require approval. Unrestricted mode alone grants no approval exceptions: only actions you enable below and individually grant to a named member, and that the server has approved for activation, may skip confirmation. Every other action, including high-risk, unclassified and non-delegable controls, still requires human approval.',
     unrestrictedRoleGrants: 'Unrestricted mode role grants', unrestrictedMemberGrants: 'Individual Unrestricted mode grants',
     unrestrictedGranted: 'Unrestricted granted', unrestrictedNotGranted: 'No Unrestricted',
     unrestrictedSourceRole: 'Role Unrestricted grant', unrestrictedSourceMember: 'Individual Unrestricted grant', unrestrictedSourceRoleAndMember: 'Role and individual Unrestricted grant', unrestrictedSourceNone: 'No Unrestricted grant',
     unrestrictedRequiresAuto: 'Requires Auto mode for this grant',
     unrestrictedReviewTitle: 'Review Unrestricted mode changes?', unrestrictedReviewConfirm: 'Confirm Unrestricted mode changes and save', unrestrictedReviewCancel: 'Cancel',
-    unrestrictedReviewExplain: 'Review the members whose effective Unrestricted mode access changes. Unrestricted requires both Auto and Unrestricted grants and explicit per-conversation activation. High-risk, unclassified and existing mandatory approvals remain binding; no approval exceptions are enabled.',
+    unrestrictedReviewExplain: 'Review the members whose effective Unrestricted mode access changes. Unrestricted requires both Auto and Unrestricted grants and explicit per-conversation activation. Unrestricted mode itself grants no approval exceptions; only separately enabled and individually granted approved actions may skip confirmation, and all other mandatory approvals remain binding.',
     unrestrictedReviewGained: 'Gains Unrestricted mode', unrestrictedReviewLost: 'Loses Unrestricted mode',
     unrestrictedReviewNote: 'Saving applies this immediately. Losing Unrestricted mode (including by losing Auto) returns affected conversations to Require approval, stops active runs and cancels pending approvals. Restoring access later does not revive stopped runs or canceled approvals.',
     unrestrictedChangedLabel: 'Unrestricted mode access changes', unrestrictedConfirmation: 'Review and confirm the Unrestricted mode changes before saving.',
     unrestrictedAccess: 'Unrestricted',
+    exceptionsSection: 'Approval exceptions',
+    exceptionsIntro: 'Choose a subset of the server-owned modification-action catalog for this workspace, then grant individual actions to named members. Actions remain off by default. An action marked pending security review cannot be enabled or executed for real users, and Unrestricted mode never grants an exception by itself. All other actions still require human approval.',
+    exceptionsCatalogVersion: 'Catalog version',
+    exceptionsPending: 'Pending security review — not activatable',
+    exceptionsApproved: 'Approved for exceptions',
+    exceptionsEnabled: 'Enabled for this workspace',
+    exceptionsDisabled: 'Not enabled',
+    exceptionsStale: 'Stale catalog entry — review and save again',
+    exceptionsRisk: 'Risk',
+    exceptionsAudit: 'Audit action',
+    exceptionsRecovery: 'Recovery',
+    exceptionsSave: 'Review exception changes',
+    exceptionsSaving: 'Saving…',
+    exceptionsSaved: 'Approval exception settings saved. Existing pending work affected by a revocation was canceled and cannot revive.',
+    exceptionsNoActions: 'No modification actions are eligible for exceptions.',
+    exceptionsGrantsTitle: 'Named member grants',
+    exceptionsGrantsHelp: 'Each grant names one current workspace member and one action enabled for this workspace. Wildcard and role-only grants are not allowed.',
+    exceptionsNoGrants: 'No member grants are saved.',
+    exceptionsMember: 'Member',
+    exceptionsAction: 'Action',
+    exceptionsAddGrant: 'Add grant',
+    exceptionsRevokeGrant: 'Revoke',
+    exceptionsGrantActive: 'Active',
+    exceptionsGrantStale: 'Inactive — catalog or enablement changed',
+    exceptionsReviewTitle: 'Review approval exception changes?',
+    exceptionsReviewExplain: 'Review the exact workspace enablement and named member grants before saving. Members can use these actions automatically only in an active Unrestricted conversation, and only while their grant, membership, role, permissions and the record state remain valid.',
+    exceptionsReviewEnabledAdded: 'Actions to enable',
+    exceptionsReviewEnabledRemoved: 'Actions to disable and revoke all their grants',
+    exceptionsReviewGrantsAdded: 'Member grants to add',
+    exceptionsReviewGrantsRemoved: 'Member grants to revoke',
+    exceptionsReviewNote: 'Saving applies immediately. Deferred automatic actions for a revoked grant or disabled action are canceled and never revive when access returns. Audit failures roll the change back. Pending security review actions cannot be enabled.',
+    exceptionsReviewConfirm: 'Confirm and save exceptions',
+    exceptionsReviewCancel: 'Cancel',
+    exceptionsConfirmation: 'Review and confirm the approval exception changes before saving.',
+    exceptionsStaleError: 'Approval exception settings changed while you were saving. Review the current settings and try again.',
+    exceptionsCatalogStaleError: 'The approval exception catalog changed. Reload and review the actions again.',
+    exceptionsNotApproved: 'The selected action is not approved for activation.',
+    exceptionsNotEnabled: 'Enable the selected action for this workspace before granting it to a member.',
+    exceptionsInvalid: 'Choose a valid current member and an enabled action.',
+    exceptionsDenied: 'Only the workspace owner can manage approval exceptions.',
+    exceptionsUnable: 'Unable to save approval exception settings.',
+    exceptionsUnavailable: 'Approval exception settings are unavailable right now.',
+    exceptionsRequiresConfirmation: 'Confirm the approval exception changes before saving.',
+    exceptionsMembersEmpty: 'No workspace members are available for grants.',
+    exceptionsSelectMember: 'Select a member',
+    exceptionsSelectAction: 'Select an enabled action',
+    exceptionsChooseActionFirst: 'Enable an approved action before adding member grants.',
 }, {
     title: 'Asistente de IA', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de IA.',
@@ -203,17 +252,64 @@ const LABELS = withCommonLabels({
     autoReviewNote: 'Al guardar se aplica de inmediato. Los miembros que pierden el modo automático vuelven a Requiere aprobación; las ejecuciones automáticas activas se detienen y sus aprobaciones pendientes se cancelan. Restaurar el acceso después no recupera ejecuciones detenidas ni aprobaciones canceladas.',
     autoChangedLabel: 'Cambios de acceso al modo automático', autoConfirmation: 'Revisa y confirma los cambios del modo automático antes de guardar.',
     autoAccess: 'Automático', autoUnavailableForMember: 'Requiere acceso a IA',
-    unrestrictedSection: 'Modo sin restricciones', unrestrictedHelp: 'El modo sin restricciones requiere una concesión activa de Automático y una concesión separada de Sin restricciones. Los miembros lo activan explícitamente por conversación tras una advertencia que nombra la conversación y sus consecuencias. Cambiar de conversación, perder el acceso a Automático o Sin restricciones, la degradación, la pérdida de membresía o desactivar la IA vuelve a Requiere aprobación. Las aprobaciones de alto riesgo, no clasificadas y obligatorias existentes siguen siendo vinculantes; no hay excepciones de aprobación activadas.',
+    unrestrictedSection: 'Modo sin restricciones',     unrestrictedHelp: 'El modo sin restricciones requiere una concesión activa de Automático y una concesión separada de Sin restricciones. Los miembros lo activan explícitamente por conversación tras una advertencia que nombra la conversación y sus consecuencias. Cambiar de conversación, perder el acceso a Automático o Sin restricciones, la degradación, la pérdida de membresía o desactivar la IA vuelve a Requiere aprobación. El modo sin restricciones por sí solo no concede excepciones de aprobación: solo las acciones que actives abajo y concedas individualmente a un miembro nombrado, y que el servidor haya aprobado para activación, pueden omitir la confirmación. Todas las demás acciones, incluidas las de alto riesgo, no clasificadas y los controles no delegables, siguen necesitando aprobación humana.',
     unrestrictedRoleGrants: 'Concesiones de modo sin restricciones por rol', unrestrictedMemberGrants: 'Concesiones individuales de modo sin restricciones',
     unrestrictedGranted: 'Sin restricciones concedido', unrestrictedNotGranted: 'Sin sin restricciones',
     unrestrictedSourceRole: 'Concesión sin restricciones por rol', unrestrictedSourceMember: 'Concesión sin restricciones individual', unrestrictedSourceRoleAndMember: 'Concesión sin restricciones por rol e individual', unrestrictedSourceNone: 'Sin concesión sin restricciones',
     unrestrictedRequiresAuto: 'Requiere modo automático para esta concesión',
     unrestrictedReviewTitle: '¿Revisar cambios del modo sin restricciones?', unrestrictedReviewConfirm: 'Confirmar cambios del modo sin restricciones y guardar', unrestrictedReviewCancel: 'Cancelar',
-    unrestrictedReviewExplain: 'Revisa los miembros cuyo acceso efectivo al modo sin restricciones cambia. Sin restricciones requiere las concesiones de Automático y Sin restricciones y la activación explícita por conversación. Las aprobaciones de alto riesgo, no clasificadas y obligatorias existentes siguen siendo vinculantes; no hay excepciones de aprobación activadas.',
+    unrestrictedReviewExplain: 'Revisa los miembros cuyo acceso efectivo al modo sin restricciones cambia. Sin restricciones requiere las concesiones de Automático y Sin restricciones y la activación explícita por conversación. El modo sin restricciones por sí solo no concede excepciones de aprobación; solo las acciones aprobadas activadas y concedidas individualmente pueden omitir la confirmación, y todas las demás aprobaciones obligatorias siguen siendo vinculantes.',
     unrestrictedReviewGained: 'Obtiene modo sin restricciones', unrestrictedReviewLost: 'Pierde modo sin restricciones',
     unrestrictedReviewNote: 'Al guardar se aplica de inmediato. Perder el modo sin restricciones (incluido perder Automático) devuelve las conversaciones afectadas a Requiere aprobación, detiene las ejecuciones activas y cancela las aprobaciones pendientes. Restaurar el acceso después no recupera ejecuciones detenidas ni aprobaciones canceladas.',
     unrestrictedChangedLabel: 'Cambios de acceso al modo sin restricciones', unrestrictedConfirmation: 'Revisa y confirma los cambios del modo sin restricciones antes de guardar.',
     unrestrictedAccess: 'Sin restricciones',
+    exceptionsSection: 'Excepciones de aprobación',
+    exceptionsIntro: 'Elige un subconjunto del catálogo de acciones de modificación propiedad del servidor para este espacio y luego concede acciones individuales a miembros nombrados. Las acciones permanecen desactivadas de forma predeterminada. Una acción pendiente de revisión de seguridad no se puede activar ni ejecutar para usuarios reales, y el modo sin restricciones nunca concede una excepción por sí solo. Todas las demás acciones siguen necesitando aprobación humana.',
+    exceptionsCatalogVersion: 'Versión del catálogo',
+    exceptionsPending: 'Pendiente de revisión de seguridad — no activable',
+    exceptionsApproved: 'Aprobada para excepciones',
+    exceptionsEnabled: 'Activada para este espacio',
+    exceptionsDisabled: 'No activada',
+    exceptionsStale: 'Entrada de catálogo obsoleta — revisa y guarda de nuevo',
+    exceptionsRisk: 'Riesgo',
+    exceptionsAudit: 'Acción de auditoría',
+    exceptionsRecovery: 'Recuperación',
+    exceptionsSave: 'Revisar cambios de excepciones',
+    exceptionsSaving: 'Guardando…',
+    exceptionsSaved: 'Configuración de excepciones de aprobación guardada. El trabajo pendiente afectado por una revocación se canceló y no puede revivir.',
+    exceptionsNoActions: 'No hay acciones de modificación elegibles para excepciones.',
+    exceptionsGrantsTitle: 'Concesiones a miembros nombrados',
+    exceptionsGrantsHelp: 'Cada concesión nombra a un miembro actual del espacio y una acción activada para este espacio. No se permiten concesiones comodín ni solo por rol.',
+    exceptionsNoGrants: 'No hay concesiones a miembros guardadas.',
+    exceptionsMember: 'Miembro',
+    exceptionsAction: 'Acción',
+    exceptionsAddGrant: 'Añadir concesión',
+    exceptionsRevokeGrant: 'Revocar',
+    exceptionsGrantActive: 'Activa',
+    exceptionsGrantStale: 'Inactiva — el catálogo o la activación cambiaron',
+    exceptionsReviewTitle: '¿Revisar cambios de excepciones de aprobación?',
+    exceptionsReviewExplain: 'Revisa la activación exacta del espacio y las concesiones a miembros nombrados antes de guardar. Los miembros pueden usar estas acciones automáticamente solo en una conversación con modo sin restricciones activo, y solo mientras su concesión, membresía, rol, permisos y el estado del registro sigan siendo válidos.',
+    exceptionsReviewEnabledAdded: 'Acciones a activar',
+    exceptionsReviewEnabledRemoved: 'Acciones a desactivar y revocar todas sus concesiones',
+    exceptionsReviewGrantsAdded: 'Concesiones a miembros a añadir',
+    exceptionsReviewGrantsRemoved: 'Concesiones a miembros a revocar',
+    exceptionsReviewNote: 'Al guardar se aplica de inmediato. Las acciones automáticas diferidas de una concesión revocada o acción desactivada se cancelan y nunca reviven cuando vuelve el acceso. Los fallos de auditoría revierten el cambio. Las acciones pendientes de revisión de seguridad no se pueden activar.',
+    exceptionsReviewConfirm: 'Confirmar y guardar excepciones',
+    exceptionsReviewCancel: 'Cancelar',
+    exceptionsConfirmation: 'Revisa y confirma los cambios de excepciones de aprobación antes de guardar.',
+    exceptionsStaleError: 'La configuración de excepciones de aprobación cambió mientras guardabas. Revisa la configuración actual e inténtalo de nuevo.',
+    exceptionsCatalogStaleError: 'El catálogo de excepciones de aprobación cambió. Recarga y revisa las acciones de nuevo.',
+    exceptionsNotApproved: 'La acción seleccionada no está aprobada para activación.',
+    exceptionsNotEnabled: 'Activa la acción seleccionada para este espacio antes de concederla a un miembro.',
+    exceptionsInvalid: 'Elige un miembro actual válido y una acción activada.',
+    exceptionsDenied: 'Solo el propietario del espacio puede gestionar las excepciones de aprobación.',
+    exceptionsUnable: 'No se pudo guardar la configuración de excepciones de aprobación.',
+    exceptionsUnavailable: 'La configuración de excepciones de aprobación no está disponible ahora.',
+    exceptionsRequiresConfirmation: 'Confirma los cambios de excepciones de aprobación antes de guardar.',
+    exceptionsMembersEmpty: 'No hay miembros del espacio disponibles para concesiones.',
+    exceptionsSelectMember: 'Selecciona un miembro',
+    exceptionsSelectAction: 'Selecciona una acción activada',
+    exceptionsChooseActionFirst: 'Activa una acción aprobada antes de añadir concesiones a miembros.',
 })
 
 const STATUS_LABEL_KEYS: Record<string, string> = {
@@ -240,6 +336,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/ai')({
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
     await context.queryClient.ensureQueryData(workspaceAISkillsOptions({ workspaceId }))
+    await context.queryClient.ensureQueryData(workspaceAIExceptionsOptions({ workspaceId }))
     return context.queryClient.query(workspaceAISettingsOptions({ workspaceId }))
   },
   pendingComponent: RoutePending,
@@ -273,11 +370,13 @@ function WorkspaceAISettingsContent({ routeWorkspaceId }: { routeWorkspaceId: nu
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   const { data: skillsData } = useSuspenseQuery(workspaceAISkillsOptions({ workspaceId: routeWorkspaceId }))
+  const { data: exceptionsData } = useSuspenseQuery(workspaceAIExceptionsOptions({ workspaceId: routeWorkspaceId }))
   return (
     <WorkspaceAISettingsEditor
       routeWorkspaceId={routeWorkspaceId}
       initialSettings={data.settings}
       initialSkills={skillsData.status === 'ok' ? skillsData.skills : null}
+      initialExceptions={exceptionsData.status === 'ok' ? exceptionsData.exceptions : null}
       csrf={data.csrf ?? ''}
     />
   )
@@ -307,7 +406,7 @@ function normalizeGrantRows(grants: Array<{ role: string; granted: boolean }> | 
   }))
 }
 
-function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialSkills, csrf }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; initialSkills: WorkspaceAISkills | null; csrf: string }) {
+function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialSkills, initialExceptions, csrf }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; initialSkills: WorkspaceAISkills | null; initialExceptions: WorkspaceAIExceptions | null; csrf: string }) {
   const labels = useLabels(LABELS)
   const queryClient = useQueryClient()
   const [saved, setSaved] = useState<WorkspaceAISettings>(initialSettings)
@@ -1340,6 +1439,12 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         <Alert role="status" className="min-w-0"><span>{labels.skillsUnavailable}</span></Alert>
       )}
 
+      {initialExceptions ? (
+        <WorkspaceAIExceptionsEditor routeWorkspaceId={routeWorkspaceId} initialExceptions={initialExceptions} csrf={csrf} />
+      ) : (
+        <Alert role="status" className="min-w-0"><span>{labels.exceptionsUnavailable}</span></Alert>
+      )}
+
       <Dialog
         open={confirmRevokeOpen}
         onClose={() => { setConfirmRevokeOpen(false); setPendingDraft(null) }}
@@ -1555,6 +1660,299 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, csrf }: { ro
           {busy ? labels.savingSkills : labels.saveSkills}
         </Button>
       </div>
+    </section>
+  )
+}
+
+function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialExceptions, csrf }: { routeWorkspaceId: number; initialExceptions: WorkspaceAIExceptions; csrf: string }) {
+  const labels = useLabels(LABELS)
+  const queryClient = useQueryClient()
+  const [saved, setSaved] = useState(initialExceptions)
+  const [enabled, setEnabled] = useState<Set<string>>(() => new Set(initialExceptions.actions.filter((action) => action.enabled).map((action) => action.action)))
+  const [grants, setGrants] = useState<Array<{ userId: number; action: string }>>(() => initialExceptions.grants.filter((grant) => grant.active).map((grant) => ({ userId: grant.userId, action: grant.action })))
+  const [selectedMember, setSelectedMember] = useState('')
+  const [selectedAction, setSelectedAction] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
+
+  const actionTitle = (action: string) => saved.actions.find((item) => item.action === action)?.title ?? action
+  const memberName = (userId: number) => {
+    const member = saved.members.find((item) => item.userId === userId)
+    return member ? (member.displayName || member.email) : `#${userId}`
+  }
+  const initialEnabled = new Set(saved.actions.filter((action) => action.enabled).map((action) => action.action))
+  const initialGrants = new Map(saved.grants.filter((grant) => grant.active).map((grant) => [`${grant.userId}|${grant.action}`, grant]))
+  const desiredGrants = new Map(grants.map((grant) => [`${grant.userId}|${grant.action}`, grant]))
+  const enabledAdded = [...enabled].filter((action) => !initialEnabled.has(action))
+  const enabledRemoved = [...initialEnabled].filter((action) => !enabled.has(action))
+  const grantsAdded = [...desiredGrants.values()].filter((grant) => !initialGrants.has(`${grant.userId}|${grant.action}`))
+  const grantsRemoved = [...initialGrants.values()].filter((grant) => !desiredGrants.has(`${grant.userId}|${grant.action}`))
+  const dirty = enabledAdded.length > 0 || enabledRemoved.length > 0 || grantsAdded.length > 0 || grantsRemoved.length > 0
+  const approvedActions = saved.actions.filter((action) => action.activation === 'approved' && !action.stale)
+  const availableGrantActions = approvedActions.filter((action) => enabled.has(action.action))
+  const selectedMemberId = Number(selectedMember)
+
+  function applySaved(next: WorkspaceAIExceptions) {
+    setSaved(next)
+    setEnabled(new Set(next.actions.filter((action) => action.enabled).map((action) => action.action)))
+    setGrants(next.grants.filter((grant) => grant.active).map((grant) => ({ userId: grant.userId, action: grant.action })))
+  }
+
+  function problemText(code: string | undefined) {
+    switch (code) {
+      case 'ai-exceptions-confirmation-required': return labels.exceptionsRequiresConfirmation
+      case 'ai-exceptions-stale': return labels.exceptionsStaleError
+      case 'ai-exceptions-catalog-stale': return labels.exceptionsCatalogStaleError
+      case 'ai-exceptions-not-approved': return labels.exceptionsNotApproved
+      case 'ai-exceptions-not-enabled': return labels.exceptionsNotEnabled
+      case 'ai-settings-invalid': return labels.exceptionsInvalid
+      case 'ai-settings-denied': return labels.exceptionsDenied
+      default: return labels.exceptionsUnable
+    }
+  }
+
+  function toggleAction(actionName: string, checked: boolean) {
+    clear()
+    setEnabled((current) => {
+      const next = new Set(current)
+      if (checked) next.add(actionName)
+      else next.delete(actionName)
+      return next
+    })
+    if (!checked) setGrants((current) => current.filter((grant) => grant.action !== actionName))
+  }
+
+  function addGrant() {
+    clear()
+    if (!Number.isInteger(selectedMemberId) || selectedMemberId <= 0 || !selectedAction || !enabled.has(selectedAction)) {
+      setError(labels.exceptionsInvalid)
+      return
+    }
+    if (desiredGrants.has(`${selectedMemberId}|${selectedAction}`)) {
+      setError(labels.exceptionsInvalid)
+      return
+    }
+    setGrants((current) => [...current, { userId: selectedMemberId, action: selectedAction }])
+    setSelectedAction('')
+  }
+
+  function revokeGrant(userId: number, actionName: string) {
+    clear()
+    setGrants((current) => current.filter((grant) => !(grant.userId === userId && grant.action === actionName)))
+  }
+
+  async function onConfirmSave() {
+    if (busy || !csrf) return
+    clear()
+    setBusy(true)
+    try {
+      const outcome = await updateWorkspaceAIExceptions({
+        data: {
+          workspaceId: routeWorkspaceId,
+          csrf,
+          revision: saved.revision,
+          catalogVersion: saved.catalogVersion,
+          enabledActions: [...enabled].sort(),
+          grants: [...desiredGrants.values()].sort((a, b) => a.action.localeCompare(b.action) || a.userId - b.userId),
+          confirmed: true,
+        },
+      })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${routeWorkspaceId}/settings/ai`)}`
+        return
+      }
+      if (outcome.problem || !outcome.exceptions) {
+        setConfirmOpen(false)
+        setError(problemText(outcome.problem?.code))
+        if (outcome.problem?.code === 'ai-exceptions-stale' || outcome.problem?.code === 'ai-exceptions-catalog-stale') {
+          try {
+            const fresh = await queryClient.fetchQuery(workspaceAIExceptionsOptions({ workspaceId: routeWorkspaceId }))
+            if (fresh.status === 'ok') applySaved(fresh.exceptions)
+          } catch {
+            // Keep the owner's unsaved changes when the refresh also fails.
+          }
+        }
+        return
+      }
+      setConfirmOpen(false)
+      applySaved(outcome.exceptions)
+      setNotice(labels.exceptionsSaved)
+    } catch {
+      setConfirmOpen(false)
+      setError(labels.exceptionsUnable)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-exceptions-heading">
+      <h2 id="ai-exceptions-heading" className={headingSectionClass}>{labels.exceptionsSection}</h2>
+      <p className="mt-2 max-w-3xl text-sm opacity-80">{labels.exceptionsIntro}</p>
+      <p className="mt-1 text-xs opacity-80">{labels.exceptionsCatalogVersion}: {saved.catalogVersion}</p>
+      {error ? (
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-3 outline-none">
+          <span>{error}</span>
+        </Alert>
+      ) : null}
+      {notice && !error ? (
+        <Alert variant="success" ref={noticeRef} tabIndex={-1} role="status" className="mt-3 outline-none">
+          <span>{notice}</span>
+        </Alert>
+      ) : null}
+
+      <h3 className="mt-5 font-semibold">{labels.exceptionsAction}</h3>
+      {saved.actions.length === 0 ? (
+        <p className="mt-2 text-sm opacity-80">{labels.exceptionsNoActions}</p>
+      ) : (
+        <ul className="mt-2 flex list-none flex-col gap-3 p-0">
+          {saved.actions.map((action) => {
+            const approved = action.activation === 'approved' && !action.stale
+            const checked = approved && enabled.has(action.action)
+            const status = action.stale ? labels.exceptionsStale : action.activation === 'approved' ? (checked ? labels.exceptionsEnabled : labels.exceptionsDisabled) : labels.exceptionsPending
+            const helpId = `ai-exception-help-${action.action}`
+            return (
+              <li key={action.action} className="rounded-md border border-border bg-surface p-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <label htmlFor={`ai-exception-action-${action.action}`} className="flex min-h-11 min-w-0 items-start gap-2 font-medium">
+                    <Checkbox
+                      id={`ai-exception-action-${action.action}`}
+                      checked={checked}
+                      disabled={!approved || busy}
+                      aria-describedby={helpId}
+                      onCheckedChange={(value) => toggleAction(action.action, value === true)}
+                      className="mt-1"
+                    />
+                    <span className="min-w-0 break-words">{action.title}</span>
+                  </label>
+                  <span className="break-all text-xs opacity-80">{action.action}</span>
+                </div>
+                <div id={helpId} className="mt-1 text-sm opacity-80">
+                  <p className="break-words">{action.description}</p>
+                  <p className="mt-1 break-words">{labels.exceptionsRisk}: {action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass} · {labels.exceptionsAudit}: {action.auditAction}</p>
+                  <p className="mt-1 break-words">{labels.exceptionsRecovery}: {action.recovery}</p>
+                  <p className="mt-1 font-medium" role="status">{status}</p>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      <h3 className="mt-6 font-semibold">{labels.exceptionsGrantsTitle}</h3>
+      <p className="mt-1 max-w-3xl text-sm opacity-80">{labels.exceptionsGrantsHelp}</p>
+      {saved.grants.length === 0 ? (
+        <p className="mt-2 text-sm opacity-80">{labels.exceptionsNoGrants}</p>
+      ) : (
+        <ul className="mt-2 flex list-none flex-col gap-2 p-0" aria-label={labels.exceptionsGrantsTitle}>
+          {saved.grants.map((grant) => {
+            const active = grant.active && !grant.stale && enabled.has(grant.action)
+            const revoked = active && !desiredGrants.has(`${grant.userId}|${grant.action}`)
+            return (
+              <li key={`${grant.userId}|${grant.action}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface p-3">
+                <div className="min-w-0 text-sm">
+                  <p className="break-words font-medium">{memberName(grant.userId)} — {actionTitle(grant.action)}</p>
+                  <p className="break-words text-xs opacity-80">{grant.action} · {active ? (revoked ? labels.exceptionsReviewGrantsRemoved : labels.exceptionsGrantActive) : labels.exceptionsGrantStale}</p>
+                </div>
+                {active ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={busy || revoked}
+                    aria-label={`${labels.exceptionsRevokeGrant}: ${memberName(grant.userId)} — ${actionTitle(grant.action)}`}
+                    onClick={() => revokeGrant(grant.userId, grant.action)}
+                  >
+                    {labels.exceptionsRevokeGrant}
+                  </Button>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <label htmlFor="ai-exception-grant-member" className="block text-sm font-medium">{labels.exceptionsMember}</label>
+          <select
+            id="ai-exception-grant-member"
+            value={selectedMember}
+            disabled={busy || saved.members.length === 0}
+            onChange={(event) => setSelectedMember(event.target.value)}
+            className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
+          >
+            <option value="">{saved.members.length === 0 ? labels.exceptionsMembersEmpty : labels.exceptionsSelectMember}</option>
+            {saved.members.map((member) => (
+              <option key={member.userId} value={String(member.userId)}>{member.displayName || member.email} ({member.email})</option>
+            ))}
+          </select>
+        </div>
+        <div className="min-w-0 flex-1">
+          <label htmlFor="ai-exception-grant-action" className="block text-sm font-medium">{labels.exceptionsAction}</label>
+          <select
+            id="ai-exception-grant-action"
+            value={selectedAction}
+            disabled={busy || availableGrantActions.length === 0}
+            onChange={(event) => setSelectedAction(event.target.value)}
+            className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none"
+          >
+            <option value="">{availableGrantActions.length === 0 ? labels.exceptionsChooseActionFirst : labels.exceptionsSelectAction}</option>
+            {availableGrantActions.map((action) => (
+              <option key={action.action} value={action.action}>{action.title}</option>
+            ))}
+          </select>
+        </div>
+        <Button type="button" variant="outline" className="min-h-11" disabled={busy || availableGrantActions.length === 0 || !selectedMember} onClick={addGrant}>
+          {labels.exceptionsAddGrant}
+        </Button>
+      </div>
+      <div className="mt-5">
+        <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={!dirty || busy || !csrf} onClick={() => { clear(); setConfirmOpen(true) }}>
+          {busy ? labels.exceptionsSaving : labels.exceptionsSave}
+        </Button>
+      </div>
+
+      <Dialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title={labels.exceptionsReviewTitle}
+        closeLabel={labels.closeDialog}
+        size="md"
+      >
+        <p className="break-words text-sm">{labels.exceptionsReviewExplain}</p>
+        {enabledAdded.length > 0 ? (
+          <>
+            <h3 className="mt-3 font-semibold">{labels.exceptionsReviewEnabledAdded}</h3>
+            <ul className="mt-1 list-disc pl-5 text-sm">{enabledAdded.map((action) => <li key={action} className="break-words">{actionTitle(action)}</li>)}</ul>
+          </>
+        ) : null}
+        {enabledRemoved.length > 0 ? (
+          <>
+            <h3 className="mt-3 font-semibold">{labels.exceptionsReviewEnabledRemoved}</h3>
+            <ul className="mt-1 list-disc pl-5 text-sm">{enabledRemoved.map((action) => <li key={action} className="break-words">{actionTitle(action)}</li>)}</ul>
+          </>
+        ) : null}
+        {grantsAdded.length > 0 ? (
+          <>
+            <h3 className="mt-3 font-semibold">{labels.exceptionsReviewGrantsAdded}</h3>
+            <ul className="mt-1 list-disc pl-5 text-sm">{grantsAdded.map((grant) => <li key={`${grant.userId}|${grant.action}`} className="break-words">{memberName(grant.userId)} — {actionTitle(grant.action)}</li>)}</ul>
+          </>
+        ) : null}
+        {grantsRemoved.length > 0 ? (
+          <>
+            <h3 className="mt-3 font-semibold">{labels.exceptionsReviewGrantsRemoved}</h3>
+            <ul className="mt-1 list-disc pl-5 text-sm">{grantsRemoved.map((grant) => <li key={`${grant.userId}|${grant.action}`} className="break-words">{memberName(grant.userId)} — {actionTitle(grant.action)}</li>)}</ul>
+          </>
+        ) : null}
+        <p className="mt-3 break-words text-sm opacity-80">{labels.exceptionsReviewNote}</p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmOpen(false)}>{labels.exceptionsReviewCancel}</Button>
+          <Button type="button" className="min-h-11" disabled={busy || !csrf} onClick={() => void onConfirmSave()}>
+            {busy ? labels.exceptionsSaving : labels.exceptionsReviewConfirm}
+          </Button>
+        </div>
+      </Dialog>
     </section>
   )
 }

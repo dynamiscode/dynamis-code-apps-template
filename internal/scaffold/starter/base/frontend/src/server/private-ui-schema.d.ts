@@ -3773,6 +3773,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/ai/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Owner-only server-owned assistant modification action catalog, workspace exception enablement, and named member grants; pending activation is never reported enabled */
+        get: operations["getWorkspaceAIExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Explicit owner save of workspace exception enablement and named member grants with revision and confirmation checks; no wildcard or role-only grants */
+        patch: operations["updateWorkspaceAIExceptions"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6666,6 +6684,13 @@ export interface components {
             modelState: "available" | "unavailable";
             models: components["schemas"]["WorkspaceAIModelOption"][];
             budget?: components["schemas"]["WorkspaceAIBudgetUsage"];
+            /** @description Approved, workspace-enabled, member-granted exceptions that may skip confirmation only in active Unrestricted mode. */
+            exceptionScope?: {
+                action: string;
+                title: string;
+                riskClass: string;
+                riskCategory?: string;
+            }[];
         };
         AssistantConversationSummary: {
             id: string;
@@ -6786,6 +6811,8 @@ export interface components {
             updatedAt: string;
             decidedAt?: string;
             finishedAt?: string;
+            exceptionUsed?: boolean;
+            exceptionCatalogVersion?: string;
         };
         AssistantApprovalList: {
             approvals: components["schemas"]["AssistantApproval"][];
@@ -7015,6 +7042,57 @@ export interface components {
             releasedCents: number;
             /** Format: int64 */
             overageCents: number;
+        };
+        WorkspaceAIExceptionAction: {
+            action: string;
+            title: string;
+            description: string;
+            riskClass: string;
+            riskCategory?: string;
+            classificationVersion: string;
+            candidate: boolean;
+            auditAction: string;
+            recovery: string;
+            /** @enum {string} */
+            activation: "approved" | "pending_security_review";
+            catalogVersion: string;
+            securityReviewRef?: string;
+            recoveryEvidenceRef?: string;
+            enabled: boolean;
+            stale: boolean;
+        };
+        WorkspaceAIExceptionGrant: {
+            /** Format: int64 */
+            userId: number;
+            action: string;
+            catalogVersion: string;
+            grantedAt: string;
+            active: boolean;
+            stale: boolean;
+        };
+        WorkspaceAIExceptions: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            canManage: boolean;
+            catalogVersion: string;
+            /** Format: int64 */
+            revision: number;
+            actions: components["schemas"]["WorkspaceAIExceptionAction"][];
+            grants: components["schemas"]["WorkspaceAIExceptionGrant"][];
+            members: components["schemas"]["WorkspaceAIMemberAccess"][];
+        };
+        UpdateWorkspaceAIExceptionsRequest: {
+            /** Format: int64 */
+            revision: number;
+            catalogVersion: string;
+            enabledActions: string[];
+            grants: {
+                /** Format: int64 */
+                userId: number;
+                action: string;
+            }[];
+            confirmed: boolean;
         };
     };
     responses: {
@@ -15625,6 +15703,67 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAIExceptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-only approval exception catalog and grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAIExceptions"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceAIExceptions: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceAIExceptionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved owner exception catalog enablement and member grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAIExceptions"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];

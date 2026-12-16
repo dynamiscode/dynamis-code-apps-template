@@ -16,6 +16,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/workspacetools"
 )
 
 const (
@@ -294,6 +295,7 @@ type policyState struct {
 // CancelRuns runs after commit to cancel remote dispatch for stopped runs.
 type PolicyEffects interface {
 	ReconcilePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, now time.Time) ([]int64, error)
+	ReconcileExceptionRevocationsTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, revocations []ExceptionRevocation, now time.Time) ([]int64, error)
 	CancelRuns(ctx context.Context, workspaceID identity.WorkspaceID, runIDs []int64)
 }
 
@@ -306,6 +308,8 @@ type Service struct {
 	now                func() time.Time
 	onDisable          func(context.Context, *sql.Tx, identity.WorkspaceID, time.Time) error
 	effects            PolicyEffects
+	catalogTools       func() []workspacetools.Tool
+	catalogFixture     bool
 }
 
 func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service, secrets secretbox.Keyring, activationVerified bool) *Service {
@@ -316,6 +320,17 @@ func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service
 }
 
 func (s *Service) SetPolicyEffects(effects PolicyEffects) { s.effects = effects }
+
+// SetUnrestrictedCatalog supplies the registered assistant tools whose write
+// actions form the server-owned exception catalog. It is set at composition.
+func (s *Service) SetUnrestrictedCatalog(tools func() []workspacetools.Tool) {
+	s.catalogTools = tools
+}
+
+// SetUnrestrictedCatalogFixture enables the deterministic fixture activation
+// seam for tests and disposable synthetic evidence stacks only. Real-user
+// acceptance is recorded in workspacetools server code instead.
+func (s *Service) SetUnrestrictedCatalogFixture(approved bool) { s.catalogFixture = approved }
 
 // SetClock overrides the UTC clock used for budget periods and audit stamps.
 func (s *Service) SetClock(now func() time.Time) {

@@ -326,3 +326,52 @@ func uniqueClientIDs(ids []ClientID) []ClientID {
 	}
 	return unique
 }
+
+// DeleteAtVersion permanently removes a client only when it is still at the
+// version the caller proposed. It applies the same cascade authorization and
+// audit as Delete inside one serializable transaction.
+func (s *Service) DeleteAtVersion(
+	ctx context.Context,
+	actor identity.Principal,
+	workspaceID identity.WorkspaceID,
+	clientID ClientID,
+	expectedVersion int64,
+	audit identity.AuditContext,
+) error {
+	if expectedVersion < 1 {
+		return ErrInvalidInput
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "clients")
+	if err != nil {
+		return err
+	}
+	plan, err := s.deleteAccess(ctx, tx, actor, workspaceID, clientDelete, available)
+	if err != nil {
+		return identity.ErrForbidden
+	}
+	if err := s.authorizeEngagementCascade(ctx, tx, actor, workspaceID, available); err != nil {
+		return err
+	}
+	client, err := s.get(ctx, tx, workspaceID, clientID)
+	if err != nil {
+		return err
+	}
+	if !plan.Allows(clientAttributes(client)) {
+		if s.readableClient(ctx, tx, actor, workspaceID, client) {
+			return identity.ErrForbidden
+		}
+		return ErrNotFound
+	}
+	if client.Version != expectedVersion {
+		return ErrPreconditionFailed
+	}
+	if err := s.deleteInTx(ctx, tx, actor, workspaceID, clientID, audit, plan); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

@@ -48,6 +48,12 @@ func (s *Service) RegisterTools(tools ...workspacetools.Tool) {
 	s.tools = append(s.tools, tools...)
 }
 
+// RegisteredTools returns the registered tool descriptors for composition-time
+// discovery such as the server-owned approval exception catalog.
+func (s *Service) RegisteredTools() []workspacetools.Tool {
+	return s.tools
+}
+
 func (s *Service) registeredTool(name string) (workspacetools.Tool, bool) {
 	for _, tool := range s.tools {
 		if tool.Name == name {
@@ -380,17 +386,35 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 			return ToolCallResult{}, err
 		}
 		classification := tool.Classify()
-		if (run.Mode == ModeAuto || run.Mode == ModeUnrestricted) && classification.Class == workspacetools.ActionClassOrdinary {
+		exception := exceptionUse{}
+		autoAllowed := (run.Mode == ModeAuto || run.Mode == ModeUnrestricted) && classification.Class == workspacetools.ActionClassOrdinary
+		awaitSummary := "Waiting for your approval."
+		if run.Mode == ModeUnrestricted && !autoAllowed && tool.ExceptionCandidate && classification.Class == workspacetools.ActionClassHighRisk {
+			decision, decisionErr := s.settings.ExceptionForTx(ctx, tx, req.WorkspaceID, verified.delegation.UserID, verified.principal.Role, toolName)
+			if decisionErr != nil {
+				return ToolCallResult{}, decisionErr
+			}
+			if decision.Allowed {
+				autoAllowed = true
+				exception = exceptionUse{Used: true, CatalogVersion: decision.CatalogVersion, GrantVersion: decision.GrantVersion}
+			} else {
+				awaitSummary = "Waiting for your approval. No active Unrestricted exception covers this action."
+			}
+		}
+		if autoAllowed {
 			autoSummary := "Running automatically in Auto mode."
 			if run.Mode == ModeUnrestricted {
 				autoSummary = "Running automatically in Unrestricted mode."
+			}
+			if exception.Used {
+				autoSummary = "Running under an approved Unrestricted exception."
 			}
 			toolCallID, err := s.insertToolCallTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, callID, toolName, tool.Title, canonical, ToolStatusPending, autoSummary, "", "", now)
 			if err != nil {
 				return ToolCallResult{}, err
 			}
 			row := toolCallRow{ID: toolCallID, CallID: callID, ToolName: toolName, Title: tool.Title}
-			approvalRow, err := s.insertApprovalTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, verified.delegation.UserID, toolCallID, callID, tool, canonical, argsHash, proposal, run.Mode, true, now)
+			approvalRow, err := s.insertApprovalTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, verified.delegation.UserID, toolCallID, callID, tool, canonical, argsHash, proposal, run.Mode, exception, true, now)
 			if err != nil {
 				return ToolCallResult{}, err
 			}
@@ -408,7 +432,7 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 			}
 			return s.dispatchAutomaticApproval(ctx, req, approvalRow.ID, verified, identity.AuditContext{})
 		}
-		toolCallID, err := s.insertToolCallTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, callID, toolName, tool.Title, canonical, ToolStatusAwaitingApproval, "Waiting for your approval.", "", "", now)
+		toolCallID, err := s.insertToolCallTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, callID, toolName, tool.Title, canonical, ToolStatusAwaitingApproval, awaitSummary, "", "", now)
 		if err != nil {
 			return ToolCallResult{}, err
 		}
@@ -420,14 +444,14 @@ func (s *Service) WorkerBeginTool(ctx context.Context, req DelegationRequest, ca
 		if err := s.revokeDelegationsTx(ctx, tx, req.RunID, now); err != nil {
 			return ToolCallResult{}, err
 		}
-		approvalRow, err := s.insertApprovalTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, verified.delegation.UserID, toolCallID, callID, tool, canonical, argsHash, proposal, run.Mode, false, now)
+		approvalRow, err := s.insertApprovalTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, verified.delegation.UserID, toolCallID, callID, tool, canonical, argsHash, proposal, run.Mode, exceptionUse{}, false, now)
 		if err != nil {
 			return ToolCallResult{}, err
 		}
 		if err := s.recordApprovalProposedTx(ctx, tx, approvalRow, verified.delegation.UserID, verified.principal.AuthMethod, now); err != nil {
 			return ToolCallResult{}, err
 		}
-		if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, "tool.awaiting_approval", toolEventPayload(row, ToolStatusAwaitingApproval, "Waiting for your approval.", ""), now); err != nil {
+		if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, "tool.awaiting_approval", toolEventPayload(row, ToolStatusAwaitingApproval, awaitSummary, ""), now); err != nil {
 			return ToolCallResult{}, err
 		}
 		if err := s.insertEventTx(ctx, tx, req.WorkspaceID, req.ConversationID, req.RunID, "run.status", map[string]any{

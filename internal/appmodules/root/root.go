@@ -93,6 +93,8 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	aiServices.Assistant.RegisterTools(clientServices.Engagement.AssistantTools()...)
 	aiServices.Assistant.RegisterTools(fileServices.Files.AssistantTools()...)
 	aiServices.Assistant.RegisterTools(transactionServices.Transactions.AssistantTools()...)
+	aiServices.Settings.SetUnrestrictedCatalog(aiServices.Assistant.RegisteredTools)
+	aiServices.Settings.SetUnrestrictedCatalogFixture(unrestrictedActivationFixture())
 	referenceResolver := assistantrefs.NewResolver()
 	clientServices.Clients.RegisterAssistantReferences(referenceResolver)
 	clientServices.Engagement.RegisterAssistantReferences(referenceResolver)

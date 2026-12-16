@@ -91,6 +91,14 @@ func (f *fakeAISettings) Disable(_ context.Context, _ identity.Principal, _ iden
 	return f.settings, nil
 }
 
+func (f *fakeAISettings) Exceptions(context.Context, identity.Principal, identity.WorkspaceID) (workspaceai.ExceptionsView, error) {
+	return workspaceai.ExceptionsView{}, nil
+}
+
+func (f *fakeAISettings) SaveExceptions(context.Context, identity.Principal, identity.WorkspaceID, workspaceai.SaveExceptionsInput, identity.AuditContext) (workspaceai.ExceptionsView, error) {
+	return workspaceai.ExceptionsView{}, nil
+}
+
 func (f *fakeAISettings) Skills(_ context.Context, _ identity.Principal, _ identity.WorkspaceID) (workspaceai.SkillsView, error) {
 	if f.getErr != nil {
 		return workspaceai.SkillsView{}, f.getErr

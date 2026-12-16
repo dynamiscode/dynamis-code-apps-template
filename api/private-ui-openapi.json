@@ -18267,6 +18267,128 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings/ai/exceptions": {
+      "get": {
+        "operationId": "getWorkspaceAIExceptions",
+        "description": "Owner-only server-owned assistant modification action catalog, workspace exception enablement, and named member grants; pending activation is never reported enabled",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-only approval exception catalog and grants",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAIExceptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWorkspaceAIExceptions",
+        "description": "Explicit owner save of workspace exception enablement and named member grants with revision and confirmation checks; no wildcard or role-only grants",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceAIExceptionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved owner exception catalog enablement and member grants",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAIExceptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -29919,6 +30041,33 @@
           },
           "budget": {
             "$ref": "#/components/schemas/WorkspaceAIBudgetUsage"
+          },
+          "exceptionScope": {
+            "type": "array",
+            "description": "Approved, workspace-enabled, member-granted exceptions that may skip confirmation only in active Unrestricted mode.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action",
+                "title",
+                "riskClass"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "riskClass": {
+                  "type": "string"
+                },
+                "riskCategory": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       },
@@ -30394,6 +30543,12 @@
             "type": "string"
           },
           "finishedAt": {
+            "type": "string"
+          },
+          "exceptionUsed": {
+            "type": "boolean"
+          },
+          "exceptionCatalogVersion": {
             "type": "string"
           }
         }
@@ -31183,6 +31338,213 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "WorkspaceAIExceptionAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "title",
+          "description",
+          "riskClass",
+          "classificationVersion",
+          "candidate",
+          "auditAction",
+          "recovery",
+          "activation",
+          "catalogVersion",
+          "enabled",
+          "stale"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "riskClass": {
+            "type": "string"
+          },
+          "riskCategory": {
+            "type": "string"
+          },
+          "classificationVersion": {
+            "type": "string"
+          },
+          "candidate": {
+            "type": "boolean"
+          },
+          "auditAction": {
+            "type": "string"
+          },
+          "recovery": {
+            "type": "string"
+          },
+          "activation": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "pending_security_review"
+            ]
+          },
+          "catalogVersion": {
+            "type": "string"
+          },
+          "securityReviewRef": {
+            "type": "string"
+          },
+          "recoveryEvidenceRef": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAIExceptionGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "action",
+          "catalogVersion",
+          "grantedAt",
+          "active",
+          "stale"
+        ],
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "type": "string"
+          },
+          "catalogVersion": {
+            "type": "string"
+          },
+          "grantedAt": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAIExceptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "canManage",
+          "catalogVersion",
+          "revision",
+          "actions",
+          "grants",
+          "members"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "catalogVersion": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIExceptionAction"
+            }
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIExceptionGrant"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIMemberAccess"
+            }
+          }
+        }
+      },
+      "UpdateWorkspaceAIExceptionsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "catalogVersion",
+          "enabledActions",
+          "grants",
+          "confirmed"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "catalogVersion": {
+            "type": "string"
+          },
+          "enabledActions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "userId",
+                "action"
+              ],
+              "properties": {
+                "userId": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "action": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "confirmed": {
+            "type": "boolean"
           }
         }
       }

@@ -1001,7 +1001,8 @@ func (s *Service) reconcileRichApprovalsTx(ctx context.Context, tx *sql.Tx, work
 			operation, tool_name, title, arguments, args_hash, target_type, target_key, target_summary,
 			consequences, precondition_hash, precondition_summary, status, decision, operation_id,
 			decision_session_id, decided_by_user_id, decided_at, dispatch_state, outcome, outcome_state,
-			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category
+			error_code, created_at, updated_at, finished_at, mode, risk_class, risk_category,
+			exception_used, exception_catalog_version, exception_grant_version
 		FROM ai_approvals WHERE workspace_id = ? AND status = ?
 	`), workspaceID, ApprovalStatusPending)
 	if err != nil {
@@ -1016,6 +1017,7 @@ func (s *Service) reconcileRichApprovalsTx(ctx context.Context, tx *sql.Tx, work
 			&row.Consequences, &row.PreconditionHash, &row.PreconditionSummary, &row.Status, &row.Decision, &row.OperationID,
 			&row.DecisionSessionID, &row.DecidedByUserID, &row.DecidedAt, &row.DispatchState, &row.Outcome, &row.OutcomeState,
 			&row.ErrorCode, &row.CreatedAt, &row.UpdatedAt, &row.FinishedAt, &row.Mode, &row.RiskClass, &row.RiskCategory,
+			&row.ExceptionUsed, &row.ExceptionCatalogVersion, &row.ExceptionGrantVersion,
 		); err != nil {
 			rows.Close()
 			return err
@@ -1158,6 +1160,86 @@ func (s *Service) stopRunForPolicyTx(ctx context.Context, tx *sql.Tx, workspaceI
 		Metadata:  auditMetadata(map[string]any{"conversationId": conversationKey, "runId": runKey, "authorUserId": authorID, "reason": reason}),
 		CreatedAt: now,
 	})
+}
+
+// ReconcileExceptionRevocationsTx cancels pending automatic approvals that
+// depended on a revoked grant or disabled workspace exception. The owner's
+// exception save runs this in the same transaction as the revocation.
+func (s *Service) ReconcileExceptionRevocationsTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, revocations []workspaceai.ExceptionRevocation, now time.Time) ([]int64, error) {
+	cancelIDs := make([]int64, 0)
+	for _, revocation := range revocations {
+		rows, err := tx.QueryContext(ctx, s.bind(`
+			SELECT id, conversation_id FROM ai_approvals
+			WHERE workspace_id = ? AND author_user_id = ? AND tool_name = ? AND decision = ? AND status = ? AND dispatch_state = ? AND exception_used = 1
+		`), workspaceID, revocation.UserID, revocation.Action, ApprovalDecisionAuto, ApprovalStatusApproved, DispatchStatePrepared)
+		if err != nil {
+			return nil, err
+		}
+		type pending struct{ id, conversationID int64 }
+		items := make([]pending, 0)
+		for rows.Next() {
+			var item pending
+			if err := rows.Scan(&item.id, &item.conversationID); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			items = append(items, item)
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		for _, item := range items {
+			row, err := loadApprovalRow(ctx, tx, s.bind, workspaceID, item.conversationID, item.id)
+			if err != nil {
+				return nil, err
+			}
+			reason := "exception_revoked"
+			if revocation.Reason != "" {
+				reason = revocation.Reason
+			}
+			result, err := s.exec(ctx, tx, `
+				UPDATE ai_approvals SET status = ?, dispatch_state = ?, outcome = '', outcome_state = ?, error_code = ?, finished_at = ?, updated_at = ?
+				WHERE id = ? AND status = ? AND decision = ? AND dispatch_state = ?
+			`, ApprovalStatusCanceled, DispatchStateRecorded, OutcomeKnown, reason, stamp(now), stamp(now), row.ID, ApprovalStatusApproved, ApprovalDecisionAuto, DispatchStatePrepared)
+			if err != nil {
+				return nil, err
+			}
+			if changed, _ := result.RowsAffected(); changed != 1 {
+				continue
+			}
+			if _, err := s.updateToolCallStatusFromTx(ctx, tx, row.ToolCallID, ToolStatusPending, ToolStatusFailed, "The exception grant is no longer active; nothing ran.", "", reason, now); err != nil {
+				return nil, err
+			}
+			if _, err := s.exec(ctx, tx, `UPDATE ai_conversations SET mode = ?, mode_reason = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND mode = ?`,
+				ModeRequireApproval, reason, stamp(now), row.ConversationID, workspaceID, ModeUnrestricted); err != nil {
+				return nil, err
+			}
+			var runStatus string
+			var assistantMessageID int64
+			runErr := s.queryRow(ctx, tx, `SELECT status, assistant_message_id FROM ai_runs WHERE id = ? AND workspace_id = ?`, row.RunID, workspaceID).Scan(&runStatus, &assistantMessageID)
+			if runErr == nil && activeRunStatuses[runStatus] {
+				if err := s.stopRunForPolicyTx(ctx, tx, workspaceID, row.ConversationID, row.RunID, row.AuthorUserID, assistantMessageID, reason, now); err != nil {
+					return nil, err
+				}
+				cancelIDs = append(cancelIDs, row.RunID)
+			}
+			if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+				EventType: "assistant.approval.executed", ActorUserID: 0, AuthMethod: "system",
+				WorkspaceID: workspaceID, TargetType: "ai_approval", TargetKey: row.ID,
+				Action: row.ToolName, Outcome: "canceled",
+				Metadata: approvalAuditMetadata(row, map[string]any{
+					"status": ApprovalStatusCanceled, "decision": ApprovalDecisionAuto, "automatic": true, "errorCode": reason,
+				}),
+				CreatedAt: now,
+			}); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return cancelIDs, nil
 }
 
 // CancelRuns requests dispatch cancellation after policy transaction commit.
