@@ -6,7 +6,9 @@ import type {
   PostSelectView,
   Problem,
   SaveWorkspaceAISettingsRequest,
+  UpdateWorkspaceAISkillsRequest,
   WorkspaceAISettings,
+  WorkspaceAISkills,
 } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
@@ -15,6 +17,7 @@ import { clearSessionCookies } from './session'
 export type WorkspaceAISettingsLoadResult = PostSelectView<{ settings: WorkspaceAISettings; csrf: string | null }>
 
 const settingsPath = (workspaceId: number) => `/_internal/ui/v1/workspaces/${workspaceId}/settings/ai`
+const skillsPath = (workspaceId: number) => `${settingsPath(workspaceId)}/skills`
 
 export const loadWorkspaceAISettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -82,4 +85,51 @@ export const disableWorkspaceAISettings = createServerFn({ method: 'POST' }).mid
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, settings: outcome.result, problem: outcome.problem }
+  })
+
+
+export type WorkspaceAISkillsLoadResult = PostSelectView<{ skills: WorkspaceAISkills; csrf: string | null }>
+
+export const loadWorkspaceAISkills = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceAISkillsLoadResult> => {
+    const result = await loadAuthedGet<WorkspaceAISkills>(
+      context,
+      {
+        path: skillsPath(data.workspaceId),
+        deniedStatuses: [403],
+        errorMessage: 'Unable to load workspace AI skills',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', skills: result.data, csrf: context.csrfCookie }
+  })
+
+export type WorkspaceAISkillsView = PostSelectView<{ skills: WorkspaceAISkills; csrf: string | null }>
+
+export function workspaceAISkillsOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['workspace-ai-skills', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceAISkills({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceAISkillsView =>
+      result.status === 'ok'
+        ? { status: 'ok', skills: result.skills, csrf: result.csrf }
+        : result,
+  })
+}
+
+export type WorkspaceAISkillsMutationResult = { status: number; skills: WorkspaceAISkills | null; problem: Problem | null }
+
+export const updateWorkspaceAISkills = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: UpdateWorkspaceAISkillsRequest & { workspaceId: number; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<WorkspaceAISkillsMutationResult> => {
+    const { workspaceId, csrf, ...body } = data
+    const outcome = await mutateAuthed<WorkspaceAISkills>(
+      context,
+      { path: skillsPath(workspaceId), method: 'PATCH', csrf, body },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, skills: outcome.result, problem: outcome.problem }
   })

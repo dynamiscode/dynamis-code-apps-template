@@ -34,6 +34,12 @@ type fakeAssistant struct {
 	failCode         string
 	failAmbiguous    bool
 	opResult         assistant.OperationResult
+	toolDetail       assistant.ToolCallDetail
+	toolBeginResult  assistant.ToolCallResult
+	toolExecResult   assistant.ToolCallResult
+	toolCallID       string
+	toolName         string
+	toolArguments    json.RawMessage
 	err              error
 }
 
@@ -105,6 +111,20 @@ func (f *fakeAssistant) WorkerFail(_ context.Context, req assistant.DelegationRe
 func (f *fakeAssistant) WorkerRecordOperation(_ context.Context, req assistant.DelegationRequest, _ assistant.OperationInput, _ string, _ bool) (assistant.OperationResult, error) {
 	f.verifyReq = req
 	return f.opResult, f.err
+}
+func (f *fakeAssistant) WorkerBeginTool(_ context.Context, req assistant.DelegationRequest, callID, toolName string, arguments json.RawMessage) (assistant.ToolCallResult, error) {
+	f.verifyReq = req
+	f.toolCallID, f.toolName, f.toolArguments = callID, toolName, arguments
+	return f.toolBeginResult, f.err
+}
+func (f *fakeAssistant) WorkerExecuteTool(_ context.Context, req assistant.DelegationRequest, callID string) (assistant.ToolCallResult, error) {
+	f.verifyReq = req
+	f.toolCallID = callID
+	return f.toolExecResult, f.err
+}
+func (f *fakeAssistant) ToolDetails(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, _ int64, callID string) (assistant.ToolCallDetail, error) {
+	f.toolCallID = callID
+	return f.toolDetail, f.err
 }
 
 type assistantHTTPFixture struct {
@@ -294,4 +314,36 @@ func TestAssistantRoutesAbsentWithoutComposition(t *testing.T) {
 		t.Fatalf("absent assistant route = %d", response.Code)
 	}
 	_ = url.Values{}
+}
+
+func TestAssistantToolDetailAndWorkerToolEndpoints(t *testing.T) {
+	f := newAssistantHTTPFixture(t, true)
+	f.fake.toolDetail = assistant.ToolCallDetail{
+		CallID: "call-1", ToolName: "clients_list_v1", Title: "List clients", Status: assistant.ToolStatusCompleted,
+		Summary: "Found 1 matching client.", Arguments: json.RawMessage(`{"search":"acme"}`), Detail: json.RawMessage(`{"clients":[]}`),
+		CreatedAt: "2026-12-16T00:00:00Z", UpdatedAt: "2026-12-16T00:00:00Z",
+	}
+	base := fmt.Sprintf("/workspaces/%d/assistant/conversations/%s/tools/call-1", f.workspaceID, f.convID)
+	if resp := f.request(http.MethodGet, base, "service-secret", "", "", "", ""); resp.Code != http.StatusUnauthorized {
+		t.Fatalf("tool detail without session = %d", resp.Code)
+	}
+	response := f.request(http.MethodGet, base, "service-secret", f.secret, "", "", "")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"summary":"Found 1 matching client."`) || f.fake.toolCallID != "call-1" {
+		t.Fatalf("tool detail = %d: %s", response.Code, response.Body.String())
+	}
+
+	beginBody := fmt.Sprintf(`{"workspaceId":%d,"conversationId":1,"runId":3,"callId":"call-1","toolName":"clients_list_v1","arguments":{"search":"acme"}}`, f.workspaceID)
+	if resp := f.request(http.MethodPost, "/worker/runs/3/tools/begin", "worker-secret", "", "", "delegation", beginBody); resp.Code != http.StatusOK {
+		t.Fatalf("worker tool begin = %d: %s", resp.Code, resp.Body.String())
+	}
+	if f.fake.toolCallID != "call-1" || f.fake.toolName != "clients_list_v1" || f.fake.verifyReq.Secret != "delegation" {
+		t.Fatalf("worker tool begin capture = call=%q tool=%q req=%+v", f.fake.toolCallID, f.fake.toolName, f.fake.verifyReq)
+	}
+	if resp := f.request(http.MethodPost, "/worker/runs/3/tools/begin", "worker-secret", "", "", "delegation", `{"workspaceId":1,"conversationId":2,"runId":3,"callId":"call-1","toolName":"clients_list_v1","arguments":{},"userId":99}`); resp.Code != http.StatusForbidden || !strings.Contains(resp.Body.String(), "actor-identity-rejected") {
+		t.Fatalf("worker tool actor ID = %d: %s", resp.Code, resp.Body.String())
+	}
+	executeBody := fmt.Sprintf(`{"workspaceId":%d,"conversationId":1,"runId":3,"callId":"call-1"}`, f.workspaceID)
+	if resp := f.request(http.MethodPost, "/worker/runs/3/tools/execute", "worker-secret", "", "", "delegation", executeBody); resp.Code != http.StatusOK {
+		t.Fatalf("worker tool execute = %d: %s", resp.Code, resp.Body.String())
+	}
 }

@@ -18,6 +18,8 @@ type aiSettingsService interface {
 	Save(context.Context, identity.Principal, identity.WorkspaceID, workspaceai.SaveInput, identity.AuditContext) (workspaceai.Settings, error)
 	Enable(context.Context, identity.Principal, identity.WorkspaceID, int64, identity.AuditContext) (workspaceai.Settings, error)
 	Disable(context.Context, identity.Principal, identity.WorkspaceID, int64, bool, identity.AuditContext) (workspaceai.Settings, error)
+	Skills(context.Context, identity.Principal, identity.WorkspaceID) (workspaceai.SkillsView, error)
+	UpdateSkills(context.Context, identity.Principal, identity.WorkspaceID, int64, []workspaceai.SkillSelection, identity.AuditContext) (workspaceai.SkillsView, error)
 }
 
 // WithAI enables the owner-only workspace AI settings operations backed by the
@@ -209,6 +211,120 @@ func (h *Handler) workspaceAIPreference(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusOK, settings)
 }
 
+type workspaceAISkillJSON struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Purpose string `json:"purpose"`
+	Enabled bool   `json:"enabled"`
+}
+
+type workspaceAISkillsJSON struct {
+	WorkspaceID   int64                  `json:"workspaceId"`
+	WorkspaceName string                 `json:"workspaceName"`
+	Role          identity.Role          `json:"role"`
+	CanManage     bool                   `json:"canManage"`
+	Revision      int64                  `json:"revision"`
+	Skills        []workspaceAISkillJSON `json:"skills"`
+}
+
+type updateWorkspaceAISkillsRequest struct {
+	Revision int64 `json:"revision"`
+	Skills   []struct {
+		ID      string `json:"id"`
+		Enabled bool   `json:"enabled"`
+	} `json:"skills"`
+}
+
+func (h *Handler) aiSkillsJSON(w http.ResponseWriter, r *http.Request, session identity.Session, workspaceID identity.WorkspaceID) (workspaceAISkillsJSON, bool) {
+	principal, ok := h.authorizeAIOwner(w, r, session, workspaceID)
+	if !ok {
+		return workspaceAISkillsJSON{}, false
+	}
+	view, err := h.ai.Skills(r.Context(), principal, workspaceID)
+	if err != nil {
+		writeAIError(w, r, err)
+		return workspaceAISkillsJSON{}, false
+	}
+	name := ""
+	if summaries, err := h.identity.ListWorkspaces(r.Context(), session.UserID); err == nil {
+		for _, summary := range summaries {
+			if summary.ID == workspaceID {
+				name = summary.Name
+				break
+			}
+		}
+	}
+	skills := make([]workspaceAISkillJSON, 0, len(view.Skills))
+	for _, skill := range view.Skills {
+		skills = append(skills, workspaceAISkillJSON{ID: skill.ID, Name: skill.Name, Purpose: skill.Purpose, Enabled: skill.Enabled})
+	}
+	return workspaceAISkillsJSON{
+		WorkspaceID: int64(workspaceID), WorkspaceName: name, Role: principal.Role, CanManage: true,
+		Revision: view.Revision, Skills: skills,
+	}, true
+}
+
+func (h *Handler) workspaceAISkills(w http.ResponseWriter, r *http.Request) {
+	if h.ai == nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+		return
+	}
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	view, ok := h.aiSkillsJSON(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) updateWorkspaceAISkills(w http.ResponseWriter, r *http.Request) {
+	if h.ai == nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+		return
+	}
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	principal, ok := h.authorizeAIOwner(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input updateWorkspaceAISkillsRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	selections := make([]workspaceai.SkillSelection, 0, len(input.Skills))
+	for _, skill := range input.Skills {
+		selections = append(selections, workspaceai.SkillSelection{ID: skill.ID, Enabled: skill.Enabled})
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	if _, err := h.ai.UpdateSkills(r.Context(), principal, workspaceID, input.Revision, selections, audit); err != nil {
+		writeAIError(w, r, err)
+		return
+	}
+	view, ok := h.aiSkillsJSON(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 func writeAIError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *workspaceai.InvalidError
 	switch {
@@ -220,6 +336,8 @@ func writeAIError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-invalid", "The workspace AI settings are invalid.", requestID(r))
 	case errors.Is(err, workspaceai.ErrSettingsStale):
 		writeProblem(w, http.StatusConflict, "ai-settings-stale", "AI settings changed while you were saving. Review the current settings and try again.", requestID(r))
+	case errors.Is(err, workspaceai.ErrSkillsStale):
+		writeProblem(w, http.StatusConflict, "ai-skills-stale", "AI skills changed while you were saving. Review the current skills and try again.", requestID(r))
 	case errors.Is(err, workspaceai.ErrSecretKey):
 		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-secret-key", "Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.", requestID(r))
 	case errors.Is(err, workspaceai.ErrIncomplete):

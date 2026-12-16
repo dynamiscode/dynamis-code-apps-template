@@ -6,6 +6,7 @@ import type {
   AssistantConversationSummary,
   AssistantConversationView,
   AssistantRunActionRequest,
+  AssistantToolDetail,
   CreateAssistantConversationRequest,
   Problem,
   SendAssistantMessageRequest,
@@ -127,3 +128,27 @@ export const proxyAssistantStream = createServerOnlyFn(async (request: Request, 
   }
   return new Response(response.body, { status: response.status, headers })
 })
+
+
+export type AssistantToolDetailLoadResult =
+  | { status: 'ok'; detail: AssistantToolDetail }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'not-found' }
+
+export const loadAssistantToolDetail = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId: number; conversationId: string; callId: string }) => input)
+  .handler(async ({ data }): Promise<AssistantToolDetailLoadResult> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const response = await privateUIFetch({
+      path: `${conversationPath(data.workspaceId, data.conversationId)}/tools/${encodeURIComponent(data.callId)}`,
+      method: 'GET',
+      session: getCookies()[sessionCookieName],
+      requestId: getRequestHeader('x-request-id'),
+    })
+    if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
+    if (response.status === 403) return { status: 'denied' }
+    if (response.status === 404) return { status: 'not-found' }
+    if (!response.ok) throw new Error((await readProblem(response))?.detail ?? 'Unable to load tool details')
+    return { status: 'ok', detail: (await response.json()) as AssistantToolDetail }
+  })

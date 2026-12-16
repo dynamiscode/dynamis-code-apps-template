@@ -8,11 +8,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"example.com/dynamis-code/apps-template/internal/workspacetools"
 )
 
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string     `json:"role"`
+	Content    string     `json:"content"`
+	ToolCallID string     `json:"toolCallId,omitempty"`
+	Name       string     `json:"name,omitempty"`
+	ToolCalls  []ToolCall `json:"toolCalls,omitempty"`
 }
 
 type ToolDef struct {
@@ -81,79 +86,8 @@ func ValidateToolArguments(toolName, arguments string, tools []ToolDef) error {
 	if len(schema) == 0 {
 		return ErrInvalidToolArguments
 	}
-	var value any
-	if err := json.Unmarshal([]byte(arguments), &value); err != nil {
-		return ErrInvalidToolArguments
-	}
-	var parsed any
-	if err := json.Unmarshal(schema, &parsed); err != nil {
-		return ErrInvalidToolArguments
-	}
-	if !validateSchema(parsed, value) {
+	if err := workspacetools.ValidateArguments(workspacetools.Tool{Schema: schema}, json.RawMessage(arguments)); err != nil {
 		return ErrInvalidToolArguments
 	}
 	return nil
-}
-
-func validateSchema(schema any, value any) bool {
-	object, ok := schema.(map[string]any)
-	if !ok {
-		return false
-	}
-	if kind, _ := object["type"].(string); kind != "" {
-		switch kind {
-		case "object":
-			valueObject, ok := value.(map[string]any)
-			if !ok {
-				return false
-			}
-			properties, _ := object["properties"].(map[string]any)
-			if required, ok := object["required"].([]any); ok {
-				for _, name := range required {
-					key, _ := name.(string)
-					if _, present := valueObject[key]; !present {
-						return false
-					}
-				}
-			}
-			if additional, ok := object["additionalProperties"].(bool); ok && !additional {
-				for key := range valueObject {
-					if _, allowed := properties[key]; !allowed {
-						return false
-					}
-				}
-			}
-			for key, propertySchema := range properties {
-				if propertyValue, present := valueObject[key]; present && !validateSchema(propertySchema, propertyValue) {
-					return false
-				}
-			}
-		case "string":
-			if _, ok := value.(string); !ok {
-				return false
-			}
-		case "number":
-			if _, ok := value.(float64); !ok {
-				return false
-			}
-		case "integer":
-			number, ok := value.(float64)
-			if !ok || number != float64(int64(number)) {
-				return false
-			}
-		case "boolean":
-			if _, ok := value.(bool); !ok {
-				return false
-			}
-		case "array":
-			if _, ok := value.([]any); !ok {
-				return false
-			}
-		case "null":
-			if value != nil {
-				return false
-			}
-		}
-	}
-	return true
 }

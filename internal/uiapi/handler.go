@@ -339,6 +339,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai", h.updateWorkspaceAISettings)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/enable", h.enableWorkspaceAISettings)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/disable", h.disableWorkspaceAISettings)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/skills", h.workspaceAISkills)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai/skills", h.updateWorkspaceAISkills)
 	}
 	if h.assistant != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant", h.assistantContext)
@@ -349,6 +351,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stop", h.stopAssistantRun)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/resume", h.resumeAssistantRun)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stream", h.streamAssistantConversation)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/tools/{callId}", h.assistantToolDetail)
 		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/context", h.workerRunContext)
 		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/provider-config", h.workerProviderConfig)
 		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/renew", h.workerRenew)
@@ -356,6 +359,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/complete", h.workerComplete)
 		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/fail", h.workerFail)
 		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/operations", h.workerOperation)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/tools/begin", h.workerToolBegin)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/tools/execute", h.workerToolExecute)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/invitations", h.workspaceInvitations)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/create", h.createWorkspaceInvitation)

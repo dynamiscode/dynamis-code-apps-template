@@ -5,7 +5,9 @@ import type {
   EnableWorkspaceAISettingsRequest,
   Problem,
   SaveWorkspaceAISettingsRequest,
+  UpdateWorkspaceAISkillsRequest,
   WorkspaceAISettings,
+  WorkspaceAISkills,
 } from './private-ui-types'
 import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
@@ -75,4 +77,54 @@ export const disableWorkspaceAISettings = createServerFn({ method: 'POST' })
   .validator((input: DisableWorkspaceAISettingsRequest & { workspaceId: number; csrf: string }) => input)
   .handler(async ({ data }): Promise<WorkspaceAIMutationResult> => {
     return mutateAI(data.workspaceId, `${settingsPath(data.workspaceId)}/disable`, 'POST', data.csrf, { revision: data.revision, confirmed: data.confirmed })
+  })
+
+
+export type WorkspaceAISkillsLoadResult =
+  | { status: 'ok'; skills: WorkspaceAISkills; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+export const loadWorkspaceAISkills = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data }): Promise<WorkspaceAISkillsLoadResult> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const cookies = getCookies()
+    const response = await privateUIFetch({
+      path: `${settingsPath(data.workspaceId)}/skills`,
+      method: 'GET',
+      session: cookies[sessionCookieName],
+      requestId: getRequestHeader('x-request-id'),
+    })
+    if (response.status === 401) {
+      clearSessionCookies()
+      return { status: 'signed-out' }
+    }
+    if (response.status === 403) return { status: 'denied' }
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      throw new Error(problem?.detail ?? 'Unable to load workspace AI skills')
+    }
+    return { status: 'ok', skills: (await response.json()) as WorkspaceAISkills, csrf: cookies[csrfCookieName] ?? null }
+  })
+
+export type WorkspaceAISkillsMutationResult = { status: number; skills: WorkspaceAISkills | null; problem: Problem | null }
+
+export const updateWorkspaceAISkills = createServerFn({ method: 'POST' })
+  .validator((input: UpdateWorkspaceAISkillsRequest & { workspaceId: number; csrf: string }) => input)
+  .handler(async ({ data }): Promise<WorkspaceAISkillsMutationResult> => {
+    const { workspaceId, csrf, ...body } = data
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const response = await privateUIFetch({
+      path: `${settingsPath(workspaceId)}/skills`,
+      method: 'PATCH',
+      session: getCookies()[sessionCookieName],
+      csrf,
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify(body),
+    })
+    if (response.status === 401) clearSessionCookies()
+    if (!response.ok) return { status: response.status, skills: null, problem: (await readProblem(response)) ?? null }
+    return { status: response.status, skills: (await response.json()) as WorkspaceAISkills, problem: null }
   })
