@@ -20,6 +20,9 @@ export type UpdateWorkspaceTerminologyRequest = components['schemas']['UpdateWor
 export type WorkspaceEmailSettings = components['schemas']['WorkspaceEmailSettings']
 export type UpdateWorkspaceEmailSettingsRequest = components['schemas']['UpdateWorkspaceEmailSettingsRequest']
 export type WorkspaceAISettings = components['schemas']['WorkspaceAISettings']
+export type WorkspaceAIModelOption = components['schemas']['WorkspaceAIModelOption']
+export type WorkspaceAIRoleGrant = components['schemas']['WorkspaceAIRoleGrant']
+export type WorkspaceAIMemberAccess = components['schemas']['WorkspaceAIMemberAccess']
 export type SaveWorkspaceAISettingsRequest = components['schemas']['SaveWorkspaceAISettingsRequest']
 export type EnableWorkspaceAISettingsRequest = components['schemas']['EnableWorkspaceAISettingsRequest']
 export type DisableWorkspaceAISettingsRequest = components['schemas']['DisableWorkspaceAISettingsRequest']
@@ -40,6 +43,9 @@ export type AssistantApprovalDecisionRequest = components['schemas']['AssistantA
 export type CreateAssistantConversationRequest = components['schemas']['CreateAssistantConversationRequest']
 export type SendAssistantMessageRequest = components['schemas']['SendAssistantMessageRequest']
 export type AssistantRunActionRequest = components['schemas']['AssistantRunActionRequest']
+export type AssistantPreferences = components['schemas']['AssistantPreferences']
+export type AssistantPreferencesRequest = components['schemas']['AssistantPreferencesRequest']
+export type AssistantConversationModelRequest = components['schemas']['AssistantConversationModelRequest']
 export type WorkspaceEmailConnectionSummary = components['schemas']['ManagedConnectionSummary']
 export type ReminderAuthorityContext = components['schemas']['ReminderAuthorityContext']
 export type ReminderAuthorityToken = components['schemas']['ReminderAuthorityToken']
@@ -176,6 +182,9 @@ export type ManagedLimits = components['schemas']['ManagedLimits']
 export type ManagedLimitsSource = components['schemas']['ManagedLimitsSource']
 export type ManagedLimitsContext = components['schemas']['ManagedLimitsContext']
 export type ManagedLimitsSaveRequest = components['schemas']['ManagedLimitsSaveRequest']
+export type ManagedLimitsPreviewRequest = components['schemas']['ManagedLimitsPreviewRequest']
+export type ManagedLimitsPreviewResult = components['schemas']['ManagedLimitsPreviewResult']
+export type ManagedLimitsApplyRequest = components['schemas']['ManagedLimitsApplyRequest']
 export type ManagedLimitsValidationProblem = components['schemas']['ManagedLimitsValidationProblem']
 export type ManagedConnectionSummary = components['schemas']['ManagedConnectionSummary']
 export type ManagedConnectionsContext = components['schemas']['ManagedConnectionsContext']
@@ -215,6 +224,7 @@ export type FileCopyResult = components['schemas']['FileCopyResult']
 export type FileVersion = components['schemas']['FileVersion']
 export type FileVersionRecovery = components['schemas']['FileVersionRecovery']
 export type FileVersionsContext = components['schemas']['FileVersionsContext']
+export type FileDetailContext = components['schemas']['FileDetailContext']
 export type FileVersionUploadRequest = components['schemas']['FileVersionUploadRequest']
 export type FileVersionUploadResult = components['schemas']['FileVersionUploadResult']
 export type FileItem = components['schemas']['FileItem']
@@ -405,3 +415,38 @@ export type RoleDetailCatalogEntry = components['schemas']['RoleDetailCatalogEnt
 export type RoleChangeRequest = components['schemas']['RoleChangeRequest']
 export type RoleDetailImpact = components['schemas']['RoleDetailImpact']
 export type RoleDetailApplyResult = components['schemas']['RoleDetailApplyResult']
+export type EngagementDetailContext = components['schemas']['EngagementDetailContext']
+export type EngagementDetailResult = components['schemas']['EngagementDetailResult']
+export type EngagementDetailValidationProblem = components['schemas']['EngagementDetailValidationProblem']
+export type SetEngagementNameRequest = components['schemas']['SetEngagementNameRequest']
+export type SetEngagementNotesRequest = components['schemas']['SetEngagementNotesRequest']
+export type MoveEngagementDetailRequest = components['schemas']['MoveEngagementDetailRequest']
+export type SetEngagementNextActionRequest = components['schemas']['SetEngagementNextActionRequest']
+export type SetEngagementQuoteRequest = components['schemas']['SetEngagementQuoteRequest']
+export type SetEngagementAgreementRequest = components['schemas']['SetEngagementAgreementRequest']
+export type SetEngagementAssigneeRequest = components['schemas']['SetEngagementAssigneeRequest']
+export type FilesExportPage = components['schemas']['FilesExportPage']
+
+// DC-V16 pilot: shared discriminants for load results and their post-select
+// views. Ok carries only the ok-branch payload (no status); signed-out and
+// denied stay bare — no payload is fabricated for them. MutationOutcome is
+// the POST counterpart; P defaults to the generic Problem. Extra adds bare
+// extra-status branches (e.g. 'unavailable', 'not-found'); it distributes
+// over unions and collapses to never when omitted. SignedOutOnlyView is
+// the no-denied counterpart for resources whose only failure is signed-out.
+export type PostSelectView<Ok, Extra extends string = never> =
+  | ({ status: 'ok' } & Ok)
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | (Extra extends string ? { status: Extra } : never)
+
+export type SignedOutOnlyView<Ok> =
+  | ({ status: 'ok' } & Ok)
+  | { status: 'signed-out' }
+
+export type MutationOutcome<T, P = Problem> = {
+  status: number
+  result: T | null
+  problem: P | null
+}
+

@@ -3680,6 +3680,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/assistant/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Member's own default model and supported reasoning preference for this workspace; unauthorized members see no model details and unavailable selections require explicit reselection */
+        get: operations["getAssistantPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Saves the member's own default model and supported reasoning level after rechecking live membership, access and workspace allowlist */
+        patch: operations["saveAssistantPreferences"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicitly overrides one conversation's model and supported reasoning level after rechecking live access and allowlist; rejects disallowed/unavailable models and active-run changes, never substituting silently */
+        post: operations["setAssistantConversationModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4161,6 +4196,9 @@ export interface components {
             /** @enum {string} */
             status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
             activationGateOpen: boolean;
+            models: components["schemas"]["WorkspaceAIModelOption"][];
+            roleGrants: components["schemas"]["WorkspaceAIRoleGrant"][];
+            members: components["schemas"]["WorkspaceAIMemberAccess"][];
         };
         SaveWorkspaceAISettingsRequest: {
             /** Format: int64 */
@@ -4174,6 +4212,16 @@ export interface components {
             userMonthlyBudgetCents: number;
             /** @description OpenAI provider key. Write-only; blank keeps the stored key and it is never returned. */
             apiKey?: string;
+            /** @description Owner-approved model allowlist with configured reasoning levels. */
+            models?: components["schemas"]["WorkspaceAIModelOption"][];
+            /** @description Legacy single-model reasoning levels when models is omitted. */
+            reasoningLevels?: ("low" | "medium" | "high")[];
+            /** @description Role-level grants separate from individual member grants. */
+            roleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Individual workspace member user IDs with explicit AI access. */
+            memberGrants?: number[];
+            /** @description Required when the save revokes AI access from a previously allowed member; cancels active work and pending approvals. */
+            confirmRevocation?: boolean;
         };
         EnableWorkspaceAISettingsRequest: {
             /** Format: int64 */
@@ -6496,6 +6544,10 @@ export interface components {
             status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
             activationGateOpen: boolean;
             reason?: string;
+            reasoningLevel: string;
+            /** @enum {string} */
+            modelState: "available" | "unavailable";
+            models: components["schemas"]["WorkspaceAIModelOption"][];
         };
         AssistantConversationSummary: {
             id: string;
@@ -6508,6 +6560,9 @@ export interface components {
             createdAt: string;
             updatedAt: string;
             lastActivityAt: string;
+            reasoningLevel: string;
+            /** @enum {string} */
+            modelState: "available" | "unavailable";
         };
         AssistantConversationList: {
             conversations: components["schemas"]["AssistantConversationSummary"][];
@@ -6604,13 +6659,61 @@ export interface components {
         };
         CreateAssistantConversationRequest: {
             title?: string;
+            model?: string;
+            reasoningLevel?: string;
         };
         SendAssistantMessageRequest: {
             content: string;
             clientRequestId?: string;
+            model?: string;
+            reasoningLevel?: string;
         };
         AssistantRunActionRequest: {
             runId: string;
+        };
+        WorkspaceAIModelOption: {
+            model: string;
+            reasoningLevels: ("low" | "medium" | "high")[];
+        };
+        WorkspaceAIRoleGrant: {
+            /** @enum {string} */
+            role: "admin" | "member" | "viewer";
+            granted: boolean;
+        };
+        WorkspaceAIMemberAccess: {
+            /** Format: int64 */
+            userId: number;
+            email: string;
+            displayName: string;
+            role: string;
+            explicitGrant: boolean;
+            effective: boolean;
+            /** @enum {string} */
+            source: "owner" | "role" | "member" | "role_and_member" | "none";
+        };
+        AssistantPreferences: {
+            /** Format: int64 */
+            workspaceId: number;
+            accessGranted: boolean;
+            accessSource: string;
+            canUse: boolean;
+            reason?: string;
+            models: components["schemas"]["WorkspaceAIModelOption"][];
+            defaultModel: string;
+            defaultReasoningLevel: string;
+            /** @description Empty when no preference is saved or the saved preference requires explicit reselection; disallowed models are never echoed. */
+            model: string;
+            reasoningLevel: string;
+            /** @enum {string} */
+            selectionState: "unset" | "ok" | "selection_required";
+        };
+        AssistantPreferencesRequest: {
+            model: string;
+            reasoningLevel: string;
+        };
+        AssistantConversationModelRequest: {
+            model: string;
+            reasoningLevel: string;
         };
     };
     responses: {
@@ -8214,7 +8317,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Owner-only masked workspace AI settings, truthful status, saved preference and installation activation gate; provider keys are never returned */
+            /** @description Owner-only masked workspace AI settings, model allowlist, role and individual grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8247,7 +8350,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved masked workspace AI settings; the provider key is write-only and no external provider is contacted */
+            /** @description Saved masked workspace AI settings; access revocation requires confirmation and cancels active work and pending approvals in the same transaction */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -14908,6 +15011,108 @@ export interface operations {
         };
         responses: {
             /** @description Updated private conversation with the actual approval decision and outcome state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getAssistantPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPreferences"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    saveAssistantPreferences: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantPreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPreferences"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setAssistantConversationModel: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantConversationModelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
             200: {
                 headers: {
                     [name: string]: unknown;

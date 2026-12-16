@@ -1,12 +1,13 @@
 # DCS-492 browser UX evidence
 
-Tested branch: `dcs-492-approve-changes` working tree on base `0ea006cb`. The
-disposable instance used the real Go UI backend, built TanStack Start SSR
-frontend, a deterministic local no-op worker dispatcher only during fixture
-seeding, and synthetic data. Approval decisions executed the real clients
-use case. No real provider, money, external network call, or real-user
-activation was used. `AI_ACTIVATION_VERIFIED=true` was set only in the
-disposable verification process; the shipped default gate remains closed.
+Tested branch: `dcs-492-approve-changes` feature commit `c5ef1ffeaaf6baa5cfaf2c63ba2a19c2251ae4b7`
+merged with `dcs-483-ai-assistant` tip `08170aff`. The disposable instance
+used the real Go UI backend, built TanStack Start SSR frontend, a
+deterministic local no-op worker dispatcher only during fixture seeding, and
+synthetic data. Approval decisions executed the real clients use case. No real
+provider, money, external network call, or real-user activation was used.
+`AI_ACTIVATION_VERIFIED=true` was set only in the disposable verification
+process; the shipped default gate remains closed.
 
 ## Environment and roles
 

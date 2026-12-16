@@ -13,6 +13,7 @@ import {
   decideAssistantApproval,
   resumeAssistantRun,
   sendAssistantMessage,
+  setAssistantConversationModel,
   stopAssistantRun,
 } from '../server/assistant'
 import type {
@@ -27,7 +28,14 @@ import type {
 const LABELS = createLabels({
   toggle: 'Ask AI', title: 'Ask AI', close: 'Close', closeAssistant: 'Close assistant',
   newConversation: 'New conversation', conversations: 'Conversations',
-  mode: 'Mode', model: 'Model', modeRequireApproval: 'Require approval',
+  mode: 'Mode', model: 'Model', reasoning: 'Reasoning', modeRequireApproval: 'Require approval',
+  selectModel: 'Select an approved model', selectReasoning: 'Select a reasoning level',
+  reasoningLow: 'Low', reasoningMedium: 'Medium', reasoningHigh: 'High', standardReasoning: 'Standard (no separate reasoning level)',
+  modelUnavailable: 'The conversation model is no longer available. Select an approved model to continue.',
+  selectionRequired: 'Select an approved model and supported reasoning level to continue.',
+  accessDenied: 'AI access is not granted for this workspace.', accessDeniedBody: 'Ask a workspace owner to grant AI access to your role or account.',
+  modelUpdateFailed: 'Unable to update the conversation model. Your previous selection was kept.',
+  modelLocked: 'The model cannot change while a response is in progress.',
   transcript: 'Conversation transcript', composer: 'Message', composerPlaceholder: 'Ask about your workspace…',
   send: 'Send', sending: 'Sending…', stop: 'Stop', stopping: 'Stopping…', resume: 'Resume',
   stopNote: 'Stopping prevents new work. Actions already running or completed are not undone.',
@@ -68,7 +76,14 @@ const LABELS = createLabels({
 }, {
   toggle: 'Preguntar a IA', title: 'Preguntar a IA', close: 'Cerrar', closeAssistant: 'Cerrar asistente',
   newConversation: 'Nueva conversación', conversations: 'Conversaciones',
-  mode: 'Modo', model: 'Modelo', modeRequireApproval: 'Requiere aprobación',
+  mode: 'Modo', model: 'Modelo', reasoning: 'Razonamiento', modeRequireApproval: 'Requiere aprobación',
+  selectModel: 'Selecciona un modelo aprobado', selectReasoning: 'Selecciona un nivel de razonamiento',
+  reasoningLow: 'Bajo', reasoningMedium: 'Medio', reasoningHigh: 'Alto', standardReasoning: 'Estándar (sin nivel de razonamiento separado)',
+  modelUnavailable: 'El modelo de la conversación ya no está disponible. Selecciona un modelo aprobado para continuar.',
+  selectionRequired: 'Selecciona un modelo aprobado y un nivel de razonamiento admitido para continuar.',
+  accessDenied: 'No tienes acceso a IA en este espacio.', accessDeniedBody: 'Pide al propietario del espacio que conceda acceso a IA a tu rol o cuenta.',
+  modelUpdateFailed: 'No se pudo actualizar el modelo de la conversación. Se conservó tu selección anterior.',
+  modelLocked: 'El modelo no puede cambiar mientras hay una respuesta en curso.',
   transcript: 'Transcripción de la conversación', composer: 'Mensaje', composerPlaceholder: 'Pregunta sobre tu espacio de trabajo…',
   send: 'Enviar', sending: 'Enviando…', stop: 'Detener', stopping: 'Deteniendo…', resume: 'Reanudar',
   stopNote: 'Detener impide trabajo nuevo. Las acciones ya en ejecución o completadas no se deshacen.',
@@ -143,6 +158,9 @@ export function AssistantPanel({
   const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'send' | 'stop' | 'resume' | null>(null)
+  const [selectionModel, setSelectionModel] = useState('')
+  const [selectionReasoning, setSelectionReasoning] = useState('')
+  const [selectionBusy, setSelectionBusy] = useState(false)
   const [streamReconnecting, setStreamReconnecting] = useState(false)
   const [openToolDetail, setOpenToolDetail] = useState<string | null>(null)
   const [toolDetails, setToolDetails] = useState<Record<string, AssistantToolDetail>>({})
@@ -159,6 +177,7 @@ export function AssistantPanel({
   const stopRun = useServerFn(stopAssistantRun)
   const resumeRun = useServerFn(resumeAssistantRun)
   const decideApproval = useServerFn(decideAssistantApproval)
+  const setConversationModel = useServerFn(setAssistantConversationModel)
   const loadToolDetail = useServerFn(loadAssistantToolDetail)
   const refreshRef = useRef<() => Promise<void>>(async () => undefined)
   const initialFocus = useRef(false)
@@ -254,6 +273,34 @@ export function AssistantPanel({
     return () => { cancelled = true }
   }, [open, workspaceId, conversationId, loadConversation, labels.unableLoad])
 
+  const selectionKey = view
+    ? `${view.conversation.id}:${view.conversation.modelState}:${view.conversation.model}:${view.conversation.reasoningLevel}`
+    : context
+      ? `new:${context.modelState}:${context.model}:${context.reasoningLevel}`
+      : ''
+  useEffect(() => {
+    if (view) {
+      const conversation = view.conversation
+      if (conversation.modelState === 'available') {
+        setSelectionModel(conversation.model)
+        setSelectionReasoning(conversation.reasoningLevel)
+      } else {
+        setSelectionModel('')
+        setSelectionReasoning('')
+      }
+      return
+    }
+    if (context) {
+      if (context.modelState === 'available') {
+        setSelectionModel(context.model)
+        setSelectionReasoning(context.reasoningLevel)
+      } else {
+        setSelectionModel('')
+        setSelectionReasoning('')
+      }
+    }
+  }, [selectionKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const toolProgress = (view?.toolCalls ?? []).map((call) => `${call.callId}:${call.status}`).join('|')
 
   useEffect(() => {
@@ -337,12 +384,18 @@ export function AssistantPanel({
       case 'assistant-unavailable': return labels.unavailable
       case 'assistant-model-changed': return labels.modelChanged
       case 'assistant-mode-not-granted': return labels.modeNotGranted
+      case 'assistant-access-denied': return labels.accessDenied
+      case 'assistant-model-selection-required': return labels.selectionRequired
+      case 'assistant-model-unavailable': return labels.modelUnavailable
+      case 'assistant-model-locked': return labels.modelLocked
       default: return labels.unableSend
     }
   }, [labels])
 
   const onSend = useCallback(async () => {
-    if (busy || !draft.trim() || !context?.canUse || !csrf) return
+    const levels: string[] = (context?.models ?? []).find((option) => option.model === selectionModel)?.reasoningLevels ?? []
+    const selectionValid = Boolean(selectionModel && (context?.models ?? []).some((option) => option.model === selectionModel) && (levels.length === 0 || levels.includes(selectionReasoning)))
+    if (busy || selectionBusy || !draft.trim() || !context?.canUse || !csrf || !selectionValid) return
     setBusy('send')
     setError(null)
     try {
@@ -350,6 +403,7 @@ export function AssistantPanel({
         data: {
           workspaceId, csrf, conversationId: conversationId ?? 'new',
           content: draft, clientRequestId: newRequestID(),
+          model: selectionModel, reasoningLevel: selectionReasoning,
         },
       })
       if (outcome.status === 401) {
@@ -369,7 +423,7 @@ export function AssistantPanel({
     } finally {
       setBusy(null)
     }
-  }, [busy, draft, context, csrf, sendMessage, workspaceId, conversationId, onDraftChange, onConversationChange, problemText, labels.unableSend])
+  }, [busy, selectionBusy, selectionModel, selectionReasoning, draft, context, csrf, sendMessage, workspaceId, conversationId, onDraftChange, onConversationChange, problemText, labels.unableSend])
 
   const onStop = useCallback(async () => {
     if (busy || !view?.run || !conversationId || !csrf) return
@@ -523,10 +577,73 @@ export function AssistantPanel({
     panelRef.current?.focus()
   }, [onConversationChange, onDraftChange])
 
+  const allowedModels = context?.models ?? []
+  const selectedOption = allowedModels.find((option) => option.model === selectionModel)
+  const selectedLevels: string[] = selectedOption ? [...selectedOption.reasoningLevels] : []
+  const selectionReady = Boolean(
+    context?.canUse && selectionModel && selectedOption &&
+    (selectedLevels.length === 0 || selectedLevels.includes(selectionReasoning)),
+  )
+  const reasoningLabel = (level: string) => level === 'low' ? labels.reasoningLow : level === 'medium' ? labels.reasoningMedium : labels.reasoningHigh
+
+  const applySelection = useCallback(async (nextModel: string, nextReasoning: string) => {
+    if (selectionBusy) return
+    const previousModel = selectionModel
+    const previousReasoning = selectionReasoning
+    setSelectionModel(nextModel)
+    setSelectionReasoning(nextReasoning)
+    if (!conversationId || !csrf) return
+    setSelectionBusy(true)
+    setError(null)
+    try {
+      const outcome = await setConversationModel({
+        data: { workspaceId, conversationId, csrf, model: nextModel, reasoningLevel: nextReasoning },
+      })
+      if (outcome.status === 401) {
+        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+        return
+      }
+      if (!outcome.view) {
+        setSelectionModel(previousModel)
+        setSelectionReasoning(previousReasoning)
+        setError(problemText(outcome.problem?.code))
+        return
+      }
+      setView(outcome.view)
+      const conversation = outcome.view.conversation
+      if (conversation.modelState === 'available') {
+        setSelectionModel(conversation.model)
+        setSelectionReasoning(conversation.reasoningLevel)
+      } else {
+        setSelectionModel('')
+        setSelectionReasoning('')
+      }
+    } catch {
+      setSelectionModel(previousModel)
+      setSelectionReasoning(previousReasoning)
+      setError(labels.modelUpdateFailed)
+    } finally {
+      setSelectionBusy(false)
+    }
+  }, [selectionBusy, selectionModel, selectionReasoning, conversationId, csrf, setConversationModel, workspaceId, problemText, labels.modelUpdateFailed])
+
+  const onModelSelect = useCallback((nextModel: string) => {
+    const levels: string[] = allowedModels.find((option) => option.model === nextModel)?.reasoningLevels ?? []
+    const nextReasoning = levels.includes(selectionReasoning) ? selectionReasoning : (levels[0] ?? '')
+    void applySelection(nextModel, nextReasoning)
+  }, [allowedModels, selectionReasoning, applySelection])
+
+  const onReasoningSelect = useCallback((nextReasoning: string) => {
+    void applySelection(selectionModel, nextReasoning)
+  }, [selectionModel, applySelection])
+
   if (!open) return null
 
-  const canSend = Boolean(context?.canUse && draft.trim() && csrf && busy !== 'send' && !active)
+  const canSend = Boolean(context?.canUse && selectionReady && draft.trim() && csrf && busy !== 'send' && selectionBusy !== true && !active)
   const messages = view?.messages ?? []
+  const conversationModelUnavailable = Boolean(view && view.conversation.modelState === 'unavailable')
+  const newConversationSelectionRequired = Boolean(!view && context?.canUse && context.modelState === 'unavailable' && !selectionReady)
+  const selectValue = selectedOption ? selectionModel : ''
   const toolCalls = view?.toolCalls ?? []
   const approvals = view?.approvals ?? []
   const toolStatusLabel = (status: string) => {
@@ -584,9 +701,46 @@ export function AssistantPanel({
         </Link>
         <span className="ml-auto flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>{labels.mode}: {labels.modeRequireApproval}</span>
-          {context?.model ? <span>{labels.model}: {context.model}</span> : null}
         </span>
       </div>
+      {context?.canUse && allowedModels.length > 0 ? (
+        <div className="flex flex-wrap items-end gap-3 border-b border-border px-3 py-2 text-sm">
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="assistant-model-select" className="text-xs font-medium">{labels.model}</label>
+            <select
+              id="assistant-model-select"
+              value={selectValue}
+              disabled={selectionBusy || busy !== null || active}
+              onChange={(event) => onModelSelect(event.target.value)}
+              className={cn('min-h-11 min-w-0 max-w-52 rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none', focusRingClass)}
+            >
+              <option value="">{labels.selectModel}</option>
+              {allowedModels.map((option) => (
+                <option key={option.model} value={option.model}>{option.model}</option>
+              ))}
+            </select>
+          </div>
+          {selectedOption && selectedLevels.length > 0 ? (
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor="assistant-reasoning-select" className="text-xs font-medium">{labels.reasoning}</label>
+              <select
+                id="assistant-reasoning-select"
+                value={selectedLevels.includes(selectionReasoning) ? selectionReasoning : ''}
+                disabled={selectionBusy || busy !== null || active}
+                onChange={(event) => onReasoningSelect(event.target.value)}
+                className={cn('min-h-11 min-w-0 max-w-40 rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none', focusRingClass)}
+              >
+                <option value="">{labels.selectReasoning}</option>
+                {selectedLevels.map((level) => (
+                  <option key={level} value={level}>{reasoningLabel(level)}</option>
+                ))}
+              </select>
+            </div>
+          ) : selectedOption ? (
+            <span className="pb-2 text-xs text-muted-foreground">{labels.standardReasoning}</span>
+          ) : null}
+        </div>
+      ) : null}
       <p role="status" aria-live="polite" aria-atomic="true" className="border-b border-border px-3 py-2 text-sm">
         <span>{activeStatus}</span>
       </p>
@@ -596,8 +750,14 @@ export function AssistantPanel({
       {error ? <Alert role="alert" variant="destructive" className="m-3"><span>{error}</span></Alert> : null}
       {context && !context.canUse ? (
         <Alert role="status" className="m-3">
-          <span>{context.reason === 'activation_blocked' ? labels.activationBlocked : labels.unavailable} {labels.unavailableReason}</span>
+          <span>{context.reason === 'access_denied' ? `${labels.accessDenied} ${labels.accessDeniedBody}` : context.reason === 'activation_blocked' ? labels.activationBlocked : `${labels.unavailable} ${labels.unavailableReason}`}</span>
         </Alert>
+      ) : null}
+      {conversationModelUnavailable ? (
+        <Alert variant="warning" role="alert" className="m-3"><span>{labels.modelUnavailable}</span></Alert>
+      ) : null}
+      {newConversationSelectionRequired ? (
+        <Alert variant="warning" role="status" className="m-3"><span>{labels.selectionRequired}</span></Alert>
       ) : null}
       {authorityPaused ? (
         <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface p-3 text-sm">

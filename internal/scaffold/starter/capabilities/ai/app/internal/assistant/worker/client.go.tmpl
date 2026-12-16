@@ -133,13 +133,14 @@ func (b *HTTPBackend) ProviderConfig(ctx context.Context, ref RunRef, delegation
 	var response struct {
 		Provider        string `json:"provider"`
 		Model           string `json:"model"`
+		ReasoningLevel  string `json:"reasoningLevel"`
 		APIKey          string `json:"apiKey"`
 		MaxOutputTokens int    `json:"maxOutputTokens"`
 	}
 	if err := b.post(ctx, runPath(ref, "provider-config"), ref, delegation, runBody(ref), &response); err != nil {
 		return ProviderConfig{}, err
 	}
-	return ProviderConfig{Provider: response.Provider, Model: response.Model, APIKey: response.APIKey, MaxOutputTokens: response.MaxOutputTokens}, nil
+	return ProviderConfig{Provider: response.Provider, Model: response.Model, ReasoningLevel: response.ReasoningLevel, APIKey: response.APIKey, MaxOutputTokens: response.MaxOutputTokens}, nil
 }
 
 func (b *HTTPBackend) AppendText(ctx context.Context, ref RunRef, delegation, text string) error {

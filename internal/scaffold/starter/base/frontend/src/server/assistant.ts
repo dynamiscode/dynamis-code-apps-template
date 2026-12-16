@@ -1,18 +1,23 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import type {
   AssistantApprovalDecisionRequest,
   AssistantContext,
   AssistantConversationList,
+  AssistantConversationModelRequest,
   AssistantConversationSummary,
   AssistantConversationView,
+  AssistantPreferences,
+  AssistantPreferencesRequest,
   AssistantRunActionRequest,
   AssistantToolDetail,
   CreateAssistantConversationRequest,
   Problem,
   SendAssistantMessageRequest,
 } from './private-ui-types'
-import { csrfCookieName, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { clearSessionOn401, loadAuthedGet, mutateAuthed, privateUIFetch, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 const basePath = (workspaceId: number) => `/_internal/ui/v1/workspaces/${workspaceId}/assistant`
@@ -23,117 +28,172 @@ export type AssistantContextLoadResult = { status: 'ok'; context: AssistantConte
 export type AssistantConversationsLoadResult = { status: 'ok'; conversations: AssistantConversationSummary[]; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }
 export type AssistantConversationLoadResult = { status: 'ok'; view: AssistantConversationView; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' } | { status: 'not-found' }
 export type AssistantMutationResult = { status: number; view: AssistantConversationView | null; conversation: AssistantConversationSummary | null; problem: Problem | null }
+export type AssistantPreferencesLoadResult = { status: 'ok'; preferences: AssistantPreferences; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }
+export type AssistantPreferencesMutationResult = { status: number; preferences: AssistantPreferences | null; problem: Problem | null }
 
-export const loadAssistantContext = createServerFn({ method: 'GET' })
+export const loadAssistantContext = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<AssistantContextLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: basePath(data.workspaceId), method: 'GET',
-      session: getCookies()[sessionCookieName], requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) throw new Error((await readProblem(response))?.detail ?? 'Unable to load assistant')
-    return { status: 'ok', context: (await response.json()) as AssistantContext, csrf: getCookies()[csrfCookieName] ?? null }
+  .handler(async ({ data, context }): Promise<AssistantContextLoadResult> => {
+    const result = await loadAuthedGet<AssistantContext>(
+      context,
+      { path: basePath(data.workspaceId), deniedStatuses: [403], errorMessage: 'Unable to load assistant' },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
-export const listAssistantConversations = createServerFn({ method: 'GET' })
+export const listAssistantConversations = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<AssistantConversationsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `${basePath(data.workspaceId)}/conversations`, method: 'GET',
-      session: getCookies()[sessionCookieName], requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
-    if (response.status === 403) return { status: 'denied' }
-    if (!response.ok) throw new Error((await readProblem(response))?.detail ?? 'Unable to load conversations')
-    const list = (await response.json()) as AssistantConversationList
-    return { status: 'ok', conversations: list.conversations, csrf: getCookies()[csrfCookieName] ?? null }
+  .handler(async ({ data, context }): Promise<AssistantConversationsLoadResult> => {
+    const result = await loadAuthedGet<AssistantConversationList>(
+      context,
+      { path: `${basePath(data.workspaceId)}/conversations`, deniedStatuses: [403], errorMessage: 'Unable to load conversations' },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', conversations: result.data.conversations, csrf: context.csrfCookie }
   })
 
-export const loadAssistantConversation = createServerFn({ method: 'GET' })
+export const loadAssistantConversation = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; conversationId: string }) => input)
-  .handler(async ({ data }): Promise<AssistantConversationLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: conversationPath(data.workspaceId, data.conversationId), method: 'GET',
-      session: getCookies()[sessionCookieName], requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 404) return { status: 'not-found' }
-    if (!response.ok) throw new Error((await readProblem(response))?.detail ?? 'Unable to load conversation')
-    return { status: 'ok', view: (await response.json()) as AssistantConversationView, csrf: getCookies()[csrfCookieName] ?? null }
+  .handler(async ({ data, context }): Promise<AssistantConversationLoadResult> => {
+    const result = await loadAuthedGet<AssistantConversationView, true>(
+      context,
+      { path: conversationPath(data.workspaceId, data.conversationId), deniedStatuses: [403], mapNotFound: true, errorMessage: 'Unable to load conversation' },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', view: result.data, csrf: context.csrfCookie }
   })
 
-async function mutate<T>(path: string, method: 'POST' | 'PATCH', csrf: string, body: object): Promise<{ status: number; result: T | null; problem: Problem | null }> {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const response = await privateUIFetch({
-    path, method, session: getCookies()[sessionCookieName], csrf,
-    origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id'), body: JSON.stringify(body),
-  })
-  if (response.status === 401) clearSessionCookies()
-  if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-  return { status: response.status, result: (await response.json()) as T, problem: null }
-}
-
-export const createAssistantConversation = createServerFn({ method: 'POST' })
+export const createAssistantConversation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: CreateAssistantConversationRequest & { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<AssistantMutationResult> => {
+  .handler(async ({ data, context }): Promise<AssistantMutationResult> => {
     const { workspaceId, csrf, ...body } = data
-    const outcome = await mutate<AssistantConversationSummary>(`${basePath(workspaceId)}/conversations`, 'POST', csrf, body)
+    const outcome = await mutateAuthed<AssistantConversationSummary>(
+      context,
+      { path: `${basePath(workspaceId)}/conversations`, method: 'POST', csrf, body },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
     return { status: outcome.status, view: null, conversation: outcome.result, problem: outcome.problem }
   })
 
-export const sendAssistantMessage = createServerFn({ method: 'POST' })
+export const sendAssistantMessage = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: SendAssistantMessageRequest & { workspaceId: number; conversationId?: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<AssistantMutationResult> => {
+  .handler(async ({ data, context }): Promise<AssistantMutationResult> => {
     const { workspaceId, conversationId, csrf, ...body } = data
     const target = conversationId && conversationId !== 'new'
       ? `${conversationPath(workspaceId, conversationId)}/messages`
       : `${basePath(workspaceId)}/conversations/new/messages`
-    const outcome = await mutate<AssistantConversationView>(target, 'POST', csrf, body)
-    return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
-  })
-
-export const stopAssistantRun = createServerFn({ method: 'POST' })
-  .validator((input: AssistantRunActionRequest & { workspaceId: number; conversationId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<AssistantMutationResult> => {
-    const outcome = await mutate<AssistantConversationView>(`${conversationPath(data.workspaceId, data.conversationId)}/stop`, 'POST', data.csrf, { runId: data.runId })
-    return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
-  })
-
-export const resumeAssistantRun = createServerFn({ method: 'POST' })
-  .validator((input: AssistantRunActionRequest & { workspaceId: number; conversationId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<AssistantMutationResult> => {
-    const outcome = await mutate<AssistantConversationView>(`${conversationPath(data.workspaceId, data.conversationId)}/resume`, 'POST', data.csrf, { runId: data.runId })
-    return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
-  })
-
-export const decideAssistantApproval = createServerFn({ method: 'POST' })
-  .validator((input: AssistantApprovalDecisionRequest & { workspaceId: number; conversationId: string; approvalId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<AssistantMutationResult> => {
-    const outcome = await mutate<AssistantConversationView>(
-      `${conversationPath(data.workspaceId, data.conversationId)}/approvals/${encodeURIComponent(data.approvalId)}/decision`,
-      'POST',
-      data.csrf,
-      { decision: data.decision },
+    const outcome = await mutateAuthed<AssistantConversationView>(
+      context,
+      { path: target, method: 'POST', csrf, body },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
   })
 
+export const loadAssistantPreferences = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data, context }): Promise<AssistantPreferencesLoadResult> => {
+    const result = await loadAuthedGet<AssistantPreferences>(
+      context,
+      { path: `${basePath(data.workspaceId)}/preferences`, deniedStatuses: [403], errorMessage: 'Unable to load AI preferences' },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', preferences: result.data, csrf: context.csrfCookie }
+  })
+
+export function assistantPreferencesOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['assistant-preferences', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadAssistantPreferences({ data: { workspaceId: query.workspaceId } }),
+    select: (result) => result,
+  })
+}
+
+export const saveAssistantPreferences = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: AssistantPreferencesRequest & { workspaceId: number; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantPreferencesMutationResult> => {
+    const { workspaceId, csrf, ...body } = data
+    const outcome = await mutateAuthed<AssistantPreferences>(
+      context,
+      { path: `${basePath(workspaceId)}/preferences`, method: 'PATCH', csrf, body },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, preferences: outcome.result, problem: outcome.problem }
+  })
+
+export const setAssistantConversationModel = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: AssistantConversationModelRequest & { workspaceId: number; conversationId: string; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantMutationResult> => {
+    const { workspaceId, conversationId, csrf, model, reasoningLevel } = data
+    const outcome = await mutateAuthed<AssistantConversationView>(
+      context,
+      { path: `${conversationPath(workspaceId, conversationId)}/model`, method: 'POST', csrf, body: { model, reasoningLevel } },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
+  })
+
+export const stopAssistantRun = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: AssistantRunActionRequest & { workspaceId: number; conversationId: string; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantMutationResult> => {
+    const { workspaceId, conversationId, csrf, runId } = data
+    const outcome = await mutateAuthed<AssistantConversationView>(
+      context,
+      { path: `${conversationPath(workspaceId, conversationId)}/stop`, method: 'POST', csrf, body: { runId } },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
+  })
+
+export const resumeAssistantRun = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: AssistantRunActionRequest & { workspaceId: number; conversationId: string; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantMutationResult> => {
+    const { workspaceId, conversationId, csrf, runId } = data
+    const outcome = await mutateAuthed<AssistantConversationView>(
+      context,
+      { path: `${conversationPath(workspaceId, conversationId)}/resume`, method: 'POST', csrf, body: { runId } },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
+  })
+
+export const decideAssistantApproval = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: AssistantApprovalDecisionRequest & { workspaceId: number; conversationId: string; approvalId: string; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantMutationResult> => {
+    const { workspaceId, conversationId, approvalId, csrf, decision } = data
+    const outcome = await mutateAuthed<AssistantConversationView>(
+      context,
+      {
+        path: `${conversationPath(workspaceId, conversationId)}/approvals/${encodeURIComponent(approvalId)}/decision`,
+        method: 'POST',
+        csrf,
+        body: { decision },
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
+  })
+
+// Server-only stream proxy: forwards the session cookie, request id and abort
+// signal, preserves Go's status/problem body, and returns the response stream
+// without buffering. The browser never receives the private service credential.
 export const proxyAssistantStream = createServerOnlyFn(async (request: Request, workspaceId: string, conversationId: string): Promise<Response> => {
+  const search = new URL(request.url).search
   const response = await privateUIFetch({
-    path: `/_internal/ui/v1/workspaces/${encodeURIComponent(workspaceId)}/assistant/conversations/${encodeURIComponent(conversationId)}/stream${new URL(request.url).search}`,
+    path: `/_internal/ui/v1/workspaces/${encodeURIComponent(workspaceId)}/assistant/conversations/${encodeURIComponent(conversationId)}/stream${search}`,
     method: 'GET',
     session: getCookies()[sessionCookieName],
     requestId: getRequestHeader('x-request-id'),
     lastEventId: request.headers.get('last-event-id') ?? undefined,
     signal: request.signal,
   })
-  if (response.status === 401) clearSessionCookies()
+  clearSessionOn401(response, clearSessionCookies)
   const headers = new Headers({ 'Cache-Control': 'private, no-store' })
   for (const name of ['Content-Type', 'Retry-After', 'X-Accel-Buffering']) {
     const value = response.headers.get(name)
@@ -142,6 +202,15 @@ export const proxyAssistantStream = createServerOnlyFn(async (request: Request, 
   return new Response(response.body, { status: response.status, headers })
 })
 
+export function assistantConversationsOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['assistant-conversations', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => listAssistantConversations({ data: { workspaceId: query.workspaceId } }),
+    select: (result) => result,
+  })
+}
+
 
 export type AssistantToolDetailLoadResult =
   | { status: 'ok'; detail: AssistantToolDetail }
@@ -149,19 +218,19 @@ export type AssistantToolDetailLoadResult =
   | { status: 'denied' }
   | { status: 'not-found' }
 
-export const loadAssistantToolDetail = createServerFn({ method: 'GET' })
+export const loadAssistantToolDetail = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; conversationId: string; callId: string }) => input)
-  .handler(async ({ data }): Promise<AssistantToolDetailLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `${conversationPath(data.workspaceId, data.conversationId)}/tools/${encodeURIComponent(data.callId)}`,
-      method: 'GET',
-      session: getCookies()[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
-    if (response.status === 403) return { status: 'denied' }
-    if (response.status === 404) return { status: 'not-found' }
-    if (!response.ok) throw new Error((await readProblem(response))?.detail ?? 'Unable to load tool details')
-    return { status: 'ok', detail: (await response.json()) as AssistantToolDetail }
+  .handler(async ({ data, context }): Promise<AssistantToolDetailLoadResult> => {
+    const result = await loadAuthedGet<AssistantToolDetail, true>(
+      context,
+      {
+        path: `${conversationPath(data.workspaceId, data.conversationId)}/tools/${encodeURIComponent(data.callId)}`,
+        deniedStatuses: [403],
+        mapNotFound: true,
+        errorMessage: 'Unable to load tool details',
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    if (result.status !== 'ok') return result
+    return { status: 'ok', detail: result.data }
   })

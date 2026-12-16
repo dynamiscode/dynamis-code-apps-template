@@ -1,5 +1,6 @@
-// Package workspaceai stores each workspace's optional AI configuration and
-// encrypted OpenAI credential. It never calls a provider or exposes secrets.
+// Package workspaceai stores each workspace's optional AI configuration,
+// owner-managed access grants and model allowlist, encrypted OpenAI credential,
+// and member model preferences. It never calls a provider or exposes secrets.
 package workspaceai
 
 import (
@@ -27,25 +28,40 @@ const (
 	StatusActivationBlocked       Status = "activation_blocked"
 	StatusEnabled                 Status = "enabled"
 
+	ReasoningLow    = "low"
+	ReasoningMedium = "medium"
+	ReasoningHigh   = "high"
+
+	AccessSourceOwner         = "owner"
+	AccessSourceRole          = "role"
+	AccessSourceMember        = "member"
+	AccessSourceRoleAndMember = "role_and_member"
+	AccessSourceNone          = "none"
+
 	DefaultWorkspaceMonthlyBudgetCents int64 = 5000
 	DefaultUserMonthlyBudgetCents      int64 = 1000
 	maxBudgetCents                           = 100_000_000
 	maxModelLength                           = 100
+	maxModels                                = 50
 	maxAPIKeyLength                          = 1024
 )
 
 type Status string
 
 var (
-	ErrInvalidInput         = errors.New("workspace AI settings are invalid")
-	ErrSettingsStale        = errors.New("workspace AI settings changed; review and save again")
-	ErrSecretKey            = errors.New("workspace AI encryption key is unavailable")
-	ErrNotConfigured        = errors.New("workspace AI settings are not configured")
-	ErrIncomplete           = errors.New("workspace AI configuration is incomplete")
-	ErrUnavailable          = errors.New("workspace AI credential is unavailable")
-	ErrConfirmationRequired = errors.New("disabling workspace AI requires confirmation")
-	ErrDisabled             = errors.New("workspace AI is disabled")
-	ErrActivationBlocked    = errors.New("workspace AI activation is blocked pending verification")
+	ErrInvalidInput           = errors.New("workspace AI settings are invalid")
+	ErrSettingsStale          = errors.New("workspace AI settings changed; review and save again")
+	ErrSecretKey              = errors.New("workspace AI encryption key is unavailable")
+	ErrNotConfigured          = errors.New("workspace AI settings are not configured")
+	ErrIncomplete             = errors.New("workspace AI configuration is incomplete")
+	ErrUnavailable            = errors.New("workspace AI credential is unavailable")
+	ErrConfirmationRequired   = errors.New("disabling workspace AI requires confirmation")
+	ErrRevocationConfirmation = errors.New("revoking AI access requires confirmation")
+	ErrDisabled               = errors.New("workspace AI is disabled")
+	ErrActivationBlocked      = errors.New("workspace AI activation is blocked pending verification")
+	ErrAccessNotGranted       = errors.New("workspace AI access is not granted")
+	ErrModelUnavailable       = errors.New("the selected model is not approved or is unavailable")
+	ErrModelSelectionRequired = errors.New("select an approved model and supported reasoning level")
 )
 
 // InvalidError names the fields that failed validation without echoing values.
@@ -56,30 +72,133 @@ type InvalidError struct {
 func (e *InvalidError) Error() string { return ErrInvalidInput.Error() }
 func (e *InvalidError) Unwrap() error { return ErrInvalidInput }
 
+// ModelOption is one owner-approved model and the reasoning levels configured
+// for it. An empty ReasoningLevels list means the model exposes no separate
+// reasoning choice.
+type ModelOption struct {
+	Model           string   `json:"model"`
+	ReasoningLevels []string `json:"reasoningLevels"`
+}
+
+type ModelInput struct {
+	Model           string   `json:"model"`
+	ReasoningLevels []string `json:"reasoningLevels"`
+}
+
+type RoleGrant struct {
+	Role    identity.Role `json:"role"`
+	Granted bool          `json:"granted"`
+}
+
+type RoleGrantInput struct {
+	Role    identity.Role `json:"role"`
+	Granted bool          `json:"granted"`
+}
+
+// MemberAccess reports one workspace member's saved or effective AI access and
+// where it comes from. It is only returned to the workspace owner.
+type MemberAccess struct {
+	UserID        int64         `json:"userId"`
+	Email         string        `json:"email"`
+	DisplayName   string        `json:"displayName"`
+	Role          identity.Role `json:"role"`
+	ExplicitGrant bool          `json:"explicitGrant"`
+	Effective     bool          `json:"effective"`
+	Source        string        `json:"source"`
+}
+
+// AccessDecision is the live effective access for one workspace member.
+type AccessDecision struct {
+	Allowed bool   `json:"allowed"`
+	Source  string `json:"source"`
+}
+
+// Policy is the current workspace AI configuration and allowlist used to
+// authorize protected operations and choose a model without silent fallback.
+type Policy struct {
+	Configured                  bool
+	Provider                    string
+	DefaultModel                string
+	Models                      []ModelOption
+	SavedEnabled                bool
+	Enabled                     bool
+	Status                      Status
+	ActivationGateOpen          bool
+	WorkspaceMonthlyBudgetCents int64
+	UserMonthlyBudgetCents      int64
+}
+
+func (p Policy) ModelOption(model string) (ModelOption, bool) {
+	for _, option := range p.Models {
+		if option.Model == model {
+			return option, true
+		}
+	}
+	return ModelOption{}, false
+}
+
+// Allows reports whether model is on the allowlist and reasoning is a supported
+// configured choice for that model. Empty reasoning is valid only for a model
+// with no configured reasoning levels.
+func (p Policy) Allows(model, reasoning string) bool {
+	option, ok := p.ModelOption(model)
+	if !ok {
+		return false
+	}
+	if len(option.ReasoningLevels) == 0 {
+		return reasoning == ""
+	}
+	for _, level := range option.ReasoningLevels {
+		if level == reasoning {
+			return true
+		}
+	}
+	return false
+}
+
+// DefaultReasoning returns the first configured reasoning choice for a model,
+// or empty when the model has none.
+func (p Policy) DefaultReasoning(model string) string {
+	option, ok := p.ModelOption(model)
+	if !ok || len(option.ReasoningLevels) == 0 {
+		return ""
+	}
+	return option.ReasoningLevels[0]
+}
+
 // Settings is the masked view shown to a workspace owner. The provider key is
 // write-only and only its presence is reported.
 type Settings struct {
-	Configured                  bool   `json:"configured"`
-	Provider                    string `json:"provider"`
-	Model                       string `json:"model"`
-	APIKeySet                   bool   `json:"apiKeySet"`
-	WorkspaceMonthlyBudgetCents int64  `json:"workspaceMonthlyBudgetCents"`
-	UserMonthlyBudgetCents      int64  `json:"userMonthlyBudgetCents"`
-	SavedEnabled                bool   `json:"savedEnabled"`
-	Revision                    int64  `json:"revision"`
-	Status                      Status `json:"status"`
-	ActivationGateOpen          bool   `json:"activationGateOpen"`
+	Configured                  bool           `json:"configured"`
+	Provider                    string         `json:"provider"`
+	Model                       string         `json:"model"`
+	Models                      []ModelOption  `json:"models"`
+	APIKeySet                   bool           `json:"apiKeySet"`
+	WorkspaceMonthlyBudgetCents int64          `json:"workspaceMonthlyBudgetCents"`
+	UserMonthlyBudgetCents      int64          `json:"userMonthlyBudgetCents"`
+	SavedEnabled                bool           `json:"savedEnabled"`
+	Revision                    int64          `json:"revision"`
+	Status                      Status         `json:"status"`
+	ActivationGateOpen          bool           `json:"activationGateOpen"`
+	RoleGrants                  []RoleGrant    `json:"roleGrants"`
+	Members                     []MemberAccess `json:"members"`
 }
 
 // SaveInput is the owner's configuration form. A blank APIKey keeps the stored
-// key; the key never returns to the browser.
+// key; the key never returns to the browser. Nil Models, RoleGrants, and
+// MemberGrants preserve the existing value for backwards-compatible callers.
 type SaveInput struct {
 	Revision                    int64
 	Provider                    string
 	Model                       string
+	ReasoningLevels             []string
+	Models                      []ModelInput
 	WorkspaceMonthlyBudgetCents int64
 	UserMonthlyBudgetCents      int64
 	APIKey                      string
+	RoleGrants                  []RoleGrantInput
+	MemberGrants                []int64
+	ConfirmRevocation           bool
 }
 
 type stored struct {
@@ -94,6 +213,22 @@ type stored struct {
 	updatedAt                   time.Time
 }
 
+type policyState struct {
+	row          stored
+	found        bool
+	models       []ModelOption
+	roleGrants   map[identity.Role]bool
+	memberGrants map[identity.UserID]bool
+}
+
+// PolicyEffects receives policy changes in the same transaction as the owner
+// mutation so active work and pending approvals cannot outlive revoked access.
+// CancelRuns runs after commit to cancel remote dispatch for stopped runs.
+type PolicyEffects interface {
+	ReconcilePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, now time.Time) ([]int64, error)
+	CancelRuns(ctx context.Context, workspaceID identity.WorkspaceID, runIDs []int64)
+}
+
 type Service struct {
 	db                 *sql.DB
 	driver             config.DatabaseDriver
@@ -102,6 +237,7 @@ type Service struct {
 	activationVerified bool
 	now                func() time.Time
 	onDisable          func(context.Context, *sql.Tx, identity.WorkspaceID, time.Time) error
+	effects            PolicyEffects
 }
 
 func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service, secrets secretbox.Keyring, activationVerified bool) *Service {
@@ -110,6 +246,8 @@ func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service
 		activationVerified: activationVerified, now: time.Now,
 	}
 }
+
+func (s *Service) SetPolicyEffects(effects PolicyEffects) { s.effects = effects }
 
 func (s *Service) ActivationGateOpen() bool { return s.activationVerified }
 
@@ -125,6 +263,7 @@ type RuntimeStatus struct {
 	Configured         bool
 	Provider           string
 	Model              string
+	Models             []ModelOption
 	Enabled            bool
 	ActivationGateOpen bool
 	Status             Status
@@ -136,31 +275,144 @@ type RuntimeStatus struct {
 type Runtime struct {
 	Provider                    string
 	Model                       string
+	ReasoningLevel              string
 	APIKey                      string
 	WorkspaceMonthlyBudgetCents int64
 	UserMonthlyBudgetCents      int64
 }
 
+// PolicyFor returns the current stored policy without decrypting the provider
+// credential. It is safe to use inside authorization decisions.
+func (s *Service) PolicyFor(ctx context.Context, workspaceID identity.WorkspaceID) (Policy, error) {
+	return s.policyFor(ctx, s.db, workspaceID)
+}
+
+// PolicyForTx loads the current policy inside an existing transaction.
+func (s *Service) PolicyForTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID) (Policy, error) {
+	return s.policyFor(ctx, tx, workspaceID)
+}
+
+func (s *Service) policyFor(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) (Policy, error) {
+	state, err := s.loadState(ctx, queryer, workspaceID)
+	if err != nil {
+		return Policy{}, err
+	}
+	status := s.statusFor(state)
+	policy := Policy{
+		Configured: state.found, Provider: state.row.provider, DefaultModel: state.row.model,
+		Models: append([]ModelOption(nil), state.models...), SavedEnabled: state.row.enabled,
+		Enabled: state.row.enabled && status == StatusEnabled, Status: status,
+		ActivationGateOpen:          s.activationVerified,
+		WorkspaceMonthlyBudgetCents: state.row.workspaceMonthlyBudgetCents,
+		UserMonthlyBudgetCents:      state.row.userMonthlyBudgetCents,
+	}
+	if !state.found {
+		policy.Provider = ""
+		policy.Models = []ModelOption{}
+	}
+	return policy, nil
+}
+
+// AccessFor computes live effective access from current role and individual
+// grants. Workspace membership itself is established by the caller's
+// authorization check. The workspace owner always has access.
+func (s *Service) AccessFor(ctx context.Context, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (AccessDecision, error) {
+	return s.accessFor(ctx, s.db, workspaceID, userID, role)
+}
+
+// AccessForTx computes live effective access inside a transaction.
+func (s *Service) AccessForTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (AccessDecision, error) {
+	return s.accessFor(ctx, tx, workspaceID, userID, role)
+}
+
+func (s *Service) accessFor(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID, userID identity.UserID, role identity.Role) (AccessDecision, error) {
+	if role == identity.Owner {
+		return AccessDecision{Allowed: true, Source: AccessSourceOwner}, nil
+	}
+	var granted int
+	err := s.queryRow(ctx, queryer, `SELECT granted FROM ai_role_grants WHERE workspace_id = ? AND role = ?`, workspaceID, string(role)).Scan(&granted)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return AccessDecision{}, err
+	}
+	roleGranted := err == nil && granted != 0
+	var member int
+	err = s.queryRow(ctx, queryer, `SELECT 1 FROM ai_member_grants WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&member)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return AccessDecision{}, err
+	}
+	memberGranted := err == nil
+	return decision(role, roleGranted, memberGranted), nil
+}
+
+func decision(role identity.Role, roleGranted, memberGranted bool) AccessDecision {
+	if role == identity.Owner {
+		return AccessDecision{Allowed: true, Source: AccessSourceOwner}
+	}
+	switch {
+	case roleGranted && memberGranted:
+		return AccessDecision{Allowed: true, Source: AccessSourceRoleAndMember}
+	case roleGranted:
+		return AccessDecision{Allowed: true, Source: AccessSourceRole}
+	case memberGranted:
+		return AccessDecision{Allowed: true, Source: AccessSourceMember}
+	default:
+		return AccessDecision{Allowed: false, Source: AccessSourceNone}
+	}
+}
+
 // RuntimeStatus returns the current availability without decrypting or
 // exposing the credential.
 func (s *Service) RuntimeStatus(ctx context.Context, workspaceID identity.WorkspaceID) (RuntimeStatus, error) {
-	row, found, err := s.loadFrom(ctx, s.db, workspaceID)
+	state, err := s.loadState(ctx, s.db, workspaceID)
 	if err != nil {
 		return RuntimeStatus{}, err
 	}
-	if !found {
-		return RuntimeStatus{Status: StatusDisabled, ActivationGateOpen: s.activationVerified}, nil
-	}
-	status := s.settings(row, true)
-	return RuntimeStatus{
-		Configured: status.Configured, Provider: status.Provider, Model: status.Model,
-		Enabled: row.enabled, ActivationGateOpen: s.activationVerified, Status: status.Status,
-	}, nil
+	return s.runtimeStatus(state), nil
 }
 
-// Runtime returns the decrypted provider configuration only when AI is
-// enabled, complete, readable, and the installation activation gate is open.
+// RuntimeStatusTx reports runtime availability inside a transaction.
+func (s *Service) RuntimeStatusTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID) (RuntimeStatus, error) {
+	state, err := s.loadState(ctx, tx, workspaceID)
+	if err != nil {
+		return RuntimeStatus{}, err
+	}
+	return s.runtimeStatus(state), nil
+}
+
+func (s *Service) runtimeStatus(state policyState) RuntimeStatus {
+	if !state.found {
+		return RuntimeStatus{Status: StatusDisabled, Models: []ModelOption{}, ActivationGateOpen: s.activationVerified}
+	}
+	status := s.settings(state, true).Status
+	return RuntimeStatus{
+		Configured: true, Provider: state.row.provider, Model: state.row.model,
+		Models:  append([]ModelOption(nil), state.models...),
+		Enabled: state.row.enabled, ActivationGateOpen: s.activationVerified, Status: status,
+	}
+}
+
+// Runtime returns the decrypted provider configuration for the workspace
+// default model. Model-specific runs use RuntimeFor.
 func (s *Service) Runtime(ctx context.Context, workspaceID identity.WorkspaceID) (Runtime, error) {
+	policy, err := s.PolicyFor(ctx, workspaceID)
+	if err != nil {
+		return Runtime{}, err
+	}
+	return s.runtimeFromPolicy(ctx, workspaceID, policy, policy.DefaultModel, policy.DefaultReasoning(policy.DefaultModel))
+}
+
+// RuntimeFor returns the decrypted provider configuration only when AI is
+// enabled, complete, readable, the installation activation gate is open, and
+// the exact model/reasoning pair remains on the workspace allowlist.
+func (s *Service) RuntimeFor(ctx context.Context, workspaceID identity.WorkspaceID, model, reasoning string) (Runtime, error) {
+	policy, err := s.PolicyFor(ctx, workspaceID)
+	if err != nil {
+		return Runtime{}, err
+	}
+	return s.runtimeFromPolicy(ctx, workspaceID, policy, model, reasoning)
+}
+
+func (s *Service) runtimeFromPolicy(ctx context.Context, workspaceID identity.WorkspaceID, policy Policy, model, reasoning string) (Runtime, error) {
 	row, found, err := s.loadFrom(ctx, s.db, workspaceID)
 	if err != nil {
 		return Runtime{}, err
@@ -174,15 +426,18 @@ func (s *Service) Runtime(ctx context.Context, workspaceID identity.WorkspaceID)
 	if !s.activationVerified {
 		return Runtime{}, ErrActivationBlocked
 	}
-	if !s.complete(row) {
+	if !s.complete(row, policy.Models) {
 		return Runtime{}, ErrIncomplete
+	}
+	if !policy.Allows(model, reasoning) {
+		return Runtime{}, ErrModelUnavailable
 	}
 	key, err := s.secrets.Open(row.keyVersion, row.ciphertext)
 	if err != nil {
 		return Runtime{}, ErrUnavailable
 	}
 	return Runtime{
-		Provider: row.provider, Model: row.model, APIKey: key,
+		Provider: row.provider, Model: model, ReasoningLevel: reasoning, APIKey: key,
 		WorkspaceMonthlyBudgetCents: row.workspaceMonthlyBudgetCents,
 		UserMonthlyBudgetCents:      row.userMonthlyBudgetCents,
 	}, nil
@@ -198,18 +453,25 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 	if err := s.authorizeOwnerTx(ctx, tx, actor, workspaceID); err != nil {
 		return Settings{}, err
 	}
-	row, found, err := s.loadFrom(ctx, tx, workspaceID)
+	state, err := s.loadState(ctx, tx, workspaceID)
+	if err != nil {
+		return Settings{}, err
+	}
+	members, err := s.memberAccess(ctx, tx, workspaceID, state)
 	if err != nil {
 		return Settings{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Settings{}, err
 	}
-	return s.settings(row, found), nil
+	settings := s.settings(state, state.found)
+	settings.Members = members
+	return settings, nil
 }
 
 // Save stores validated configuration and its encrypted credential in the same
-// serializable transaction as the owner authorization and audit event.
+// serializable transaction as the owner authorization and audit event. Access
+// grants that revoke a member require ConfirmRevocation.
 func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input SaveInput, audit identity.AuditContext) (Settings, error) {
 	normalized, err := normalizeSave(input)
 	if err != nil {
@@ -223,19 +485,27 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 	if err := s.authorizeOwnerTx(ctx, tx, actor, workspaceID); err != nil {
 		return Settings{}, err
 	}
-	existing, found, err := s.loadFrom(ctx, tx, workspaceID)
+	before, err := s.loadState(ctx, tx, workspaceID)
 	if err != nil {
 		return Settings{}, err
 	}
-	if !found {
+	if !before.found {
 		if normalized.Revision != 0 {
 			return Settings{}, ErrSettingsStale
 		}
-	} else if existing.revision != normalized.Revision {
+	} else if before.row.revision != normalized.Revision {
 		return Settings{}, ErrSettingsStale
 	}
 
-	ciphertext, keyVersion := existing.ciphertext, existing.keyVersion
+	after := s.nextState(before, normalized)
+	if err := s.validateMemberGrants(ctx, tx, workspaceID, normalized.MemberGrants); err != nil {
+		return Settings{}, err
+	}
+	if err := s.confirmAccessRevocation(ctx, tx, workspaceID, before, after, normalized.ConfirmRevocation); err != nil {
+		return Settings{}, err
+	}
+
+	ciphertext, keyVersion := before.row.ciphertext, before.row.keyVersion
 	keyChanged := false
 	if normalized.APIKey != "" {
 		if !s.secrets.Configured() {
@@ -249,14 +519,14 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 		keyChanged = true
 	}
 
-	enabled := existing.enabled
-	if !found {
+	enabled := before.row.enabled
+	if !before.found {
 		enabled = false
 	}
 	now := s.now().UTC()
 	nextRevision := int64(1)
-	if found {
-		nextRevision = existing.revision + 1
+	if before.found {
+		nextRevision = before.row.revision + 1
 		result, err := s.exec(ctx, tx, `
 			UPDATE workspace_ai_settings SET
 				provider = ?, model = ?, encrypted_api_key = ?, secret_key_version = ?,
@@ -265,7 +535,7 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 			WHERE workspace_id = ? AND revision = ?
 		`, normalized.Provider, normalized.Model, ciphertext, keyVersion,
 			normalized.WorkspaceMonthlyBudgetCents, normalized.UserMonthlyBudgetCents,
-			stamp(now), nextRevision, workspaceID, existing.revision)
+			stamp(now), nextRevision, workspaceID, before.row.revision)
 		if err != nil {
 			return Settings{}, err
 		}
@@ -298,13 +568,24 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 			return Settings{}, ErrSettingsStale
 		}
 	}
+	if err := s.storePolicyTx(ctx, tx, workspaceID, before, normalized, now); err != nil {
+		return Settings{}, err
+	}
 
-	next := stored{
+	after.row = stored{
 		provider: normalized.Provider, model: normalized.Model,
 		ciphertext: ciphertext, keyVersion: keyVersion,
 		workspaceMonthlyBudgetCents: normalized.WorkspaceMonthlyBudgetCents,
 		userMonthlyBudgetCents:      normalized.UserMonthlyBudgetCents,
 		enabled:                     enabled, revision: nextRevision, updatedAt: now,
+	}
+	after.found = true
+	var cancelRuns []int64
+	if s.effects != nil {
+		cancelRuns, err = s.effects.ReconcilePolicyTx(ctx, tx, workspaceID, now)
+		if err != nil {
+			return Settings{}, err
+		}
 	}
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 		EventType: "workspace_ai.updated", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
@@ -313,9 +594,10 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 		SourceAddress: audit.SourceAddress,
 		Metadata: metadata(map[string]any{
 			"provider": normalized.Provider, "model": normalized.Model,
+			"models":                      modelNames(after.models),
 			"workspaceMonthlyBudgetCents": normalized.WorkspaceMonthlyBudgetCents,
 			"userMonthlyBudgetCents":      normalized.UserMonthlyBudgetCents,
-			"keyChanged":                  keyChanged, "replaced": found,
+			"keyChanged":                  keyChanged, "replaced": before.found,
 			"savedEnabled": enabled, "revision": nextRevision,
 		}),
 		CreatedAt: now,
@@ -325,7 +607,16 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 	if err := tx.Commit(); err != nil {
 		return Settings{}, err
 	}
-	return s.settings(next, true), nil
+	if s.effects != nil {
+		s.effects.CancelRuns(ctx, workspaceID, cancelRuns)
+	}
+	members, err := s.memberAccess(ctx, s.db, workspaceID, after)
+	if err != nil {
+		return Settings{}, err
+	}
+	settings := s.settings(after, true)
+	settings.Members = members
+	return settings, nil
 }
 
 // Enable records the owner's saved preference only when the required
@@ -343,34 +634,40 @@ func (s *Service) Enable(ctx context.Context, actor identity.Principal, workspac
 	if err := s.authorizeOwnerTx(ctx, tx, actor, workspaceID); err != nil {
 		return Settings{}, err
 	}
-	row, found, err := s.loadFrom(ctx, tx, workspaceID)
+	state, err := s.loadState(ctx, tx, workspaceID)
 	if err != nil {
 		return Settings{}, err
 	}
-	if !found {
+	if !state.found {
 		return Settings{}, ErrIncomplete
 	}
-	if row.revision != revision {
+	if state.row.revision != revision {
 		return Settings{}, ErrSettingsStale
 	}
-	if !s.complete(row) {
+	if !s.complete(state.row, state.models) {
 		return Settings{}, ErrIncomplete
 	}
-	if _, err := s.secrets.Open(row.keyVersion, row.ciphertext); err != nil {
+	if _, err := s.secrets.Open(state.row.keyVersion, state.row.ciphertext); err != nil {
 		return Settings{}, ErrUnavailable
 	}
-	if row.enabled {
+	if state.row.enabled {
 		if err := tx.Commit(); err != nil {
 			return Settings{}, err
 		}
-		return s.settings(row, true), nil
+		members, err := s.memberAccess(ctx, s.db, workspaceID, state)
+		if err != nil {
+			return Settings{}, err
+		}
+		settings := s.settings(state, true)
+		settings.Members = members
+		return settings, nil
 	}
 	now := s.now().UTC()
-	nextRevision := row.revision + 1
+	nextRevision := state.row.revision + 1
 	result, err := s.exec(ctx, tx, `
 		UPDATE workspace_ai_settings SET enabled = 1, revision = ?, updated_at = ?
 		WHERE workspace_id = ? AND revision = ?
-	`, nextRevision, stamp(now), workspaceID, row.revision)
+	`, nextRevision, stamp(now), workspaceID, state.row.revision)
 	if err != nil {
 		return Settings{}, err
 	}
@@ -381,7 +678,7 @@ func (s *Service) Enable(ctx context.Context, actor identity.Principal, workspac
 	if affected != 1 {
 		return Settings{}, ErrSettingsStale
 	}
-	row.enabled, row.revision, row.updatedAt = true, nextRevision, now
+	state.row.enabled, state.row.revision, state.row.updatedAt = true, nextRevision, now
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 		EventType: "workspace_ai.preference_updated", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
 		WorkspaceID: workspaceID, TargetType: "workspace", TargetKey: int64(workspaceID),
@@ -397,11 +694,18 @@ func (s *Service) Enable(ctx context.Context, actor identity.Principal, workspac
 	if err := tx.Commit(); err != nil {
 		return Settings{}, err
 	}
-	return s.settings(row, true), nil
+	members, err := s.memberAccess(ctx, s.db, workspaceID, state)
+	if err != nil {
+		return Settings{}, err
+	}
+	settings := s.settings(state, true)
+	settings.Members = members
+	return settings, nil
 }
 
 // Disable clears the owner's saved preference without a deployment. It requires
-// explicit confirmation from the caller.
+// explicit confirmation from the caller and cancels active work and pending
+// approvals in the same transaction.
 func (s *Service) Disable(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, revision int64, confirmed bool, audit identity.AuditContext) (Settings, error) {
 	if !confirmed {
 		return Settings{}, ErrConfirmationRequired
@@ -417,34 +721,42 @@ func (s *Service) Disable(ctx context.Context, actor identity.Principal, workspa
 	if err := s.authorizeOwnerTx(ctx, tx, actor, workspaceID); err != nil {
 		return Settings{}, err
 	}
-	row, found, err := s.loadFrom(ctx, tx, workspaceID)
+	state, err := s.loadState(ctx, tx, workspaceID)
 	if err != nil {
 		return Settings{}, err
 	}
-	if !found {
+	if !state.found {
 		if revision != 0 {
 			return Settings{}, ErrSettingsStale
 		}
 		if err := tx.Commit(); err != nil {
 			return Settings{}, err
 		}
-		return s.settings(stored{}, false), nil
+		settings := s.settings(state, false)
+		settings.Members = []MemberAccess{}
+		return settings, nil
 	}
-	if row.revision != revision {
+	if state.row.revision != revision {
 		return Settings{}, ErrSettingsStale
 	}
-	if !row.enabled {
+	if !state.row.enabled {
 		if err := tx.Commit(); err != nil {
 			return Settings{}, err
 		}
-		return s.settings(row, true), nil
+		members, err := s.memberAccess(ctx, s.db, workspaceID, state)
+		if err != nil {
+			return Settings{}, err
+		}
+		settings := s.settings(state, true)
+		settings.Members = members
+		return settings, nil
 	}
 	now := s.now().UTC()
-	nextRevision := row.revision + 1
+	nextRevision := state.row.revision + 1
 	result, err := s.exec(ctx, tx, `
 		UPDATE workspace_ai_settings SET enabled = 0, revision = ?, updated_at = ?
 		WHERE workspace_id = ? AND revision = ?
-	`, nextRevision, stamp(now), workspaceID, row.revision)
+	`, nextRevision, stamp(now), workspaceID, state.row.revision)
 	if err != nil {
 		return Settings{}, err
 	}
@@ -455,9 +767,16 @@ func (s *Service) Disable(ctx context.Context, actor identity.Principal, workspa
 	if affected != 1 {
 		return Settings{}, ErrSettingsStale
 	}
-	row.enabled, row.revision, row.updatedAt = false, nextRevision, now
+	state.row.enabled, state.row.revision, state.row.updatedAt = false, nextRevision, now
 	if s.onDisable != nil {
 		if err := s.onDisable(ctx, tx, workspaceID, now); err != nil {
+			return Settings{}, err
+		}
+	}
+	var cancelRuns []int64
+	if s.effects != nil {
+		cancelRuns, err = s.effects.ReconcilePolicyTx(ctx, tx, workspaceID, now)
+		if err != nil {
 			return Settings{}, err
 		}
 	}
@@ -476,7 +795,16 @@ func (s *Service) Disable(ctx context.Context, actor identity.Principal, workspa
 	if err := tx.Commit(); err != nil {
 		return Settings{}, err
 	}
-	return s.settings(row, true), nil
+	if s.effects != nil {
+		s.effects.CancelRuns(ctx, workspaceID, cancelRuns)
+	}
+	members, err := s.memberAccess(ctx, s.db, workspaceID, state)
+	if err != nil {
+		return Settings{}, err
+	}
+	settings := s.settings(state, true)
+	settings.Members = members
+	return settings, nil
 }
 
 func (s *Service) authorizeOwnerTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID) error {
@@ -493,49 +821,362 @@ func (s *Service) authorizeOwnerTx(ctx context.Context, tx *sql.Tx, actor identi
 	return nil
 }
 
-func (s *Service) complete(row stored) bool {
-	return row.provider == ProviderOpenAI && strings.TrimSpace(row.model) != "" &&
-		row.ciphertext != "" && row.workspaceMonthlyBudgetCents > 0 && row.userMonthlyBudgetCents > 0
+func (s *Service) nextState(before policyState, input SaveInput) policyState {
+	after := policyState{
+		row: before.row, found: before.found,
+		models:       append([]ModelOption(nil), before.models...),
+		roleGrants:   cloneRoleGrants(before.roleGrants),
+		memberGrants: cloneMemberGrants(before.memberGrants),
+	}
+	after.row.provider = input.Provider
+	after.row.model = input.Model
+	after.row.workspaceMonthlyBudgetCents = input.WorkspaceMonthlyBudgetCents
+	after.row.userMonthlyBudgetCents = input.UserMonthlyBudgetCents
+	if input.Models != nil {
+		after.models = modelOptionsFromInput(input.Models)
+	} else if len(before.models) > 0 || input.Model != "" {
+		after.models = normalizedModels(input)
+	}
+	if input.RoleGrants != nil {
+		after.roleGrants = make(map[identity.Role]bool)
+		for _, grant := range input.RoleGrants {
+			after.roleGrants[grant.Role] = grant.Granted
+		}
+	}
+	if input.MemberGrants != nil {
+		after.memberGrants = make(map[identity.UserID]bool, len(input.MemberGrants))
+		for _, id := range input.MemberGrants {
+			after.memberGrants[identity.UserID(id)] = true
+		}
+	}
+	return after
 }
 
-func (s *Service) settings(row stored, found bool) Settings {
+func normalizedModels(input SaveInput) []ModelOption {
+	if input.Models != nil {
+		models := make([]ModelOption, 0, len(input.Models))
+		for _, option := range input.Models {
+			models = append(models, ModelOption{Model: option.Model, ReasoningLevels: append([]string(nil), option.ReasoningLevels...)})
+		}
+		return models
+	}
+	if input.Model == "" {
+		return []ModelOption{}
+	}
+	option := ModelOption{Model: input.Model, ReasoningLevels: normalizeReasoning(input.ReasoningLevels)}
+	return []ModelOption{option}
+}
+
+func modelOptionsFromInput(models []ModelInput) []ModelOption {
+	result := make([]ModelOption, 0, len(models))
+	for _, option := range models {
+		result = append(result, ModelOption{Model: option.Model, ReasoningLevels: append([]string(nil), option.ReasoningLevels...)})
+	}
+	return result
+}
+
+func (s *Service) storePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, before policyState, input SaveInput, now time.Time) error {
+	models := normalizedModels(input)
+	if _, err := s.exec(ctx, tx, `DELETE FROM ai_workspace_models WHERE workspace_id = ?`, workspaceID); err != nil {
+		return err
+	}
+	for _, option := range models {
+		encoded, err := json.Marshal(option.ReasoningLevels)
+		if err != nil {
+			return err
+		}
+		if _, err := s.exec(ctx, tx, `
+			INSERT INTO ai_workspace_models (workspace_id, model, reasoning_levels, created_at)
+			VALUES (?, ?, ?, ?)
+		`, workspaceID, option.Model, string(encoded), stamp(now)); err != nil {
+			return err
+		}
+	}
+	if input.RoleGrants != nil {
+		if _, err := s.exec(ctx, tx, `DELETE FROM ai_role_grants WHERE workspace_id = ?`, workspaceID); err != nil {
+			return err
+		}
+		for _, grant := range input.RoleGrants {
+			if !grant.Granted {
+				continue
+			}
+			if _, err := s.exec(ctx, tx, `
+				INSERT INTO ai_role_grants (workspace_id, role, granted) VALUES (?, ?, 1)
+			`, workspaceID, string(grant.Role)); err != nil {
+				return err
+			}
+		}
+	}
+	if input.MemberGrants != nil {
+		if _, err := s.exec(ctx, tx, `DELETE FROM ai_member_grants WHERE workspace_id = ?`, workspaceID); err != nil {
+			return err
+		}
+		for _, userID := range input.MemberGrants {
+			if _, err := s.exec(ctx, tx, `
+				INSERT INTO ai_member_grants (workspace_id, user_id, created_at) VALUES (?, ?, ?)
+			`, workspaceID, userID, stamp(now)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Service) validateMemberGrants(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, userIDs []int64) error {
+	if userIDs == nil {
+		return nil
+	}
+	seen := make(map[int64]bool, len(userIDs))
+	for _, userID := range userIDs {
+		if userID <= 0 || seen[userID] {
+			return &InvalidError{Fields: map[string]string{"memberGrants": "Select current workspace members without duplicates."}}
+		}
+		seen[userID] = true
+		var found int64
+		err := s.queryRow(ctx, tx, `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&found)
+		if errors.Is(err, sql.ErrNoRows) {
+			return &InvalidError{Fields: map[string]string{"memberGrants": "Only current workspace members can receive AI access."}}
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type memberRow struct {
+	userID      identity.UserID
+	email       string
+	displayName string
+	role        identity.Role
+}
+
+func (s *Service) listMembers(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) ([]memberRow, error) {
+	rows, err := queryer.QueryContext(ctx, s.bind(`
+		SELECT m.user_id, u.email, u.display_name, m.role
+		FROM workspace_members m
+		JOIN users u ON u.id = m.user_id
+		WHERE m.workspace_id = ?
+		ORDER BY u.email, m.user_id
+	`), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	members := make([]memberRow, 0)
+	for rows.Next() {
+		var member memberRow
+		if err := rows.Scan(&member.userID, &member.email, &member.displayName, &member.role); err != nil {
+			return nil, err
+		}
+		members = append(members, member)
+	}
+	return members, rows.Err()
+}
+
+func (s *Service) confirmAccessRevocation(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, before, after policyState, confirmed bool) error {
+	if !before.found {
+		return nil
+	}
+	if confirmed {
+		return nil
+	}
+	members, err := s.listMembers(ctx, tx, workspaceID)
+	if err != nil {
+		return err
+	}
+	for _, member := range members {
+		if member.role == identity.Owner {
+			continue
+		}
+		was := decision(member.role, before.roleGrants[member.role], before.memberGrants[member.userID]).Allowed
+		now := decision(member.role, after.roleGrants[member.role], after.memberGrants[member.userID]).Allowed
+		if was && !now {
+			return ErrRevocationConfirmation
+		}
+	}
+	return nil
+}
+
+func (s *Service) memberAccess(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID, state policyState) ([]MemberAccess, error) {
+	members, err := s.listMembers(ctx, queryer, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]MemberAccess, 0, len(members))
+	for _, member := range members {
+		access := decision(member.role, state.roleGrants[member.role], state.memberGrants[member.userID])
+		explicit := state.memberGrants[member.userID]
+		result = append(result, MemberAccess{
+			UserID: int64(member.userID), Email: member.email, DisplayName: member.displayName,
+			Role: member.role, ExplicitGrant: explicit, Effective: access.Allowed, Source: access.Source,
+		})
+	}
+	return result, nil
+}
+
+func (s *Service) settings(state policyState, found bool) Settings {
 	settings := Settings{ActivationGateOpen: s.activationVerified}
+	settings.RoleGrants = roleGrantList(state.roleGrants)
 	if !found {
 		settings.Status = StatusDisabled
+		settings.Models = []ModelOption{}
+		settings.Members = []MemberAccess{}
 		return settings
 	}
 	settings.Configured = true
-	settings.Provider = row.provider
-	settings.Model = row.model
-	settings.APIKeySet = row.ciphertext != ""
-	settings.WorkspaceMonthlyBudgetCents = row.workspaceMonthlyBudgetCents
-	settings.UserMonthlyBudgetCents = row.userMonthlyBudgetCents
-	settings.SavedEnabled = row.enabled
-	settings.Revision = row.revision
+	settings.Provider = state.row.provider
+	settings.Model = state.row.model
+	settings.Models = append([]ModelOption(nil), state.models...)
+	if settings.Models == nil {
+		settings.Models = []ModelOption{}
+	}
+	settings.APIKeySet = state.row.ciphertext != ""
+	settings.WorkspaceMonthlyBudgetCents = state.row.workspaceMonthlyBudgetCents
+	settings.UserMonthlyBudgetCents = state.row.userMonthlyBudgetCents
+	settings.SavedEnabled = state.row.enabled
+	settings.Revision = state.row.revision
+	settings.Status = s.statusFor(state)
+	return settings
+}
+
+func (s *Service) statusFor(state policyState) Status {
+	if !state.found {
+		return StatusDisabled
+	}
 	readable := true
-	if row.ciphertext != "" {
-		if _, err := s.secrets.Open(row.keyVersion, row.ciphertext); err != nil {
+	if state.row.ciphertext != "" {
+		if _, err := s.secrets.Open(state.row.keyVersion, state.row.ciphertext); err != nil {
 			readable = false
 		}
 	}
 	switch {
-	case row.ciphertext != "" && !readable:
-		settings.Status = StatusUnavailable
-	case !s.complete(row):
-		settings.Status = StatusConfigurationIncomplete
-	case !row.enabled:
-		settings.Status = StatusReady
+	case state.row.ciphertext != "" && !readable:
+		return StatusUnavailable
+	case !s.complete(state.row, state.models):
+		return StatusConfigurationIncomplete
+	case !state.row.enabled:
+		return StatusReady
 	case !s.activationVerified:
-		settings.Status = StatusActivationBlocked
+		return StatusActivationBlocked
 	default:
-		settings.Status = StatusEnabled
+		return StatusEnabled
 	}
-	return settings
 }
 
-func (s *Service) loadFrom(ctx context.Context, queryer interface {
+func (s *Service) complete(row stored, models []ModelOption) bool {
+	if row.provider != ProviderOpenAI || strings.TrimSpace(row.model) == "" ||
+		row.ciphertext == "" || row.workspaceMonthlyBudgetCents <= 0 || row.userMonthlyBudgetCents <= 0 {
+		return false
+	}
+	for _, option := range models {
+		if option.Model == row.model {
+			return true
+		}
+	}
+	return false
+}
+
+type queryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, workspaceID identity.WorkspaceID) (stored, bool, error) {
+}
+
+func (s *Service) loadState(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) (policyState, error) {
+	row, found, err := s.loadFrom(ctx, queryer, workspaceID)
+	if err != nil {
+		return policyState{}, err
+	}
+	state := policyState{
+		row: row, found: found,
+		models:       []ModelOption{},
+		roleGrants:   map[identity.Role]bool{},
+		memberGrants: map[identity.UserID]bool{},
+	}
+	if !found {
+		return state, nil
+	}
+	models, err := s.loadModels(ctx, queryer, workspaceID)
+	if err != nil {
+		return policyState{}, err
+	}
+	state.models = models
+	roleGrants, err := s.loadRoleGrants(ctx, queryer, workspaceID)
+	if err != nil {
+		return policyState{}, err
+	}
+	state.roleGrants = roleGrants
+	memberGrants, err := s.loadMemberGrants(ctx, queryer, workspaceID)
+	if err != nil {
+		return policyState{}, err
+	}
+	state.memberGrants = memberGrants
+	return state, nil
+}
+
+func (s *Service) loadModels(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) ([]ModelOption, error) {
+	rows, err := queryer.QueryContext(ctx, s.bind(`
+		SELECT model, reasoning_levels FROM ai_workspace_models
+		WHERE workspace_id = ? ORDER BY created_at, model
+	`), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	models := make([]ModelOption, 0)
+	for rows.Next() {
+		var model, levelsJSON string
+		if err := rows.Scan(&model, &levelsJSON); err != nil {
+			return nil, err
+		}
+		var levels []string
+		if err := json.Unmarshal([]byte(levelsJSON), &levels); err != nil {
+			levels = []string{}
+		}
+		if levels == nil {
+			levels = []string{}
+		}
+		models = append(models, ModelOption{Model: model, ReasoningLevels: levels})
+	}
+	return models, rows.Err()
+}
+
+func (s *Service) loadRoleGrants(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) (map[identity.Role]bool, error) {
+	rows, err := queryer.QueryContext(ctx, s.bind(`SELECT role, granted FROM ai_role_grants WHERE workspace_id = ?`), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	grants := map[identity.Role]bool{}
+	for rows.Next() {
+		var role string
+		var granted int
+		if err := rows.Scan(&role, &granted); err != nil {
+			return nil, err
+		}
+		grants[identity.Role(role)] = granted != 0
+	}
+	return grants, rows.Err()
+}
+
+func (s *Service) loadMemberGrants(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) (map[identity.UserID]bool, error) {
+	rows, err := queryer.QueryContext(ctx, s.bind(`SELECT user_id FROM ai_member_grants WHERE workspace_id = ?`), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	grants := map[identity.UserID]bool{}
+	for rows.Next() {
+		var userID int64
+		if err := rows.Scan(&userID); err != nil {
+			return nil, err
+		}
+		grants[identity.UserID(userID)] = true
+	}
+	return grants, rows.Err()
+}
+
+func (s *Service) loadFrom(ctx context.Context, queryer queryer, workspaceID identity.WorkspaceID) (stored, bool, error) {
 	var row stored
 	var enabled int
 	var updated string
@@ -566,10 +1207,37 @@ func normalizeSave(input SaveInput) (SaveInput, error) {
 		fields["provider"] = "Choose OpenAI, the approved provider."
 	}
 	input.Model = strings.TrimSpace(input.Model)
-	if len(input.Model) > maxModelLength || strings.ContainsFunc(input.Model, func(r rune) bool {
-		return r < 0x20 || r == 0x7f || unicode.IsSpace(r)
-	}) {
+	if !validModel(input.Model, input.Model != "") {
 		fields["model"] = "Enter a model identifier with 100 characters or fewer and no spaces."
+	}
+	if input.Models != nil {
+		if len(input.Models) > maxModels {
+			fields["models"] = "Add at most 50 approved models."
+		}
+		seen := make(map[string]bool, len(input.Models))
+		normalized := make([]ModelInput, 0, len(input.Models))
+		for _, option := range input.Models {
+			option.Model = strings.TrimSpace(option.Model)
+			if !validModel(option.Model, true) || seen[option.Model] {
+				fields["models"] = "Add unique model identifiers with 100 characters or fewer and no spaces."
+				continue
+			}
+			seen[option.Model] = true
+			levels, ok := normalizeReasoningStrict(option.ReasoningLevels)
+			if !ok {
+				fields["models"] = "Choose only supported reasoning levels: low, medium, or high."
+				continue
+			}
+			option.ReasoningLevels = levels
+			normalized = append(normalized, option)
+		}
+		input.Models = normalized
+		if input.Model == "" && len(normalized) > 0 {
+			fields["model"] = "Choose a workspace default model from the allowlist."
+		}
+		if input.Model != "" && !seen[input.Model] {
+			fields["model"] = "The workspace default model must be on the allowlist."
+		}
 	}
 	if input.WorkspaceMonthlyBudgetCents < 0 || input.WorkspaceMonthlyBudgetCents > maxBudgetCents {
 		fields["workspaceMonthlyBudgetCents"] = "Enter a workspace budget between 0 and 1000000 USD."
@@ -587,10 +1255,102 @@ func normalizeSave(input SaveInput) (SaveInput, error) {
 	}) {
 		fields["apiKey"] = "Enter a valid provider API key of 1024 characters or fewer."
 	}
+	if input.RoleGrants != nil {
+		seen := make(map[identity.Role]bool, len(input.RoleGrants))
+		normalized := make([]RoleGrantInput, 0, len(input.RoleGrants))
+		for _, grant := range input.RoleGrants {
+			if grant.Role != identity.Admin && grant.Role != identity.Member && grant.Role != identity.Viewer || seen[grant.Role] {
+				fields["roleGrants"] = "Choose Admin, Member, or Viewer once each."
+				continue
+			}
+			seen[grant.Role] = true
+			normalized = append(normalized, grant)
+		}
+		input.RoleGrants = normalized
+	}
+	if input.MemberGrants != nil {
+		seen := make(map[int64]bool, len(input.MemberGrants))
+		normalized := make([]int64, 0, len(input.MemberGrants))
+		for _, id := range input.MemberGrants {
+			if id <= 0 || seen[id] {
+				fields["memberGrants"] = "Select current workspace members without duplicates."
+				continue
+			}
+			seen[id] = true
+			normalized = append(normalized, id)
+		}
+		input.MemberGrants = normalized
+	}
 	if len(fields) > 0 {
 		return SaveInput{}, &InvalidError{Fields: fields}
 	}
 	return input, nil
+}
+
+func validModel(model string, required bool) bool {
+	if model == "" {
+		return !required
+	}
+	if len(model) > maxModelLength {
+		return false
+	}
+	return !strings.ContainsFunc(model, func(r rune) bool {
+		return r < 0x20 || r == 0x7f || unicode.IsSpace(r)
+	})
+}
+
+func normalizeReasoning(input []string) []string {
+	levels, _ := normalizeReasoningStrict(input)
+	return levels
+}
+
+func normalizeReasoningStrict(input []string) ([]string, bool) {
+	seen := make(map[string]bool, len(input))
+	for _, level := range input {
+		if level != ReasoningLow && level != ReasoningMedium && level != ReasoningHigh {
+			return nil, false
+		}
+		seen[level] = true
+	}
+	result := make([]string, 0, len(seen))
+	for _, level := range []string{ReasoningLow, ReasoningMedium, ReasoningHigh} {
+		if seen[level] {
+			result = append(result, level)
+		}
+	}
+	return result, true
+}
+
+func roleGrantList(grants map[identity.Role]bool) []RoleGrant {
+	result := make([]RoleGrant, 0, 3)
+	for _, role := range []identity.Role{identity.Admin, identity.Member, identity.Viewer} {
+		result = append(result, RoleGrant{Role: role, Granted: grants[role]})
+	}
+	return result
+}
+
+func cloneRoleGrants(input map[identity.Role]bool) map[identity.Role]bool {
+	result := make(map[identity.Role]bool, len(input))
+	for key, value := range input {
+		result[key] = value
+	}
+	return result
+}
+
+func cloneMemberGrants(input map[identity.UserID]bool) map[identity.UserID]bool {
+	result := make(map[identity.UserID]bool, len(input))
+	for key, value := range input {
+		result[key] = value
+	}
+	return result
+}
+
+func modelNames(models []ModelOption) []string {
+	result := make([]string, 0, len(models))
+	for _, option := range models {
+		result = append(result, option.Model)
+	}
+	return result
 }
 
 func (s *Service) exec(ctx context.Context, executor interface {

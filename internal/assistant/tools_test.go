@@ -324,6 +324,13 @@ func TestWorkerToolRevocationBetweenBeginAndExecuteRecordsUnknownAndNeverRuns(t 
 		if err != nil {
 			t.Fatal(err)
 		}
+		updateWorkspacePolicy(t, f, func(input *workspaceai.SaveInput) {
+			for i := range input.RoleGrants {
+				if input.RoleGrants[i].Role == identity.Viewer {
+					input.RoleGrants[i].Granted = true
+				}
+			}
+		})
 		dispatch, err := f.service.SendMessage(ctx, reader, session.Session, f.boot.WorkspaceID, 0,
 			SendInput{Content: "List clients", ClientRequestID: "revoke-tool-perm-1"}, identity.AuditContext{})
 		if err != nil {

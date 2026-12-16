@@ -425,10 +425,13 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 	}
 	if h.assistant != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant", h.assistantContext)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/preferences", h.assistantPreferences)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/assistant/preferences", h.saveAssistantPreferences)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations", h.assistantConversations)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations", h.createAssistantConversation)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}", h.assistantConversation)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages", h.sendAssistantMessage)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/model", h.setAssistantConversationModel)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stop", h.stopAssistantRun)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/resume", h.resumeAssistantRun)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stream", h.streamAssistantConversation)

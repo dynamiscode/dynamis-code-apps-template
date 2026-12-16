@@ -95,8 +95,30 @@ var (
 	ErrProviderModelChanged   = errors.New("workspace AI model changed; explicit resume required")
 	ErrModeNotGranted         = errors.New("assistant action mode is not granted")
 	ErrProviderOutcomeUnknown = errors.New("provider outcome is unknown")
+	ErrAccessNotGranted       = errors.New("workspace AI access is not granted")
+	ErrModelSelectionRequired = errors.New("explicit approved model selection is required")
+	ErrModelUnavailable       = errors.New("the selected model is not approved or is unavailable")
+	ErrApprovalNotPending     = errors.New("the approval is no longer pending")
+	ErrRunModelLocked         = errors.New("the conversation model cannot change while a run is active")
 	ErrToolCallNotFound       = errors.New("tool call not found")
 	ErrApprovalNotFound       = errors.New("approval not found")
+)
+
+const (
+	ModelStateAvailable   = "available"
+	ModelStateUnavailable = "unavailable"
+	PreferenceStateUnset  = "unset"
+	PreferenceStateOK     = "ok"
+	PreferenceStateNeeded = "selection_required"
+
+	ApprovalStatePending  = "pending"
+	ApprovalStateApproved = "approved"
+	ApprovalStateRejected = "rejected"
+	ApprovalStateCanceled = "canceled"
+
+	PolicyReasonAccessRevoked = "access_revoked"
+	PolicyReasonAIDisabled    = "ai_disabled"
+	PolicyReasonModelChanged  = "model_changed"
 )
 
 type InvalidError struct {
@@ -124,14 +146,17 @@ func (e *DispatchError) Unwrap() error { return e.Err }
 
 // Context is the browser-visible assistant availability for one workspace.
 type Context struct {
-	Available          bool               `json:"available"`
-	CanUse             bool               `json:"canUse"`
-	Provider           string             `json:"provider"`
-	Model              string             `json:"model"`
-	Mode               string             `json:"mode"`
-	Status             workspaceai.Status `json:"status"`
-	ActivationGateOpen bool               `json:"activationGateOpen"`
-	Reason             string             `json:"reason,omitempty"`
+	Available          bool                      `json:"available"`
+	CanUse             bool                      `json:"canUse"`
+	Provider           string                    `json:"provider"`
+	Model              string                    `json:"model"`
+	ReasoningLevel     string                    `json:"reasoningLevel"`
+	ModelState         string                    `json:"modelState"`
+	Models             []workspaceai.ModelOption `json:"models"`
+	Mode               string                    `json:"mode"`
+	Status             workspaceai.Status        `json:"status"`
+	ActivationGateOpen bool                      `json:"activationGateOpen"`
+	Reason             string                    `json:"reason,omitempty"`
 }
 
 type ConversationSummary struct {
@@ -139,6 +164,8 @@ type ConversationSummary struct {
 	Title          string `json:"title"`
 	Mode           string `json:"mode"`
 	Model          string `json:"model"`
+	ReasoningLevel string `json:"reasoningLevel"`
+	ModelState     string `json:"modelState"`
 	ActiveRunID    string `json:"activeRunId,omitempty"`
 	ActiveStatus   string `json:"activeStatus,omitempty"`
 	CreatedAt      string `json:"createdAt"`
@@ -246,10 +273,53 @@ type RunEvent struct {
 type SendInput struct {
 	Content         string `json:"content"`
 	ClientRequestID string `json:"clientRequestId,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningLevel  string `json:"reasoningLevel,omitempty"`
 }
 
 type CreateConversationInput struct {
-	Title string `json:"title,omitempty"`
+	Title          string `json:"title,omitempty"`
+	Model          string `json:"model,omitempty"`
+	ReasoningLevel string `json:"reasoningLevel,omitempty"`
+}
+
+type ConversationSelectionInput struct {
+	Model          string `json:"model"`
+	ReasoningLevel string `json:"reasoningLevel"`
+}
+
+// Preferences is a member's own default model and reasoning selection for one
+// workspace. It never includes models the member is not authorized to use.
+type Preferences struct {
+	WorkspaceID           int64                     `json:"workspaceId"`
+	AccessGranted         bool                      `json:"accessGranted"`
+	AccessSource          string                    `json:"accessSource"`
+	CanUse                bool                      `json:"canUse"`
+	Reason                string                    `json:"reason,omitempty"`
+	Models                []workspaceai.ModelOption `json:"models"`
+	DefaultModel          string                    `json:"defaultModel"`
+	DefaultReasoningLevel string                    `json:"defaultReasoningLevel"`
+	Model                 string                    `json:"model"`
+	ReasoningLevel        string                    `json:"reasoningLevel"`
+	SelectionState        string                    `json:"selectionState"`
+}
+
+type PreferencesInput struct {
+	Model          string `json:"model"`
+	ReasoningLevel string `json:"reasoningLevel"`
+}
+
+// ActionApproval is the policy-level pending action record used by access and
+// model revocation reconciliation. Rich user-facing approval cards are Approval.
+type ActionApproval struct {
+	ID             int64   `json:"id"`
+	ConversationID string  `json:"conversationId"`
+	RunID          string  `json:"runId"`
+	Operation      string  `json:"operation"`
+	State          string  `json:"state"`
+	CancelReason   string  `json:"cancelReason,omitempty"`
+	CreatedAt      string  `json:"createdAt"`
+	DecidedAt      *string `json:"decidedAt,omitempty"`
 }
 
 type WorkerRunContext struct {
@@ -257,6 +327,7 @@ type WorkerRunContext struct {
 	ConversationID string             `json:"conversationId"`
 	RunID          string             `json:"runId"`
 	Model          string             `json:"model"`
+	ReasoningLevel string             `json:"reasoningLevel"`
 	Messages       []Message          `json:"messages"`
 	Mode           string             `json:"mode"`
 	Policy         string             `json:"policy,omitempty"`
