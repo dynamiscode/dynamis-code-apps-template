@@ -22,6 +22,7 @@ type assistantService interface {
 	ListConversations(context.Context, identity.Principal, identity.WorkspaceID, assistant.ListConversationsInput) (assistant.ConversationList, error)
 	CreateConversation(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, assistant.CreateConversationInput) (assistant.ConversationSummary, error)
 	GetConversation(context.Context, identity.Principal, identity.WorkspaceID, int64) (assistant.ConversationView, error)
+	ResolveReferences(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, []assistant.ReferenceInput) ([]assistant.ReferenceView, error)
 	RenameConversation(context.Context, identity.Principal, identity.WorkspaceID, int64, assistant.RenameConversationInput, identity.AuditContext) (assistant.ConversationSummary, error)
 	DeleteConversation(context.Context, identity.Principal, identity.WorkspaceID, int64, identity.AuditContext) (assistant.ConversationDeletion, error)
 	SendMessage(context.Context, identity.Principal, identity.Session, identity.WorkspaceID, int64, assistant.SendInput, identity.AuditContext) (assistant.ConversationView, error)
@@ -270,6 +271,42 @@ func (h *Handler) deleteAssistantConversation(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, deletion)
 }
 
+type assistantResolveReferencesRequest struct {
+	References []assistant.ReferenceInput `json:"references"`
+}
+
+func (h *Handler) resolveAssistantReferences(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	principal, ok := h.authorizeAssistantSession(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input assistantResolveReferencesRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	views, err := h.assistant.ResolveReferences(r.Context(), principal, session, workspaceID, input.References)
+	if err != nil {
+		writeAssistantError(w, r, err)
+		return
+	}
+	if views == nil {
+		views = []assistant.ReferenceView{}
+	}
+	writeJSON(w, http.StatusOK, assistant.ReferenceResolveResponse{References: views})
+}
+
 func (h *Handler) assistantConversation(w http.ResponseWriter, r *http.Request) {
 	session, ok := h.accountSession(w, r)
 	if !ok {
@@ -296,13 +333,14 @@ func (h *Handler) assistantConversation(w http.ResponseWriter, r *http.Request) 
 }
 
 type assistantSendRequest struct {
-	Content         string `json:"content"`
-	ClientRequestID string `json:"clientRequestId"`
-	Model           string `json:"model"`
-	ReasoningLevel  string `json:"reasoningLevel"`
-	UserID          *int64 `json:"userId"`
-	ActorUserID     *int64 `json:"actorUserId"`
-	ActorID         *int64 `json:"actorId"`
+	Content         string                     `json:"content"`
+	ClientRequestID string                     `json:"clientRequestId"`
+	Model           string                     `json:"model"`
+	ReasoningLevel  string                     `json:"reasoningLevel"`
+	References      []assistant.ReferenceInput `json:"references"`
+	UserID          *int64                     `json:"userId"`
+	ActorUserID     *int64                     `json:"actorUserId"`
+	ActorID         *int64                     `json:"actorId"`
 }
 
 func (h *Handler) sendAssistantMessage(w http.ResponseWriter, r *http.Request) {
@@ -346,7 +384,7 @@ func (h *Handler) sendAssistantMessage(w http.ResponseWriter, r *http.Request) {
 	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
 	view, err := h.assistant.SendMessage(r.Context(), principal, session, workspaceID, conversationID, assistant.SendInput{
 		Content: input.Content, ClientRequestID: input.ClientRequestID,
-		Model: input.Model, ReasoningLevel: input.ReasoningLevel,
+		Model: input.Model, ReasoningLevel: input.ReasoningLevel, References: input.References,
 	}, audit)
 	if err != nil {
 		writeAssistantError(w, r, err)
@@ -978,6 +1016,8 @@ func writeAssistantError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusForbidden, "assistant-denied", "The assistant is not available for this workspace.", requestID(r))
 	case errors.Is(err, assistant.ErrConversationNotFound), errors.Is(err, assistant.ErrRunNotFound), errors.Is(err, assistant.ErrToolCallNotFound), errors.Is(err, assistant.ErrApprovalNotFound):
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+	case errors.Is(err, assistant.ErrReferenceUnavailable):
+		writeProblem(w, http.StatusConflict, "assistant-reference-unavailable", "A referenced record or list is not available. Remove it or update the reference before sending.", requestID(r))
 	case errors.Is(err, assistant.ErrRunActive):
 		writeProblem(w, http.StatusConflict, "assistant-run-active", "A response is already in progress for this conversation.", requestID(r))
 	case errors.Is(err, assistant.ErrRunNotActive):

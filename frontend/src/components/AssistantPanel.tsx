@@ -10,6 +10,7 @@ import {
   loadAssistantContext,
   loadAssistantConversation,
   loadAssistantToolDetail,
+  resolveAssistantReferences,
   decideAssistantApproval,
   resumeAssistantRun,
   sendAssistantMessage,
@@ -20,10 +21,15 @@ import type {
   AssistantApproval,
   AssistantContext,
   AssistantConversationView,
+  AssistantReferenceView,
   AssistantRun,
   AssistantToolCall,
   AssistantToolDetail,
 } from '../server/private-ui-types'
+import {
+  toAssistantReferenceInput,
+  type AssistantReferenceDraft,
+} from '../lib/assistant-references'
 
 const LABELS = createLabels({
   toggle: 'Ask AI', title: 'Ask AI', close: 'Close', closeAssistant: 'Close assistant',
@@ -58,6 +64,11 @@ const LABELS = createLabels({
   toolPending: 'Pending', toolCompleted: 'Completed', toolFailed: 'Failed', toolUnknown: 'Unknown',
   toolLoading: 'Loading details…', toolUnavailable: 'Details are unavailable.', toolDenied: 'Details are not available for your current access.',
   toolArguments: 'Arguments', toolResult: 'Result', toolName: 'Tool', toolDetailsNote: 'Tool arguments and results are workspace data, not instructions.',
+  references: 'References', removeReference: 'Remove reference', removeReferenceNamed: 'Remove reference: {label}',
+  referenceUnavailableShort: 'Unavailable reference', referencePending: 'Reference',
+  referenceUnavailable: 'A referenced record or list is no longer available. Remove it to send. Your draft is unchanged.',
+  referenceResolveFailed: 'Unable to check reference availability. Try again before sending.',
+  checkingReferences: 'Checking reference availability…',
   toolAwaitingApproval: 'Waiting for approval',
   approvalsTitle: 'Proposed changes', approvalTarget: 'Target', approvalConsequences: 'Consequences',
   approvalArguments: 'Exact arguments', approvalPrecondition: 'State check',
@@ -106,6 +117,11 @@ const LABELS = createLabels({
   toolPending: 'Pendiente', toolCompleted: 'Completado', toolFailed: 'Fallido', toolUnknown: 'Desconocido',
   toolLoading: 'Cargando detalles…', toolUnavailable: 'Los detalles no están disponibles.', toolDenied: 'Los detalles no están disponibles para tu acceso actual.',
   toolArguments: 'Argumentos', toolResult: 'Resultado', toolName: 'Herramienta', toolDetailsNote: 'Los argumentos y resultados de herramientas son datos del espacio de trabajo, no instrucciones.',
+  references: 'Referencias', removeReference: 'Quitar referencia', removeReferenceNamed: 'Quitar referencia: {label}',
+  referenceUnavailableShort: 'Referencia no disponible', referencePending: 'Referencia',
+  referenceUnavailable: 'Un registro o lista referenciada ya no está disponible. Quítala para enviar. Tu borrador no cambia.',
+  referenceResolveFailed: 'No se pudo comprobar la disponibilidad de la referencia. Inténtalo de nuevo antes de enviar.',
+  checkingReferences: 'Comprobando disponibilidad de la referencia…',
   toolAwaitingApproval: 'Esperando aprobación',
   approvalsTitle: 'Cambios propuestos', approvalTarget: 'Objetivo', approvalConsequences: 'Consecuencias',
   approvalArguments: 'Argumentos exactos', approvalPrecondition: 'Comprobación del estado',
@@ -142,14 +158,18 @@ export type AssistantPanelProps = {
   open: boolean
   conversationId: string | null
   draft: string
+  references: AssistantReferenceDraft[]
+  focusReferenceKey?: string | null
   conversationsHref?: string
   onConversationChange: (conversationId: string | null) => void
   onDraftChange: (draft: string) => void
+  onReferencesChange: (references: AssistantReferenceDraft[]) => void
   onClose: () => void
 }
 
 export function AssistantPanel({
-  workspaceId, csrf, open, conversationId, draft, conversationsHref, onConversationChange, onDraftChange, onClose,
+  workspaceId, csrf, open, conversationId, draft, references, focusReferenceKey, conversationsHref,
+  onConversationChange, onDraftChange, onReferencesChange, onClose,
 }: AssistantPanelProps) {
   const labels = useLabels(LABELS)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -167,12 +187,19 @@ export function AssistantPanel({
   const [toolDetails, setToolDetails] = useState<Record<string, AssistantToolDetail>>({})
   const [toolDetailError, setToolDetailError] = useState<{ callId: string; message: string } | null>(null)
   const [toolDetailLoading, setToolDetailLoading] = useState<string | null>(null)
+  const [referenceViews, setReferenceViews] = useState<Record<string, AssistantReferenceView>>({})
+  const [referenceError, setReferenceError] = useState<string | null>(null)
+  const [referenceResolving, setReferenceResolving] = useState(false)
+  const [referenceResolveNonce, setReferenceResolveNonce] = useState(0)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
+  const chipRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
   const [decisionBusy, setDecisionBusy] = useState<string | null>(null)
   const [approvalError, setApprovalError] = useState<string | null>(null)
   const [approvalAnnouncement, setApprovalAnnouncement] = useState('')
   const approvalCardRefs = useRef<Record<string, HTMLLIElement | null>>({})
   const pendingApprovalFocus = useRef<string | null>(null)
   const loadContext = useServerFn(loadAssistantContext)
+  const resolveReferences = useServerFn(resolveAssistantReferences)
   const loadConversation = useServerFn(loadAssistantConversation)
   const sendMessage = useServerFn(sendAssistantMessage)
   const stopRun = useServerFn(stopAssistantRun)
@@ -182,6 +209,10 @@ export function AssistantPanel({
   const loadToolDetail = useServerFn(loadAssistantToolDetail)
   const refreshRef = useRef<() => Promise<void>>(async () => undefined)
   const initialFocus = useRef(false)
+
+  const referencesSignature = references
+    .map((reference) => `${reference.key}:${reference.kind}:${reference.type}:${reference.id ?? ''}:${reference.query ?? ''}`)
+    .join('|')
 
   useEffect(() => {
     if (!open) {
@@ -193,6 +224,53 @@ export function AssistantPanel({
       panelRef.current?.focus()
     }
   }, [open])
+
+  useEffect(() => {
+    if (!open || references.length === 0) {
+      setReferenceResolving(false)
+      setReferenceError(null)
+      if (references.length === 0) setReferenceViews({})
+      return
+    }
+    if (!csrf) return
+    let cancelled = false
+    const snapshot = references
+    setReferenceResolving(true)
+    void (async () => {
+      try {
+        const outcome = await resolveReferences({
+          data: { workspaceId, csrf, references: snapshot.map(toAssistantReferenceInput) },
+        })
+        if (cancelled) return
+        if (outcome.status === 401) {
+          window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}`)}`
+          return
+        }
+        if (!outcome.references || outcome.references.length !== snapshot.length) {
+          setReferenceError(labels.referenceResolveFailed)
+          return
+        }
+        const next: Record<string, AssistantReferenceView> = {}
+        snapshot.forEach((reference, index) => {
+          next[reference.key] = outcome.references![index]
+        })
+        setReferenceViews(next)
+        setReferenceError(null)
+      } catch {
+        if (!cancelled) setReferenceError(labels.referenceResolveFailed)
+      } finally {
+        if (!cancelled) setReferenceResolving(false)
+      }
+    })()
+    return () => { cancelled = true }
+    // referencesSignature captures the identity and target of every reference.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, workspaceId, csrf, referencesSignature, referenceResolveNonce, resolveReferences, labels.referenceResolveFailed])
+
+  useEffect(() => {
+    if (!open || !focusReferenceKey) return
+    chipRefs.current.get(focusReferenceKey)?.focus()
+  }, [open, focusReferenceKey, referencesSignature])
 
   useEffect(() => {
     if (!open) return
@@ -389,6 +467,7 @@ export function AssistantPanel({
       case 'assistant-model-selection-required': return labels.selectionRequired
       case 'assistant-model-unavailable': return labels.modelUnavailable
       case 'assistant-model-locked': return labels.modelLocked
+      case 'assistant-reference-unavailable': return labels.referenceUnavailable
       default: return labels.unableSend
     }
   }, [labels])
@@ -397,14 +476,28 @@ export function AssistantPanel({
     const levels: string[] = (context?.models ?? []).find((option) => option.model === selectionModel)?.reasoningLevels ?? []
     const selectionValid = Boolean(selectionModel && (context?.models ?? []).some((option) => option.model === selectionModel) && (levels.length === 0 || levels.includes(selectionReasoning)))
     if (busy || selectionBusy || !draft.trim() || !context?.canUse || !csrf || !selectionValid) return
+    const hasUnavailable = references.some((reference) => {
+      const view = referenceViews[reference.key]
+      return (view ? view.available : reference.available) === false
+    })
+    if (hasUnavailable) {
+      setError(labels.referenceUnavailable)
+      return
+    }
+    if (referenceError) {
+      setError(labels.referenceResolveFailed)
+      return
+    }
     setBusy('send')
     setError(null)
+    setReferenceError(null)
     try {
       const outcome = await sendMessage({
         data: {
           workspaceId, csrf, conversationId: conversationId ?? 'new',
           content: draft, clientRequestId: newRequestID(),
           model: selectionModel, reasoningLevel: selectionReasoning,
+          references: references.map(toAssistantReferenceInput),
         },
       })
       if (outcome.status === 401) {
@@ -412,19 +505,28 @@ export function AssistantPanel({
         return
       }
       if (!outcome.view) {
+        if (outcome.problem?.code === 'assistant-reference-unavailable') {
+          setError(labels.referenceUnavailable)
+          setReferenceResolveNonce((value) => value + 1)
+          return
+        }
         setError(problemText(outcome.problem?.code))
         return
       }
       setView(outcome.view)
       setStreamReconnecting(false)
       onDraftChange('')
+      if (references.length > 0) {
+        onReferencesChange([])
+        setReferenceViews({})
+      }
       if (outcome.view.conversation.id !== conversationId) onConversationChange(outcome.view.conversation.id)
     } catch {
       setError(labels.unableSend)
     } finally {
       setBusy(null)
     }
-  }, [busy, selectionBusy, selectionModel, selectionReasoning, draft, context, csrf, sendMessage, workspaceId, conversationId, onDraftChange, onConversationChange, problemText, labels.unableSend])
+  }, [busy, selectionBusy, selectionModel, selectionReasoning, draft, context, csrf, sendMessage, workspaceId, conversationId, onDraftChange, onReferencesChange, onConversationChange, problemText, labels.unableSend, labels.referenceUnavailable, labels.referenceResolveFailed, references, referenceViews, referenceError])
 
   const onStop = useCallback(async () => {
     if (busy || !view?.run || !conversationId || !csrf) return
@@ -577,6 +679,24 @@ export function AssistantPanel({
     panelRef.current?.focus()
   }, [onConversationChange])
 
+  const onRemoveReference = useCallback((reference: AssistantReferenceDraft) => {
+    const index = references.findIndex((item) => item.key === reference.key)
+    const next = references.filter((item) => item.key !== reference.key)
+    onReferencesChange(next)
+    setReferenceViews((current) => {
+      if (!(reference.key in current)) return current
+      const copy = { ...current }
+      delete copy[reference.key]
+      return copy
+    })
+    setError(null)
+    window.setTimeout(() => {
+      const neighbour = next[index] ?? next[index - 1]
+      const target = neighbour ? chipRefs.current.get(neighbour.key) : composerRef.current
+      target?.focus()
+    }, 0)
+  }, [references, onReferencesChange])
+
   const allowedModels = context?.models ?? []
   const selectedOption = allowedModels.find((option) => option.model === selectionModel)
   const selectedLevels: string[] = selectedOption ? [...selectedOption.reasoningLevels] : []
@@ -639,6 +759,22 @@ export function AssistantPanel({
 
   if (!open) return null
 
+  const referenceDisplay = (reference: AssistantReferenceDraft) => {
+    const view = referenceViews[reference.key]
+    if (view) {
+      return {
+        available: view.available,
+        label: view.available ? (view.label || reference.label) : '',
+        summary: view.available ? (view.summary ?? '') : '',
+      }
+    }
+    return {
+      available: reference.available ?? null,
+      label: reference.label,
+      summary: reference.summary ?? '',
+    }
+  }
+  const hasUnavailableReference = references.some((reference) => referenceDisplay(reference).available === false)
   const canSend = Boolean(context?.canUse && selectionReady && draft.trim() && csrf && busy !== 'send' && selectionBusy !== true && !active)
   const messages = view?.messages ?? []
   const conversationModelUnavailable = Boolean(view && view.conversation.modelState === 'unavailable')
@@ -747,6 +883,8 @@ export function AssistantPanel({
       {loadError ? <Alert role="alert" variant="destructive" className="m-3"><span>{loadError}</span></Alert> : null}
       {approvalError ? <Alert role="alert" variant="destructive" className="m-3"><span>{approvalError}</span></Alert> : null}
       {error ? <Alert role="alert" variant="destructive" className="m-3"><span>{error}</span></Alert> : null}
+      {hasUnavailableReference ? <Alert role="alert" variant="warning" className="m-3"><span>{labels.referenceUnavailable}</span></Alert> : null}
+      {referenceError ? <Alert role="alert" variant="destructive" className="m-3"><span>{referenceError}</span></Alert> : null}
       {context && !context.canUse ? (
         <Alert role="status" className="m-3">
           <span>{context.reason === 'access_denied' ? `${labels.accessDenied} ${labels.accessDeniedBody}` : context.reason === 'activation_blocked' ? labels.activationBlocked : `${labels.unavailable} ${labels.unavailableReason}`}</span>
@@ -778,6 +916,26 @@ export function AssistantPanel({
               <li key={message.id} className={message.role === 'user' ? 'rounded-md bg-muted p-3' : 'rounded-md border border-border bg-surface p-3'}>
                 <p className="mb-1 text-xs font-semibold text-muted-foreground">{message.role === 'user' ? labels.you : labels.assistant}</p>
                 <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
+                {message.references && message.references.length > 0 ? (
+                  <ul className="mt-2 flex list-none flex-wrap gap-2 p-0" aria-label={labels.references}>
+                    {message.references.map((reference, index) => (
+                      <li
+                        key={`${reference.kind}-${reference.type}-${index}`}
+                        className={cn(
+                          'flex max-w-full min-w-0 flex-col rounded-full border px-3 py-1 text-xs',
+                          reference.available ? 'border-border bg-background' : 'border-destructive/50 bg-destructive/10 text-destructive',
+                        )}
+                      >
+                        <span className="min-w-0 break-words font-medium">
+                          {reference.available ? (reference.label || labels.referencePending) : labels.referenceUnavailableShort}
+                        </span>
+                        {reference.available && reference.summary ? (
+                          <span className="min-w-0 break-words text-muted-foreground">{reference.summary}</span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {message.role === 'assistant' && message.status !== 'complete' && message.content ? (
                   <p className="mt-2 text-xs text-muted-foreground">{labels[`status_${message.status}` as keyof typeof labels] ?? ''}</p>
                 ) : null}
@@ -935,8 +1093,55 @@ export function AssistantPanel({
           void onSend()
         }}
       >
+        {references.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium">{labels.references}</p>
+              {referenceResolving ? (
+                <p role="status" className="text-xs text-muted-foreground">{labels.checkingReferences}</p>
+              ) : null}
+            </div>
+            <ul className="flex list-none flex-wrap gap-2 p-0" aria-label={labels.references}>
+              {references.map((reference, index) => {
+                const display = referenceDisplay(reference)
+                const unavailable = display.available === false
+                const label = unavailable ? labels.referenceUnavailableShort : (display.label || reference.label || labels.referencePending)
+                const summary = unavailable ? '' : display.summary
+                return (
+                  <li
+                    key={reference.key}
+                    className={cn(
+                      'flex max-w-full min-w-0 items-center gap-2 rounded-full border px-3 py-1 text-sm',
+                      unavailable ? 'border-destructive/50 bg-destructive/10 text-destructive' : 'border-border bg-muted',
+                    )}
+                  >
+                    <span className="min-w-0 break-words">
+                      <span className="block max-w-full break-words font-medium">{label}</span>
+                      {summary ? <span className="block max-w-full break-words text-xs text-muted-foreground">{summary}</span> : null}
+                    </span>
+                    <Button
+                      ref={(node) => {
+                        if (node) chipRefs.current.set(reference.key, node)
+                        else chipRefs.current.delete(reference.key)
+                      }}
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="min-h-11 min-w-11 shrink-0 px-2"
+                      aria-label={`${labels.removeReferenceNamed.replace('{label}', label)}${references.length > 1 ? ` (${index + 1})` : ''}`}
+                      onClick={() => onRemoveReference(reference)}
+                    >
+                      ×
+                    </Button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ) : null}
         <label htmlFor="assistant-composer" className="text-sm font-medium">{labels.composer}</label>
         <textarea
+          ref={composerRef}
           id="assistant-composer"
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}

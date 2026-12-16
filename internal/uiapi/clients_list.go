@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -90,198 +87,28 @@ type clientsContextJSON struct {
 	Match         string                      `json:"match"`
 }
 
-const clientArchiveFilterField = "archiveStatus"
-
-var clientsBuiltinKinds = map[string]string{
-	clients.FieldDisplayName: clients.FieldTypeText,
-	clients.FieldEmail:       clients.FieldTypeText,
-	clients.FieldPhone:       clients.FieldTypeText,
-	clients.FieldNotes:       clients.FieldTypeText,
-	clients.FieldCreatedAt:   clients.FieldTypeDate,
-	clients.FieldUpdatedAt:   clients.FieldTypeDate,
-}
-
-var clientsQueryKeys = map[string]bool{
-	"q": true, "sort": true, "order": true, "archived": true,
-	"page": true, "limit": true, "match": true, "filter": true,
-}
-
 type clientsListQuery struct {
 	input   clients.ListInput
 	filters []clientFilterJSON
-}
-
-func clientsFieldKind(field string, fields []clients.Field) (string, bool) {
-	if kind, ok := clientsBuiltinKinds[field]; ok {
-		return kind, true
-	}
-	for _, custom := range fields {
-		if custom.ID.String() == field {
-			return custom.Type, true
-		}
-	}
-	if field == clientArchiveFilterField {
-		return clients.FieldTypeSingleChoice, true
-	}
-	return "", false
-}
-
-func clientsOpsForKind(kind string) []string {
-	ops := []string{clients.OpEquals}
-	switch kind {
-	case clients.FieldTypeNumber, clients.FieldTypeDate:
-		ops = append(ops, clients.OpBefore, clients.OpAfter, clients.OpBetween)
-	case clients.FieldTypeText:
-		ops = append(ops, clients.OpContains)
-	}
-	return append(ops, clients.OpIsEmpty)
 }
 
 func clientsListFail(w http.ResponseWriter, r *http.Request) {
 	writeProblem(w, http.StatusBadRequest, "invalid-clients-query", "The client list selection is invalid.", requestID(r))
 }
 
-// parseClientsListQuery mirrors the legacy clientQueryFromValues rules:
-// unknown or repeated keys, an order without a sortable field, out-of-range
-// paging, and unknown fields, operators, or choices are invalid. The
-// clients service revalidates values while listing.
+// parseClientsListQuery reuses the shared list query parser so the screen and
+// assistant list references share one set of filter semantics.
 func parseClientsListQuery(w http.ResponseWriter, r *http.Request, fields []clients.Field, choices map[string][]clients.Option) (clientsListQuery, bool) {
-	fail := func() (clientsListQuery, bool) { clientsListFail(w, r); return clientsListQuery{}, false }
-	query := r.URL.Query()
-	for key, entries := range query {
-		if !clientsQueryKeys[key] {
-			return fail()
-		}
-		if key != "filter" && len(entries) > 1 {
-			return fail()
-		}
+	parsed, err := clients.ParseListQuery(r.URL.Query(), fields, choices)
+	if err != nil {
+		clientsListFail(w, r)
+		return clientsListQuery{}, false
 	}
-	out := clientsListQuery{}
-	sort := query.Get("sort")
-	if sort != "" {
-		if _, ok := clientsFieldKind(sort, fields); !ok || sort == clientArchiveFilterField {
-			return fail()
-		}
+	out := clientsListQuery{input: parsed.Input}
+	for _, filter := range parsed.Filters {
+		out.filters = append(out.filters, clientFilterJSON{Field: filter.Field, Op: filter.Op, Value: filter.Value})
 	}
-	order := query.Get("order")
-	if order != "" && order != "asc" && order != "desc" || order == "desc" && sort == "" {
-		return fail()
-	}
-	archived := query.Get("archived")
-	if !clients.ValidArchivedSelector(archived) {
-		return fail()
-	}
-	page := 1
-	if raw := query.Get("page"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > clients.MaxListPage {
-			return fail()
-		}
-		page = n
-	}
-	limit := 50
-	if raw := query.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 100 {
-			return fail()
-		}
-		limit = n
-	}
-	search := strings.TrimSpace(query.Get("q"))
-	if utf8.RuneCountInString(search) > 200 {
-		return fail()
-	}
-	match := query.Get("match")
-	if match == "" {
-		match = clients.MatchAll
-	}
-	if match != clients.MatchAll && match != clients.MatchAny {
-		return fail()
-	}
-	input := clients.ListInput{Page: page, Limit: limit, Search: search, Match: match, Archived: archived}
-	if sort != "" {
-		input.Sort = clients.SortInput{Field: sort, Descending: order == "desc"}
-	}
-	rawFilters := query["filter"]
-	if len(rawFilters) > 20 {
-		return fail()
-	}
-	for _, raw := range rawFilters {
-		parts := strings.SplitN(raw, ":", 3)
-		if len(parts) != 3 || utf8.RuneCountInString(raw) > 1024 {
-			return fail()
-		}
-		field, op, value := parts[0], parts[1], parts[2]
-		kind, known := clientsFieldKind(field, fields)
-		if !known {
-			return fail()
-		}
-		allowed := false
-		for _, candidate := range clientsOpsForKind(kind) {
-			if candidate == op {
-				allowed = true
-			}
-		}
-		if !allowed {
-			return fail()
-		}
-		if field == clientArchiveFilterField {
-			if archived != "" || op != clients.OpEquals ||
-				(value != clients.ArchivedActive && value != clients.ArchivedOnly && value != clients.ArchivedAll) {
-				return fail()
-			}
-			archived = value
-			input.Archived = value
-		} else if op != clients.OpIsEmpty {
-			if !clientsFilterValueValid(field, kind, value, fields, choices) {
-				return fail()
-			}
-			if op == clients.OpBetween {
-				between := strings.Split(value, ",")
-				if len(between) != 2 || between[0] == "" || between[1] == "" {
-					return fail()
-				}
-			}
-			input.Filters = append(input.Filters, clients.FilterInput{Field: field, Op: op, Value: value})
-			out.filters = append(out.filters, clientFilterJSON{Field: field, Op: op, Value: value})
-		} else {
-			input.Filters = append(input.Filters, clients.FilterInput{Field: field, Op: op, Value: value})
-			out.filters = append(out.filters, clientFilterJSON{Field: field, Op: op, Value: value})
-		}
-	}
-	if input.Archived == "" {
-		input.Archived = clients.ArchivedActive
-	}
-	out.input = input
 	return out, true
-}
-
-func clientsFilterValueValid(field, kind, value string, fields []clients.Field, choices map[string][]clients.Option) bool {
-	if value == "" {
-		return false
-	}
-	for _, custom := range fields {
-		if custom.ID.String() != field {
-			continue
-		}
-		switch custom.Type {
-		case clients.FieldTypeYesNo:
-			return value == "true" || value == "false"
-		case clients.FieldTypeSingleChoice:
-			valid := map[string]bool{}
-			for _, option := range choices[field] {
-				valid[option.ID.String()] = true
-			}
-			for _, part := range strings.Split(value, ",") {
-				if !valid[part] {
-					return false
-				}
-			}
-			return true
-		}
-		return true
-	}
-	return true
 }
 
 func (h *Handler) clientsListContext(w http.ResponseWriter, r *http.Request) {

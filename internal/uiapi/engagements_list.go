@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/engagement"
@@ -94,10 +92,6 @@ type engagementsContextJSON struct {
 	WorkItemLabelPlural   string                      `json:"workItemLabelPlural,omitempty"`
 }
 
-var engagementsQueryKeys = map[string]bool{
-	"q": true, "stage": true, "assignee": true, "sort": true, "direction": true, "page": true,
-}
-
 const engagementsPageLimit = 25
 
 func engagementsListFail(w http.ResponseWriter, r *http.Request) {
@@ -109,41 +103,12 @@ func engagementsListFail(w http.ResponseWriter, r *http.Request) {
 // without a direction (and vice versa) are invalid. The engagement
 // service revalidates while listing.
 func parseEngagementsListQuery(w http.ResponseWriter, r *http.Request) (engagement.ListInput, bool) {
-	fail := func() (engagement.ListInput, bool) { engagementsListFail(w, r); return engagement.ListInput{}, false }
-	query := r.URL.Query()
-	for key, entries := range query {
-		if !engagementsQueryKeys[key] || len(entries) != 1 {
-			return fail()
-		}
+	input, err := engagement.ParseListQuery(r.URL.Query())
+	if err != nil {
+		engagementsListFail(w, r)
+		return engagement.ListInput{}, false
 	}
-	input := engagement.ListInput{Page: 1, Limit: engagementsPageLimit, Search: query.Get("q"), Sort: query.Get("sort"), Direction: query.Get("direction")}
-	if utf8.RuneCountInString(input.Search) > 200 {
-		return fail()
-	}
-	if raw := query.Get("page"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > clients.MaxListPage {
-			return fail()
-		}
-		input.Page = n
-	}
-	if raw := query.Get("stage"); raw != "" {
-		input.StageID = engagement.ParseStageID(raw)
-		if input.StageID == 0 {
-			return fail()
-		}
-	}
-	if raw := query.Get("assignee"); raw != "" {
-		var user identity.UserID
-		if raw != "unassigned" {
-			parsed, err := identity.ParseUserID(raw)
-			if err != nil {
-				return fail()
-			}
-			user = parsed
-		}
-		input.AssigneeID = &user
-	}
+	input.Limit = engagementsPageLimit
 	return input, true
 }
 

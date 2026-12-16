@@ -17966,6 +17966,81 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/assistant/references/resolve": {
+      "post": {
+        "operationId": "resolveAssistantReferences",
+        "description": "Resolves unsent reference descriptors against the calling member's current workspace authorization; unavailable records or lists return only a safe unavailable state without hidden data",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveAssistantReferencesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resolved safe reference states in the same order as the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantReferenceResolveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -29467,68 +29542,68 @@
       "AssistantConversationSummary": {
         "type": "object",
         "additionalProperties": false,
-    "required": [
-      "id",
-      "title",
-      "mode",
-      "model",
-      "createdAt",
-      "updatedAt",
-      "lastActivityAt",
-      "reasoningLevel",
-      "modelState",
-      "deletionState"
-    ],
-    "properties": {
-      "id": {
-        "type": "string"
-      },
-      "title": {
-        "type": "string"
-      },
-      "mode": {
-        "type": "string",
-        "enum": [
-          "require_approval"
-        ]
-      },
-      "model": {
-        "type": "string"
-      },
-      "activeRunId": {
-        "type": "string"
-      },
-      "activeStatus": {
-        "type": "string",
-        "enum": [
-          "connecting",
-          "generating",
-          "reconnecting"
-        ]
-      },
-      "runStatus": {
-        "type": "string",
-        "enum": [
-          "connecting",
-          "generating",
-          "reconnecting",
-          "stopped",
-          "failed",
-          "outcome_unknown",
-          "completed"
-        ]
-      },
-      "deletionState": {
-        "type": "string",
-        "enum": [
-          "active",
-          "deletion_pending",
-          "deleted"
-        ]
-      },
-      "createdAt": {
-        "type": "string"
-      },
+        "required": [
+          "id",
+          "title",
+          "mode",
+          "model",
+          "createdAt",
+          "updatedAt",
+          "lastActivityAt",
+          "reasoningLevel",
+          "modelState",
+          "deletionState"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "activeRunId": {
+            "type": "string"
+          },
+          "activeStatus": {
+            "type": "string",
+            "enum": [
+              "connecting",
+              "generating",
+              "reconnecting"
+            ]
+          },
+          "runStatus": {
+            "type": "string",
+            "enum": [
+              "connecting",
+              "generating",
+              "reconnecting",
+              "stopped",
+              "failed",
+              "outcome_unknown",
+              "completed"
+            ]
+          },
+          "deletionState": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deletion_pending",
+              "deleted"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
           "updatedAt": {
             "type": "string"
           },
@@ -29643,6 +29718,12 @@
           },
           "createdAt": {
             "type": "string"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantReferenceView"
+            }
           }
         }
       },
@@ -30018,6 +30099,13 @@
           },
           "reasoningLevel": {
             "type": "string"
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/AssistantReferenceInput"
+            }
           }
         }
       },
@@ -30212,6 +30300,113 @@
           },
           "reasoningLevel": {
             "type": "string"
+          }
+        }
+      },
+      "AssistantReferenceInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "type"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "record",
+              "list"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "client",
+              "engagement",
+              "file",
+              "clients",
+              "engagements",
+              "files",
+              "transactions"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      },
+      "AssistantReferenceView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "type",
+          "available"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "record",
+              "list"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "client",
+              "engagement",
+              "file",
+              "clients",
+              "engagements",
+              "files",
+              "transactions"
+            ]
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "ResolveAssistantReferencesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "references"
+        ],
+        "properties": {
+          "references": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/AssistantReferenceInput"
+            }
+          }
+        }
+      },
+      "AssistantReferenceResolveResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "references"
+        ],
+        "properties": {
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantReferenceView"
+            }
           }
         }
       }

@@ -11,10 +11,13 @@ import type {
   AssistantConversationView,
   AssistantPreferences,
   AssistantPreferencesRequest,
+  AssistantReferenceResolveResponse,
+  AssistantReferenceView,
   AssistantRunActionRequest,
   AssistantToolDetail,
   CreateAssistantConversationRequest,
   Problem,
+  ResolveAssistantReferencesRequest,
   SendAssistantMessageRequest,
 } from './private-ui-types'
 import { clearSessionOn401, loadAuthedGet, mutateAuthed, privateUIFetch, sessionCookieName } from './private-ui'
@@ -118,6 +121,28 @@ export const sendAssistantMessage = createServerFn({ method: 'POST' }).middlewar
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, view: outcome.result, conversation: null, problem: outcome.problem }
+  })
+
+export type AssistantReferenceResolveResult = {
+  status: number
+  references: AssistantReferenceView[] | null
+  problem: Problem | null
+}
+
+export const resolveAssistantReferences = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: ResolveAssistantReferencesRequest & { workspaceId: number; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<AssistantReferenceResolveResult> => {
+    const { workspaceId, csrf, references } = data
+    const outcome = await mutateAuthed<AssistantReferenceResolveResponse>(
+      context,
+      { path: `${basePath(workspaceId)}/references/resolve`, method: 'POST', csrf, body: { references } },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return {
+      status: outcome.status,
+      references: outcome.result?.references ?? null,
+      problem: outcome.problem,
+    }
   })
 
 export const loadAssistantPreferences = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])

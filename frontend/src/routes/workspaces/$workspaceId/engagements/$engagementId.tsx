@@ -1,4 +1,5 @@
 import { Button, buttonVariants } from '../../../../components/ui/button'
+import { AskAIButton } from '../../../../components/AskAIButton'
 import { Collapsible } from '../../../../components/ui/collapsible'
 import { Timeline, TimelineConnector, TimelineItem, TimelineMarker, TimelineTime, TimelineTitle } from '../../../../components/ui/timeline'
 import { useRef, useState } from 'react'
@@ -296,6 +297,7 @@ function EngagementDetailPage() {
             <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">{item.name}</h1>
             <p className="max-w-xl text-base opacity-80">{context.canReadStages ? <>{stage(item.stageId)} · </> : null}{labels.assignee}: {member(item.assigneeId)}{item.nextAction.dueDate ? <> · {labels.due_date}: {item.nextAction.dueDate}</> : null}</p>
           </div>
+          <AskAIButton reference={{ kind: 'record', type: 'engagement', id: params.engagementId }} label={item.name} />
           {context.canUpdate && <Collapsible trigger={labels.edit_name} triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden" panelClassName="mt-2"><form method="post" onSubmit={(event) => { event.preventDefault(); void nameForm.handleSubmit() }}><nameForm.AppField name="name">{(field) => <field.TextField label={labels.name} maxLength={200} required />}</nameForm.AppField>{button(labels.save)}</form></Collapsible>}
         </div>
         {saved && <p role="status">{labels.engagement_saved}</p>}

@@ -10,6 +10,30 @@ import (
 	"example.com/dynamis-code/apps-template/internal/workspacetools"
 )
 
+func TestAssistantListToolUsesValidatedListQuerySemantics(t *testing.T) {
+	f := newFixture(t)
+	for _, name := range []string{"Alpha One", "Alpha Two", "Beta"} {
+		if _, err := f.service.Create(f.ctx, f.owner, f.workspaceID, Input{DisplayName: name}, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listTool := f.service.AssistantTools()[0]
+	result, err := listTool.Execute(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"query":"q=Alpha&limit=1&page=1&sort=displayName&order=desc"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(result.Output)
+	if !strings.Contains(string(encoded), `"displayName":"Alpha Two"`) || !strings.Contains(result.Summary, "Found 1 matching client(s) (2 total)") {
+		t.Fatalf("query list result = %s summary=%q", encoded, result.Summary)
+	}
+	if _, err := listTool.Execute(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"query":"filter=displayName:forged:Alpha"}`)); !errors.Is(err, workspacetools.ErrInvalidArguments) {
+		t.Fatalf("forged query err = %v", err)
+	}
+	if _, err := listTool.Execute(f.ctx, f.member, f.workspaceID, json.RawMessage(`{"query":"unknown=1"}`)); !errors.Is(err, workspacetools.ErrInvalidArguments) {
+		t.Fatalf("unknown query key err = %v", err)
+	}
+}
+
 func TestAssistantToolsCallAuthorizedClientUseCases(t *testing.T) {
 	f := newFixture(t)
 	client, err := f.service.Create(f.ctx, f.owner, f.workspaceID, Input{DisplayName: "Acme"}, identity.AuditContext{})

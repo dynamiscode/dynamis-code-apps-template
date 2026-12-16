@@ -15,6 +15,8 @@ import (
 	coremigrations "{{.Module}}/internal/appmodules/core/migrations"
 {{if .AI}}	"{{.Module}}/internal/appmodules/ai"
 	aimigrations "{{.Module}}/internal/appmodules/ai/migrations"
+	"{{.Module}}/internal/assistant"
+	"{{.Module}}/internal/assistantrefs"
 {{end}}
 {{if .Agent}}	"{{.Module}}/internal/appmodules/agent"
 {{end}}{{if .Clients}}	"{{.Module}}/internal/appmodules/clients"
@@ -67,8 +69,16 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		return err
 	}
 {{end}}{{if .AI}}{{if .Clients}}	aiServices.Assistant.RegisterTools(clientServices.Clients.AssistantTools()...)
+	aiServices.Assistant.RegisterTools(clientServices.Engagement.AssistantTools()...)
+{{end}}{{if .Files}}	aiServices.Assistant.RegisterTools(fileServices.Files.AssistantTools()...)
 {{end}}{{if .Transactions}}	aiServices.Assistant.RegisterTools(transactionServices.Transactions.AssistantTools()...)
-{{end}}{{end}}{{if .Agent}}	agentServices, err := agent.Compose(baseServices, coreServices, agentConfig)
+{{end}}	referenceResolver := assistantrefs.NewResolver()
+{{if .Clients}}	clientServices.Clients.RegisterAssistantReferences(referenceResolver)
+	clientServices.Engagement.RegisterAssistantReferences(referenceResolver)
+{{end}}{{if .Files}}	fileServices.Files.RegisterAssistantReferences(referenceResolver)
+{{end}}{{if .Transactions}}	transactionServices.Transactions.RegisterAssistantReferences(referenceResolver)
+{{end}}	aiServices.Assistant.SetReferenceResolver(assistant.NewReferenceResolver(referenceResolver))
+{{end}}{{if .Agent}}	agentServices, err := agent.Compose(baseServices, coreServices, agentConfig)
 	if err != nil {
 		return err
 	}

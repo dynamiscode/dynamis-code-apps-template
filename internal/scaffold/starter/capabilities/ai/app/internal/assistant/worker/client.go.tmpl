@@ -88,6 +88,15 @@ func (b *HTTPBackend) RunContext(ctx context.Context, ref RunRef, delegation str
 			Content string `json:"content"`
 			Status  string `json:"status"`
 		} `json:"messages"`
+		References []struct {
+			Kind      string          `json:"kind"`
+			Type      string          `json:"type"`
+			Available bool            `json:"available"`
+			Label     string          `json:"label"`
+			Summary   string          `json:"summary"`
+			Query     string          `json:"query"`
+			Context   json.RawMessage `json:"context"`
+		} `json:"references"`
 	}
 	if err := b.post(ctx, runPath(ref, "context"), ref, delegation, runBody(ref), &response); err != nil {
 		return ConversationContext{}, err
@@ -101,9 +110,31 @@ func (b *HTTPBackend) RunContext(ctx context.Context, ref RunRef, delegation str
 			messages = append(messages, provider.Message{Role: message.Role, Content: message.Content})
 		}
 	}
+	references := make([]string, 0, len(response.References))
+	for _, reference := range response.References {
+		payload := map[string]any{"kind": reference.Kind, "type": reference.Type, "available": reference.Available}
+		if reference.Available {
+			payload["label"] = reference.Label
+			payload["summary"] = reference.Summary
+			if reference.Query != "" {
+				payload["query"] = reference.Query
+			}
+			if len(reference.Context) > 0 && json.Valid(reference.Context) {
+				payload["data"] = reference.Context
+			}
+		} else {
+			payload["note"] = "Reference is unavailable; no data is provided."
+		}
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			continue
+		}
+		references = append(references, string(encoded))
+	}
 	return ConversationContext{
 		Model: response.Model, Messages: messages, Mode: response.Mode,
 		Policy: response.Policy, Guidance: response.Guidance, Tools: response.Tools,
+		References: references,
 	}, nil
 }
 

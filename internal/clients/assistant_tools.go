@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -25,6 +26,7 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 			Description: "List one bounded page of authorized workspace clients, optionally filtered by search text and archived state.",
 			Permission:  clientRead, Risk: workspacetools.RiskRead,
 			Schema: workspacetools.ObjectSchema(map[string]any{
+				"query":    map[string]any{"type": "string", "maxLength": 2048},
 				"search":   map[string]any{"type": "string", "maxLength": 200},
 				"archived": map[string]any{"type": "string", "enum": []any{"active", "archived", "all"}},
 				"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 20},
@@ -206,6 +208,7 @@ func (s *Service) assistantUpdateClient(ctx context.Context, actor identity.Prin
 type assistantClientsArgs struct {
 	ClientID string `json:"clientId"`
 	FieldID  string `json:"fieldId"`
+	Query    string `json:"query"`
 	Search   string `json:"search"`
 	Archived string `json:"archived"`
 	Limit    int    `json:"limit"`
@@ -234,14 +237,41 @@ func (s *Service) assistantListClients(ctx context.Context, actor identity.Princ
 	if err != nil {
 		return workspacetools.Result{}, err
 	}
-	limit, page := args.Limit, args.Page
-	if limit == 0 {
-		limit = 20
+	var input ListInput
+	if strings.TrimSpace(args.Query) != "" {
+		values, parseErr := url.ParseQuery(strings.TrimSpace(args.Query))
+		if parseErr != nil {
+			return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+		}
+		fields, _ := s.ListFields(ctx, actor, workspaceID, ListFieldsInput{})
+		choices := map[string][]Option{}
+		for _, field := range fields {
+			if field.Type != FieldTypeSingleChoice {
+				continue
+			}
+			if options, optErr := s.ListOptions(ctx, actor, workspaceID, field.ID); optErr == nil {
+				choices[field.ID.String()] = options
+			}
+		}
+		parsed, parseErr := ParseListQuery(values, fields, choices)
+		if parseErr != nil {
+			return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+		}
+		input = parsed.Input
+		if input.Limit > 20 {
+			input.Limit = 20
+		}
+	} else {
+		limit, page := args.Limit, args.Page
+		if limit == 0 {
+			limit = 20
+		}
+		if page == 0 {
+			page = 1
+		}
+		input = ListInput{Limit: limit, Page: page, Search: strings.TrimSpace(args.Search), Archived: args.Archived}
 	}
-	if page == 0 {
-		page = 1
-	}
-	pageResult, err := s.List(ctx, actor, workspaceID, ListInput{Limit: limit, Page: page, Search: strings.TrimSpace(args.Search), Archived: args.Archived})
+	pageResult, err := s.List(ctx, actor, workspaceID, input)
 	if err != nil {
 		return workspacetools.Result{}, assistantToolError(err)
 	}

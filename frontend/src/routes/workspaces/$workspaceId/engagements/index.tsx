@@ -34,6 +34,8 @@ import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
 import {headingPageClass, MUTED_TEXT, bulkBarPillClass, stickyTableHeadClass, pageStackClass, toolbarRowClass} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
+import { AskAIButton } from '../../../../components/AskAIButton'
+import { listReferenceQuery } from '../../../../lib/assistant-references'
 import { ArrowDown, ArrowUp, Briefcase, ChevronsUpDown, Layers, Pencil, Plus } from 'lucide-react'
 import { StatCard } from '../../../../components/charts'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -596,6 +598,14 @@ function WorkspaceEngagementsContent() {
     const facet = context.facets?.[dimension]
     return facet ? `${label} (${facet.find((entry) => entry.value === value)?.count ?? 0})` : label
   }
+  const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'stage', 'assignee', 'sort', 'direction', 'page'])
+  const listReferenceLabel = [
+    labels.title,
+    search.q ? `${labels.search}: ${search.q}` : null,
+    search.stage ? `${labels.stage}: ${stageName(search.stage) || labels.stage}` : null,
+    search.assignee ? `${labels.assignee}: ${assigneeName(search.assignee)}` : null,
+    search.sort ? `${labels.sort}: ${search.sort}` : null,
+  ].filter(Boolean).join(' · ')
 
   return (
     <div className={pageStackClass}>
@@ -713,6 +723,10 @@ function WorkspaceEngagementsContent() {
             ) : null}
           </form>
 
+          <AskAIButton
+            reference={{ kind: 'list', type: 'engagements', query: listQueryValue }}
+            label={listReferenceLabel}
+          />
           <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFiltersOpen}>
             <form method="get" action={pagePath} className="flex flex-col gap-4 p-4">
               <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['direction', search.direction], ...(!hasStageFacet ? [['stage', search.stage] as const] : []), ...(!hasAssigneeFacet ? [['assignee', search.assignee] as const] : [])]} />
