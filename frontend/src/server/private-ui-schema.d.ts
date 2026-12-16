@@ -773,6 +773,56 @@ export interface paths {
         patch: operations["updateWorkspaceEmailSettings"];
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceAISettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceAISettings"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ai/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Records the owner's saved preference only after provider, model, credential and budget configuration are complete. Installation activation remains gated by release verification. */
+        post: operations["enableWorkspaceAISettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ai/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Disables the owner's saved AI preference without a deployment after explicit confirmation; explains effects on new requests and pending approvals in the UI. */
+        post: operations["disableWorkspaceAISettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/intake/check": {
         parameters: {
             query?: never;
@@ -3844,6 +3894,8 @@ export interface components {
             clients: boolean;
             transactions: boolean;
             files: boolean;
+            /** @description Optional AI capability is composed and available for this workspace. */
+            ai?: boolean;
         };
         WorkspaceSettingsLanding: {
             workspaceId: number;
@@ -3903,6 +3955,49 @@ export interface components {
             password?: string;
             /** @description Postmark account API token. Write-only; blank keeps the stored token. */
             accountToken?: string;
+        };
+        WorkspaceAISettings: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            canManage: boolean;
+            configured: boolean;
+            provider: string;
+            model: string;
+            apiKeySet: boolean;
+            /** Format: int64 */
+            workspaceMonthlyBudgetCents: number;
+            /** Format: int64 */
+            userMonthlyBudgetCents: number;
+            /** @description Owner's saved workspace preference, separate from the installation activation gate. */
+            savedEnabled: boolean;
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
+            activationGateOpen: boolean;
+        };
+        SaveWorkspaceAISettingsRequest: {
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            provider: "openai";
+            model: string;
+            /** Format: int64 */
+            workspaceMonthlyBudgetCents: number;
+            /** Format: int64 */
+            userMonthlyBudgetCents: number;
+            /** @description OpenAI provider key. Write-only; blank keeps the stored key and it is never returned. */
+            apiKey?: string;
+        };
+        EnableWorkspaceAISettingsRequest: {
+            /** Format: int64 */
+            revision: number;
+        };
+        DisableWorkspaceAISettingsRequest: {
+            /** Format: int64 */
+            revision: number;
+            confirmed: boolean;
         };
         UpdateWorkspaceNotificationPreferenceRequest: {
             /** @enum {string} */
@@ -7763,6 +7858,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceEmailSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-only masked workspace AI settings, truthful status, saved preference and installation activation gate; provider keys are never returned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWorkspaceAISettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved masked workspace AI settings; the provider key is write-only and no external provider is contacted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    enableWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnableWorkspaceAISettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace AI settings with the saved preference and truthful activation status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    disableWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisableWorkspaceAISettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace AI settings with the saved preference disabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
                 };
             };
             400: components["responses"]["Problem"];

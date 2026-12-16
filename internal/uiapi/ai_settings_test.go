@@ -1,0 +1,290 @@
+package uiapi
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/workspaceai"
+)
+
+type fakeAISettings struct {
+	settings         workspaceai.Settings
+	getErr           error
+	saveErr          error
+	enableErr        error
+	disableErr       error
+	saved            *workspaceai.SaveInput
+	enabledRevision  int64
+	disabledRevision int64
+	disableConfirmed bool
+	enableCalls      int
+	disableCalls     int
+}
+
+func (f *fakeAISettings) Get(_ context.Context, _ identity.Principal, _ identity.WorkspaceID) (workspaceai.Settings, error) {
+	if f.getErr != nil {
+		return workspaceai.Settings{}, f.getErr
+	}
+	return f.settings, nil
+}
+
+func (f *fakeAISettings) Save(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, input workspaceai.SaveInput, _ identity.AuditContext) (workspaceai.Settings, error) {
+	saved := input
+	f.saved = &saved
+	if f.saveErr != nil {
+		return workspaceai.Settings{}, f.saveErr
+	}
+	f.settings.Configured = true
+	f.settings.Provider = input.Provider
+	f.settings.Model = input.Model
+	f.settings.WorkspaceMonthlyBudgetCents = input.WorkspaceMonthlyBudgetCents
+	f.settings.UserMonthlyBudgetCents = input.UserMonthlyBudgetCents
+	if input.APIKey != "" || f.settings.APIKeySet {
+		f.settings.APIKeySet = true
+	}
+	f.settings.Revision++
+	return f.settings, nil
+}
+
+func (f *fakeAISettings) Enable(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, revision int64, _ identity.AuditContext) (workspaceai.Settings, error) {
+	f.enableCalls++
+	f.enabledRevision = revision
+	if f.enableErr != nil {
+		return workspaceai.Settings{}, f.enableErr
+	}
+	f.settings.SavedEnabled = true
+	f.settings.Revision++
+	f.settings.Status = workspaceai.StatusActivationBlocked
+	return f.settings, nil
+}
+
+func (f *fakeAISettings) Disable(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, revision int64, confirmed bool, _ identity.AuditContext) (workspaceai.Settings, error) {
+	f.disableCalls++
+	f.disabledRevision = revision
+	f.disableConfirmed = confirmed
+	if f.disableErr != nil {
+		return workspaceai.Settings{}, f.disableErr
+	}
+	f.settings.SavedEnabled = false
+	f.settings.Revision++
+	f.settings.Status = workspaceai.StatusReady
+	return f.settings, nil
+}
+
+type aiFixture struct {
+	handler        http.Handler
+	fake           *fakeAISettings
+	workspaceID    identity.WorkspaceID
+	ownerSecret    string
+	ownerCSRF      string
+	adminSecret    string
+	viewerSecret   string
+	outsiderSecret string
+}
+
+func newAIFixture(t *testing.T, withAI bool) aiFixture {
+	t.Helper()
+	service, db := testIdentity(t)
+	ctx := context.Background()
+	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	sessionFor := func(email string, role identity.Role) (string, string) {
+		var userID int64
+		if err := db.QueryRow(`INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) RETURNING id`, email, "unused-hash", now).Scan(&userID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, owner.WorkspaceID, userID, role, now); err != nil {
+			t.Fatal(err)
+		}
+		session, err := service.CreateSession(ctx, identity.UserID(userID), "local", "", time.Hour, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session.Secret, session.CSRFSecret
+	}
+	adminSecret, _ := sessionFor("admin@example.com", identity.Admin)
+	viewerSecret, _ := sessionFor("viewer@example.com", identity.Viewer)
+	var outsiderID int64
+	if err := db.QueryRow(`INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) RETURNING id`, "outsider@example.com", "unused-hash", now).Scan(&outsiderID); err != nil {
+		t.Fatal(err)
+	}
+	outsiderSession, err := service.CreateSession(ctx, identity.UserID(outsiderID), "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerSession, err := service.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeAISettings{settings: workspaceai.Settings{
+		Configured: true, Provider: workspaceai.ProviderOpenAI, Model: "gpt-approved",
+		APIKeySet: true, WorkspaceMonthlyBudgetCents: 5000, UserMonthlyBudgetCents: 1000,
+		SavedEnabled: true, Revision: 2, Status: workspaceai.StatusActivationBlocked, ActivationGateOpen: false,
+	}}
+	var opts []Option
+	if withAI {
+		opts = append(opts, WithAI(fake))
+	}
+	return aiFixture{
+		handler: New(service, "service-secret", "https://app.example", opts...), fake: fake,
+		workspaceID: owner.WorkspaceID, ownerSecret: ownerSession.Secret, ownerCSRF: ownerSession.CSRFSecret,
+		adminSecret: adminSecret, viewerSecret: viewerSecret, outsiderSecret: outsiderSession.Secret,
+	}
+}
+
+func (f aiFixture) path(workspaceID identity.WorkspaceID) string {
+	return fmt.Sprintf("/workspaces/%d/settings/ai", workspaceID)
+}
+
+func (f aiFixture) request(method, target, secret, csrf, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, prefix+target, strings.NewReader(body))
+	request.Header.Set("Authorization", "Bearer service-secret")
+	if method != http.MethodGet {
+		request.Header.Set("Origin", "https://app.example")
+	}
+	if csrf != "" {
+		request.Header.Set("X-CSRF-Token", csrf)
+	}
+	if secret != "" {
+		request.AddCookie(&http.Cookie{Name: "session", Value: secret})
+	}
+	response := httptest.NewRecorder()
+	f.handler.ServeHTTP(response, request)
+	return response
+}
+
+func TestWorkspaceAISettingsOwnerOnlyMaskedAndCSRF(t *testing.T) {
+	f := newAIFixture(t, true)
+	target := f.path(f.workspaceID)
+	response := f.request(http.MethodGet, target, f.ownerSecret, "", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("owner read = %d: %s", response.Code, response.Body.String())
+	}
+	body := response.Body.String()
+	for _, want := range []string{`"canManage":true`, `"configured":true`, `"provider":"openai"`, `"model":"gpt-approved"`, `"apiKeySet":true`, `"savedEnabled":true`, `"revision":2`, `"status":"activation_blocked"`, `"activationGateOpen":false`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("owner read missing %s: %s", want, body)
+		}
+	}
+	if strings.Contains(body, `"apiKey":`) {
+		t.Fatalf("masked settings include a key field: %s", body)
+	}
+	if resp := f.request(http.MethodGet, target, f.adminSecret, "", ""); resp.Code != http.StatusForbidden {
+		t.Fatalf("admin read = %d, want 403", resp.Code)
+	}
+	if resp := f.request(http.MethodGet, target, f.viewerSecret, "", ""); resp.Code != http.StatusForbidden {
+		t.Fatalf("viewer read = %d, want 403", resp.Code)
+	}
+	if resp := f.request(http.MethodGet, target, f.outsiderSecret, "", ""); resp.Code != http.StatusForbidden {
+		t.Fatalf("outsider read = %d, want 403", resp.Code)
+	}
+	if resp := f.request(http.MethodGet, target, "", "", ""); resp.Code != http.StatusUnauthorized {
+		t.Fatalf("signed-out read = %d, want 401", resp.Code)
+	}
+
+	validSave := `{"revision":2,"provider":"openai","model":"gpt-approved","workspaceMonthlyBudgetCents":5000,"userMonthlyBudgetCents":1000,"apiKey":"sk-submitted-secret"}`
+	if resp := f.request(http.MethodPatch, target, f.ownerSecret, "", validSave); resp.Code != http.StatusForbidden {
+		t.Fatalf("save without CSRF = %d, want 403", resp.Code)
+	}
+	if f.fake.saved != nil {
+		t.Fatal("save without CSRF reached the service")
+	}
+	if resp := f.request(http.MethodPatch, target, f.adminSecret, "admin-csrf", validSave); resp.Code != http.StatusForbidden {
+		t.Fatalf("admin save = %d, want 403", resp.Code)
+	}
+	if f.fake.saved != nil {
+		t.Fatal("non-owner save reached the service")
+	}
+	response = f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, validSave)
+	if response.Code != http.StatusOK {
+		t.Fatalf("owner save = %d: %s", response.Code, response.Body.String())
+	}
+	if f.fake.saved == nil || f.fake.saved.APIKey != "sk-submitted-secret" {
+		t.Fatalf("owner save did not reach service with key: %+v", f.fake.saved)
+	}
+	if strings.Contains(response.Body.String(), "sk-submitted-secret") {
+		t.Fatalf("save response leaked submitted key: %s", response.Body.String())
+	}
+
+	response = f.request(http.MethodPost, target+"/enable", f.ownerSecret, f.ownerCSRF, `{"revision":3}`)
+	if response.Code != http.StatusOK || f.fake.enabledRevision != 3 || f.fake.enableCalls != 1 {
+		t.Fatalf("enable = %d, revision=%d calls=%d body=%s", response.Code, f.fake.enabledRevision, f.fake.enableCalls, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"status":"activation_blocked"`) {
+		t.Fatalf("closed-gate enable response = %s", response.Body.String())
+	}
+
+	response = f.request(http.MethodPost, target+"/disable", f.ownerSecret, f.ownerCSRF, `{"revision":4,"confirmed":false}`)
+	if response.Code != http.StatusOK || f.fake.disableConfirmed {
+		t.Fatalf("unconfirmed disable = %d confirmed=%t", response.Code, f.fake.disableConfirmed)
+	}
+	response = f.request(http.MethodPost, target+"/disable", f.ownerSecret, f.ownerCSRF, `{"revision":4,"confirmed":true}`)
+	if response.Code != http.StatusOK || !f.fake.disableConfirmed || f.fake.disableCalls != 2 {
+		t.Fatalf("confirmed disable = %d confirmed=%t calls=%d body=%s", response.Code, f.fake.disableConfirmed, f.fake.disableCalls, response.Body.String())
+	}
+	if resp := f.request(http.MethodPost, target+"/disable", f.adminSecret, "admin-csrf", `{"revision":5,"confirmed":true}`); resp.Code != http.StatusForbidden {
+		t.Fatalf("admin disable = %d, want 403", resp.Code)
+	}
+}
+
+func TestWorkspaceAISettingsErrorMappingAndUnavailableWhenOmitted(t *testing.T) {
+	f := newAIFixture(t, true)
+	target := f.path(f.workspaceID)
+	validSave := `{"revision":2,"provider":"openai","model":"gpt-approved","workspaceMonthlyBudgetCents":5000,"userMonthlyBudgetCents":1000,"apiKey":"sk-hidden"}`
+
+	f.fake.saveErr = &workspaceai.InvalidError{Fields: map[string]string{"model": "Enter a model identifier."}}
+	response := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, validSave)
+	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), `"ai-settings-invalid"`) || !strings.Contains(response.Body.String(), `"model"`) || strings.Contains(response.Body.String(), "sk-hidden") {
+		t.Fatalf("invalid mapping = %d: %s", response.Code, response.Body.String())
+	}
+	f.fake.saveErr = workspaceai.ErrSettingsStale
+	if resp := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, validSave); resp.Code != http.StatusConflict || !strings.Contains(resp.Body.String(), "ai-settings-stale") {
+		t.Fatalf("stale mapping = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.saveErr = workspaceai.ErrSecretKey
+	if resp := f.request(http.MethodPatch, target, f.ownerSecret, f.ownerCSRF, validSave); resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "ai-settings-secret-key") {
+		t.Fatalf("secret-key mapping = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.enableErr = workspaceai.ErrIncomplete
+	if resp := f.request(http.MethodPost, target+"/enable", f.ownerSecret, f.ownerCSRF, `{"revision":2}`); resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "ai-settings-incomplete") {
+		t.Fatalf("incomplete mapping = %d: %s", resp.Code, resp.Body.String())
+	}
+	f.fake.enableErr = workspaceai.ErrUnavailable
+	if resp := f.request(http.MethodPost, target+"/enable", f.ownerSecret, f.ownerCSRF, `{"revision":2}`); resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "ai-settings-unavailable") {
+		t.Fatalf("unavailable mapping = %d: %s", resp.Code, resp.Body.String())
+	}
+
+	fakeWithoutAI := newAIFixture(t, false)
+	response = fakeWithoutAI.request(http.MethodGet, fakeWithoutAI.path(fakeWithoutAI.workspaceID), fakeWithoutAI.ownerSecret, "", "")
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("GET without AI capability = %d, want 404", response.Code)
+	}
+	response = fakeWithoutAI.request(http.MethodPatch, fakeWithoutAI.path(fakeWithoutAI.workspaceID), fakeWithoutAI.ownerSecret, fakeWithoutAI.ownerCSRF, validSave)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("PATCH without AI capability = %d, want 404", response.Code)
+	}
+}
+
+func TestSettingsLandingReportsAIFeatureWhenComposed(t *testing.T) {
+	f := newAIFixture(t, true)
+	response := f.request(http.MethodGet, fmt.Sprintf("/workspaces/%d/settings", f.workspaceID), f.ownerSecret, "", "")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"ai":true`) {
+		t.Fatalf("settings landing = %d: %s", response.Code, response.Body.String())
+	}
+	without := newAIFixture(t, false)
+	response = without.request(http.MethodGet, fmt.Sprintf("/workspaces/%d/settings", without.workspaceID), without.ownerSecret, "", "")
+	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), `"ai"`) {
+		t.Fatalf("settings landing without AI = %d: %s", response.Code, response.Body.String())
+	}
+}

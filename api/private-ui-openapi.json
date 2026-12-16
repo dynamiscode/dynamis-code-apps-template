@@ -2908,6 +2908,282 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/ai": {
+      "get": {
+        "operationId": "getWorkspaceAISettings",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-only masked workspace AI settings, truthful status, saved preference and installation activation gate; provider keys are never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWorkspaceAISettings",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWorkspaceAISettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved masked workspace AI settings; the provider key is write-only and no external provider is contacted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/ai/enable": {
+      "post": {
+        "operationId": "enableWorkspaceAISettings",
+        "description": "Records the owner's saved preference only after provider, model, credential and budget configuration are complete. Installation activation remains gated by release verification.",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableWorkspaceAISettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace AI settings with the saved preference and truthful activation status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/ai/disable": {
+      "post": {
+        "operationId": "disableWorkspaceAISettings",
+        "description": "Disables the owner's saved AI preference without a deployment after explicit confirmation; explains effects on new requests and pending approvals in the UI.",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisableWorkspaceAISettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace AI settings with the saved preference disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/intake/check": {
       "post": {
         "operationId": "checkPublicIntake",
@@ -17801,6 +18077,10 @@
           },
           "files": {
             "type": "boolean"
+          },
+          "ai": {
+            "type": "boolean",
+            "description": "Optional AI capability is composed and available for this workspace."
           }
         }
       },
@@ -18032,6 +18312,158 @@
           }
         },
         "additionalProperties": false
+      },
+      "WorkspaceAISettings": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "canManage",
+          "configured",
+          "provider",
+          "model",
+          "apiKeySet",
+          "workspaceMonthlyBudgetCents",
+          "userMonthlyBudgetCents",
+          "savedEnabled",
+          "revision",
+          "status",
+          "activationGateOpen"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "apiKeySet": {
+            "type": "boolean"
+          },
+          "workspaceMonthlyBudgetCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "userMonthlyBudgetCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "savedEnabled": {
+            "type": "boolean",
+            "description": "Owner's saved workspace preference, separate from the installation activation gate."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "configuration_incomplete",
+              "ready",
+              "unavailable",
+              "activation_blocked",
+              "enabled"
+            ]
+          },
+          "activationGateOpen": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SaveWorkspaceAISettingsRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "provider",
+          "model",
+          "workspaceMonthlyBudgetCents",
+          "userMonthlyBudgetCents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "openai"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "workspaceMonthlyBudgetCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "userMonthlyBudgetCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "apiKey": {
+            "type": "string",
+            "description": "OpenAI provider key. Write-only; blank keeps the stored key and it is never returned."
+          }
+        }
+      },
+      "EnableWorkspaceAISettingsRequest": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "DisableWorkspaceAISettingsRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "confirmed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        }
       },
       "UpdateWorkspaceNotificationPreferenceRequest": {
         "type": "object",

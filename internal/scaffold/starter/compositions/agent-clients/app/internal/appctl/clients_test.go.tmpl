@@ -142,10 +142,14 @@ func newClientsCLI(t *testing.T) (string, func(string) string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+{{end}}{{if .AI}}	aiConfig, err := config.LoadAIFrom(lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
 {{end}}
 	cfg.Database.SQLitePath = ":memory:"
 	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = 1, 1
-	app, err := bootstrap.New(ctx, cfg, generated.Plan(agentConfig{{if .Files}}, filesConfig{{end}}, clientsConfig))
+	app, err := bootstrap.New(ctx, cfg, generated.Plan(agentConfig{{if .Files}}, filesConfig{{end}}, clientsConfig{{if .AI}}, aiConfig{{end}}))
 	if err != nil {
 		t.Fatal(err)
 	}

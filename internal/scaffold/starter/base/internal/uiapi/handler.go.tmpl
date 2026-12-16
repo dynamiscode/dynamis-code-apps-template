@@ -89,7 +89,8 @@ type Handler struct {
 	invitePublicURL       string
 	webhooks              webhookService
 	workspaceEmail        workspaceEmailService
-{{if and .Clients .Catalog}}
+{{if .AI}}	ai                    aiSettingsService
+{{end}}{{if and .Clients .Catalog}}
 	reminderAuthority     reminderAuthorityService
 {{end}}
 	provisioningPublicURL string
@@ -412,6 +413,13 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/email", h.workspaceEmailSettings)
 		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/email", h.updateWorkspaceEmailSettings)
 	}
+{{if .AI}}	if h.ai != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai", h.workspaceAISettings)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai", h.updateWorkspaceAISettings)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/enable", h.enableWorkspaceAISettings)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/disable", h.disableWorkspaceAISettings)
+	}
+{{end}}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/invitations", h.workspaceInvitations)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/create", h.createWorkspaceInvitation)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/check", h.checkWorkspaceInvitation)
@@ -707,7 +715,10 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 		}
 		slices.Sort(permissions)
 		features := make([]string, 0, len(installed))
-		for _, feature := range installed {
+{{if .AI}}		if h.ai != nil {
+			features = append(features, "ai")
+		}
+{{end}}		for _, feature := range installed {
 			available, err := h.identity.FeatureAvailable(ctx, summary.ID, feature)
 			if err != nil {
 				writeProblem(w, http.StatusInternalServerError, "shell-context-failed", "Unable to load shell context.", requestID(r))
@@ -1000,7 +1011,8 @@ type settingsFeaturesJSON struct {
 	Clients      bool `json:"clients"`
 	Transactions bool `json:"transactions"`
 	Files        bool `json:"files"`
-}
+{{if .AI}}	AI           bool `json:"ai,omitempty"`
+{{end}}}
 
 // workspaceSettingsLanding serves the settings hub facts for one workspace.
 // The gate is workspace:read (403 otherwise); role, permissions, and feature
@@ -1055,7 +1067,7 @@ func (h *Handler) workspaceSettingsLanding(w http.ResponseWriter, r *http.Reques
 		Features      settingsFeaturesJSON `json:"features"`
 	}{
 		WorkspaceID: parsed, WorkspaceName: workspaceName, Role: principal.Role, Permissions: permissions,
-		Features: settingsFeaturesJSON{Clients: feature("clients"), Transactions: feature("transactions"), Files: feature("files")},
+		Features: settingsFeaturesJSON{Clients: feature("clients"), Transactions: feature("transactions"), Files: feature("files"){{if .AI}}, AI: h.ai != nil{{end}}},
 	})
 }
 

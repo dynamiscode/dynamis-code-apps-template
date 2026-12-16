@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/appmodules/agent"
+	"example.com/dynamis-code/apps-template/internal/appmodules/ai"
+	aimigrations "example.com/dynamis-code/apps-template/internal/appmodules/ai/migrations"
 	"example.com/dynamis-code/apps-template/internal/appmodules/base"
 	"example.com/dynamis-code/apps-template/internal/appmodules/catalog"
 	catalogclients "example.com/dynamis-code/apps-template/internal/appmodules/catalog/clients"
@@ -41,7 +43,7 @@ func Plan(cfg config.RootConfig) bootstrap.Plan {
 	return bootstrap.Plan{
 		Migrations: []database.MigrationSource{
 			coremigrations.Migrations(), filemigrations.Migrations(), clientmigrations.Migrations(), catalogmigrations.Migrations(),
-			catalogclientmigrations.Migrations(), transactionmigrations.Migrations(),
+			catalogclientmigrations.Migrations(), transactionmigrations.Migrations(), aimigrations.Migrations(),
 		},
 		Compose:     func(shared *base.Services) error { return compose(shared, slot, cfg) },
 		RootHandler: slot,
@@ -81,6 +83,10 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	if err != nil {
 		return err
 	}
+	aiServices, err := ai.Compose(shared, cfg.AIConfig)
+	if err != nil {
+		return fmt.Errorf("compose AI: %w", err)
+	}
 	agentServices, err := agent.Compose(shared, coreServices, cfg.AgentConfig)
 	if err != nil {
 		return err
@@ -108,7 +114,7 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		mcpOAuthResource = cfg.MCP.OAuthResourceURL
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithRealtime(streams.Notifications, streams.Clients(clientServices.Clients)), uiapi.WithSetupToken(cfg.Bootstrap.SetupToken), uiapi.WithOIDC(shared.OIDC), uiapi.WithPasswordResetDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithPresetInvitationDelivery(shared.Mailer, resetCatalog, cfg.PublicURL, appmail.Enabled(shared.Mailer)), uiapi.WithIntake(clientServices.Intake), uiapi.WithMCPOAuth(mcpOAuthResource), uiapi.WithFiles(fileServices.Files), uiapi.WithManagedConnections(coreServices.Mailer), uiapi.WithInvitationDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithWebhooks(coreServices.Webhooks), uiapi.WithReminderAuthority(catalogClientScheduling), uiapi.WithProvisioningPublicURL(cfg.PublicURL), uiapi.WithWorkspaceExport(coreServices.Portability), uiapi.WithWorkspaceEmail(coreServices.Mailer), uiapi.WithPaymentMethods(transactionServices.Transactions), uiapi.WithTransactionSettings(transactionServices.Transactions), uiapi.WithExpenseCategories(transactionServices.Transactions), uiapi.WithCatalog(catalogServices.Catalog, coreServices.Currency), uiapi.WithTransactions(transactionServices.Transactions, clientServices.Clients), uiapi.WithCurrencySettings(coreServices.Currency), uiapi.WithNewClient(clientServices.Clients), uiapi.WithClientsList(clientServices.Clients), uiapi.WithClientDetail(clientServices.Clients), uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, catalogClientScheduling, catalogServices.Catalog), uiapi.WithClientFields(clientServices.Clients), uiapi.WithNewEngagement(clientServices.Engagement, clientServices.Clients), uiapi.WithEngagementsList(clientServices.Engagement), uiapi.WithEngagementDetail(clientServices.Engagement, clientServices.Clients, fileServices.Files), uiapi.WithListViews(coreServices.ListViews, coreServices.ListPreferences), uiapi.WithRoleDetail(shared.Identity)))
+	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithRealtime(streams.Notifications, streams.Clients(clientServices.Clients)), uiapi.WithSetupToken(cfg.Bootstrap.SetupToken), uiapi.WithOIDC(shared.OIDC), uiapi.WithPasswordResetDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithPresetInvitationDelivery(shared.Mailer, resetCatalog, cfg.PublicURL, appmail.Enabled(shared.Mailer)), uiapi.WithIntake(clientServices.Intake), uiapi.WithMCPOAuth(mcpOAuthResource), uiapi.WithFiles(fileServices.Files), uiapi.WithManagedConnections(coreServices.Mailer), uiapi.WithInvitationDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithWebhooks(coreServices.Webhooks), uiapi.WithReminderAuthority(catalogClientScheduling), uiapi.WithProvisioningPublicURL(cfg.PublicURL), uiapi.WithWorkspaceExport(coreServices.Portability), uiapi.WithWorkspaceEmail(coreServices.Mailer), uiapi.WithAI(aiServices.Settings), uiapi.WithPaymentMethods(transactionServices.Transactions), uiapi.WithTransactionSettings(transactionServices.Transactions), uiapi.WithExpenseCategories(transactionServices.Transactions), uiapi.WithCatalog(catalogServices.Catalog, coreServices.Currency), uiapi.WithTransactions(transactionServices.Transactions, clientServices.Clients), uiapi.WithCurrencySettings(coreServices.Currency), uiapi.WithNewClient(clientServices.Clients), uiapi.WithClientsList(clientServices.Clients), uiapi.WithClientDetail(clientServices.Clients), uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, catalogClientScheduling, catalogServices.Catalog), uiapi.WithClientFields(clientServices.Clients), uiapi.WithNewEngagement(clientServices.Engagement, clientServices.Clients), uiapi.WithEngagementsList(clientServices.Engagement), uiapi.WithEngagementDetail(clientServices.Engagement, clientServices.Clients, fileServices.Files), uiapi.WithListViews(coreServices.ListViews, coreServices.ListPreferences), uiapi.WithRoleDetail(shared.Identity)))
 	mux.Handle("/", handler)
 	slot.handler = mux
 	return shared.RegisterWorker(workspaceLifecycleWorker(shared, fileServices.Files))

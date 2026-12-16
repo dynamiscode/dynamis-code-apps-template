@@ -50,6 +50,7 @@ type Handler struct {
 	invitePublicURL         string
 	webhooks                webhookService
 	workspaceEmail          workspaceEmailService
+	ai                      aiSettingsService
 	reminderAuthority       reminderAuthorityService
 	provisioningPublicURL   string
 	workspaceExport         workspaceExportService
@@ -330,6 +331,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.workspaceEmail != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/email", h.workspaceEmailSettings)
 		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/email", h.updateWorkspaceEmailSettings)
+	}
+	if h.ai != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai", h.workspaceAISettings)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai", h.updateWorkspaceAISettings)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/enable", h.enableWorkspaceAISettings)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/disable", h.disableWorkspaceAISettings)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/invitations", h.workspaceInvitations)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/create", h.createWorkspaceInvitation)
@@ -622,7 +629,10 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		slices.Sort(permissions)
-		features := make([]string, 0, len(installed))
+		features := make([]string, 0, len(installed)+1)
+		if h.ai != nil {
+			features = append(features, "ai")
+		}
 		for _, feature := range installed {
 			available, err := h.identity.FeatureAvailable(ctx, summary.ID, feature)
 			if err != nil {
@@ -914,6 +924,7 @@ type settingsFeaturesJSON struct {
 	Clients      bool `json:"clients"`
 	Transactions bool `json:"transactions"`
 	Files        bool `json:"files"`
+	AI           bool `json:"ai,omitempty"`
 }
 
 // workspaceSettingsLanding serves the settings hub facts for one workspace.
@@ -969,7 +980,7 @@ func (h *Handler) workspaceSettingsLanding(w http.ResponseWriter, r *http.Reques
 		Features      settingsFeaturesJSON `json:"features"`
 	}{
 		WorkspaceID: parsed, WorkspaceName: workspaceName, Role: principal.Role, Permissions: permissions,
-		Features: settingsFeaturesJSON{Clients: feature("clients"), Transactions: feature("transactions"), Files: feature("files")},
+		Features: settingsFeaturesJSON{Clients: feature("clients"), Transactions: feature("transactions"), Files: feature("files"), AI: h.ai != nil},
 	})
 }
 

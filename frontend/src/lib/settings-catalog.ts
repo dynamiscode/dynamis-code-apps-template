@@ -3,7 +3,7 @@
 // Go provides the permission, role, and feature facts; each target page
 // re-validates access. This catalog only decides which links to render.
 
-export type Feature = 'clients' | 'transactions' | 'files'
+export type Feature = 'clients' | 'transactions' | 'files' | 'ai'
 
 export type SettingsTo =
   | '/workspaces/$workspaceId/settings/general'
@@ -15,6 +15,7 @@ export type SettingsTo =
   | '/workspaces/$workspaceId/settings/invitations'
   | '/workspaces/$workspaceId/settings/roles'
   | '/workspaces/$workspaceId/settings/email'
+  | '/workspaces/$workspaceId/settings/ai'
   | '/workspaces/$workspaceId/settings/authorities/intake-email'
   | '/workspaces/$workspaceId/settings/authorities/reminders'
   | '/workspaces/$workspaceId/settings/webhooks'
@@ -63,6 +64,7 @@ export const GROUPS: { key: string; sections: Section[] }[] = [
     key: 'integrations',
     sections: [
       { key: 'email', to: '/workspaces/$workspaceId/settings/email', permissions: ['workspace_email:read', 'workspace_email:update'] },
+      { key: 'ai', to: '/workspaces/$workspaceId/settings/ai', feature: 'ai', roles: ['owner'] },
       { key: 'intakeEmailAuthority', to: '/workspaces/$workspaceId/settings/authorities/intake-email', permissions: ['workspace_email:update'] },
       { key: 'reminderAuthority', to: '/workspaces/$workspaceId/settings/authorities/reminders', permissions: ['workspace:update'] },
       { key: 'webhooks', to: '/workspaces/$workspaceId/settings/webhooks', permissions: ['webhooks:read', 'webhooks:create', 'webhooks:delete', 'webhooks:rotate'] },
@@ -150,7 +152,7 @@ export const HUB_GROUPS: HubGroup[] = [
   { key: 'people', labelKey: 'peopleAccess', jobKey: 'peopleJob', entries: [hubEntry('members'), hubEntry('invitations'), hubEntry('roles')] },
   { key: 'money', labelKey: 'money', jobKey: 'moneyJob', entries: [hubEntry('transactionSettings', ['expenseCategories', 'paymentMethods'])] },
   { key: 'communications', labelKey: 'communications', jobKey: 'communicationsJob', entries: [hubEntry('email', ['intakeEmailAuthority', 'reminderAuthority'])] },
-  { key: 'integrations', labelKey: 'integrationsAccess', jobKey: 'integrationsJob', entries: [hubEntry('webhooks'), hubEntry('provisioning'), hubEntry('tokens'), hubEntry('memberTokens')] },
+  { key: 'integrations', labelKey: 'integrationsAccess', jobKey: 'integrationsJob', entries: [hubEntry('ai'), hubEntry('webhooks'), hubEntry('provisioning'), hubEntry('tokens'), hubEntry('memberTokens')] },
   { key: 'data', labelKey: 'dataAudit', jobKey: 'dataJob', entries: [hubEntry('export', ['filesExport']), hubEntry('audit')] },
   { key: 'managed', labelKey: 'managedWorkspaces', separated: true, entries: [hubEntry('managedWorkspaces')] },
   { key: 'danger', labelKey: 'dangerZone', separated: true, danger: true, entries: [hubEntry('ownership'), hubEntry('deletion')] },

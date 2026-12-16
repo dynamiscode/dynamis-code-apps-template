@@ -32,6 +32,7 @@ func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T)
 			Transactions: slices.Contains(selected, CapabilityTransactions),
 		}
 
+		data.AI = slices.Contains(selected, CapabilityAI)
 		t.Run(selected.String(), func(t *testing.T) {
 			destination := t.TempDir()
 			if err := writeAsset(destination, "modules.go.tmpl", content, data); err != nil {
@@ -313,6 +314,19 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 			}
 		}
 		hasClientsCatalog := slices.Contains(selected, CapabilityClients) && slices.Contains(selected, CapabilityCatalog)
+		hasAI := slices.Contains(selected, CapabilityAI)
+		if got := strings.Contains(string(composition), "ai.Compose(baseServices, aiConfig)"); got != hasAI {
+			t.Errorf("%s composition includes AI = %t, want %t", selected, got, hasAI)
+		}
+		if got := strings.Contains(string(composition), "aimigrations.Migrations()"); got != hasAI {
+			t.Errorf("%s migration plan includes AI source = %t, want %t", selected, got, hasAI)
+		}
+		if got := strings.Contains(string(composition), "uiapi.WithAI(aiServices.Settings)"); got != hasAI {
+			t.Errorf("%s UI API includes AI option = %t, want %t", selected, got, hasAI)
+		}
+		if got := strings.Contains(string(startup), "config.LoadAIFrom"); got != hasAI {
+			t.Errorf("%s startup includes AI config loader = %t, want %t", selected, got, hasAI)
+		}
 		if got := strings.Contains(string(composition), "catalogclients.Compose"); got != hasClientsCatalog {
 			t.Errorf("%s composition includes Clients/Catalog adapter = %t, want %t", selected, got, hasClientsCatalog)
 		}
@@ -383,6 +397,11 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 			{CapabilityClients, "api/modules/clients.json", false},
 			{CapabilityCatalog, "api/modules/catalog.json", false},
 			{CapabilityTransactions, "api/modules/transactions.json", false},
+			{CapabilityAI, "internal/workspaceai", false},
+			{CapabilityAI, "internal/appmodules/ai", false},
+			{CapabilityAI, "internal/appmodules/ai/migrations", false},
+			{CapabilityAI, "internal/uiapi/ai_settings.go", false},
+			{CapabilityAI, "internal/platform/config/ai_config.go", false},
 			{CapabilityFiles, "internal/httpapi/files", false},
 			{CapabilityClients, "internal/httpapi/clients", false},
 			{CapabilityCatalog, "internal/httpapi/catalog", false},
@@ -419,6 +438,8 @@ func TestGenerateOmitsOptionalCapabilityFilesAndReferences(t *testing.T) {
 		"internal/appmodules/clients",
 		"internal/appmodules/catalog",
 		"internal/appmodules/transactions",
+		"internal/appmodules/ai",
+		"internal/workspaceai",
 		"internal/mcpserver",
 		"internal/files",
 		"internal/clients",
@@ -435,6 +456,7 @@ func TestGenerateOmitsOptionalCapabilityFilesAndReferences(t *testing.T) {
 		"internal/platform/config/agent_config.go",
 		"internal/platform/config/files_config.go",
 		"internal/platform/config/clients_config.go",
+		"internal/platform/config/ai_config.go",
 		"internal/platform/config/root_config.go",
 		"internal/platform/database/migrate_embedded.go",
 		"internal/platform/database/migrations",
@@ -486,7 +508,7 @@ func TestGenerateOmitsOptionalCapabilityFilesAndReferences(t *testing.T) {
 	if configErr != nil {
 		t.Fatal(configErr)
 	}
-	for _, optionalEnv := range []string{"MCP_OAUTH_ENABLED", "STORAGE_DRIVER", "CLIENT_FIELDS_MAX_PER_WORKSPACE"} {
+	for _, optionalEnv := range []string{"MCP_OAUTH_ENABLED", "STORAGE_DRIVER", "CLIENT_FIELDS_MAX_PER_WORKSPACE", "AI_ACTIVATION_VERIFIED"} {
 		if strings.Contains(string(sharedConfig), optionalEnv) {
 			t.Errorf("shared config retains optional environment reference %s", optionalEnv)
 		}
@@ -505,6 +527,8 @@ func TestGenerateOmitsOptionalCapabilityFilesAndReferences(t *testing.T) {
 		"/internal/appmodules/clients",
 		"/internal/appmodules/catalog",
 		"/internal/appmodules/transactions",
+		"/internal/appmodules/ai",
+		"/internal/workspaceai",
 		"/internal/mcpserver",
 		"/internal/files",
 		"/internal/clients",

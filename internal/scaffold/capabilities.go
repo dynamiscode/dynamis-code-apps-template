@@ -10,6 +10,7 @@ const (
 	CapabilityClients      CapabilityID = "Clients"
 	CapabilityCatalog      CapabilityID = "Catalog"
 	CapabilityTransactions CapabilityID = "Transactions"
+	CapabilityAI           CapabilityID = "AI"
 )
 
 type capabilityDefinition struct {
@@ -32,6 +33,7 @@ var capabilityCatalog = []capabilityDefinition{
 	{id: CapabilityClients, requires: []CapabilityID{CapabilityIdentity, CapabilityAgent}, assetTree: "starter/capabilities/clients/app"},
 	{id: CapabilityCatalog, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/catalog/app"},
 	{id: CapabilityTransactions, requires: []CapabilityID{CapabilityIdentity, CapabilityClients}, assetTree: "starter/capabilities/transactions/app"},
+	{id: CapabilityAI, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/ai/app"},
 }
 
 var capabilityCompositions = []capabilityComposition{

@@ -1,0 +1,248 @@
+package uiapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/workspaceai"
+)
+
+// aiSettingsService is the workspaceai surface for the owner-only AI settings
+// page. The service rechecks owner authority and workspace scope on every call;
+// secrets are write-only and masked reads never return them.
+type aiSettingsService interface {
+	Get(context.Context, identity.Principal, identity.WorkspaceID) (workspaceai.Settings, error)
+	Save(context.Context, identity.Principal, identity.WorkspaceID, workspaceai.SaveInput, identity.AuditContext) (workspaceai.Settings, error)
+	Enable(context.Context, identity.Principal, identity.WorkspaceID, int64, identity.AuditContext) (workspaceai.Settings, error)
+	Disable(context.Context, identity.Principal, identity.WorkspaceID, int64, bool, identity.AuditContext) (workspaceai.Settings, error)
+}
+
+// WithAI enables the owner-only workspace AI settings operations backed by the
+// workspaceai service. Without it the operations stay unavailable (404).
+func WithAI(service aiSettingsService) Option {
+	return func(h *Handler) { h.ai = service }
+}
+
+type workspaceAISettingsJSON struct {
+	WorkspaceID                 int64              `json:"workspaceId"`
+	WorkspaceName               string             `json:"workspaceName"`
+	Role                        identity.Role      `json:"role"`
+	CanManage                   bool               `json:"canManage"`
+	Configured                  bool               `json:"configured"`
+	Provider                    string             `json:"provider"`
+	Model                       string             `json:"model"`
+	APIKeySet                   bool               `json:"apiKeySet"`
+	WorkspaceMonthlyBudgetCents int64              `json:"workspaceMonthlyBudgetCents"`
+	UserMonthlyBudgetCents      int64              `json:"userMonthlyBudgetCents"`
+	SavedEnabled                bool               `json:"savedEnabled"`
+	Revision                    int64              `json:"revision"`
+	Status                      workspaceai.Status `json:"status"`
+	ActivationGateOpen          bool               `json:"activationGateOpen"`
+}
+
+type updateWorkspaceAISettingsRequest struct {
+	Revision                    int64  `json:"revision"`
+	Provider                    string `json:"provider"`
+	Model                       string `json:"model"`
+	WorkspaceMonthlyBudgetCents int64  `json:"workspaceMonthlyBudgetCents"`
+	UserMonthlyBudgetCents      int64  `json:"userMonthlyBudgetCents"`
+	APIKey                      string `json:"apiKey"`
+}
+
+type workspaceAIPreferenceRequest struct {
+	Revision  int64 `json:"revision"`
+	Confirmed bool  `json:"confirmed"`
+}
+
+func (h *Handler) authorizeAIOwner(w http.ResponseWriter, r *http.Request, session identity.Session, workspaceID identity.WorkspaceID) (identity.Principal, bool) {
+	principal, err := h.identity.Authorize(r.Context(), session.UserID, workspaceID, identity.WorkspaceRead)
+	if err != nil || principal.Role != identity.Owner {
+		writeProblem(w, http.StatusForbidden, "ai-settings-denied", "Only the workspace owner can manage AI settings.", requestID(r))
+		return identity.Principal{}, false
+	}
+	return principal, true
+}
+
+func (h *Handler) aiSettingsJSON(w http.ResponseWriter, r *http.Request, session identity.Session, workspaceID identity.WorkspaceID) (workspaceAISettingsJSON, bool) {
+	principal, ok := h.authorizeAIOwner(w, r, session, workspaceID)
+	if !ok {
+		return workspaceAISettingsJSON{}, false
+	}
+	settings, err := h.ai.Get(r.Context(), principal, workspaceID)
+	if err != nil {
+		writeAIError(w, r, err)
+		return workspaceAISettingsJSON{}, false
+	}
+	name := ""
+	if summaries, err := h.identity.ListWorkspaces(r.Context(), session.UserID); err == nil {
+		for _, summary := range summaries {
+			if summary.ID == workspaceID {
+				name = summary.Name
+				break
+			}
+		}
+	}
+	return workspaceAISettingsJSON{
+		WorkspaceID: int64(workspaceID), WorkspaceName: name, Role: principal.Role, CanManage: true,
+		Configured: settings.Configured, Provider: settings.Provider, Model: settings.Model,
+		APIKeySet:                   settings.APIKeySet,
+		WorkspaceMonthlyBudgetCents: settings.WorkspaceMonthlyBudgetCents,
+		UserMonthlyBudgetCents:      settings.UserMonthlyBudgetCents,
+		SavedEnabled:                settings.SavedEnabled, Revision: settings.Revision,
+		Status: settings.Status, ActivationGateOpen: settings.ActivationGateOpen,
+	}, true
+}
+
+func (h *Handler) workspaceAISettings(w http.ResponseWriter, r *http.Request) {
+	if h.ai == nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+		return
+	}
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	settings, ok := h.aiSettingsJSON(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, settings)
+}
+
+func (h *Handler) updateWorkspaceAISettings(w http.ResponseWriter, r *http.Request) {
+	if h.ai == nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+		return
+	}
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	principal, ok := h.authorizeAIOwner(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input updateWorkspaceAISettingsRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	if _, err := h.ai.Save(r.Context(), principal, workspaceID, workspaceai.SaveInput{
+		Revision: input.Revision, Provider: input.Provider, Model: input.Model,
+		WorkspaceMonthlyBudgetCents: input.WorkspaceMonthlyBudgetCents,
+		UserMonthlyBudgetCents:      input.UserMonthlyBudgetCents,
+		APIKey:                      input.APIKey,
+	}, audit); err != nil {
+		writeAIError(w, r, err)
+		return
+	}
+	settings, ok := h.aiSettingsJSON(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, settings)
+}
+
+func (h *Handler) enableWorkspaceAISettings(w http.ResponseWriter, r *http.Request) {
+	h.workspaceAIPreference(w, r, true)
+}
+
+func (h *Handler) disableWorkspaceAISettings(w http.ResponseWriter, r *http.Request) {
+	h.workspaceAIPreference(w, r, false)
+}
+
+func (h *Handler) workspaceAIPreference(w http.ResponseWriter, r *http.Request, enable bool) {
+	if h.ai == nil {
+		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
+		return
+	}
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	if !h.accountCSRF(w, r, session) {
+		return
+	}
+	principal, ok := h.authorizeAIOwner(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	var input workspaceAIPreferenceRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	var err error
+	if enable {
+		_, err = h.ai.Enable(r.Context(), principal, workspaceID, input.Revision, audit)
+	} else {
+		_, err = h.ai.Disable(r.Context(), principal, workspaceID, input.Revision, input.Confirmed, audit)
+	}
+	if err != nil {
+		writeAIError(w, r, err)
+		return
+	}
+	settings, ok := h.aiSettingsJSON(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, settings)
+}
+
+func writeAIError(w http.ResponseWriter, r *http.Request, err error) {
+	var invalid *workspaceai.InvalidError
+	switch {
+	case errors.Is(err, identity.ErrForbidden):
+		writeProblem(w, http.StatusForbidden, "ai-settings-denied", "Only the workspace owner can manage AI settings.", requestID(r))
+	case errors.As(err, &invalid):
+		writeAIProblem(w, r, http.StatusUnprocessableEntity, "ai-settings-invalid", "Check the highlighted fields, then try again.", invalid.Fields)
+	case errors.Is(err, workspaceai.ErrInvalidInput):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-invalid", "The workspace AI settings are invalid.", requestID(r))
+	case errors.Is(err, workspaceai.ErrSettingsStale):
+		writeProblem(w, http.StatusConflict, "ai-settings-stale", "AI settings changed while you were saving. Review the current settings and try again.", requestID(r))
+	case errors.Is(err, workspaceai.ErrSecretKey):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-secret-key", "Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.", requestID(r))
+	case errors.Is(err, workspaceai.ErrIncomplete):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-incomplete", "Configure the provider key, model, and spending limits before enabling AI.", requestID(r))
+	case errors.Is(err, workspaceai.ErrUnavailable):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-unavailable", "The saved provider credential cannot be read with the configured encryption keys.", requestID(r))
+	case errors.Is(err, workspaceai.ErrConfirmationRequired):
+		writeProblem(w, http.StatusUnprocessableEntity, "ai-settings-confirmation-required", "Confirm that you want to disable AI.", requestID(r))
+	default:
+		writeProblem(w, http.StatusInternalServerError, "ai-settings-failed", "Unable to save workspace AI settings.", requestID(r))
+	}
+}
+
+func writeAIProblem(w http.ResponseWriter, r *http.Request, status int, code, detail string, fields map[string]string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	body := map[string]any{
+		"type": "urn:dynamis-code:problem:" + code, "title": http.StatusText(status),
+		"status": status, "detail": detail, "instance": "urn:request:" + requestID(r),
+		"code": code, "requestId": requestID(r),
+	}
+	if len(fields) > 0 {
+		body["fields"] = fields
+	}
+	_ = json.NewEncoder(w).Encode(body)
+}

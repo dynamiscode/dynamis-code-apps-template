@@ -1,0 +1,26 @@
+package ai
+
+import (
+	"errors"
+
+	"{{.Module}}/internal/appmodules/base"
+	"{{.Module}}/internal/platform/config"
+	"{{.Module}}/internal/platform/secretbox"
+	"{{.Module}}/internal/workspaceai"
+)
+
+type Services struct {
+	Settings *workspaceai.Service
+}
+
+func Compose(shared *base.Services, cfg config.AIConfig) (*Services, error) {
+	if shared == nil {
+		return nil, errors.New("compose AI: nil base services")
+	}
+	settings := workspaceai.NewService(
+		shared.DB, shared.Config.Database.Driver, shared.Identity,
+		secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary),
+		cfg.ActivationVerified,
+	)
+	return &Services{Settings: settings}, nil
+}

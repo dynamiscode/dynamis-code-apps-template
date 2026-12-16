@@ -1,0 +1,526 @@
+import { Alert } from '../../../../components/ui/alert'
+import { Button } from '../../../../components/ui/button'
+import { Dialog } from '../../../../components/ui/dialog'
+import { FIELD_CLASS, NativeSelectField, PasswordField, busyFormOptions, useAppForm } from '../../../../lib/app-form'
+import { parseRouteId } from '../../../../lib/route-id'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
+import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
+import { PageHeader } from '../../../../components/PageHeader'
+import { panelVariants } from '../../../../components/ui/panel'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
+import { useErrorNotice } from '../../../../lib/use-error-notice'
+import { formatCentsAsUSD, parseUSDToCents, reconcileAIPreference, reconcileAISave, type AIReconcileResult, type AISaveDraft } from '../../../../lib/ai-settings'
+import {
+  disableWorkspaceAISettings,
+  enableWorkspaceAISettings,
+  saveWorkspaceAISettings,
+  workspaceAISettingsOptions,
+} from '../../../../server/ai-settings'
+import type { WorkspaceAISettings } from '../../../../server/private-ui-types'
+import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useState } from 'react'
+
+const LABELS = withCommonLabels({
+    title: 'AI assistant', subtitle: 'Workspace setup',
+    signedOut: 'Sign in to view AI settings.',
+    intro: 'Configure optional AI for this workspace. Saving stores this workspace configuration only; it does not contact OpenAI or verify the provider, model, credentials, or deployment. AI stays unavailable to members until installation verification is complete.',
+    statusTitle: 'AI status',
+    statusDisabled: 'Disabled', statusDisabledExplain: 'No AI configuration is saved for this workspace.',
+    statusConfigurationIncomplete: 'Configuration incomplete', statusConfigurationIncompleteExplain: 'Some provider, credential, model, or spending configuration is missing. Complete it before enabling AI.',
+    statusReady: 'Ready', statusReadyExplain: 'The provider, credential, model, and spending limits are saved. Review them and enable AI when ready.',
+    statusUnavailable: 'Unavailable', statusUnavailableExplain: 'The saved provider credential cannot be read with the configured encryption keys. Replace the key or restore the deployment encryption key.',
+    statusActivationBlocked: 'Activation blocked', statusActivationBlockedExplain: 'Your saved preference is enabled, but installation verification has not opened AI for real users. No AI requests are sent.',
+    statusEnabled: 'Enabled', statusEnabledExplain: 'Your saved preference is enabled and installation verification is open.',
+    savedPreference: 'Saved preference', preferenceEnabled: 'Enabled', preferenceDisabled: 'Disabled',
+    activationGate: 'Installation activation', gateClosed: 'Closed — activation blocked until release verification', gateOpen: 'Open',
+    connectionSection: 'Connection', provider: 'Provider', providerOpenAI: 'OpenAI',
+    providerHelp: 'OpenAI is the first approved provider. Saving stores the workspace configuration without contacting OpenAI.',
+    apiKey: 'Provider API key', apiKeySaved: 'A provider key is saved.', apiKeyNotSaved: 'No provider key is saved.',
+    apiKeyHelp: 'Stored encrypted and never shown again. Leave blank to keep the saved key. Replacing the key rotates the workspace credential.',
+    showKey: 'Show API key',
+    modelSection: 'Model', model: 'Model identifier', modelHelp: 'Enter the workspace-approved model identifier. Saving does not verify that the model exists or is available.',
+    spendingSection: 'Spending', workspaceBudget: 'Workspace monthly budget (USD)', userBudget: 'User monthly budget (USD)',
+    budgetHelp: 'Enter a USD amount with up to two decimals, or 0 to leave unset. Proposed defaults are 50 per workspace and 10 per user. Caps reset at 00:00 UTC on the first day of each month.',
+    invalidBudget: 'Enter a USD amount with up to two decimals.',
+    reviewSection: 'Review and enable', providerLabel: 'Provider', modelLabel: 'Model', limitsLabel: 'Limits', notSet: 'Not set',
+    retentionNotice: 'Data sent to OpenAI is subject to the provider account and retention terms. Setting store: false does not guarantee zero retention; OpenAI may retain abuse-monitoring data for up to 30 days. Review provider terms, data handling, region, and retention before activation.',
+    save: 'Save configuration', saving: 'Saving…', saved: 'AI settings saved.',
+    enable: 'Enable AI', enabling: 'Enabling…', enabledSaved: 'Enable preference saved. AI remains blocked until installation verification is complete.', enabledActive: 'AI enabled.',
+    disable: 'Disable AI', disabling: 'Disabling…', disabledSaved: 'AI disabled. New requests cannot proceed and pending approvals cannot proceed.',
+    enableBlocked: 'Configure the provider key, model, and both spending limits before enabling AI.',
+    disableTitle: 'Disable AI?', closeDialog: 'Close',
+    disableExplain: 'Disabling takes effect immediately without a deployment. New AI requests are blocked, and pending approvals cannot proceed and are canceled when access is revoked. Existing completed actions are not undone.',
+    disableConfirm: 'Disable AI', disableCancel: 'Keep enabled',
+    invalid: 'Check the highlighted fields, then try again.',
+    stale: 'AI settings changed while you were saving. Review the current settings and try again.',
+    secretKey: 'Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.',
+    incomplete: 'Configure the provider key, model, and spending limits before enabling AI.',
+    unavailable: 'The saved provider credential cannot be read with the configured encryption keys.',
+    confirmationRequired: 'Confirm that you want to disable AI.',
+    deniedSave: 'Only the workspace owner can manage AI settings.',
+    unableSave: 'Unable to save workspace AI settings.',
+    ambiguousSaved: 'The save response was interrupted. Re-reading the saved settings confirmed the change was stored.',
+    ambiguousNotSaved: 'The save response was interrupted and the change was not stored. Your entries are still here to try again.',
+    ambiguousElsewhere: 'The save response was interrupted and the saved settings changed elsewhere. Your entries are still here; review the current saved settings.',
+}, {
+    title: 'Asistente de IA', subtitle: 'Configuración del espacio de trabajo',
+    signedOut: 'Inicia sesión para ver la configuración de IA.',
+    intro: 'Configura la IA opcional para este espacio. Al guardar solo se almacena la configuración del espacio; no se contacta a OpenAI ni se verifican el proveedor, el modelo, las credenciales o el despliegue. La IA sigue no disponible para los miembros hasta que termine la verificación de la instalación.',
+    statusTitle: 'Estado de la IA',
+    statusDisabled: 'Desactivada', statusDisabledExplain: 'No hay configuración de IA guardada para este espacio.',
+    statusConfigurationIncomplete: 'Configuración incompleta', statusConfigurationIncompleteExplain: 'Falta parte de la configuración del proveedor, la credencial, el modelo o el gasto. Complétala antes de activar la IA.',
+    statusReady: 'Lista', statusReadyExplain: 'El proveedor, la credencial, el modelo y los límites de gasto están guardados. Revísalos y activa la IA cuando quieras.',
+    statusUnavailable: 'No disponible', statusUnavailableExplain: 'La credencial guardada del proveedor no se puede leer con las claves de cifrado configuradas. Sustituye la clave o restaura la clave de cifrado del despliegue.',
+    statusActivationBlocked: 'Activación bloqueada', statusActivationBlockedExplain: 'Tu preferencia guardada está activada, pero la verificación de la instalación no ha abierto la IA para usuarios reales. No se envía ninguna solicitud de IA.',
+    statusEnabled: 'Activada', statusEnabledExplain: 'Tu preferencia guardada está activada y la verificación de la instalación está abierta.',
+    savedPreference: 'Preferencia guardada', preferenceEnabled: 'Activada', preferenceDisabled: 'Desactivada',
+    activationGate: 'Activación de la instalación', gateClosed: 'Cerrada — activación bloqueada hasta la verificación de la versión', gateOpen: 'Abierta',
+    connectionSection: 'Conexión', provider: 'Proveedor', providerOpenAI: 'OpenAI',
+    providerHelp: 'OpenAI es el primer proveedor aprobado. Al guardar se almacena la configuración del espacio sin contactar a OpenAI.',
+    apiKey: 'Clave de API del proveedor', apiKeySaved: 'Hay una clave del proveedor guardada.', apiKeyNotSaved: 'No hay ninguna clave del proveedor guardada.',
+    apiKeyHelp: 'Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la clave guardada. Sustituir la clave rota la credencial del espacio.',
+    showKey: 'Mostrar clave de API',
+    modelSection: 'Modelo', model: 'Identificador de modelo', modelHelp: 'Escribe el identificador de modelo aprobado para el espacio. Guardar no verifica que el modelo exista o esté disponible.',
+    spendingSection: 'Gasto', workspaceBudget: 'Presupuesto mensual del espacio (USD)', userBudget: 'Presupuesto mensual por usuario (USD)',
+    budgetHelp: 'Escribe un importe en USD con hasta dos decimales, o 0 para dejarlo sin definir. Los valores propuestos son 50 por espacio y 10 por usuario. Los límites se reinician a las 00:00 UTC del primer día de cada mes.',
+    invalidBudget: 'Escribe un importe en USD con hasta dos decimales.',
+    reviewSection: 'Revisar y activar', providerLabel: 'Proveedor', modelLabel: 'Modelo', limitsLabel: 'Límites', notSet: 'Sin definir',
+    retentionNotice: 'Los datos enviados a OpenAI están sujetos a la cuenta del proveedor y a sus condiciones de retención. Configurar store: false no garantiza retención cero; OpenAI puede retener datos de supervisión de abuso hasta 30 días. Revisa las condiciones del proveedor, el tratamiento de datos, la región y la retención antes de activar.',
+    save: 'Guardar configuración', saving: 'Guardando…', saved: 'Configuración de IA guardada.',
+    enable: 'Activar IA', enabling: 'Activando…', enabledSaved: 'Preferencia de activación guardada. La IA sigue bloqueada hasta que termine la verificación de la instalación.', enabledActive: 'IA activada.',
+    disable: 'Desactivar IA', disabling: 'Desactivando…', disabledSaved: 'IA desactivada. Las nuevas solicitudes no pueden continuar y las aprobaciones pendientes no pueden continuar.',
+    enableBlocked: 'Configura la clave del proveedor, el modelo y ambos límites de gasto antes de activar la IA.',
+    disableTitle: '¿Desactivar la IA?', closeDialog: 'Cerrar',
+    disableExplain: 'Desactivar surte efecto de inmediato sin desplegar cambios. Las nuevas solicitudes de IA se bloquean y las aprobaciones pendientes no pueden continuar y se cancelan al revocar el acceso. Las acciones ya completadas no se deshacen.',
+    disableConfirm: 'Desactivar IA', disableCancel: 'Mantener activada',
+    invalid: 'Revisa los campos marcados e inténtalo de nuevo.',
+    stale: 'La configuración de IA cambió mientras guardabas. Revisa la configuración actual e inténtalo de nuevo.',
+    secretKey: 'El cifrado de secretos no está configurado. Define ENCRYPTION_KEY y reinicia el servidor.',
+    incomplete: 'Configura la clave del proveedor, el modelo y los límites de gasto antes de activar la IA.',
+    unavailable: 'La credencial guardada del proveedor no se puede leer con las claves de cifrado configuradas.',
+    confirmationRequired: 'Confirma que quieres desactivar la IA.',
+    deniedSave: 'Solo el propietario del espacio puede gestionar la configuración de IA.',
+    unableSave: 'No se pudo guardar la configuración de IA del espacio.',
+    ambiguousSaved: 'La respuesta del guardado se interrumpió. Releer la configuración guardada confirmó que el cambio se almacenó.',
+    ambiguousNotSaved: 'La respuesta del guardado se interrumpió y el cambio no se almacenó. Tus datos siguen aquí para intentarlo de nuevo.',
+    ambiguousElsewhere: 'La respuesta del guardado se interrumpió y la configuración guardada cambió en otro lugar. Tus datos siguen aquí; revisa la configuración guardada actual.',
+})
+
+const STATUS_LABEL_KEYS: Record<string, string> = {
+  disabled: 'statusDisabled',
+  configuration_incomplete: 'statusConfigurationIncomplete',
+  ready: 'statusReady',
+  unavailable: 'statusUnavailable',
+  activation_blocked: 'statusActivationBlocked',
+  enabled: 'statusEnabled',
+}
+
+const STATUS_EXPLAIN_KEYS: Record<string, string> = {
+  disabled: 'statusDisabledExplain',
+  configuration_incomplete: 'statusConfigurationIncompleteExplain',
+  ready: 'statusReadyExplain',
+  unavailable: 'statusUnavailableExplain',
+  activation_blocked: 'statusActivationBlockedExplain',
+  enabled: 'statusEnabledExplain',
+}
+
+export const Route = createFileRoute('/workspaces/$workspaceId/settings/ai')({
+  head: () => ({ meta: [{ title: 'AI settings' }] }),
+  loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
+    const workspaceId = parseRouteId(params.workspaceId)
+    if (workspaceId === null) return { status: 'denied' as const }
+    return context.queryClient.query(workspaceAISettingsOptions({ workspaceId }))
+  },
+  pendingComponent: RoutePending,
+  component: WorkspaceAISettingsPage,
+})
+
+function WorkspaceAISettingsPage() {
+  const { workspaceId: workspaceIdParam } = Route.useParams()
+  const routeWorkspaceId = Number(workspaceIdParam)
+  const labels = useLabels(LABELS)
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+  }
+  return <WorkspaceAISettingsContent routeWorkspaceId={routeWorkspaceId} />
+}
+
+function WorkspaceAISettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  const { data } = useSuspenseQuery(workspaceAISettingsOptions({ workspaceId: routeWorkspaceId }))
+  const labels = useLabels(LABELS)
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className={textLinkClass} to="/">{labels.home}</Link>
+        </p>
+      </main>
+    )
+  }
+  if (data.status !== 'ok') {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+  }
+  return <WorkspaceAISettingsEditor routeWorkspaceId={routeWorkspaceId} initialSettings={data.settings} csrf={data.csrf ?? ''} />
+}
+
+function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, csrf }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; csrf: string }) {
+  const labels = useLabels(LABELS)
+  const queryClient = useQueryClient()
+  const [saved, setSaved] = useState<WorkspaceAISettings>(initialSettings)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [confirmDisableOpen, setConfirmDisableOpen] = useState(false)
+  const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
+  const loginReturnTo = `/workspaces/${routeWorkspaceId}/settings/ai`
+
+  function applySettings(next: WorkspaceAISettings, resetForm: boolean) {
+    setSaved(next)
+    if (resetForm) {
+      form.setFieldValue('provider', next.provider || 'openai')
+      form.setFieldValue('model', next.model || '')
+      form.setFieldValue('workspaceBudget', formatCentsAsUSD(next.workspaceMonthlyBudgetCents))
+      form.setFieldValue('userBudget', formatCentsAsUSD(next.userMonthlyBudgetCents))
+      form.setFieldValue('apiKey', '')
+    }
+    void queryClient.invalidateQueries({ queryKey: ['workspace-ai-settings', { workspaceId: routeWorkspaceId }] })
+  }
+
+  function problemText(problem: { code?: string } | null) {
+    switch (problem?.code) {
+      case 'ai-settings-invalid': return labels.invalid
+      case 'ai-settings-stale': return labels.stale
+      case 'ai-settings-secret-key': return labels.secretKey
+      case 'ai-settings-incomplete': return labels.incomplete
+      case 'ai-settings-unavailable': return labels.unavailable
+      case 'ai-settings-confirmation-required': return labels.confirmationRequired
+      case 'ai-settings-denied': return labels.deniedSave
+      default: return labels.unableSave
+    }
+  }
+
+  async function refreshSaved() {
+    try {
+      const fresh = await queryClient.fetchQuery(workspaceAISettingsOptions({ workspaceId: routeWorkspaceId }))
+      if (fresh.status === 'ok') setSaved(fresh.settings)
+    } catch {
+      // Keep the last loaded display when the refresh also fails.
+    }
+  }
+
+  async function handleOutcome(
+    outcome: { status: number; settings: WorkspaceAISettings | null; problem: { code?: string; fields?: Record<string, string> } | null },
+    action: 'save' | 'enable' | 'disable',
+  ): Promise<boolean> {
+    if (outcome.status === 401) {
+      window.location.href = `/login?return_to=${encodeURIComponent(loginReturnTo)}`
+      return false
+    }
+    if (!outcome.problem && outcome.settings) {
+      clear()
+      setFieldErrors({})
+      if (action === 'save') {
+        applySettings(outcome.settings, true)
+        setNotice(labels.saved)
+      } else if (action === 'enable') {
+        applySettings(outcome.settings, false)
+        setNotice(outcome.settings.status === 'activation_blocked' ? labels.enabledSaved : labels.enabledActive)
+      } else {
+        applySettings(outcome.settings, false)
+        setNotice(labels.disabledSaved)
+      }
+      return true
+    }
+    setNotice(null)
+    setFieldErrors(outcome.problem?.fields ?? {})
+    setError(problemText(outcome.problem))
+    if (outcome.problem?.code === 'ai-settings-stale') await refreshSaved()
+    return false
+  }
+
+  async function reconcileAmbiguous(action: 'save' | 'enable' | 'disable', before: WorkspaceAISettings, draft?: AISaveDraft): Promise<AIReconcileResult> {
+    try {
+      const fresh = await queryClient.fetchQuery(workspaceAISettingsOptions({ workspaceId: routeWorkspaceId }))
+      if (fresh.status !== 'ok') {
+        setNotice(null)
+        setError(labels.unableSave)
+        return 'not_saved'
+      }
+      const after = fresh.settings
+      const result = action === 'save' && draft ? reconcileAISave(draft, before, after) : reconcileAIPreference(action as 'enable' | 'disable', before, after)
+      if (result === 'saved') {
+        clear()
+        setFieldErrors({})
+        if (action === 'save') {
+          applySettings(after, true)
+          setNotice(labels.ambiguousSaved)
+        } else if (action === 'enable') {
+          applySettings(after, false)
+          setNotice(after.status === 'activation_blocked' ? labels.enabledSaved : labels.enabledActive)
+        } else {
+          applySettings(after, false)
+          setNotice(labels.disabledSaved)
+        }
+      } else if (result === 'changed_elsewhere') {
+        setSaved(after)
+        setNotice(null)
+        setError(labels.ambiguousElsewhere)
+      } else {
+        setNotice(null)
+        setError(labels.ambiguousNotSaved)
+      }
+      return result
+    } catch {
+      setNotice(null)
+      setError(labels.unableSave)
+      return 'not_saved'
+    }
+  }
+
+  async function onSave(value: { provider: string; model: string; workspaceBudget: string; userBudget: string; apiKey: string }) {
+    clear()
+    setFieldErrors({})
+    const workspaceCents = parseUSDToCents(value.workspaceBudget)
+    const userCents = parseUSDToCents(value.userBudget)
+    const errors: Record<string, string> = {}
+    if (workspaceCents === null) errors.workspaceMonthlyBudgetCents = labels.invalidBudget
+    if (userCents === null) errors.userMonthlyBudgetCents = labels.invalidBudget
+    if (workspaceCents === null || userCents === null) {
+      setFieldErrors(errors)
+      setError(labels.invalid)
+      return
+    }
+    const draft: AISaveDraft = {
+      provider: value.provider || 'openai',
+      model: value.model,
+      workspaceMonthlyBudgetCents: workspaceCents,
+      userMonthlyBudgetCents: userCents,
+      apiKey: value.apiKey,
+    }
+    const before = saved
+    try {
+      const outcome = await saveWorkspaceAISettings({
+        data: {
+          workspaceId: routeWorkspaceId, csrf, revision: before.revision,
+          provider: draft.provider as 'openai', model: draft.model,
+          workspaceMonthlyBudgetCents: draft.workspaceMonthlyBudgetCents,
+          userMonthlyBudgetCents: draft.userMonthlyBudgetCents,
+          apiKey: draft.apiKey,
+        },
+      })
+      await handleOutcome(outcome, 'save')
+    } catch {
+      await reconcileAmbiguous('save', before, draft)
+    }
+  }
+
+  async function onEnable() {
+    if (busy !== null) return
+    clear()
+    setFieldErrors({})
+    const before = saved
+    setBusy('enable')
+    try {
+      const outcome = await enableWorkspaceAISettings({ data: { workspaceId: routeWorkspaceId, csrf, revision: before.revision } })
+      await handleOutcome(outcome, 'enable')
+    } catch {
+      await reconcileAmbiguous('enable', before)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function onDisable() {
+    if (busy !== null) return
+    setConfirmDisableOpen(false)
+    clear()
+    setFieldErrors({})
+    const before = saved
+    setBusy('disable')
+    try {
+      const outcome = await disableWorkspaceAISettings({ data: { workspaceId: routeWorkspaceId, csrf, revision: before.revision, confirmed: true } })
+      await handleOutcome(outcome, 'disable')
+    } catch {
+      await reconcileAmbiguous('disable', before)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'save', setBusy,
+    defaultValues: {
+      provider: initialSettings.provider || 'openai',
+      model: initialSettings.model || '',
+      workspaceBudget: formatCentsAsUSD(initialSettings.workspaceMonthlyBudgetCents),
+      userBudget: formatCentsAsUSD(initialSettings.userMonthlyBudgetCents),
+      apiKey: '',
+    },
+    onSubmit: onSave,
+  }))
+  const saving = busy !== null
+  const statusLabel = labels[STATUS_LABEL_KEYS[saved.status] ?? ''] ?? saved.status
+  const statusExplanation = labels[STATUS_EXPLAIN_KEYS[saved.status] ?? ''] ?? ''
+  const savedProviderLabel = saved.provider === 'openai' || saved.provider === '' ? labels.providerOpenAI : saved.provider
+  const savedModelLabel = saved.model || labels.notSet
+  const savedLimitsLabel = saved.workspaceMonthlyBudgetCents > 0 && saved.userMonthlyBudgetCents > 0
+    ? `$${formatCentsAsUSD(saved.workspaceMonthlyBudgetCents)} / $${formatCentsAsUSD(saved.userMonthlyBudgetCents)}`
+    : labels.notSet
+  const fieldError = (key: string) => fieldErrors[key] ?? null
+
+  return (
+    <div className={pageStackClass}>
+      <PageHeader title={labels.title} eyebrow={labels.subtitle} description={labels.intro} />
+
+      {error ? (
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
+          <span>{error}</span>
+        </Alert>
+      ) : null}
+      {notice && !error ? (
+        <Alert variant="success" ref={noticeRef} tabIndex={-1} role="status" className="outline-none">
+          <span>{notice}</span>
+        </Alert>
+      ) : null}
+
+      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-status-heading">
+        <h2 id="ai-status-heading" className={headingSectionClass}>{labels.statusTitle}</h2>
+        <p className="mt-2 max-w-3xl" role="status" aria-live="polite">
+          <strong>{statusLabel}</strong>{statusExplanation ? ` — ${statusExplanation}` : null}
+        </p>
+        <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="min-w-0">
+            <dt className="text-sm opacity-80">{labels.savedPreference}</dt>
+            <dd className="break-words font-medium">{saved.savedEnabled ? labels.preferenceEnabled : labels.preferenceDisabled}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-sm opacity-80">{labels.activationGate}</dt>
+            <dd className="break-words font-medium">{saved.activationGateOpen ? labels.gateOpen : labels.gateClosed}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-config-heading">
+        <h2 id="ai-config-heading" className={headingSectionClass}>{labels.title}</h2>
+        <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate>
+          <form.AppForm>
+            <fieldset disabled={saving}>
+              <section className="mt-6" aria-labelledby="ai-connection-heading">
+                <h3 id="ai-connection-heading" className="font-semibold">{labels.connectionSection}</h3>
+                <p className="mt-1 max-w-xl text-sm opacity-80">{saved.apiKeySet ? labels.apiKeySaved : labels.apiKeyNotSaved}</p>
+                <form.AppField name="provider">
+                  {() => (
+                    <NativeSelectField id="ai-provider" name="provider" label={labels.provider} help={labels.providerHelp} helpId="ai-provider-help" error={fieldError('provider')} className={FIELD_CLASS}>
+                      <option value="openai">{labels.providerOpenAI}</option>
+                    </NativeSelectField>
+                  )}
+                </form.AppField>
+                <form.AppField name="apiKey">
+                  {() => (
+                    <PasswordField
+                      id="ai-api-key" name="api_key" label={labels.apiKey} required={false} autoComplete="off"
+                      toggleLabel={labels.showKey} maxLength={1024}
+                      help={labels.apiKeyHelp} helpId="ai-api-key-help" helpBeforeLabel
+                      error={fieldError('apiKey')} className={FIELD_CLASS}
+                    />
+                  )}
+                </form.AppField>
+              </section>
+
+              <section className="mt-8" aria-labelledby="ai-model-heading">
+                <h3 id="ai-model-heading" className="font-semibold">{labels.modelSection}</h3>
+                <form.AppField name="model">
+                  {(field) => (
+                    <field.TextField
+                      id="ai-model" name="model" label={labels.model} type="text" maxLength={100} autoComplete="off"
+                      help={labels.modelHelp} helpId="ai-model-help"
+                      error={fieldError('model')} className={FIELD_CLASS}
+                    />
+                  )}
+                </form.AppField>
+              </section>
+
+              <section className="mt-8" aria-labelledby="ai-spending-heading">
+                <h3 id="ai-spending-heading" className="font-semibold">{labels.spendingSection}</h3>
+                <p id="ai-budget-help" className="mt-1 max-w-xl text-sm opacity-80">{labels.budgetHelp}</p>
+                <form.AppField name="workspaceBudget">
+                  {(field) => (
+                    <field.TextField
+                      id="ai-workspace-budget" name="workspace_budget" label={labels.workspaceBudget} type="text" inputMode="decimal" autoComplete="off"
+                      help={labels.budgetHelp} helpId="ai-budget-help"
+                      error={fieldError('workspaceMonthlyBudgetCents')} className={FIELD_CLASS}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="userBudget">
+                  {(field) => (
+                    <field.TextField
+                      id="ai-user-budget" name="user_budget" label={labels.userBudget} type="text" inputMode="decimal" autoComplete="off"
+                      help={labels.budgetHelp} helpId="ai-budget-help"
+                      error={fieldError('userMonthlyBudgetCents')} className={FIELD_CLASS}
+                    />
+                  )}
+                </form.AppField>
+              </section>
+            </fieldset>
+            <div className="mt-6 flex flex-wrap gap-2">
+              <form.SubmitButton className="min-h-11 w-full sm:w-auto" pendingChildren={labels.saving} disabled={saving}>{labels.save}</form.SubmitButton>
+            </div>
+          </form.AppForm>
+        </form>
+      </section>
+
+      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-review-heading">
+        <h2 id="ai-review-heading" className={headingSectionClass}>{labels.reviewSection}</h2>
+        <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="min-w-0">
+            <dt className="text-sm opacity-80">{labels.providerLabel}</dt>
+            <dd className="break-words font-medium">{savedProviderLabel}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-sm opacity-80">{labels.modelLabel}</dt>
+            <dd className="break-words font-medium">{savedModelLabel}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-sm opacity-80">{labels.limitsLabel}</dt>
+            <dd className="break-words font-medium">{savedLimitsLabel}</dd>
+          </div>
+        </dl>
+        <Alert variant="warning" role="note" className="mt-4">
+          <span className="break-words">{labels.retentionNotice}</span>
+        </Alert>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {saved.savedEnabled ? (
+            <Button type="button" variant="destructive" className="min-h-11 w-full sm:w-auto" disabled={saving} onClick={() => setConfirmDisableOpen(true)}>
+              {busy === 'disable' ? labels.disabling : labels.disable}
+            </Button>
+          ) : (
+            <Button type="button" className="min-h-11 w-full sm:w-auto" disabled={saved.status !== 'ready' || saving} onClick={() => void onEnable()}>
+              {busy === 'enable' ? labels.enabling : labels.enable}
+            </Button>
+          )}
+        </div>
+        {!saved.savedEnabled && saved.status !== 'ready' ? (
+          <p className="mt-2 max-w-xl text-sm opacity-80">{labels.enableBlocked}</p>
+        ) : null}
+      </section>
+
+      <Dialog
+        open={confirmDisableOpen}
+        onClose={() => setConfirmDisableOpen(false)}
+        title={labels.disableTitle}
+        closeLabel={labels.closeDialog}
+        size="md"
+      >
+        <p className="break-words">{labels.disableExplain}</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDisableOpen(false)}>{labels.disableCancel}</Button>
+          <Button type="button" variant="destructive" className="min-h-11" disabled={saving} onClick={() => void onDisable()}>
+            {busy === 'disable' ? labels.disabling : labels.disableConfirm}
+          </Button>
+        </div>
+      </Dialog>
+    </div>
+  )
+}
