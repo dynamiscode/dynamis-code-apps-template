@@ -285,10 +285,11 @@ conformance test fails if the link changes.
 ## Pull requests and merge guidance
 
 1. Start the pull request description from `.github/pull_request_template.md`.
-   Complete the applicable verification and browser UX review fields, including
-   a reason for any non-visual exemption.
-   Include a clear summary, change list, and verification evidence.
-   Target `main`.
+    Complete the applicable verification and browser UX review fields, including
+    a reason for any non-visual exemption.
+    Include a clear summary, change list, and verification evidence.
+    Target `main`. Before pushing an updated review, follow the
+    [local UX record validation and update order](ux-review.md#validate-and-update-the-pr-record).
 2. Before requesting re-review or merging, reconcile every actionable review
    finding against the latest diff. Recheck fixes against the finding; add and
    run a focused regression check for behavior fixes. State why any finding
@@ -301,11 +302,9 @@ conformance test fails if the link changes.
    an inconclusive result when it cannot establish the required checks. For a
    stacked PR, use its actual base branch; rerun verification when either its
    head or base changes.
-   For an Actions-only summary of the latest run per workflow, run:
-   ```sh
-   node scripts/watch-ci.mjs dynamiscode/dynamis-code-apps-template --watch
-   ```
-   The Actions-only watcher does not verify required checks or non-Actions statuses.
+   Use this single watcher as the authority for PR checks. Do not start another
+   watcher for the same PR. For a failure, use the diagnostic and job log
+   commands in [Diagnose CI failures](#diagnose-ci-failures).
    A `startup_failure` means Actions could not start a workflow. Check the
    workflow configuration and PR mergeability, then check whether GitHub offers
    a retry for that run. The watcher waits up to its timeout for a replacement

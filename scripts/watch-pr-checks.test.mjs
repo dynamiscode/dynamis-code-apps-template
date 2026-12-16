@@ -159,6 +159,7 @@ test("reports a failed job before its workflow completes", () => check((f) => {
   const result = f.invoke();
   assert.equal(result.status, 1);
   assert.match(result.stdout, /job CI \/ tests: failure.*actions\/runs\/1\/job\/2/);
+  assert.match(result.stderr, /Inspect failed workflow: gh run view 1 --log-failed/);
   assert.match(result.stderr, /CI failed/);
   assert.doesNotMatch(result.stderr, /Timed out/);
 }));
@@ -197,6 +198,8 @@ test("reports failed jobs even when another workflow has a startup failure", () 
   const result = f.invoke();
   assert.equal(result.status, 1);
   assert.match(result.stdout, /job Other \/ tests: failure/);
+  assert.match(result.stderr, /Inspect failed workflow: gh run view 2 --log-failed/);
+  assert.doesNotMatch(result.stderr, /gh run view 1 /);
   assert.match(result.stderr, /CI failed/);
 }));
 

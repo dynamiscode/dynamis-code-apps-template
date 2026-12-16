@@ -58,7 +58,39 @@ after correcting the record; the lightweight check does not replace it. The
 accessibility job fetches the current PR record and fails if its head changed
 since the workflow run began.
 
-After pushing and before requesting review, check the current PR record locally:
+ ## Validate and update the PR record
+
+Before pushing, save the proposed complete PR body to a local file. For an
+existing PR, start from its latest body and coordinate with other editors so
+you do not overwrite their changes. Validate the proposed record against the
+local HEAD:
+
+```sh
+node scripts/check-current-pr-ux-review.mjs --local --body-file /tmp/pr-body.md
+```
+
+ Add `--verify-artifacts` to check supported evidence with authenticated `gh`.
+ This checks same-repository `github.com` blob links that name a full 40-digit
+ commit SHA and a path. External evidence is inconclusive and causes a nonzero
+ exit; use another approved way to confirm that reviewers can access it.
+ Evidence in a commit not yet available on GitHub cannot be verified there before
+ the push. Without `--verify-artifacts`, the command does not check artifact
+ access. Neither mode verifies that evidence is genuine or establishes usability.
+
+ Before the transition, disable auto-merge if it is enabled. After validation,
+ push the reviewed commit, then update the PR body with the validated file. For
+ an existing PR, for example:
+
+```sh
+gh pr edit <number> --body-file /tmp/pr-body.md
+```
+
+The push and body update are not atomic. The PR can temporarily have a stale
+record or a record for the wrong head, regardless of the order chosen. Do not
+request review or merge during the transition. If the head or body changes,
+reconcile the record with the latest head and repeat validation.
+
+After updating the PR, and before requesting review, check the live record:
 
 ```sh
 node scripts/check-current-pr-ux-review.mjs --local
@@ -66,15 +98,17 @@ node scripts/check-current-pr-ux-review.mjs --local
 
 Use `--json` for a structured result with `ok`, `code`, and `action`. A
 `REVIEW_BLOCKED` result includes a `subcode` identifying the record problem,
-and may include a `field` or `state`. Follow its case-specific action. The
-command reads the checked-out branch and HEAD and uses authenticated `gh pr view`.
+ and may include a `field` or `state`. Follow its case-specific action. The live
+ check reads the checked-out branch and HEAD and uses authenticated `gh pr view`.
 If it reports a stale head, reconcile the local commit with the intended PR head
 and repeat the check. If Git or PR metadata is unavailable or invalid, restore
 access or correct the metadata and run it again. If review is blocked, follow
 the reported action and correct the record or complete the missing review.
-The check does not inspect screenshot links or prove that a rendered journey
-works or is usable. A passing local preflight does not replace the browser
-review or the current PR's required checks.
+ The live check does not inspect screenshot links or prove that a rendered
+journey works or is usable. A passing local preflight does not replace the
+browser review or the current PR's required checks.
+
+ ## Conduct the review
 
 1. **Inventory.** List affected journeys, entry and return paths, roles, and
    relevant states. Identify task, success, failure and realistic data, including

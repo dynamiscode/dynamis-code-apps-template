@@ -1,11 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { checkReview } from "./check-pr-ux-review.mjs";
 
 const localResults = {
   UX_REVIEW_VALID: [true, "UX review metadata is valid; this does not verify the reviewed journeys."],
-  INVALID_ARGUMENTS: [false, "Run node scripts/check-current-pr-ux-review.mjs --local [--json]."],
+  INVALID_ARGUMENTS: [false, "Run node scripts/check-current-pr-ux-review.mjs --local [--body-file PATH] [--verify-artifacts] [--json]."],
+  INVALID_BODY_FILE: [false, "Provide a readable UTF-8 regular file no larger than 1 MiB."],
+  ARTIFACT_INCONCLUSIVE: [false, "External evidence cannot be verified; verify it separately or use repository-hosted evidence."],
+  ARTIFACT_UNSAFE: [false, "Use same-repository GitHub blob links with a full commit SHA and a safe file path."],
+  ARTIFACT_UNAVAILABLE: [false, "Authenticate gh and ensure each repository evidence file is accessible."],
   GIT_UNAVAILABLE: [false, "Check out the pull request branch and ensure Git is available."],
   PR_UNAVAILABLE: [false, "Authenticate gh and ensure the current branch has an accessible pull request."],
   INVALID_PR_METADATA: [false, "Check the current pull request metadata and try again."],
@@ -44,9 +48,87 @@ function reviewFailure(error) {
   return failure("INVALID_REVIEW", localResults.REVIEW_BLOCKED[1]);
 }
 
+function readBody(path) {
+  let fd;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error();
+    const buffer = Buffer.alloc(1024 * 1024 + 1);
+    let size = 0;
+    while (size < buffer.length) {
+      const count = readSync(fd, buffer, size, buffer.length - size, null);
+      if (!count) break;
+      size += count;
+    }
+    if (size > 1024 * 1024) throw new Error();
+    const body = new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, size));
+    if (body.includes("\0")) throw new Error();
+    return body;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+function verifyArtifacts(body, run) {
+  let visible = body ?? "";
+  let previous;
+  do {
+    previous = visible;
+    visible = visible.replace(/<!--(?:[\s\S]*?-->|[\s\S]*$)/g, "");
+  } while (visible !== previous);
+  const section = visible.match(/^## Browser UX review\s*$([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1] ?? "";
+  if (!/^[ \t]*-[ \t]*Status:[ \t]*reviewed[ \t]*$/im.test(section)) return null;
+  const links = [];
+  for (const match of section.matchAll(/^[ \t]*-[ \t]*(Evidence|State):[ \t]*(.*)$/gim)) {
+    const value = match[1].toLowerCase() === "state" ? match[2].split("|")[3] ?? "" : match[2];
+    links.push(...(value.match(/https:\/\/[^\s)>]+/gi) ?? []));
+    if (links.length > 20) return "ARTIFACT_UNSAFE";
+  }
+  let repo;
+  for (const link of links) {
+    let url;
+    try { url = new URL(link); } catch { return "ARTIFACT_UNSAFE"; }
+    if (url.hostname !== "github.com") return "ARTIFACT_INCONCLUSIVE";
+    if (!repo) {
+      try {
+        const current = JSON.parse(run("gh", ["repo", "view", "--json", "nameWithOwner,url"]));
+        if (!/^[\w.-]+\/[\w.-]+$/.test(current.nameWithOwner) ||
+            current.url !== `https://github.com/${current.nameWithOwner}`) return "ARTIFACT_UNAVAILABLE";
+        repo = current.nameWithOwner;
+      } catch {
+        return "ARTIFACT_UNAVAILABLE";
+      }
+    }
+    const prefix = `/${repo}/blob/`;
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash ||
+        !url.pathname.startsWith(prefix)) return "ARTIFACT_UNSAFE";
+    const target = url.pathname.slice(prefix.length);
+    const match = /^([0-9a-f]{40})\/([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)$/.exec(target);
+    if (!match || link !== `https://github.com${prefix}${target}` ||
+        match[2].split("/").some((part) => part === "." || part === "..")) return "ARTIFACT_UNSAFE";
+    try {
+      const file = JSON.parse(run("gh", ["api", "--hostname", "github.com",
+        `repos/${repo}/contents/${match[2]}?ref=${match[1]}`]));
+      if (file?.type !== "file" || file.path !== match[2]) return "ARTIFACT_UNAVAILABLE";
+    } catch {
+      return "ARTIFACT_UNAVAILABLE";
+    }
+  }
+  return null;
+}
+
 function localReview(args) {
-  if (args[0] !== "--local" || args.length > 2 || (args.length === 2 && args[1] !== "--json")) {
-    return "INVALID_ARGUMENTS";
+  if (args.shift() !== "--local") return "INVALID_ARGUMENTS";
+  let bodyFile;
+  let verify = false;
+  let json = false;
+  while (args.length) {
+    const arg = args.shift();
+    if (arg === "--body-file" && bodyFile === undefined && args.length && !args[0].startsWith("--")) bodyFile = args.shift();
+    else if (arg === "--verify-artifacts" && !verify) verify = true;
+    else if (arg === "--json" && !json) json = true;
+    else return "INVALID_ARGUMENTS";
   }
   const run = (command, commandArgs) => execFileSync(command, commandArgs, {
     encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10000, maxBuffer: 1024 * 1024,
@@ -54,29 +136,37 @@ function localReview(args) {
   let branch;
   let head;
   try {
-    branch = run("git", ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    if (bodyFile === undefined) branch = run("git", ["symbolic-ref", "--quiet", "--short", "HEAD"]);
     head = run("git", ["rev-parse", "--verify", "HEAD"]);
   } catch {
     return "GIT_UNAVAILABLE";
   }
-  if (!branch || /[\x00-\x1f\x7f]/.test(branch) || !/^[0-9a-f]{40}$/.test(head)) return "GIT_UNAVAILABLE";
+  if ((bodyFile === undefined && (!branch || /[\x00-\x1f\x7f]/.test(branch))) ||
+      !/^[0-9a-f]{40}$/.test(head)) return "GIT_UNAVAILABLE";
 
-  let current;
-  try {
-    current = JSON.parse(run("gh", ["pr", "view", "--json", "number,headRefOid,headRefName,body"]));
-  } catch {
-    return "PR_UNAVAILABLE";
+  let body;
+  if (bodyFile !== undefined) {
+    try { body = readBody(bodyFile); } catch { return "INVALID_BODY_FILE"; }
+  } else {
+    let current;
+    try {
+      current = JSON.parse(run("gh", ["pr", "view", "--json", "number,headRefOid,headRefName,body"]));
+    } catch {
+      return "PR_UNAVAILABLE";
+    }
+    if (!Number.isSafeInteger(current?.number) || current.number < 1 ||
+        typeof current.headRefName !== "string" || !current.headRefName ||
+        typeof current.headRefOid !== "string" || !/^[0-9a-f]{40}$/.test(current.headRefOid) ||
+        (current.body !== null && typeof current.body !== "string")) {
+      return "INVALID_PR_METADATA";
+    }
+    if (current.headRefName !== branch || current.headRefOid !== head) return "STALE_HEAD";
+    body = current.body;
   }
-  if (!Number.isSafeInteger(current?.number) || current.number < 1 ||
-      typeof current.headRefName !== "string" || !current.headRefName ||
-      typeof current.headRefOid !== "string" || !/^[0-9a-f]{40}$/.test(current.headRefOid) ||
-      (current.body !== null && typeof current.body !== "string")) {
-    return "INVALID_PR_METADATA";
-  }
-  if (current.headRefName !== branch || current.headRefOid !== head) return "STALE_HEAD";
   try {
-    const error = checkReview(current.body, head);
-    return error ? reviewFailure(error) : "UX_REVIEW_VALID";
+    const error = checkReview(body, head);
+    if (error) return reviewFailure(error);
+    return (verify && verifyArtifacts(body, run)) || "UX_REVIEW_VALID";
   } catch {
     return reviewFailure("");
   }
@@ -105,7 +195,7 @@ export function currentPullRequest(event, repository, fetchPullRequest = (repo, 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.slice(2).some((arg) => arg.startsWith("--"))) {
     const args = process.argv.slice(2);
-    const result = localReview(args);
+    const result = localReview([...args]);
     const code = typeof result === "string" ? result : result.code;
     const [ok, defaultAction] = localResults[code];
     const { action, ...detail } = typeof result === "string" ? { action: defaultAction } : result;
