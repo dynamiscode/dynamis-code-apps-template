@@ -2,8 +2,8 @@
 
 - **Ticket**: DCS-493 — Grant and use Auto mode
 - **Branch**: `dcs-493-auto-mode`
-- **Tested revision**: `2e249795` (builds on implementation commit `e7e56f0d`)
-- **Tested at**: 2026-12-16T08:11:44.076Z
+- **Tested revision**: `bd4192d` (merged integration tip `368ff743` including DCS-490 references; implementation `e7e56f0d`, width fix `2e249795`)
+- **Tested at**: 2026-12-16T08:16:37.522Z
 - **Environment**: disposable SQLite database with synthetic users and records; local Go backend, built frontend and deterministic fake worker. Fake provider key was `sk-fake-dcs493-synthetic-key` with model `gpt-approved`; the fake worker called the real Go worker protocol. No real provider, network, money, or deployment calls were made. The activation gate was open via environment only for this disposable run.
 
 ## Journey and observed outcomes
