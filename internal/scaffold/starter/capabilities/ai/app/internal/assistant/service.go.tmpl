@@ -178,12 +178,16 @@ func (s *Service) ListConversations(ctx context.Context, actor identity.Principa
 	if err != nil {
 		return ConversationList{}, err
 	}
-	defer rows.Close()
-	summaries := make([]ConversationSummary, 0)
+	type listedRow struct {
+		key     int64
+		summary ConversationSummary
+	}
+	listed := make([]listedRow, 0)
 	for rows.Next() {
 		var key int64
 		var title, mode, model, reasoning, deletionState, createdAt, updatedAt, lastActivity string
 		if err := rows.Scan(&key, &title, &mode, &model, &reasoning, &deletionState, &createdAt, &updatedAt, &lastActivity); err != nil {
+			rows.Close()
 			return ConversationList{}, err
 		}
 		summary := ConversationSummary{
@@ -192,7 +196,19 @@ func (s *Service) ListConversations(ctx context.Context, actor identity.Principa
 			CreatedAt: createdAt, UpdatedAt: updatedAt, LastActivityAt: lastActivity,
 		}
 		sanitizeConversationSelection(&summary, access, policy)
-		runID, status, found, err := s.latestRun(ctx, workspaceID, key, actor.UserID)
+		listed = append(listed, listedRow{key: key, summary: summary})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return ConversationList{}, err
+	}
+	if err := rows.Close(); err != nil {
+		return ConversationList{}, err
+	}
+	summaries := make([]ConversationSummary, 0, len(listed))
+	for _, item := range listed {
+		summary := item.summary
+		runID, status, found, err := s.latestRun(ctx, workspaceID, item.key, actor.UserID)
 		if err != nil {
 			return ConversationList{}, err
 		}
@@ -204,9 +220,6 @@ func (s *Service) ListConversations(ctx context.Context, actor identity.Principa
 			}
 		}
 		summaries = append(summaries, summary)
-	}
-	if err := rows.Err(); err != nil {
-		return ConversationList{}, err
 	}
 	return ConversationList{Conversations: summaries, Total: total, Page: page, Limit: limit}, nil
 }
