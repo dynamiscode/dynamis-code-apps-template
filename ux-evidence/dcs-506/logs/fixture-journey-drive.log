@@ -1,0 +1,235 @@
+CHECK OK desktop-panel-nonmodal
+STEP owner-open-panel: panel region visible; desktop position static, width 384px
+CHECK OK desktop-escape-closes-panel-focus-return
+STEP owner-panel-escape: panel hidden; focus returned to Ask AI
+CHECK OK owner-ai-initially-disabled
+STEP owner-ai-initial: status disabled, installation activation gate open=true
+CHECK OK owner-settings-invalid-budget-error
+STEP owner-settings-validation: Validation alert displayed and settings were not saved
+STEP owner-confirm-dialog-0: Review Auto mode changes?
+
+Review the members whose effective Auto mode access changes. Require approval remains the default for everyone else.
+
+Auto mode access changes
+Exception Member (dcs506-member@example.invalid) — Gains Auto mode (Individual Auto grant)
+
+Saving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.
+
+Cancel
+Confirm Auto mode changes and save
+STEP owner-confirm-dialog-1: Review Unrestricted mode changes?
+
+Review the members whose effective Unrestricted mode access changes. Unrestricted requires both Auto and Unrestricted grants and explicit per-conversation activation. Unrestricted mode itself grants no approval exceptions; only separately enabled and individually granted approved actions may skip confirmation, and all other mandatory approvals remain binding.
+
+Unrestricted mode access changes
+Exception Member (dcs506-member@example.invalid) — Gains Unrestricted mode (Individual Unrestricted grant)
+
+Saving applies this immediately. Losing Unrestricted mode (in
+CHECK OK owner-settings-saved-ready
+CHECK OK owner-grants-effective
+STEP owner-settings-configure: status ready; saved preference false
+CHECK OK owner-ai-enabled
+STEP owner-enable-ai: status enabled; activation gate open; notice: AI enabled. | Enabled — Your saved preference is enabled and installation verification is open. | New model requests are allowed while budget remains | Not enabled | Not enabled | Not enabled | Not en
+CHECK OK owner-skills-saved
+STEP owner-skills-save: notice confirmed; persisted settings row [{"disabled_skills":"[\"data_safety\"]"}]
+CHECK OK owner-exception-review-dialog
+CHECK OK owner-exception-saved
+CHECK OK owner-exception-enabled-and-granted
+STEP owner-exception-enable-grant: exception settings saved; action enabled/approved; named grant active
+CHECK OK member-assistant-empty
+CHECK OK member-mode-defaults
+STEP member-open-empty: empty-start state shown; Require approval default; Auto selectable; Unrestricted unavailable until a conversation is active
+CHECK OK member-close-named-focus-return
+CHECK OK member-reopen-preserves-draft
+CHECK OK member-navigation-keeps-panel-and-draft
+STEP member-draft-preserved: draft preserved; focus returned to Ask AI toggle on close; panel stayed open across workspace navigation
+CHECK OK member-normal-streamed-success
+CHECK OK member-conversation-created
+STEP member-normal-response: conversation anz5 created; response completed; single run persisted
+CHECK OK member-record-chip-added
+CHECK OK member-multiple-chips
+CHECK OK member-chip-removable
+CHECK OK member-multiple-chips-restored
+CHECK OK member-unsent-chips-preserved
+CHECK OK member-list-filter-chip
+STEP member-reference-chips: three resolved chips present: Synthetic Client One Client × | Synthetic Client Two Client × | Clients · search “Synthetic” 6 matching clients ×; draft/chips preserved
+CHECK OK member-sent-references-visible
+CHECK OK member-reference-context-sent
+STEP member-reference-send: worker context received 3 resolved references; available chips shown in message; response complete
+CHECK OK member-deleted-reference-blocked
+CHECK OK member-deleted-reference-keeps-draft
+STEP member-unavailable-reference: UI refused send with unavailable-reference message; draft retained; no message sent
+STEP member-unavailable-reference-removed-send: message sent and response completed
+CHECK OK member-history-seeded
+CHECK OK history-pagination-page1
+CHECK OK history-page-size
+CHECK OK history-pagination-page2
+CHECK OK history-search-filter
+CHECK OK history-search-empty
+CHECK OK rename-validation-focus
+CHECK OK rename-saved
+STEP member-history-search-rename: pagination and search filtering correct; validation error and rename notice announced; renamed row visible
+CHECK OK reopen-conversation-history
+CHECK OK url-no-conversation-content
+STEP member-history-reopen: panel opened with persisted messages; URL carried only conversation id and safe return path, no message content
+CHECK OK delete-dialog-copy
+CHECK OK delete-dialog-dismissed
+CHECK OK inactive-conversation-deleted
+CHECK OK inactive-conversation-content-removed
+STEP member-delete-inactive: messages removed (0 left), title cleared, tombstone deleted, deleted notice announced; audit events before=54 after=55
+CHECK OK active-run-conversation-found
+CHECK OK active-delete-cancel-first
+CHECK OK active-delete-pending
+STEP member-delete-active-pending: conversation entered deletion_pending; content hidden from list; tombstone pending; cancel retry required
+CHECK OK deletion-budget-reconciled
+STEP owner-reconcile-deletion-budget: reservation 9 settled actual 1 cents; released 2 cents
+CHECK OK retry-deletion-copy
+CHECK OK active-delete-terminal
+STEP member-delete-active-retry-terminal: retry finalized deletion; messages=0; tombstone deleted; deleted notice shown
+CHECK OK reconnect-active-conversation-listed
+CHECK OK reconnect-single-run-completed
+CHECK OK reconnect-restored-progress
+STEP member-stream-reconnect: run persisted and streamed to completion in one run (1 run); no duplicate run started
+CHECK OK member-stop-run
+CHECK OK member-stop-no-undo-claim
+CHECK OK member-stop-cancel-reached-worker
+STEP member-stop-stream: run stopped by user; exactly one run; no further chunks after stop; worker cancellation requested; honest stop note shown
+CHECK OK member-provider-failure
+CHECK OK member-unknown-outcome
+STEP member-error-unknown-states: failure run status failed; ambiguous run status outcome_unknown with outcome_state unknown; no secrets shown
+CHECK OK require-approval-pending-card
+CHECK OK approval-card-details
+CHECK OK approval-approved-executed
+STEP member-approval-approve: approval 1 completed; client version 2, display name updated; exact arguments/consequences/state check visible
+CHECK OK approval-rejected-no-change
+STEP member-approval-reject: approval 2 rejected; client stayed version 2 with no change
+CHECK OK stale-record-updated-concurrently
+CHECK OK stale-proposal-replaced
+STEP member-approval-stale: old approval 3 superseded; fresh pending card shown with current precondition; client now version 3
+CHECK OK stale-fresh-pending
+CHECK OK stale-fresh-approved
+STEP member-approval-stale-fresh-approved: fresh approval completed; client version 4 display name applied
+CHECK OK unknown-approval-card
+STEP member-approval-unknown-card: card rendered Outcome unknown with do-not-retry warning and no approve/reject controls; prompt for approval not offered
+CHECK OK auto-mode-active
+CHECK OK auto-ordinary-ran
+STEP member-auto-ordinary: server-classified ordinary action ran automatically and completed; client version 2
+CHECK OK auto-high-risk-pending
+CHECK OK auto-high-risk-rejected-safe
+STEP member-auto-high-risk: action did not run automatically; rejected card shown; transaction unchanged
+CHECK OK unrestricted-warning-scope
+CHECK OK unrestricted-active-scope
+STEP member-unrestricted-activate: conversation entered Unrestricted mode; help names only the individually granted exception and continuing mandatory approvals
+CHECK OK unrestricted-granted-exception-ran
+STEP member-unrestricted-exception: approval 8 ran automatically under the named exception; client permanently deleted; UI stated individually granted exception
+CHECK OK unrestricted-nonselected-asks
+CHECK OK unrestricted-nonselected-no-run
+STEP member-unrestricted-nonselected: still required explicit human approval; rejected; transaction unchanged
+CHECK OK unrestricted-ungranted-ordinary-pending
+CHECK OK unrestricted-ungranted-ordinary-note
+CHECK OK unrestricted-ungranted-ordinary-approved
+STEP member-unrestricted-ungranted-ordinary: did not auto-run; paused for exact human approval; human approval completed the update; approval decision recorded as approve
+CHECK OK owner-exception-revoke-review
+CHECK OK owner-exception-grant-revoked
+STEP owner-exception-grant-revoke: grant no longer active; notice shown
+CHECK OK member-exception-scope-removed
+CHECK OK revoked-exception-denies-auto
+STEP member-revoked-exception-asks: did not auto-execute; paused for human approval; client still exists; rejected safely
+CHECK OK owner-stale-draft-unsaved-checked
+CHECK OK owner-exception-concurrent-change
+CHECK OK owner-stale-dialog-draft-listed
+CHECK OK owner-stale-draft-preserved
+CHECK OK owner-stale-error-focused
+STEP owner-exception-stale-draft: stale error kept the unsaved draft checked, explained unsaved selections are kept, closed the dialog, and focused the error alert
+CHECK OK conversation-switch-resets-unrestricted
+CHECK OK switch-reset-visible-mode
+STEP member-unrestricted-switch-reset: earlier conversation returned to Require approval with reason unrestricted_switched and mode select showed Require approval
+CHECK OK owner-revocation-review-lists-member
+STEP owner-confirm-dialog-0: Review Auto mode changes?
+
+Review the members whose effective Auto mode access changes. Require approval remains the default for everyone else.
+
+Auto mode access changes
+Exception Member (dcs506-member@example.invalid) — Loses Auto mode (No Auto grant)
+
+Saving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.
+
+Cancel
+Confirm Auto mode changes and save
+STEP owner-confirm-dialog-1: Review Unrestricted mode changes?
+
+Review the members whose effective Unrestricted mode access changes. Unrestricted requires both Auto and Unrestricted grants and explicit per-conversation activation. Unrestricted mode itself grants no approval exceptions; only separately enabled and individually granted approved actions may skip confirmation, and all other mandatory approvals remain binding.
+
+Unrestricted mode access changes
+Exception Member (dcs506-member@example.invalid) — Loses Unrestricted mode (No Unrestricted grant)
+
+Saving applies this immediately. Losing Unrestricted mode (including
+CHECK OK owner-auto-unrestricted-revoked
+CHECK OK member-mode-revoked-reset
+STEP owner-revoke-auto-unrestricted: member effective AI remained; Auto and Unrestricted revoked; member conversation returned to Require approval and higher modes disabled (Auto mode was revoked for this conversation. It returned to Require approval. Auto mode is not granted for your account.)
+CHECK OK owner-access-revoke-review
+CHECK OK owner-access-revoked
+CHECK OK pending-approval-canceled-on-access-loss
+CHECK OK member-access-loss-denied
+STEP owner-revoke-ai-access: access revoked; pending approval 12 canceled (canceled); member panel denied access
+CHECK OK owner-access-restored
+CHECK OK canceled-approval-not-revived
+CHECK OK restored-access-requires-new-approval
+STEP owner-restore-access-no-revival: canceled approval 12 stayed canceled; fresh approval 13 required and rejected; client unchanged
+CHECK OK usage-actual-and-estimated-recorded
+CHECK OK usage-reserved-visible
+STEP owner-usage-reserved: reserved worst-case charge shown (3 cents) and held pending charge listed; slow run then completed
+CHECK OK usage-unknown-held-visible
+CHECK OK unknown-held-blocks-ui
+CHECK OK unknown-budget-reconciled-11
+CHECK OK unknown-budget-reconciled-13
+CHECK OK unknown-held-cleared
+STEP owner-usage-unknown-reconcile: reconciled unknown held charge(s) [{"id":11,"runId":12,"actualCents":2},{"id":13,"runId":14,"actualCents":2}]; unknown held cleared to 0; unknown charges removed
+CHECK OK owner-low-budget-saved
+CHECK OK budget-limit-draft-preserved
+STEP member-budget-limit-draft: request blocked with budget limit message; unsent draft preserved; no new run created
+CHECK OK owner-budget-restored
+CHECK OK tool-read-completed
+CHECK OK tool-details-region
+CHECK OK tool-read-failed-safe
+CHECK OK skills-disabled-guidance-applied
+STEP member-tool-activity-skills: read completed with details (arguments/result marked untrusted); missing read failed safely; future worker context guidance count 3 reflected disabled owner skill
+CHECK OK account-ai-preferences-saved
+CHECK OK new-conversation-uses-account-preference
+STEP member-account-ai-preferences: preferences saved notice shown; new conversation model defaulted to gpt-secondary
+CHECK OK workspace-switch-no-leak
+CHECK OK workspace2-panel-empty-no-leak
+CHECK OK workspace-switch-restores-context
+CHECK OK cross-workspace-conversation-id-denied
+STEP owner-workspace-switch-isolation: workspace 2 panel showed empty state and no workspace 1 content; switching back restored workspace 1 panel, conversation and draft; cross-workspace conversation id exposed no content
+CHECK OK workspace2-conversations-empty
+CHECK OK denied-member-assistant
+CHECK OK denied-settings-screen
+STEP denied-member-screen: assistant showed access-not-granted state; AI settings rendered denied screen without configuration controls
+CHECK OK viewer-write-denied
+CHECK OK viewer-tool-ui-failed
+CHECK OK viewer-settings-denied
+CHECK OK viewer-audit-denied
+CHECK OK viewer-revoked-reference-blocked
+STEP viewer-readonly-revoked-reference: normal response completed; write tool failed tool_not_allowed; settings and audit denied; revoked reference blocked send and preserved draft
+CHECK OK outsider-workspace-denied
+CHECK OK outsider-own-workspace-isolated
+CHECK OK outsider-conversations-empty
+STEP outsider-cross-workspace-isolation: workspace 1 denied/not found with no workspace 1 data; workspace 2 listed only its own client and empty conversations
+CHECK OK audit-ai-outcomes-visible
+CHECK OK audit-redacted
+CHECK OK audit-narrow-no-overflow
+CHECK OK owner-ai-settings-narrow-no-overflow
+STEP owner-audit-history: audit rows (214 events) showed AI action outcomes and exception-use labels; no prompt/completion/argument/secret marker leaked; narrow audit and settings had no document horizontal overflow
+CHECK OK narrow-fullscreen-panel
+CHECK OK narrow-chat-no-overflow
+CHECK OK narrow-named-close-focus-return
+STEP narrow-fullscreen-assistant: panel covered full 390x844 viewport, no horizontal overflow, chat streamed; named close hid panel and returned focus to Ask AI toggle
+CHECK OK narrow-approval-no-overflow
+STEP narrow-approval-card: approval card and controls fit without horizontal overflow; rejection recorded
+CHECK OK narrow-reference-chip-no-overflow
+STEP narrow-reference-chip: full-screen panel showed the record reference chip and unsent draft with no horizontal overflow
+CHECK OK browser-storage-no-private-data
+STEP browser-storage-privacy: no prompt, draft, conversation, credential or private marker values in browser storage; keys=[{"context":"owner","local":[],"session":["tsr-scroll-restoration-v1_3"]},{"context":"member","local":[],"session":["tsr-scroll-restoration-v1_3"]},{"context":"viewer","local":[],"session":["tsr-scroll-restoration-v1_3"]},{"context":"denied","local":[],"session":["tsr-scroll-restoration-v1_3"]},{"context":"narrow","local":[],"session":["tsr-scroll-restoration-v1_3"]}]
+EVIDENCE_WRITTEN /Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-506-synthetic-journey/ux-evidence/dcs-506/evidence.json
+PART1 DONE {"checks":139,"failed":0}

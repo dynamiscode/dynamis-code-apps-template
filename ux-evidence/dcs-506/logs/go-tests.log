@@ -1,0 +1,4 @@
+ok  	example.com/dynamis-code/apps-template/internal/assistant	15.277s
+ok  	example.com/dynamis-code/apps-template/internal/platform/database	6.889s
+?   	example.com/dynamis-code/apps-template/internal/appmodules/ai	[no test files]
+?   	example.com/dynamis-code/apps-template/internal/appmodules/ai/migrations	[no test files]
