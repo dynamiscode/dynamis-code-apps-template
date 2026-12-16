@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
@@ -23,6 +24,7 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 			Description: "List one bounded page of authorized workspace transaction entries, optionally filtered by client, direction, dates, or payment method.",
 			Permission:  identity.Permission("transactions:read"), Risk: workspacetools.RiskRead,
 			Schema: workspacetools.ObjectSchema(map[string]any{
+				"query":         map[string]any{"type": "string", "maxLength": 2048},
 				"page":          map[string]any{"type": "integer", "minimum": 1, "maximum": 1000000},
 				"limit":         map[string]any{"type": "integer", "minimum": 1, "maximum": 20},
 				"clientId":      map[string]any{"type": "string", "minLength": 1, "maxLength": 32},
@@ -65,6 +67,7 @@ func (s *Service) AssistantTools() []workspacetools.Tool {
 
 func (s *Service) assistantListTransactions(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, raw json.RawMessage) (workspacetools.Result, error) {
 	var args struct {
+		Query         string `json:"query"`
 		Page          int    `json:"page"`
 		Limit         int    `json:"limit"`
 		ClientID      string `json:"clientId"`
@@ -78,36 +81,53 @@ func (s *Service) assistantListTransactions(ctx context.Context, actor identity.
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return workspacetools.Result{}, workspacetools.ErrInvalidArguments
 	}
-	page, limit := args.Page, args.Limit
-	if page == 0 {
-		page = 1
-	}
-	if limit == 0 {
-		limit = 20
-	}
-	var categoryID CategoryID
-	if strings.TrimSpace(args.CategoryID) != "" {
-		parsed, err := ParseCategoryID(args.CategoryID)
-		if err != nil {
+	var filter ListFilter
+	if strings.TrimSpace(args.Query) != "" {
+		values, parseErr := url.ParseQuery(strings.TrimSpace(args.Query))
+		if parseErr != nil {
 			return workspacetools.Result{}, workspacetools.ErrInvalidArguments
 		}
-		categoryID = parsed
+		parsed, parseErr := ParseListQuery(values)
+		if parseErr != nil {
+			return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+		}
+		filter = parsed.Filter
+		if filter.Limit > 20 {
+			filter.Limit = 20
+		}
+	} else {
+		page, limit := args.Page, args.Limit
+		if page == 0 {
+			page = 1
+		}
+		if limit == 0 {
+			limit = 20
+		}
+		var categoryID CategoryID
+		if strings.TrimSpace(args.CategoryID) != "" {
+			parsed, err := ParseCategoryID(args.CategoryID)
+			if err != nil {
+				return workspacetools.Result{}, workspacetools.ErrInvalidArguments
+			}
+			categoryID = parsed
+		}
+		filter = ListFilter{
+			Page: page, Limit: limit,
+			ClientID:      clients.ParseClientIDOrZero(args.ClientID),
+			CategoryID:    categoryID,
+			Direction:     args.Direction,
+			From:          args.From,
+			To:            args.To,
+			PaymentMethod: args.PaymentMethod,
+			Search:        strings.TrimSpace(args.Search),
+		}
 	}
-	entries, total, err := s.ListPage(ctx, actor, workspaceID, ListFilter{
-		Page: page, Limit: limit,
-		ClientID:      clients.ParseClientIDOrZero(args.ClientID),
-		CategoryID:    categoryID,
-		Direction:     args.Direction,
-		From:          args.From,
-		To:            args.To,
-		PaymentMethod: args.PaymentMethod,
-		Search:        strings.TrimSpace(args.Search),
-	})
+	entries, total, err := s.ListPage(ctx, actor, workspaceID, filter)
 	if err != nil {
 		return workspacetools.Result{}, assistantToolError(err)
 	}
 	return workspacetools.Result{
-		Output:  map[string]any{"entries": entries, "total": total, "page": page},
+		Output:  map[string]any{"entries": entries, "total": total, "page": filter.Page},
 		Summary: fmt.Sprintf("Listed %d of %d transaction entr(y/ies).", len(entries), total),
 	}, nil
 }

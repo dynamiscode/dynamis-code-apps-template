@@ -18,39 +18,40 @@ import (
 )
 
 type fakeAssistant struct {
-	contextView      assistant.Context
-	conversations    assistant.ConversationList
-	listInput        assistant.ListConversationsInput
-	renamedTitle     string
-	renamedID        int64
-	deletedID        int64
-	deletion         assistant.ConversationDeletion
-	view             assistant.ConversationView
-	events           []assistant.RunEvent
-	sendInput        assistant.SendInput
-	sendConversation int64
-	stopCalled       bool
-	resumeCalled     bool
-	verifyReq        assistant.DelegationRequest
-	renewal          assistant.Renewal
-	workerContext    assistant.WorkerRunContext
-	providerConfig   assistant.WorkerProviderConfig
-	appendText       string
-	completeText     string
-	failCode         string
-	failAmbiguous    bool
-	opResult         assistant.OperationResult
-	preferences      assistant.Preferences
-	preferencesInput assistant.PreferencesInput
-	selectionInput   assistant.ConversationSelectionInput
-	selectionCalled  bool
-	toolDetail       assistant.ToolCallDetail
-	toolBeginResult  assistant.ToolCallResult
-	toolExecResult   assistant.ToolCallResult
-	toolCallID       string
-	toolName         string
-	toolArguments    json.RawMessage
-	err              error
+	contextView        assistant.Context
+	conversations      assistant.ConversationList
+	listInput          assistant.ListConversationsInput
+	renamedTitle       string
+	renamedID          int64
+	deletedID          int64
+	deletion           assistant.ConversationDeletion
+	view               assistant.ConversationView
+	events             []assistant.RunEvent
+	sendInput          assistant.SendInput
+	sendConversation   int64
+	resolvedReferences []assistant.ReferenceView
+	stopCalled         bool
+	resumeCalled       bool
+	verifyReq          assistant.DelegationRequest
+	renewal            assistant.Renewal
+	workerContext      assistant.WorkerRunContext
+	providerConfig     assistant.WorkerProviderConfig
+	appendText         string
+	completeText       string
+	failCode           string
+	failAmbiguous      bool
+	opResult           assistant.OperationResult
+	preferences        assistant.Preferences
+	preferencesInput   assistant.PreferencesInput
+	selectionInput     assistant.ConversationSelectionInput
+	selectionCalled    bool
+	toolDetail         assistant.ToolCallDetail
+	toolBeginResult    assistant.ToolCallResult
+	toolExecResult     assistant.ToolCallResult
+	toolCallID         string
+	toolName           string
+	toolArguments      json.RawMessage
+	err                error
 }
 
 func (f *fakeAssistant) Context(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID) (assistant.Context, error) {
@@ -65,6 +66,9 @@ func (f *fakeAssistant) CreateConversation(_ context.Context, _ identity.Princip
 }
 func (f *fakeAssistant) GetConversation(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, _ int64) (assistant.ConversationView, error) {
 	return f.view, f.err
+}
+func (f *fakeAssistant) ResolveReferences(_ context.Context, _ identity.Principal, _ identity.Session, _ identity.WorkspaceID, refs []assistant.ReferenceInput) ([]assistant.ReferenceView, error) {
+	return f.resolvedReferences, f.err
 }
 func (f *fakeAssistant) RenameConversation(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, conversationID int64, input assistant.RenameConversationInput, _ identity.AuditContext) (assistant.ConversationSummary, error) {
 	f.renamedID = conversationID

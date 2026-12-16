@@ -26,6 +26,7 @@ import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 import { UndoToast } from '../../../../components/UndoToast'
+import { AskAIButton } from '../../../../components/AskAIButton'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Timeline, TimelineConnector, TimelineDescription, TimelineItem, TimelineMarker, TimelineTime, TimelineTitle } from '../../../../components/ui/timeline'
 
@@ -246,6 +247,10 @@ function ClientDetailPage() {
               ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
+          <AskAIButton
+            reference={{ kind: 'record', type: 'client', id: clientId }}
+            label={context.client.displayName}
+          />
           {context.canManageFields ? (
             <a href={`${base}/settings/client-fields`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{labels.manageFields}</a>
           ) : null}

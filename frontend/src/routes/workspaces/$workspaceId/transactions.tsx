@@ -29,6 +29,8 @@ import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePage
 import { goToLogin } from '../../../lib/auth-redirects'
 import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
+import { AskAIButton } from '../../../components/AskAIButton'
+import { listReferenceQuery } from '../../../lib/assistant-references'
 import { ArrowDown, ArrowUp, ChevronsUpDown, Plus, Wallet } from 'lucide-react'
 import { StatCard } from '../../../components/charts'
 import { cn } from '../../../lib/utils'
@@ -1038,6 +1040,12 @@ function WorkspaceTransactionsPage() {
   ]
 
   const filterCount = activeFilterChips.length
+  const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'direction', 'payment_method', 'category_id', 'client_id', 'entry_id', 'refund_of_entry_id', 'from', 'to', 'sort', 'order', 'page', 'limit'])
+  const listReferenceLabel = [
+    labels.title,
+    search.q ? `${labels.search}: ${search.q}` : null,
+    filterCount > 0 ? `${labels.filters}: ${filterCount}` : null,
+  ].filter(Boolean).join(' · ')
   const filterDefinitions: FilterDefinition[] = [
     { key: 'direction', label: labels.direction, operator: labels.equals, options: [{ value: 'in', label: facetLabel('direction', 'in', labels.moneyIn) }, { value: 'out', label: facetLabel('direction', 'out', labels.moneyOut) }] },
     ...(hasMethodFacet || search.payment_method ? [{ key: 'payment_method' as const, label: labels.method, operator: labels.equals, options: filterMethods.map((method) => ({ value: method.id, label: methodFacetLabel(method) })) }] : []),
@@ -1304,6 +1312,10 @@ function WorkspaceTransactionsPage() {
                 {labels.search}
               </button>
             </form>
+            <AskAIButton
+              reference={{ kind: 'list', type: 'transactions', query: listQueryValue }}
+              label={listReferenceLabel}
+            />
             <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
               {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
             </FilterPanel>

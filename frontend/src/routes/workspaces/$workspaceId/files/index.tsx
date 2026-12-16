@@ -12,6 +12,8 @@ import { uploadFile, workspaceFilesOptions, type FilesQuery, type FilesView } fr
 import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file-versions'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { AskAIButton } from '../../../../components/AskAIButton'
+import { listReferenceQuery } from '../../../../lib/assistant-references'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterConditionEditor, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
 import {
@@ -490,6 +492,15 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const uploadOpen = uploadOverride ?? Boolean(error || recovery || busy)
   const hasFilters = Boolean(search.q || search.mime || search.min_size !== undefined || search.max_size !== undefined)
   const filterCount = [search.mime, search.min_size, search.max_size].filter((value) => value !== undefined && value !== '').length
+  const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'mime', 'min_size', 'max_size', 'sort', 'match', 'page', 'limit'])
+  const listReferenceLabel = [
+    labels.title,
+    search.q ? `${labels.search}: ${search.q}` : null,
+    search.mime ? `${labels.type}: ${search.mime}` : null,
+    search.min_size !== undefined ? `${labels.minSize}: ${search.min_size}` : null,
+    search.max_size !== undefined ? `${labels.maxSize}: ${search.max_size}` : null,
+    search.match === 'any' ? labels.matchAny : null,
+  ].filter(Boolean).join(' · ')
   const fileFilterFields = ['mime', 'min_size', 'max_size'] as const
   const filterFieldLabels = { mime: labels.type, min_size: labels.minSize, max_size: labels.maxSize }
   const setFilterPanelOpen = (open: boolean) => {
@@ -714,6 +725,10 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               <HiddenInputs fields={[['mime', search.mime], ['min_size', search.min_size?.toString()], ['max_size', search.max_size?.toString()], ['match', search.match], ['sort', search.sort], ['limit', search.limit], ['all', '1']]} />
               <Button type="submit" variant="outline" className="min-h-11">{labels.search}</Button>
             </form>
+            <AskAIButton
+              reference={{ kind: 'list', type: 'files', query: listQueryValue }}
+              label={listReferenceLabel}
+            />
             <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterPanelOpen}>
               <form key={String(filterOpen)} method="get" action={pagePath} className="flex flex-col gap-3 p-4" aria-label={labels.filterLegend}>
                 <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['limit', search.limit], ['all', '1']]} />

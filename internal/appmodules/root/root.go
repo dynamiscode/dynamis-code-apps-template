@@ -23,6 +23,8 @@ import (
 	"example.com/dynamis-code/apps-template/internal/appmodules/rootweb"
 	"example.com/dynamis-code/apps-template/internal/appmodules/transactions"
 	transactionmigrations "example.com/dynamis-code/apps-template/internal/appmodules/transactions/migrations"
+	"example.com/dynamis-code/apps-template/internal/assistant"
+	"example.com/dynamis-code/apps-template/internal/assistantrefs"
 	"example.com/dynamis-code/apps-template/internal/bootstrap"
 	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -88,7 +90,15 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return fmt.Errorf("compose AI: %w", err)
 	}
 	aiServices.Assistant.RegisterTools(clientServices.Clients.AssistantTools()...)
+	aiServices.Assistant.RegisterTools(clientServices.Engagement.AssistantTools()...)
+	aiServices.Assistant.RegisterTools(fileServices.Files.AssistantTools()...)
 	aiServices.Assistant.RegisterTools(transactionServices.Transactions.AssistantTools()...)
+	referenceResolver := assistantrefs.NewResolver()
+	clientServices.Clients.RegisterAssistantReferences(referenceResolver)
+	clientServices.Engagement.RegisterAssistantReferences(referenceResolver)
+	fileServices.Files.RegisterAssistantReferences(referenceResolver)
+	transactionServices.Transactions.RegisterAssistantReferences(referenceResolver)
+	aiServices.Assistant.SetReferenceResolver(assistant.NewReferenceResolver(referenceResolver))
 	agentServices, err := agent.Compose(shared, coreServices, cfg.AgentConfig)
 	if err != nil {
 		return err

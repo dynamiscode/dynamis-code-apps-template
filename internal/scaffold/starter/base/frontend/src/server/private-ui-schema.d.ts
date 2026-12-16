@@ -3683,6 +3683,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/assistant/references/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Resolves unsent reference descriptors against the calling member's current workspace authorization; unavailable records or lists return only a safe unavailable state without hidden data */
+        post: operations["resolveAssistantReferences"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6559,6 +6576,7 @@ export interface components {
             content: string;
             status: string;
             createdAt: string;
+            references?: components["schemas"]["AssistantReferenceView"][];
         };
         AssistantRun: {
             id: string;
@@ -6620,6 +6638,7 @@ export interface components {
             clientRequestId?: string;
             model?: string;
             reasoningLevel?: string;
+            references?: components["schemas"]["AssistantReferenceInput"][];
         };
         AssistantRunActionRequest: {
             runId: string;
@@ -6667,6 +6686,29 @@ export interface components {
         AssistantConversationModelRequest: {
             model: string;
             reasoningLevel: string;
+        };
+        AssistantReferenceInput: {
+            /** @enum {string} */
+            kind: "record" | "list";
+            /** @enum {string} */
+            type: "client" | "engagement" | "file" | "clients" | "engagements" | "files" | "transactions";
+            id?: string;
+            query?: string;
+        };
+        AssistantReferenceView: {
+            /** @enum {string} */
+            kind: "record" | "list";
+            /** @enum {string} */
+            type: "client" | "engagement" | "file" | "clients" | "engagements" | "files" | "transactions";
+            available: boolean;
+            label?: string;
+            summary?: string;
+        };
+        ResolveAssistantReferencesRequest: {
+            references: components["schemas"]["AssistantReferenceInput"][];
+        };
+        AssistantReferenceResolveResponse: {
+            references: components["schemas"]["AssistantReferenceView"][];
         };
     };
     responses: {
@@ -15088,6 +15130,40 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    resolveAssistantReferences: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveAssistantReferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Resolved safe reference states in the same order as the request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantReferenceResolveResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };

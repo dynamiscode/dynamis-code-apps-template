@@ -33,6 +33,8 @@ import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
 import {tableClassName, headingPageClass, MUTED_TEXT, pageStackClass, toolbarRowClass, tableSkeletonRowClass, tableSkeletonCellClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
+import { AskAIButton } from '../../../../components/AskAIButton'
+import { listReferenceQuery } from '../../../../lib/assistant-references'
 import { StatCard } from '../../../../components/charts'
 import { Archive, Users } from 'lucide-react'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -718,6 +720,16 @@ function WorkspaceClientsPage() {
   }
 
 
+  const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'sort', 'order', 'archived', 'match', 'filter', 'page', 'limit'])
+  const listReferenceLabel = [
+    labels.title,
+    search.q ? `${labels.search}: ${search.q}` : null,
+    filters.length > 0 ? `${labels.filters}: ${filters.length}` : null,
+    archived !== 'active' ? `${labels.archivedLegend}: ${archived === 'all' ? labels.statusAll : labels.statusArchived}` : null,
+    search.match === 'any' ? labels.matchAny : null,
+    search.sort ? `${labels.sort}: ${fieldLabel(search.sort)}` : null,
+  ].filter(Boolean).join(' · ')
+
   function onAddFilter(event: FormEvent<HTMLFormElement>, apply = false) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -861,6 +873,10 @@ function WorkspaceClientsPage() {
             </button>
             </searchForm.AppForm>
           </form>
+          <AskAIButton
+            reference={{ kind: 'list', type: 'clients', query: listQueryValue }}
+            label={listReferenceLabel}
+          />
           <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={changeFilterOpen}>
           <form method="get" action={pagePath} onSubmit={onPanelSubmit} className="flex flex-col gap-4 p-4">
             <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['filter', draftFilters], ['limit', search.limit], ['match', draftFilters.length > 1 ? undefined : search.match]]} />

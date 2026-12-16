@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/currency"
@@ -156,13 +155,6 @@ func txnWorkspaceID(w http.ResponseWriter, r *http.Request) (identity.WorkspaceI
 	return identity.WorkspaceID(parsed), true
 }
 
-var txnQueryKeys = map[string]bool{
-	"q": true, "direction": true, "payment_method": true, "category_id": true,
-	"client_id": true, "entry_id": true, "refund_of_entry_id": true,
-	"from": true, "to": true, "sort": true, "order": true, "page": true, "limit": true,
-	"details": true, "client_q": true, "client_page": true,
-}
-
 type txnListQuery struct {
 	filter     transactions.ListFilter
 	search     string
@@ -172,109 +164,15 @@ type txnListQuery struct {
 }
 
 func parseTxnListQuery(w http.ResponseWriter, r *http.Request) (txnListQuery, bool) {
-	fail := func() (txnListQuery, bool) {
+	parsed, err := transactions.ParseListQuery(r.URL.Query())
+	if err != nil {
 		writeProblem(w, http.StatusBadRequest, "invalid-transactions-query", "The transaction list selection is invalid.", requestID(r))
 		return txnListQuery{}, false
 	}
-	query := r.URL.Query()
-	for key, entries := range query {
-		if !txnQueryKeys[key] || len(entries) != 1 {
-			return fail()
-		}
-	}
-	out := txnListQuery{clientPage: 1}
-	out.filter = transactions.ListFilter{Page: 1, Limit: 100}
-	out.search = strings.TrimSpace(query.Get("q"))
-	if utf8.RuneCountInString(out.search) > 200 {
-		return fail()
-	}
-	out.filter.Search = out.search
-	out.filter.Direction = query.Get("direction")
-	if out.filter.Direction != "" && out.filter.Direction != "in" && out.filter.Direction != "out" {
-		return fail()
-	}
-	out.filter.PaymentMethod = query.Get("payment_method")
-	if len(out.filter.PaymentMethod) > 128 {
-		return fail()
-	}
-	out.filter.From = query.Get("from")
-	out.filter.To = query.Get("to")
-	for _, d := range []string{out.filter.From, out.filter.To} {
-		if d != "" {
-			parsed, err := time.Parse("2006-01-02", d)
-			if err != nil || parsed.Format("2006-01-02") != d {
-				return fail()
-			}
-		}
-	}
-	if out.filter.From != "" && out.filter.To != "" && out.filter.From > out.filter.To {
-		return fail()
-	}
-	out.filter.Sort = query.Get("sort")
-	switch out.filter.Sort {
-	case "", "date", "direction", "amount", "method", "category", "client", "note", "status":
-	default:
-		return fail()
-	}
-	out.filter.Order = query.Get("order")
-	if out.filter.Order != "" && out.filter.Order != "asc" && out.filter.Order != "desc" {
-		return fail()
-	}
-	if raw := query.Get("page"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 1000000 {
-			return fail()
-		}
-		out.filter.Page = n
-	}
-	if raw := query.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 100 {
-			return fail()
-		}
-		out.filter.Limit = n
-	}
-	if v := query.Get("category_id"); v != "" {
-		id, err := transactions.ParseCategoryID(v)
-		if err != nil {
-			return fail()
-		}
-		out.filter.CategoryID = id
-	}
-	if v := query.Get("client_id"); v != "" {
-		id, err := clients.ParseClientID(v)
-		if err != nil {
-			return fail()
-		}
-		out.filter.ClientID = id
-	}
-	if v := query.Get("entry_id"); v != "" {
-		id, err := transactions.ParseEntryID(v)
-		if err != nil {
-			return fail()
-		}
-		out.filter.EntryID = id
-	}
-	if v := query.Get("refund_of_entry_id"); v != "" {
-		id, err := transactions.ParseEntryID(v)
-		if err != nil {
-			return fail()
-		}
-		out.filter.RefundOfEntryID = id
-	}
-	out.detailID = query.Get("details")
-	out.clientQ = strings.TrimSpace(query.Get("client_q"))
-	if utf8.RuneCountInString(out.clientQ) > 200 {
-		return fail()
-	}
-	if raw := query.Get("client_page"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > clients.MaxListPage {
-			return fail()
-		}
-		out.clientPage = n
-	}
-	return out, true
+	return txnListQuery{
+		filter: parsed.Filter, search: parsed.Search, detailID: parsed.DetailID,
+		clientQ: parsed.ClientQ, clientPage: parsed.ClientPage,
+	}, true
 }
 
 func (h *Handler) txnActor(w http.ResponseWriter, r *http.Request, workspaceID identity.WorkspaceID, permission identity.Permission) (identity.Session, identity.Principal, bool) {
