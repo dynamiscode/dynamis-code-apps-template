@@ -7,6 +7,16 @@ group rows describe the supported application.
 
 This ledger records implemented conformance evidence and deferred triggers.
 
+## Approved future finance and inventory (DCS-427, DCS-502)
+
+[ADR 0034](decisions/0034-finance-inventory-boundaries.md) records the approved
+optional finance and inventory model, dependencies, privacy and provider
+boundaries. This is a future implementation contract, not conformance evidence
+or a claim that the capabilities exist. The owner superseded the earlier
+three-of-six and third-real-case scope gates for the named DCS-427 capabilities;
+a representative-user pilot remains required before sensitive production use.
+Other prior decisions remain applicable except where explicitly superseded.
+
 ## Transactions filters and client history (#633)
 
 Transactions readers can filter entries by client, payment method, expense category,
