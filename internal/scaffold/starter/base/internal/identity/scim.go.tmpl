@@ -374,6 +374,9 @@ func (s *Service) PatchSCIMUser(ctx context.Context, actor Principal, resourceID
 	if err := tx.Commit(); err != nil {
 		return SCIMUser{}, err
 	}
+	if !active && current.Active && s.membershipRevokedEffect != nil {
+		s.membershipRevokedEffect(ctx, actor.WorkspaceID, current.UserID)
+	}
 	if !active && current.Active {
 		if err := s.notifyMembershipRemoval(ctx, actor.WorkspaceID, ownerID, current.UserID, false); err != nil {
 			return SCIMUser{}, err

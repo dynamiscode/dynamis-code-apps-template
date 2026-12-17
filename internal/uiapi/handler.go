@@ -50,6 +50,11 @@ type Handler struct {
 	invitePublicURL         string
 	webhooks                webhookService
 	workspaceEmail          workspaceEmailService
+	ai                      aiSettingsService
+	aiCatalog               aiCatalogService
+	aiProviders             aiProviderConnectionService
+	assistant               assistantService
+	workerSecret            string
 	reminderAuthority       reminderAuthorityService
 	provisioningPublicURL   string
 	workspaceExport         workspaceExportService
@@ -331,6 +336,62 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/email", h.workspaceEmailSettings)
 		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/email", h.updateWorkspaceEmailSettings)
 	}
+	if h.ai != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai", h.workspaceAISettings)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai", h.updateWorkspaceAISettings)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/enable", h.enableWorkspaceAISettings)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/disable", h.disableWorkspaceAISettings)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/skills", h.workspaceAISkills)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai/skills", h.updateWorkspaceAISkills)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/exceptions", h.workspaceAIExceptions)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/ai/exceptions", h.updateWorkspaceAIExceptions)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/providers", h.workspaceAIProviders)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/providers", h.saveWorkspaceAIProvider)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/providers/{connectionId}/delete", h.deleteWorkspaceAIProvider)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/models", h.workspaceAIModels)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/models/default", h.setWorkspaceAIModelDefault)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/models/enabled", h.setWorkspaceAIModelEnabled)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/ai/models/delete", h.deleteWorkspaceAIModel)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/ai/catalog", h.workspaceAICatalog)
+	}
+	if h.aiCatalog != nil {
+		mux.HandleFunc("POST "+prefix+"/internal/ai/catalog/{action}", h.operatorAICatalog)
+	}
+	if h.assistant != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant", h.assistantContext)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/preferences", h.assistantPreferences)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/assistant/preferences", h.saveAssistantPreferences)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations", h.assistantConversations)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations", h.createAssistantConversation)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/references/resolve", h.resolveAssistantReferences)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}", h.assistantConversation)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}", h.renameAssistantConversation)
+		mux.HandleFunc("DELETE "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}", h.deleteAssistantConversation)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages", h.sendAssistantMessage)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/model", h.setAssistantConversationModel)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/mode", h.setAssistantConversationMode)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stop", h.stopAssistantRun)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/resume", h.resumeAssistantRun)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stream", h.streamAssistantConversation)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/tools/{callId}", h.assistantToolDetail)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals", h.assistantApprovals)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals/{approvalId}/decision", h.decideAssistantApproval)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/context", h.workerRunContext)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/provider-config", h.workerProviderConfig)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/budget/reserve", h.workerBudgetReserve)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/budget/settle", h.workerBudgetSettle)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/assistant/budget/reconcile", h.reconcileAssistantBudget)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/renew", h.workerRenew)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/events", h.workerAppendText)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/thinking", h.workerAppendThinking)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/thinking/complete", h.workerCompleteThinking)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/provider-state", h.workerSaveProviderState)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/complete", h.workerComplete)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/fail", h.workerFail)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/operations", h.workerOperation)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/tools/begin", h.workerToolBegin)
+		mux.HandleFunc("POST "+prefix+"/worker/runs/{runId}/tools/execute", h.workerToolExecute)
+	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/invitations", h.workspaceInvitations)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/create", h.createWorkspaceInvitation)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/check", h.checkWorkspaceInvitation)
@@ -537,14 +598,22 @@ func (h *Handler) middleware(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Request-ID", requestID)
 		w.Header().Set("Cache-Control", "private, no-store")
-		if h.secret == "" || !bearerMatches(r.Header.Get("Authorization"), h.secret) {
-			writeProblem(w, http.StatusUnauthorized, "service-authentication-required", "The service credential is invalid.", requestID)
-			return
-		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
-			if h.origin == "" || r.Header.Get("Origin") != h.origin {
-				writeProblem(w, http.StatusForbidden, "origin-forbidden", "The request origin is not allowed.", requestID)
+		workerRoute := strings.HasPrefix(r.URL.Path, prefix+"/worker/")
+		if workerRoute {
+			if h.workerSecret == "" || !bearerMatches(r.Header.Get("Authorization"), h.workerSecret) {
+				writeProblem(w, http.StatusUnauthorized, "worker-authentication-required", "The worker service credential is invalid.", requestID)
 				return
+			}
+		} else {
+			if h.secret == "" || !bearerMatches(r.Header.Get("Authorization"), h.secret) {
+				writeProblem(w, http.StatusUnauthorized, "service-authentication-required", "The service credential is invalid.", requestID)
+				return
+			}
+			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+				if h.origin == "" || r.Header.Get("Origin") != h.origin {
+					writeProblem(w, http.StatusForbidden, "origin-forbidden", "The request origin is not allowed.", requestID)
+					return
+				}
 			}
 		}
 		next.ServeHTTP(w, contextWithRequestID(r, requestID))
@@ -622,7 +691,10 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		slices.Sort(permissions)
-		features := make([]string, 0, len(installed))
+		features := make([]string, 0, len(installed)+1)
+		if h.ai != nil {
+			features = append(features, "ai")
+		}
 		for _, feature := range installed {
 			available, err := h.identity.FeatureAvailable(ctx, summary.ID, feature)
 			if err != nil {
@@ -914,6 +986,7 @@ type settingsFeaturesJSON struct {
 	Clients      bool `json:"clients"`
 	Transactions bool `json:"transactions"`
 	Files        bool `json:"files"`
+	AI           bool `json:"ai,omitempty"`
 }
 
 // workspaceSettingsLanding serves the settings hub facts for one workspace.
@@ -969,7 +1042,7 @@ func (h *Handler) workspaceSettingsLanding(w http.ResponseWriter, r *http.Reques
 		Features      settingsFeaturesJSON `json:"features"`
 	}{
 		WorkspaceID: parsed, WorkspaceName: workspaceName, Role: principal.Role, Permissions: permissions,
-		Features: settingsFeaturesJSON{Clients: feature("clients"), Transactions: feature("transactions"), Files: feature("files")},
+		Features: settingsFeaturesJSON{Clients: feature("clients"), Transactions: feature("transactions"), Files: feature("files"), AI: h.ai != nil},
 	})
 }
 

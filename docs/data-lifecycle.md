@@ -35,6 +35,7 @@ means the complete encrypted database backup described in
 | identity / `audit_events` | IDs, types, actions, outcome, timestamps (internal); actor, workspace, request, source address, metadata (personal) | Security and administrative evidence | Append-only during normal operation; default 365-day retention; workspace events export and the redacted latest-100 browser projection are available to owners/admins; maintenance deletes expired events and records its own prune event. No product correction. |
 | identity / `bootstrap_state` | `id`, `completed_at` (internal) | Enforce one-time first-owner bootstrap | Installation lifetime; backup only; never reset by application behavior. |
 | platform / `idempotency_records` | hashes, IDs, operation, result, timestamps (internal; hashes treated as secret) | Retained legacy create replay records | Exact 24-hour expiry; pruned after expiry; excluded from export; no correction. |
+| platform / `use_case_idempotency_records` | key and request hashes, principal/workspace/operation keys, result, timestamps (internal; hashes and result treated as secret because responses can contain personal data) | Durable replay records for idempotent registry use cases | Exact 24-hour expiry; pruned after expiry; excluded from export; no correction. |
 | webhooks / `webhooks` | IDs, workspace, name, endpoint URL, selected event names, timestamps (internal/configuration); encrypted secret (secret) and its key version (internal) | Workspace event delivery registration | Workspace lifetime or explicit deletion; excluded from export; secret rotates through authorized management and is never returned after creation. |
 | email / `workspace_email_settings` | workspace, provider, sender address and name, host, port, username, sender domain status (personal/configuration); encrypted password, Resend API key, or Postmark Server API token (secret) and Postmark Account API token (secret), each with its key version (internal) | Workspace-scoped invitation delivery through its own SMTP or Resend account | Workspace lifetime; replaced on save; never returned after save; excluded from export; cascades on workspace deletion. |
 | intake / `public_intake_links` | workspace, consent text (configuration); token hash and encrypted token (secret); key version (internal) | Workspace public intake link and consent | Workspace lifetime; consent is editable and the token can be rotated or disabled; excluded from workspace export, included in backups; workspace deletion cascades. Legacy hash-only links remain valid but cannot be retrieved until rotated. |
@@ -55,6 +56,10 @@ means the complete encrypted database backup described in
 | engagement / `engagement_action_history` | workspace, engagement, owner, actor, outcome, UTC timestamp; text and due date (personal user content) | Durable snapshots of replaced, cleared, completed, and reopened actions; the shared service reopens a completed snapshot only into an empty active slot using the expected engagement action counter | Engagement lifetime; engagement, client or workspace deletion cascades. Membership removal or account deletion clears affected owner and actor references. Included in backups and workspace export. |
 | files / `files` | Integer key (public as the file short ID), workspace/owner, object key, original name, detected MIME, size, SHA-256, status, timestamps (personal user content/internal) | Workspace-scoped private file metadata and object reconciliation | Workspace lifetime; metadata is included in backup but excluded from workspace export; owner deletion sets owner NULL; live object deletion/reconciliation is not exposed in this slice. Valid transitions are Pending -> Ready and Pending -> Failed; Pending and Failed rows remain quota-reserved until cleaned up by operator reconciliation or `CleanupStaleFiles`. |
 | platform / `background_jobs` | IDs, workspace, handler kind, deduplication key, bounded payload, status/attempt/lease/timestamps, redacted error category (internal; payload personal) | Durable retry and lease ownership for bounded asynchronous handlers | Pending and leased rows remain until settlement; settled rows retained 365 days and pruned by maintenance; excluded from export; workspace deletion cascades. |
+| ai / `workspace_ai_settings`, `ai_workspace_models`, `ai_role_grants`, `ai_member_grants`, `ai_user_preferences`, `workspace_ai_skill_settings` | workspace, provider, allowed models and reasoning levels, role/user grants, user defaults, disabled skills, revisions, timestamps (configuration/personal); encrypted provider credential and key version (secret) | Workspace-owned optional assistant configuration and access policy | Workspace lifetime; replaced on authorized saves; credential never returned to the browser or export; workspace deletion cascades. Excluded from workspace export. |
+| ai / `ai_conversations`, `ai_messages`, `ai_runs`, `ai_run_events`, `ai_run_delegations`, `ai_operations`, `ai_tool_calls`, `ai_action_approvals`, `ai_approvals` | workspace, author, title, messages, run status/dispatch/outcome/budget fields, events, tool activity/arguments, approval proposals/decisions, hash-only delegations, timestamps (personal/private user content and internal state) | Durable private assistant conversations, queued work, approvals and reconciliation state | Private to the author; no owner read access and excluded from workspace export. Default fixed 90-day inactivity retention measured from last user or assistant activity; a pending approval alone does not reset the clock. User deletion, membership removal and workspace deletion immediately mark deletion requested, cancel pending approvals, request run cancellation and hide content while a durable tombstone exists. Primary application-DB content is removed only after the run reaches a known terminal/canceled state and billable/outcome state is known; unknown/held outcomes retain the minimum operational state needed for reconciliation and remain `deletion_pending`. Tombstones and deletion identities survive retries and prevent revival. Audit events have separate 365-day retention and are not removed with conversations. Database backups retain these rows until the operator's backup retention expires, and provider logs follow provider retention; deleting from the active database does not immediately erase backups or provider logs. |
+| ai / `ai_conversation_tombstones` | workspace, conversation key, unique deletion identity, reason (`user_requested`, `inactivity_expiry`, `membership_removed`, `workspace_deleted`, `restore_replay` or legacy), state, requested/completed/replayed timestamps (internal) | Durable deletion request and no-revival identity scoped to workspace and conversation | Retained after content removal to reject revival and replay on restore; contains no conversation content; excluded from workspace export; included in encrypted backups and exported only to the operator tombstone journal. Restore replay must apply this journal before private conversations or workers are made available; unresolved replay keeps AI disabled. |
+| ai / `ai_recovery_proofs` | single-row hash of the operator restore replay token and replay timestamp (internal; hash-only) | Proves deletion-tombstone replay ran on a restored database | Retained until the next restore; never contains the raw token; excluded from workspace export. Absence or mismatch keeps AI and private conversations unavailable after restore. |
 
 Payment-method audit metadata includes the stable method identifier and the
 before/after display name and enabled state. It follows ordinary audit retention
@@ -116,6 +121,16 @@ trigger; this slice leaves bounded metadata hooks and adds no worker.
 
 ## Resource and identity deletion
 
+Membership removal, account deletion and workspace deletion trigger the AI conversation lifecycle hooks in the same serializable identity transaction: pending approvals are canceled, active runs are stopped and delegations revoked, tombstones are recorded, and affected private conversations immediately become inaccessible. Content removal waits for known terminal/canceled and billable/outcome state; partial cancellation, unavailable Temporal/app state or ambiguous external outcomes remain `deletion_pending` and are reconciled by the background worker or `cmd/assistant-maintenance`. Workspace cleanup refuses to delete retained workspace rows while AI deletion tombstones or content remain unresolved. Restoring a workspace never revives deleted private conversations.
+
+The operator-run verification harness in [AI deployment verification](ai-deployment-verification.md)
+prepares a non-secret checklist for application and Temporal encrypted backup,
+restore, retention, deletion, tombstone replay, and no-revival evidence. It
+does not execute backups or restores, does not accept release evidence, and
+keeps AI disabled for real users until DCS-504 evidence is accepted. Deletion
+from the active database does not immediately erase encrypted backups, provider
+logs, or legal-hold copies.
+
 Account deletion is available after local-password reauthentication and is
 refused for users who still own a workspace. Ownership transfer is required
 first; deletion then cascades account credentials, memberships, external
@@ -136,6 +151,15 @@ stage, client, quote, assignee, and agreement references. Action snapshots inclu
 and bytes are excluded. Custom values are keyed by field short ID. Defaults
 limit the export to 1,000 records and 4 MiB. Over-limit exports fail with `409 export-limit`; no server-side
 download copy remains.
+
+Private assistant conversations and all associated messages, run events, tool
+activity, approvals, delegations, provider credentials and deletion tombstones
+are excluded from workspace export (listed in `excluded` as
+`privateAssistantConversations`, `assistantConversationContent`,
+`assistantRunEvents`, `assistantApprovals`, `assistantToolActivity`,
+`assistantDelegations`, `assistantProviderCredentials` and
+`assistantDeletionTombstones`). Action audit events follow separate 365-day
+audit retention and omit prompt/completion content and sensitive arguments.
 
 Items are no longer included, and the former Items-only import routes are
 removed. Workspace export is not an operator backup or restore mechanism.

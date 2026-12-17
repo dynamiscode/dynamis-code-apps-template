@@ -128,6 +128,19 @@ object bytes go to one private bucket. Variables are described in
    `AWS_ACCESS_KEY_ID` are all set. Record the result as a dated section in the
    object-storage conformance evidence in [capabilities](capabilities.md).
 
+## AI assistant deployment verification
+
+The optional AI capability includes `cmd/assistant-verify`, an operator-run
+harness and checklist for preparing and collecting the non-secret deployment
+and provider evidence required by DCS-504. It never accepts release evidence,
+never opens the real-user activation gate, and keeps `AI_ACTIVATION_VERIFIED=false`
+by default. The worker, Temporal Server, Temporal schema tool, dedicated
+Temporal namespace, and separate Temporal PostgreSQL database are deployed as
+separate services; see [AI deployment verification](ai-deployment-verification.md)
+for the command, flags, operator-supplied non-secret values, and runbook.
+Deployments that omit the AI capability do not include the command or those
+dependencies.
+
 ## Runtime contract
 
 - Container user: UID/GID 65532; writable path: `/data`; port: `8080`.

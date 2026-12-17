@@ -1,0 +1,140 @@
+{
+  "contractVersion": "v1",
+  "surface": "assistant",
+  "tools": [
+    {
+      "name": "assistant_note_v1",
+      "title": "Append client note",
+      "description": "Append one note to an authorized workspace client.",
+      "permissions": [
+        "audit:read",
+        "clients:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientId",
+          "note"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "auditAction": "client.note",
+      "recovery": "Delete the appended note.",
+      "exceptionCandidate": true,
+      "nonDelegable": true,
+      "proposal": true,
+      "idempotent": false,
+      "requiresIdempotencyKey": false
+    },
+    {
+      "name": "clients_list_v1",
+      "title": "List clients",
+      "description": "List authorized workspace clients.",
+      "permissions": [
+        "clients:read"
+      ],
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "exceptionCandidate": false,
+      "nonDelegable": false,
+      "proposal": false,
+      "idempotent": false,
+      "requiresIdempotencyKey": false
+    },
+    {
+      "name": "clients_update_v1",
+      "title": "Update client",
+      "description": "Update one authorized workspace client.",
+      "permissions": [
+        "clients:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "high_risk",
+        "category": "financial",
+        "version": "2026-12-16"
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientId",
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "auditAction": "client.update",
+      "recovery": "Restore the prior client fields.",
+      "exceptionCandidate": false,
+      "nonDelegable": true,
+      "proposal": true,
+      "idempotent": true,
+      "requiresIdempotencyKey": true
+    }
+  ]
+}

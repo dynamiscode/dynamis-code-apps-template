@@ -17,7 +17,7 @@ import (
 
 func TestManagedGrantMCPExistingTokenRevocationAndPrivacy(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
-	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement(), WithClients(clients.NewService(state.db, config.SQLite, state.auth, 25)))
+	state.handler = managementRegistryHandler(t, state, config.MCP{}, WithManagement(), WithClients(clients.NewService(state.db, config.SQLite, state.auth, 25)))
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var middle, leaf, deep identity.WorkspaceID
 	for _, dest := range []*identity.WorkspaceID{&middle, &leaf, &deep} {

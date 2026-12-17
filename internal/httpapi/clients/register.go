@@ -33,9 +33,23 @@ func Register(router *httpapi.Router, services Services) error {
 		return err
 	}
 	h := &handler{Core: router.Core(), clients: services.Clients, engagement: services.Engagement, intake: services.Intake}
-	return router.Register(spec, map[string]http.HandlerFunc{
-		"submitPublicIntake": h.submitPublicIntake,
-		"listClientFields":   h.listClientFields, "createClientField": h.createClientField,
+	excluded := map[string]bool{}
+	for _, operation := range []string{
+		"submitPublicIntake",
+		"listClientFields", "createClientField", "deleteClientField", "archiveClientField",
+		"listClientFieldOptions", "createClientFieldOption", "deleteClientFieldOption", "restoreClientField",
+		"listClients", "createClient", "getClient", "updateClient", "deleteClient", "archiveClient",
+		"listClientTimeline", "addClientTimelineEntry", "unarchiveClient", "listClientValues",
+		"setClientValue", "clearClientValue",
+		"getEngagementLabel", "setEngagementLabel", "listEngagementStages", "createEngagementStage",
+		"reorderEngagementStages", "archiveEngagementStage", "stageEngagementCount", "createEngagement",
+		"listDueEngagements", "getEngagement", "setEngagementAgreement", "setEngagementAssignee",
+		"setEngagementName", "setEngagementNextAction", "setEngagementQuote", "moveEngagement",
+	} {
+		excluded[operation] = true
+	}
+	return router.RegisterExcept(spec, map[string]http.HandlerFunc{
+		"listClientFields": h.listClientFields, "createClientField": h.createClientField,
 		"deleteClientField": h.deleteClientField, "archiveClientField": h.archiveClientField,
 		"listClientFieldOptions": h.listClientFieldOptions, "createClientFieldOption": h.createClientFieldOption,
 		"deleteClientFieldOption": h.deleteClientFieldOption, "restoreClientField": h.restoreClientField,
@@ -52,5 +66,5 @@ func Register(router *httpapi.Router, services Services) error {
 		"setEngagementAgreement": h.setEngagementAgreement, "setEngagementAssignee": h.setEngagementAssignee,
 		"setEngagementName": h.setEngagementName, "setEngagementNextAction": h.setEngagementNextAction,
 		"setEngagementQuote": h.setEngagementQuote, "moveEngagement": h.moveEngagement,
-	})
+	}, excluded)
 }

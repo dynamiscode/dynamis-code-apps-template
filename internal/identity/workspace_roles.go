@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"strings"
 )
 
 type WorkspaceRoleID string
@@ -19,6 +18,19 @@ const (
 	RolesDelete Permission = "roles:delete"
 	RolesAssign Permission = "roles:assign"
 )
+
+// ValidRoleCondition reports whether condition is a role condition identity
+// knows how to plan. This is the single source for the supported condition
+// set; other packages (e.g. usecases declaration validation) call it
+// instead of enumerating the constants themselves.
+func ValidRoleCondition(condition RoleCondition) bool {
+	switch condition {
+	case RoleConditionCreatedByCurrentMember, RoleConditionAssignedToCurrentMember:
+		return true
+	default:
+		return false
+	}
+}
 
 var (
 	ErrInvalidRole  = errors.New("workspace role is invalid")
@@ -89,52 +101,51 @@ type RoleImpact struct {
 	Uncertain      bool
 }
 
+// roleCatalog returns the default declared permission catalog. Runtime role
+// operations use Service.roleCatalog so a composed registry catalog applies.
 func roleCatalog() []RoleCatalogEntry {
-	groups := []struct {
-		name, actions string
-		conditions    []RoleCondition
-	}{
-		{"workspace", "read update", nil},
-		{"members", "read create delete", nil},
-		{"invitations", "read create resend delete", nil},
-		{"roles", "read create update delete assign", nil},
-		{"audit", "read", nil},
-		{"exports", "create", nil},
-		{"member_tokens", "manage_others", nil},
-		{"provisioning", "manage", nil},
-		{"clients", "read create update archive restore delete", []RoleCondition{RoleConditionCreatedByCurrentMember}},
-		{"client_fields", "read create archive restore delete", nil},
-		{"engagements", "read create update delete", []RoleCondition{RoleConditionAssignedToCurrentMember}},
-		{"engagement_stages", "read create update archive", nil},
-		{"catalog_entries", "read create update archive restore delete", nil},
-		{"prices", "read create update delete", nil},
-		{"currencies", "read update", nil},
-		{"scheduling_resources", "read create update", nil},
-		{"working_hours", "read update", nil},
-		{"bookings", "read create update", nil},
-		{"transactions", "read create update void", []RoleCondition{RoleConditionCreatedByCurrentMember}},
-		{"transaction_totals", "read", nil},
-		{"payment_methods", "read create update", nil},
-		{"expense_categories", "read create update archive", nil},
-		{"files", "read create", nil},
-		{"public_intake", "manage", nil},
-		{"webhooks", "read create delete rotate", nil},
-		{"workspace_email", "read update", nil},
-		{"shared_views", "read create update delete", nil},
-	}
-	var result []RoleCatalogEntry
-	for _, group := range groups {
-		for _, action := range strings.Fields(group.actions) {
-			result = append(result, RoleCatalogEntry{Permission: Permission(group.name + ":" + action), Group: group.name, Action: action, SupportedConditions: group.conditions})
+	return GrantablePermissionDeclarations()
+}
+
+// KnownPermission reports whether the identity permission catalog defines a
+// concrete permission. Use-case registration validates against this catalog so
+// typos and undeclared scopes fail startup.
+func KnownPermission(permission Permission) bool {
+	_, ok := LookupPermission(permission)
+	return ok
+}
+
+// roleCatalog returns the catalog installed by SetPermissionCatalog when
+// present. When no catalog is installed (non-composed or test use without
+// a registry catalog) it falls back to GrantablePermissionDeclarations().
+func (s *Service) roleCatalog() []RoleCatalogEntry {
+	if s != nil {
+		s.permissionCatalogMu.RLock()
+		entries := s.permissionCatalog
+		s.permissionCatalogMu.RUnlock()
+		if len(entries) > 0 {
+			return cloneRoleCatalog(entries)
 		}
 	}
-	return result
+	return GrantablePermissionDeclarations()
+}
+
+// SetPermissionCatalog installs the registry-derived permission catalog used by
+// role options and role grant validation. Call during composition before
+// serving requests.
+func (s *Service) SetPermissionCatalog(entries []RoleCatalogEntry) {
+	if s == nil {
+		return
+	}
+	s.permissionCatalogMu.Lock()
+	s.permissionCatalog = cloneRoleCatalog(entries)
+	s.permissionCatalogMu.Unlock()
 }
 
 func (s *Service) ListWorkspaceRoleCatalog(ctx context.Context, actor Principal) ([]RoleCatalogEntry, error) {
 	for _, permission := range []Permission{RolesRead, RolesCreate, RolesUpdate, RolesDelete, RolesAssign} {
 		if _, err := s.AuthorizePrincipal(ctx, actor, actor.WorkspaceID, permission); err == nil {
-			return roleCatalog(), nil
+			return s.roleCatalog(), nil
 		}
 	}
 	return nil, ErrForbidden

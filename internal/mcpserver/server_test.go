@@ -19,8 +19,14 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/managementinput"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/transactions"
+	"example.com/dynamis-code/apps-template/internal/usecases"
+	"example.com/dynamis-code/apps-template/internal/usecases/mcpadapter"
+	"example.com/dynamis-code/apps-template/internal/workspaceemail"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -147,8 +153,76 @@ func newTestState(t *testing.T, mcpConfig config.MCP) *testState {
 	return newTestStateWith(t, mcpConfig, false)
 }
 
+// managementRegistryHandler mounts the same registry-backed management and
+// workspace lifecycle tools the composed application exposes through MCP.
+func managementRegistryHandler(t *testing.T, state *testState, cfg config.MCP, options ...Option) http.Handler {
+	t.Helper()
+	registry := usecases.NewRegistry()
+	connections := workspaceemail.NewService(state.db, config.SQLite, state.auth, secretbox.Keyring{}, nil, nil)
+	for _, load := range []func() ([]*usecases.Descriptor, error){
+		func() ([]*usecases.Descriptor, error) { return managementinput.ManagedWorkspaceUseCases(state.auth) },
+		func() ([]*usecases.Descriptor, error) { return managementinput.WorkspaceLifecycleUseCases(state.auth) },
+		func() ([]*usecases.Descriptor, error) { return managementinput.ManagedConnectionUseCases(connections) },
+		func() ([]*usecases.Descriptor, error) {
+			return clients.NewService(state.db, config.SQLite, state.auth, 50).UseCases()
+		},
+		func() ([]*usecases.Descriptor, error) {
+			return transactions.NewService(state.db, state.auth).AssistantUseCases()
+		},
+	} {
+		descriptors, err := load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, descriptor := range descriptors {
+			if err := registry.Register(descriptor); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	kernel, err := usecases.NewKernel(registry, state.auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := mcpadapter.New(registry, kernel, usecases.Exposure{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return NewHandler(state.auth, cfg, nil, append(options, WithUseCases(adapter))...)
+}
+
 // newTestStateWith builds the test workspace. withClients composes the Clients
 // service and registers its tools, as bootstrap does when Agent and Clients are composed.
+// registryAdapterForClientsTransactions builds the MCP adapter for client and
+// transaction descriptors, mirroring the composed application's registry.
+func registryAdapterForClientsTransactions(t *testing.T, authService *identity.Service, clientService *clients.Service, transactionService *transactions.Service) *mcpadapter.Adapter {
+	t.Helper()
+	registry := usecases.NewRegistry()
+	for _, load := range []func() ([]*usecases.Descriptor, error){
+		clientService.UseCases,
+		transactionService.AssistantUseCases,
+	} {
+		descriptors, err := load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, descriptor := range descriptors {
+			if err := registry.Register(descriptor); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	kernel, err := usecases.NewKernel(registry, authService)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := mcpadapter.New(registry, kernel, usecases.Exposure{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return adapter
+}
+
 func newTestStateWith(t *testing.T, mcpConfig config.MCP, withClients bool) *testState {
 	t.Helper()
 	ctx := context.Background()
@@ -187,14 +261,24 @@ func newTestStateWith(t *testing.T, mcpConfig config.MCP, withClients bool) *tes
 		}
 		scopes = append(scopes, identity.MembersRead)
 	}
-	token, err := authService.CreateAPIToken(ctx, actor, "MCP test", scopes, nil, identity.AuditContext{})
+	// supportedScopes includes non-grantable workspace:delete; seed it directly.
+	token, err := authService.CreateAPIToken(ctx, actor, "MCP test", []identity.Permission{identity.ResourcesRead, identity.ResourcesWrite}, nil, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	scopeValues := make([]string, len(scopes))
+	for i, s := range scopes {
+		scopeValues[i] = string(s)
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET scopes = ? WHERE id = ?`, strings.Join(scopeValues, " "), token.ID); err != nil {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var options []Option
 	if withClients {
-		options = append(options, WithClients(clients.NewService(db, cfg.Database.Driver, authService, cfg.ClientFieldsMaxPerWorkspace)))
+		clientService := clients.NewService(db, cfg.Database.Driver, authService, cfg.ClientFieldsMaxPerWorkspace)
+		options = append(options, WithClients(clientService))
+		options = append(options, WithUseCases(registryAdapterForClientsTransactions(t, authService, clientService, transactions.NewService(db, authService))))
 	}
 	return &testState{
 		db: db, auth: authService, actor: actor, workspaceID: owner.WorkspaceID.String(), workspaceKey: owner.WorkspaceID, token: token,

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	aimigrations "example.com/dynamis-code/apps-template/internal/appmodules/ai/migrations"
 	catalogclientmigrations "example.com/dynamis-code/apps-template/internal/appmodules/catalog/clients/migrations"
 	catalogmigrations "example.com/dynamis-code/apps-template/internal/appmodules/catalog/migrations"
 	clientmigrations "example.com/dynamis-code/apps-template/internal/appmodules/clients/migrations"
@@ -66,6 +67,9 @@ func TestCapabilityMigrationSourcesOwnOnlySelectedAssets(t *testing.T) {
 
 	assertHasMigration(t, catalogmigrations.Migrations(), "template_20200101000040_90700a5c-1541-42b5-b18d-7be054e90bb7_catalog.sql")
 	assertHasMigration(t, transactionmigrations.Migrations(), "template_20200101000057_cb3f0c0c-154c-45a7-8e85-ba634ef71ba9_transactions.sql")
+	assertHasMigration(t, aimigrations.Migrations(), "template_20200101000147_05af0280-b7a4-4eb1-a052-dabe972b70e3_workspace_ai_settings.sql")
+	assertLacksMigration(t, aimigrations.Migrations(), "template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql")
+	assertLacksMigration(t, core, "template_20200101000147_05af0280-b7a4-4eb1-a052-dabe972b70e3_workspace_ai_settings.sql")
 }
 
 func TestCombiningCapabilityMigrationSourcesRetainsFullSource(t *testing.T) {
@@ -76,6 +80,7 @@ func TestCombiningCapabilityMigrationSourcesRetainsFullSource(t *testing.T) {
 		catalogmigrations.Migrations(),
 		catalogclientmigrations.Migrations(),
 		transactionmigrations.Migrations(),
+		aimigrations.Migrations(),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +119,7 @@ func TestFullAndCapabilityMigrationsShareDatabase(t *testing.T) {
 	ctx := context.Background()
 	sources := []database.MigrationSource{
 		coremigrations.Migrations(), filemigrations.Migrations(), clientmigrations.Migrations(),
-		catalogmigrations.Migrations(), catalogclientmigrations.Migrations(), transactionmigrations.Migrations(),
+		catalogmigrations.Migrations(), catalogclientmigrations.Migrations(), transactionmigrations.Migrations(), aimigrations.Migrations(),
 	}
 	for _, driver := range []config.DatabaseDriver{config.SQLite, config.Postgres} {
 		t.Run(string(driver), func(t *testing.T) {

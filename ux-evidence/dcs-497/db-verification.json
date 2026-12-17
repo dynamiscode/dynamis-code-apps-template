@@ -1,0 +1,11 @@
+{
+  "clientAfterApproval": "DCS497-ARGUMENT-SECRET|2",
+  "auditBeforeDelete": "14",
+  "auditAfterDelete": "15",
+  "messagesAfterDelete": "0",
+  "leakedAudit": "0",
+  "approvalsDB": "1|clients_update_v1|pending|||known|\n2|clients_update_v1|rejected|reject|rejected|known|rejected\n3|clients_update_v1|completed|approve|succeeded|known|",
+  "runsDB": "1|awaiting_approval|known|\n2|stopped|known|approval_rejected\n4|outcome_unknown|unknown|provider_outcome_unknown\n5|completed|known|",
+  "toolCallsDB": "call-1|clients_update_v1|awaiting_approval|\ncall-2|clients_update_v1|failed|rejected\ncall-5|clients_update_v1|completed|",
+  "auditCounts": "assistant.approval.decided|2\nassistant.approval.executed|1\nassistant.approval.proposed|3\nassistant.conversation.deleted|1\nassistant.run.completed|1\nassistant.run.failed|1\nassistant.run.started|5\nassistant.tool.executed|1"
+}

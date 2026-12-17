@@ -16,7 +16,7 @@ import (
 func TestWorkspaceDeletionApprovalPreservesReview(t *testing.T) {
 	ctx := context.Background()
 	state := newTestStateWith(t, config.MCP{}, true)
-	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement())
+	state.handler = managementRegistryHandler(t, state, config.MCP{}, WithManagement())
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var workspace identity.WorkspaceID
 	if err := state.db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Managed", now).Scan(&workspace); err != nil {
@@ -35,8 +35,11 @@ func TestWorkspaceDeletionApprovalPreservesReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := state.auth.CreateAPIToken(ctx, actor, "deletion", []identity.Permission{identity.WorkspaceDelete}, nil, identity.AuditContext{})
+	token, err := state.auth.CreateAPIToken(ctx, actor, "deletion", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.db.Exec(`UPDATE api_tokens SET scopes = ? WHERE id = ?`, string(identity.WorkspaceDelete), token.ID); err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(state.handler)
@@ -93,8 +96,11 @@ func TestWorkspaceDeletionApprovalPreservesReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherToken, err := state.auth.CreateAPIToken(ctx, otherActor, "other owner", []identity.Permission{identity.WorkspaceDelete}, nil, identity.AuditContext{})
+	otherToken, err := state.auth.CreateAPIToken(ctx, otherActor, "other owner", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.db.Exec(`UPDATE api_tokens SET scopes = ? WHERE id = ?`, string(identity.WorkspaceDelete), otherToken.ID); err != nil {
 		t.Fatal(err)
 	}
 	otherSession, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: server.URL, HTTPClient: &http.Client{Transport: &authTransport{token: otherToken.Secret}}, DisableStandaloneSSE: true, MaxRetries: -1}, nil)

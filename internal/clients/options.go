@@ -336,3 +336,71 @@ func validOptionLabel(value string) (string, error) {
 	}
 	return value, nil
 }
+
+// OptionUsageCount returns how many authorized clients currently hold one
+// option. It supports assistant proposal preconditions and never returns
+// client data. Any role with client-field read access may call it.
+func (s *Service) OptionUsageCount(
+	ctx context.Context,
+	actor identity.Principal,
+	workspaceID identity.WorkspaceID,
+	fieldID FieldID,
+	optionID OptionID,
+) (int, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err != nil {
+		return 0, identity.ErrForbidden
+	}
+	ref, err := s.fieldRef(ctx, tx, workspaceID, fieldID)
+	if err != nil {
+		return 0, err
+	}
+	var found int
+	if err := s.queryRow(ctx, tx, `SELECT 1 FROM client_field_options WHERE workspace_id = ? AND field_id = ? AND id = ?`, workspaceID, fieldID, optionID).Scan(&found); errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrOptionNotFound
+	} else if err != nil {
+		return 0, err
+	}
+	expr := database.JSONTextExpr(s.driver, "custom_values", slotKey(ref.slot))
+	var count int
+	if err := s.queryRow(ctx, tx, fmt.Sprintf(
+		"SELECT COUNT(*) FROM clients WHERE workspace_id = ? AND %s = ?", expr,
+	), workspaceID, optionID.String()).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+// FieldUsageCount returns how many clients currently hold any value for one
+// field. It supports assistant proposal preconditions and returns no client data.
+func (s *Service) FieldUsageCount(
+	ctx context.Context,
+	actor identity.Principal,
+	workspaceID identity.WorkspaceID,
+	fieldID FieldID,
+) (int, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err != nil {
+		return 0, identity.ErrForbidden
+	}
+	ref, err := s.fieldRef(ctx, tx, workspaceID, fieldID)
+	if err != nil {
+		return 0, err
+	}
+	expr := database.JSONTextExpr(s.driver, "custom_values", slotKey(ref.slot))
+	var count int
+	if err := s.queryRow(ctx, tx, fmt.Sprintf(
+		"SELECT COUNT(*) FROM clients WHERE workspace_id = ? AND %s IS NOT NULL", expr,
+	), workspaceID).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
+}

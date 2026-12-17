@@ -99,6 +99,118 @@ func TestListAuditHistoryIsScopedBoundedAndRedacted(t *testing.T) {
 	}
 }
 
+func TestListAuditHistoryProjectsAssistantEntriesSafely(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	bootstrap := bootstrapOwner(t, service)
+	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, AuditRead)
+	base := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	events := []AuditEvent{
+		{
+			EventType: "assistant.approval.proposed", ActorUserID: bootstrap.UserID, AuthMethod: "session",
+			WorkspaceID: bootstrap.WorkspaceID, TargetType: "ai_approval", TargetKey: 1, Action: "clients_update_v1",
+			Outcome: "pending", Metadata: `{"operation":"clients_update_v1","toolName":"clients_update_v1","targetType":"client","targetKey":7,"targetSummary":"Client Ada Lovelace (7)","mode":"require_approval","status":"pending","prompt":"PROMPT-BODY-SECRET","completion":"COMPLETION-BODY-SECRET","arguments":{"apiKey":"sk-argument-secret"},"apiKey":"sk-metadata-secret","conversationId":99,"runId":42,"callId":"call-secret","sourceAddress":"192.0.2.10"}`, CreatedAt: base,
+		},
+		{
+			EventType: "assistant.approval.executed", ActorUserID: bootstrap.UserID, AuthMethod: "session",
+			WorkspaceID: bootstrap.WorkspaceID, TargetType: "ai_approval", TargetKey: 2, Action: "transactions_update_v1",
+			Outcome: "success", Metadata: `{"operation":"transactions_update_v1","toolName":"transactions_update_v1","targetSummary":"Transaction Synthetic description (out 1200 USD on 2026-12-16)","mode":"auto","decision":"approve","exceptionUsed":true,"prompt":"PROMPT-BODY-SECRET","completion":"COMPLETION-BODY-SECRET","arguments":"ARGUMENT-SECRET"}`, CreatedAt: base.Add(time.Minute),
+		},
+		{
+			EventType: "assistant.approval.decided", ActorUserID: bootstrap.UserID, AuthMethod: "session",
+			WorkspaceID: bootstrap.WorkspaceID, TargetType: "ai_approval", TargetKey: 3, Action: "clients_delete_v1",
+			Outcome: "denied", Metadata: `{"operation":"clients_delete_v1","decision":"reject","mode":"require_approval","targetSummary":"Line one\nLine two\tend"}`, CreatedAt: base.Add(2 * time.Minute),
+		},
+		{
+			EventType: "assistant.tool.executed", ActorUserID: bootstrap.UserID, AuthMethod: "session",
+			WorkspaceID: bootstrap.WorkspaceID, TargetType: "ai_tool_call", TargetKey: 4, Action: "clients_list_v1",
+			Outcome: "unknown", Metadata: `{"prompt":"PROMPT-BODY-SECRET"`, CreatedAt: base.Add(3 * time.Minute),
+		},
+		{
+			EventType: "assistant.operation", ActorUserID: bootstrap.UserID, AuthMethod: "session",
+			WorkspaceID: bootstrap.WorkspaceID, TargetType: "ai_run", TargetKey: 5, Action: "bad operation!",
+			Outcome: "failed", Metadata: `{"operation":"bad operation!","targetSummary":123,"decision":"approve\ninjected","mode":"auto\ninjected","exceptionUsed":"yes","toolName":"also bad!"}`, CreatedAt: base.Add(4 * time.Minute),
+		},
+	}
+	for _, event := range events {
+		if err := service.RecordAudit(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	otherWorkspace := insertWorkspace(t, service, db, "Other")
+	if err := service.RecordAudit(ctx, AuditEvent{
+		EventType: "assistant.approval.proposed", ActorUserID: bootstrap.UserID, AuthMethod: "session",
+		WorkspaceID: otherWorkspace, TargetType: "ai_approval", Action: "clients_update_v1", Outcome: "pending",
+		Metadata: `{"operation":"clients_update_v1","targetSummary":"OTHER-WORKSPACE-SECRET"}`, CreatedAt: base.Add(10 * time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	history, err := service.ListAuditHistory(ctx, owner, bootstrap.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byType := map[string]AuditHistoryEntry{}
+	for _, entry := range history {
+		byType[entry.EventType] = entry
+	}
+	proposed, ok := byType["assistant.approval.proposed"]
+	if !ok || !proposed.AIAction || proposed.Operation != "clients_update_v1" || proposed.TargetLabel != "Client Ada Lovelace (7)" ||
+		proposed.ApprovalDecision != "pending" || proposed.ActionMode != "require_approval" || proposed.ExceptionUsed {
+		t.Fatalf("proposed AI entry = %+v", proposed)
+	}
+	executed, ok := byType["assistant.approval.executed"]
+	if !ok || !executed.AIAction || executed.Operation != "transactions_update_v1" || executed.ApprovalDecision != "approved" ||
+		executed.ActionMode != "auto" || !executed.ExceptionUsed || executed.Outcome != "success" ||
+		!strings.Contains(executed.TargetLabel, "Transaction Synthetic description") {
+		t.Fatalf("executed AI entry = %+v", executed)
+	}
+	decided, ok := byType["assistant.approval.decided"]
+	if !ok || decided.ApprovalDecision != "rejected" || decided.ActionMode != "require_approval" || decided.TargetLabel != "Line one Line two end" || decided.Outcome != "denied" {
+		t.Fatalf("decided AI entry = %+v", decided)
+	}
+	legacy, ok := byType["assistant.tool.executed"]
+	if !ok || !legacy.AIAction || legacy.Operation != "clients_list_v1" || legacy.TargetLabel != "" ||
+		legacy.ApprovalDecision != "" || legacy.ActionMode != "" || legacy.ExceptionUsed || legacy.Outcome != "unknown" {
+		t.Fatalf("legacy AI entry = %+v", legacy)
+	}
+	rejected, ok := byType["assistant.operation"]
+	if !ok || !rejected.AIAction || rejected.Operation != "" || rejected.TargetLabel != "" ||
+		rejected.ApprovalDecision != "" || rejected.ActionMode != "" || rejected.ExceptionUsed || rejected.Outcome != "failed" {
+		t.Fatalf("sanitized AI entry = %+v", rejected)
+	}
+	rendered := fmt.Sprintf("%+v", history)
+	for _, forbidden := range []string{
+		"PROMPT-BODY-SECRET", "COMPLETION-BODY-SECRET", "ARGUMENT-SECRET", "sk-argument-secret",
+		"sk-metadata-secret", "call-secret", "192.0.2.10", "OTHER-WORKSPACE-SECRET",
+	} {
+		if strings.Contains(rendered, forbidden) {
+			t.Fatalf("assistant audit history leaked %q: %s", forbidden, rendered)
+		}
+	}
+
+	readerID := insertUser(t, service, db, "audit-ai-reader@example.com")
+	insertMembership(t, service, db, bootstrap.WorkspaceID, readerID, Member)
+	fixtureGrantRole(t, db, bootstrap.WorkspaceID, readerID, "audit-ai-reader", AuditRead)
+	reader := mustAuthorize(t, service, readerID, bootstrap.WorkspaceID, AuditRead)
+	readerHistory, err := service.ListAuditHistory(ctx, reader, bootstrap.WorkspaceID)
+	if err != nil {
+		t.Fatalf("audit-only reader denied: %v", err)
+	}
+	foundAI := false
+	for _, entry := range readerHistory {
+		if entry.AIAction {
+			foundAI = true
+		}
+		if entry.ActorUserID != 0 {
+			t.Fatalf("audit-only reader saw actor key: %+v", entry)
+		}
+	}
+	if !foundAI {
+		t.Fatal("audit-only reader did not receive assistant entries")
+	}
+}
+
 func TestAuditMethodTargetRejectsUntrustedMetadata(t *testing.T) {
 	service, _ := newTestService(t)
 	ctx := context.Background()

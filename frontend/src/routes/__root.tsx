@@ -71,6 +71,11 @@ function workspaceIdFrom(pathname: string, search: Record<string, unknown>): num
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
+function loadedShellWorkspaceId(loaderData: unknown): number | null {
+  const shell = (loaderData as { shell?: { currentWorkspace?: { id?: number } | null } | null } | undefined)?.shell
+  return typeof shell?.currentWorkspace?.id === 'number' ? shell.currentWorkspace.id : null
+}
+
 function RootError() {
   return (
     <main id="main-content" className="mx-auto flex max-w-xl flex-col gap-4 p-6" role="alert">
@@ -101,7 +106,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
   }),
   loaderDeps: ({ search }: { search: Record<string, unknown> }) => ({ workspaceId: search.workspaceId }),
-  beforeLoad: ({ location }) => loadShellContext({ data: { workspaceId: workspaceIdFrom(location.pathname, location.search) } }),
+  beforeLoad: async ({ location, matches }) => {
+    const previousWorkspaceId = loadedShellWorkspaceId(matches[0]?.loaderData)
+    const shell = await loadShellContext({ data: { workspaceId: workspaceIdFrom(location.pathname, location.search) } })
+    return { ...shell, shellWorkspaceChanged: previousWorkspaceId !== loadedShellWorkspaceId(shell) }
+  },
+  // Workspace path changes keep the same root match; reload the shell so the
+  // header and assistant switch workspace without remounting AppShell.
+  shouldReload: ({ context, preload }) => !preload && context.shellWorkspaceChanged,
   // Shell carries auth/permissions/CSRF: never paint stale shell while revalidating.
   // Trade-off (accepted): staleTime 0 + blocking reload refetches the shell on
   // every navigation and intent-preload. Skipping the root on preload

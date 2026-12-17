@@ -13,6 +13,23 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
 
+type auditHistoryTestEvent struct {
+	CreatedAt        string `json:"createdAt"`
+	EventType        string `json:"eventType"`
+	ActorUserID      int64  `json:"actorUserId"`
+	ActorEmail       string `json:"actorEmail"`
+	AuthMethod       string `json:"authMethod"`
+	Action           string `json:"action"`
+	Outcome          string `json:"outcome"`
+	TargetType       string `json:"targetType"`
+	TargetLabel      string `json:"targetLabel"`
+	AIAction         bool   `json:"aiAction"`
+	Operation        string `json:"operation"`
+	ApprovalDecision string `json:"approvalDecision"`
+	ActionMode       string `json:"actionMode"`
+	ExceptionUsed    bool   `json:"exceptionUsed"`
+}
+
 type auditHistoryFixture struct {
 	handler  http.Handler
 	owner    identity.BootstrapResult
@@ -66,6 +83,14 @@ func newAuditHistoryFixture(t *testing.T) auditHistoryFixture {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := service.RecordAudit(ctx, identity.AuditEvent{
+		EventType: "assistant.approval.executed", ActorUserID: owner.UserID, AuthMethod: "local",
+		WorkspaceID: owner.WorkspaceID, TargetType: "ai_approval", TargetKey: 3, Action: "clients_update_v1",
+		Outcome: "success", CreatedAt: time.Date(2026, 1, 4, 9, 15, 0, 0, time.UTC),
+		Metadata: `{"operation":"clients_update_v1","targetSummary":"Client Synthetic (3)","mode":"auto","decision":"approve","exceptionUsed":false,"prompt":"PROMPT-BODY-SECRET","completion":"COMPLETION-BODY-SECRET","arguments":"ARGUMENT-SECRET"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	return auditHistoryFixture{
 		handler:  New(service, "service-secret", "https://app.example"),
 		owner:    owner,
@@ -100,18 +125,8 @@ func TestAuditHistoryRead(t *testing.T) {
 		t.Fatalf("cache-control = %q, want private, no-store", got)
 	}
 	var body struct {
-		WorkspaceID int64 `json:"workspaceId"`
-		Events      []struct {
-			CreatedAt   string `json:"createdAt"`
-			EventType   string `json:"eventType"`
-			ActorUserID int64  `json:"actorUserId"`
-			ActorEmail  string `json:"actorEmail"`
-			AuthMethod  string `json:"authMethod"`
-			Action      string `json:"action"`
-			Outcome     string `json:"outcome"`
-			TargetType  string `json:"targetType"`
-			TargetLabel string `json:"targetLabel"`
-		} `json:"events"`
+		WorkspaceID int64                   `json:"workspaceId"`
+		Events      []auditHistoryTestEvent `json:"events"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
@@ -119,26 +134,18 @@ func TestAuditHistoryRead(t *testing.T) {
 	if body.WorkspaceID != int64(fixture.owner.WorkspaceID) {
 		t.Fatalf("workspaceId = %d, want %d", body.WorkspaceID, fixture.owner.WorkspaceID)
 	}
-	var visible, system *struct {
-		CreatedAt   string `json:"createdAt"`
-		EventType   string `json:"eventType"`
-		ActorUserID int64  `json:"actorUserId"`
-		ActorEmail  string `json:"actorEmail"`
-		AuthMethod  string `json:"authMethod"`
-		Action      string `json:"action"`
-		Outcome     string `json:"outcome"`
-		TargetType  string `json:"targetType"`
-		TargetLabel string `json:"targetLabel"`
-	}
+	var visible, system, assistant *auditHistoryTestEvent
 	for i := range body.Events {
 		switch body.Events[i].EventType {
 		case "audit.fixture.visible":
 			visible = &body.Events[i]
 		case "audit.fixture.system":
 			system = &body.Events[i]
+		case "assistant.approval.executed":
+			assistant = &body.Events[i]
 		}
 	}
-	if visible == nil || system == nil {
+	if visible == nil || system == nil || assistant == nil {
 		t.Fatalf("fixture events missing from %+v", body.Events)
 	}
 	if visible.ActorEmail != "owner@example.com" || visible.ActorUserID != int64(fixture.owner.UserID) {
@@ -166,6 +173,18 @@ func TestAuditHistoryRead(t *testing.T) {
 	}
 	if strings.Contains(response.Body.String(), "metadata") || strings.Contains(response.Body.String(), "sourceAddress") {
 		t.Fatalf("audit history leaked hidden fields: %s", response.Body.String())
+	}
+	for _, forbidden := range []string{"PROMPT-BODY-SECRET", "COMPLETION-BODY-SECRET", "ARGUMENT-SECRET"} {
+		if strings.Contains(response.Body.String(), forbidden) {
+			t.Fatalf("audit history leaked %q: %s", forbidden, response.Body.String())
+		}
+	}
+	if !assistant.AIAction || assistant.Operation != "clients_update_v1" || assistant.TargetLabel != "Client Synthetic (3)" ||
+		assistant.ApprovalDecision != "approved" || assistant.ActionMode != "auto" || assistant.ExceptionUsed || assistant.Outcome != "success" {
+		t.Fatalf("assistant audit entry = %+v", *assistant)
+	}
+	if visible.AIAction || visible.Operation != "" || visible.ApprovalDecision != "" || visible.ActionMode != "" || visible.ExceptionUsed {
+		t.Fatalf("non-assistant event gained AI fields: %+v", *visible)
 	}
 
 	if response := fixture.request(fixture.path(), fixture.viewer); response.Code != http.StatusForbidden {

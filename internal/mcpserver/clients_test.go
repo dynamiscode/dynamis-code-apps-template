@@ -22,7 +22,7 @@ var clientToolNames = []string{
 	"client_field_options_add_v1", "client_field_options_delete_v1", "client_field_options_list_v1",
 	"client_fields_archive_v1", "client_fields_define_v1", "client_fields_delete_v1",
 	"client_fields_list_v1", "client_fields_restore_v1",
-	"clients_archive_v1", "clients_create_v1", "clients_delete_v1", "clients_get_v1", "clients_list_v1",
+	"clients_archive_v1", "clients_bulk_archive_v1", "clients_bulk_unarchive_v1", "clients_create_v1", "clients_delete_v1", "clients_get_v1", "clients_list_v1",
 	"clients_timeline_add_v1", "clients_timeline_list_v1", "clients_unarchive_v1", "clients_update_v1", "clients_value_clear_v1", "clients_value_set_v1",
 	"clients_values_list_v1",
 }
@@ -351,6 +351,12 @@ func TestMCPClientToolContractMatchesPublishedSchemas(t *testing.T) {
 	var got, want any
 	if err := json.Unmarshal(encoded, &got); err != nil {
 		t.Fatal(err)
+	}
+	if os.Getenv("UPDATE_CONTRACT_SNAPSHOTS") == "1" {
+		if err := os.WriteFile("testdata/clients-tools-v1.json", append(encoded, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
 	}
 	golden, err := os.ReadFile("testdata/clients-tools-v1.json")
 	if err != nil || json.Unmarshal(golden, &want) != nil {

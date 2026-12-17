@@ -32,7 +32,7 @@ func Register(router *httpapi.Router, services *Services) error {
 		return err
 	}
 	h := &handler{Core: router.Core(), catalog: services.Catalog, scheduling: services.Scheduling, scheduleList: services.ScheduleList}
-	return router.Register(spec, map[string]http.HandlerFunc{
+	return router.RegisterExcept(spec, map[string]http.HandlerFunc{
 		"listCatalog":                h.listCatalog,
 		"createCatalog":              h.createCatalog,
 		"createCatalogPrice":         h.createCatalogPrice,
@@ -47,5 +47,10 @@ func Register(router *httpapi.Router, services *Services) error {
 		"setSchedulingBookingStatus": h.setSchedulingBookingStatus,
 		"moveSchedulingBooking":      h.moveSchedulingBooking,
 		"schedulingBookingHistory":   h.schedulingBookingHistory,
+	}, map[string]bool{
+		"listCatalog": true, "createCatalog": true, "createCatalogPrice": true, "updateCatalog": true,
+		"updateCatalogPrice": true, "deleteCatalogPrice": true, "archiveCatalog": true, "unarchiveCatalog": true,
+		"deleteCatalog": true, "listSchedulingBookings": true, "createSchedulingBooking": true,
+		"setSchedulingBookingStatus": true, "moveSchedulingBooking": true, "schedulingBookingHistory": true,
 	})
 }

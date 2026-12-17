@@ -29,7 +29,7 @@ func (s *Service) memberWorkspaceRoleIDs(ctx context.Context, queryer rowQueryer
 func (s *Service) workspaceMemberPermissions(ctx context.Context, queryer rowQueryer, workspaceID WorkspaceID, memberID MemberID, role Role) (map[Permission]bool, error) {
 	if role == Owner || role == Admin {
 		permissions := permissionsForRole(role)
-		for _, entry := range roleCatalog() {
+		for _, entry := range s.roleCatalog() {
 			permissions[entry.Permission] = true
 		}
 		return permissions, nil

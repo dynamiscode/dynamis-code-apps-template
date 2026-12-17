@@ -1,0 +1,37 @@
+CREATE TABLE ai_approvals (
+    id {{integer_pk}},
+    workspace_id BIGINT NOT NULL,
+    conversation_id BIGINT NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+    run_id BIGINT NOT NULL REFERENCES ai_runs(id) ON DELETE CASCADE,
+    author_user_id BIGINT NOT NULL,
+    tool_call_id BIGINT NOT NULL REFERENCES ai_tool_calls(id) ON DELETE CASCADE,
+    call_id TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    arguments TEXT NOT NULL DEFAULT '{}',
+    args_hash TEXT NOT NULL,
+    target_type TEXT NOT NULL DEFAULT '',
+    target_key BIGINT NOT NULL DEFAULT 0,
+    target_summary TEXT NOT NULL DEFAULT '',
+    consequences TEXT NOT NULL DEFAULT '',
+    precondition_hash TEXT NOT NULL,
+    precondition_summary TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    decision TEXT NOT NULL DEFAULT '',
+    operation_id TEXT NOT NULL,
+    decision_session_id TEXT NOT NULL DEFAULT '',
+    decided_by_user_id BIGINT,
+    decided_at TEXT,
+    dispatch_state TEXT NOT NULL DEFAULT 'prepared',
+    outcome TEXT NOT NULL DEFAULT '',
+    outcome_state TEXT NOT NULL DEFAULT 'known',
+    error_code TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    finished_at TEXT,
+    UNIQUE (workspace_id, operation_id)
+);
+CREATE INDEX ai_approvals_conversation_idx ON ai_approvals(conversation_id, id);
+CREATE INDEX ai_approvals_run_status_idx ON ai_approvals(run_id, status);
+CREATE INDEX ai_approvals_author_status_idx ON ai_approvals(workspace_id, author_user_id, status);

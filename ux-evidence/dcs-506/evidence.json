@@ -1,0 +1,2401 @@
+{
+  "ticket": "DCS-506",
+  "generatedAt": "2026-12-16T16:40:17.270Z",
+  "testedRevision": "473c2f3e5ac0df6d9459dfee6d2f227c3abe6879",
+  "mergedIntegrationRevision": "0b2139cca7ed09de067e049941702819bd9c10e6",
+  "branch": "dcs-506-synthetic-journey",
+  "environment": {
+    "stack": "disposable SQLite + loopback Go backend (-tags dcs496fixture) + built TanStack Start SSR frontend + deterministic local fake worker/provider",
+    "noRealNetwork": true,
+    "activationGate": "AI_ACTIVATION_VERIFIED=true for local fixture stack only; production activation gate remains closed"
+  },
+  "steps": [
+    {
+      "at": "2026-12-16T16:34:19.734Z",
+      "name": "owner-open-panel",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Opened Ask AI from top bar",
+      "outcome": "panel region visible; desktop position static, width 384px"
+    },
+    {
+      "at": "2026-12-16T16:34:20.159Z",
+      "name": "owner-panel-escape",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Pressed Escape to close assistant panel",
+      "outcome": "panel hidden; focus returned to Ask AI"
+    },
+    {
+      "at": "2026-12-16T16:34:20.843Z",
+      "name": "owner-ai-initial",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Opened owner AI settings before configuration",
+      "outcome": "status disabled, installation activation gate open=true"
+    },
+    {
+      "at": "2026-12-16T16:34:21.667Z",
+      "name": "owner-settings-validation",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Submitted invalid workspace budget 12.345",
+      "outcome": "Validation alert displayed and settings were not saved"
+    },
+    {
+      "at": "2026-12-16T16:34:22.745Z",
+      "name": "owner-confirm-dialog-0",
+      "action": "Review confirmation dialog",
+      "outcome": "Review Auto mode changes?\n\nReview the members whose effective Auto mode access changes. Require approval remains the default for everyone else.\n\nAuto mode access changes\nException Member (dcs506-member@example.invalid) \u2014 Gains Auto mode (Individual Auto grant)\n\nSaving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.\n\nCancel\nConfirm Auto mode changes and save"
+    },
+    {
+      "at": "2026-12-16T16:34:23.397Z",
+      "name": "owner-confirm-dialog-1",
+      "action": "Review confirmation dialog",
+      "outcome": "Review Unrestricted mode changes?\n\nReview the members whose effective Unrestricted mode access changes. Unrestricted requires both Auto and Unrestricted grants and explicit per-conversation activation. Unrestricted mode itself grants no approval exceptions; only separately enabled and individually granted approved actions may skip confirmation, and all other mandatory approvals remain binding.\n\nUnrestricted mode access changes\nException Member (dcs506-member@example.invalid) \u2014 Gains Unrestricted mode (Individual Unrestricted grant)\n\nSaving applies this immediately. Losing Unrestricted mode (in"
+    },
+    {
+      "at": "2026-12-16T16:34:25.055Z",
+      "name": "owner-settings-configure",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Added approved models gpt-approved/gpt-secondary with pricing, configured provider credential and budgets, granted AI access to Exception Member and Read Only Viewer, granted Auto and Unrestricted to Exception Member, reviewed confirmations and saved",
+      "outcome": "status ready; saved preference false"
+    },
+    {
+      "at": "2026-12-16T16:34:26.064Z",
+      "name": "owner-enable-ai",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Enabled AI after configuration review",
+      "outcome": "status enabled; activation gate open; notice: AI enabled. | Enabled \u2014 Your saved preference is enabled and installation verification is open. | New model requests are allowed while budget remains | Not enabled | Not enabled | Not enabled | Not en"
+    },
+    {
+      "at": "2026-12-16T16:34:26.923Z",
+      "name": "owner-skills-save",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Disabled Workspace data safeguards skill and saved",
+      "outcome": "notice confirmed; persisted settings row [{\"disabled_skills\":\"[\\\"data_safety\\\"]\"}]"
+    },
+    {
+      "at": "2026-12-16T16:34:28.179Z",
+      "name": "owner-exception-enable-grant",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Enabled clients_delete_v1 for workspace and granted it to named member Exception Member; reviewed confirmation",
+      "outcome": "exception settings saved; action enabled/approved; named grant active"
+    },
+    {
+      "at": "2026-12-16T16:34:29.929Z",
+      "name": "member-open-empty",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Opened Ask AI as granted member",
+      "outcome": "empty-start state shown; Require approval default; Auto selectable; Unrestricted unavailable until a conversation is active"
+    },
+    {
+      "at": "2026-12-16T16:34:31.775Z",
+      "name": "member-draft-preserved",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Typed unsent draft, closed panel with named Close, reopened, and navigated Clients then Home",
+      "outcome": "draft preserved; focus returned to Ask AI toggle on close; panel stayed open across workspace navigation"
+    },
+    {
+      "at": "2026-12-16T16:34:32.524Z",
+      "name": "member-normal-response",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Sent normal prompt and streamed deterministic response",
+      "outcome": "conversation anz5 created; response completed; single run persisted"
+    },
+    {
+      "at": "2026-12-16T16:34:39.827Z",
+      "name": "member-reference-chips",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Added record chips from two client records and a filtered Clients list chip; removed and re-added one; closed/reopened panel",
+      "outcome": "three resolved chips present: Synthetic Client One Client \u00d7 | Synthetic Client Two Client \u00d7 | Clients \u00b7 search \u201cSynthetic\u201d 6 matching clients \u00d7; draft/chips preserved"
+    },
+    {
+      "at": "2026-12-16T16:34:40.676Z",
+      "name": "member-reference-send",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Sent message with two record references and one filtered-list reference",
+      "outcome": "worker context received 3 resolved references; available chips shown in message; response complete"
+    },
+    {
+      "at": "2026-12-16T16:34:43.291Z",
+      "name": "member-unavailable-reference",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Attached a client record reference, then the client was deleted server-side before sending",
+      "outcome": "UI refused send with unavailable-reference message; draft retained; no message sent"
+    },
+    {
+      "at": "2026-12-16T16:34:46.071Z",
+      "name": "member-unavailable-reference-removed-send",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Removed the unavailable reference and sent the preserved draft",
+      "outcome": "message sent and response completed"
+    },
+    {
+      "at": "2026-12-16T16:34:58.948Z",
+      "name": "member-history-search-rename",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Opened history with limit 5, paged to page 2, searched Beta and no-match, cleared, opened row actions by keyboard and renamed via validation + save",
+      "outcome": "pagination and search filtering correct; validation error and rename notice announced; renamed row visible"
+    },
+    {
+      "at": "2026-12-16T16:34:59.899Z",
+      "name": "member-history-reopen",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Opened renamed conversation from history link",
+      "outcome": "panel opened with persisted messages; URL carried only conversation id and safe return path, no message content"
+    },
+    {
+      "at": "2026-12-16T16:35:03.518Z",
+      "name": "member-delete-inactive",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Dismissed delete dialog with Escape, reopened from row menu and confirmed deletion of inactive conversation Gamma agenda",
+      "outcome": "messages removed (0 left), title cleared, tombstone deleted, deleted notice announced; audit events before=54 after=55"
+    },
+    {
+      "at": "2026-12-16T16:35:06.891Z",
+      "name": "member-delete-active-pending",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Deleted a conversation while its slow run was active and worker cancellation was made unavailable",
+      "outcome": "conversation entered deletion_pending; content hidden from list; tombstone pending; cancel retry required"
+    },
+    {
+      "at": "2026-12-16T16:35:07.071Z",
+      "name": "owner-reconcile-deletion-budget",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Reconciled the held model reservation for the canceled run with documented actual usage",
+      "outcome": "reservation 9 settled actual 1 cents; released 2 cents"
+    },
+    {
+      "at": "2026-12-16T16:35:08.013Z",
+      "name": "member-delete-active-retry-terminal",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Restored worker cancellation and chose Retry deletion on pending conversation",
+      "outcome": "retry finalized deletion; messages=0; tombstone deleted; deleted notice shown"
+    },
+    {
+      "at": "2026-12-16T16:35:22.964Z",
+      "name": "member-stream-reconnect",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Started slow streaming run, reloaded page, opened the active conversation from history",
+      "outcome": "run persisted and streamed to completion in one run (1 run); no duplicate run started"
+    },
+    {
+      "at": "2026-12-16T16:35:26.313Z",
+      "name": "member-stop-stream",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Stopped a slow streaming run with Stop",
+      "outcome": "run stopped by user; exactly one run; no further chunks after stop; worker cancellation requested; honest stop note shown"
+    },
+    {
+      "at": "2026-12-16T16:35:28.492Z",
+      "name": "member-error-unknown-states",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Sent deterministic provider failure and ambiguous-outcome prompts",
+      "outcome": "failure run status failed; ambiguous run status outcome_unknown with outcome_state unknown; no secrets shown"
+    },
+    {
+      "at": "2026-12-16T16:35:30.560Z",
+      "name": "member-approval-approve",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Proposed clients_update_v1 in Require approval mode and approved the exact card",
+      "outcome": "approval 1 completed; client version 2, display name updated; exact arguments/consequences/state check visible"
+    },
+    {
+      "at": "2026-12-16T16:35:32.187Z",
+      "name": "member-approval-reject",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Proposed another client update and rejected the pending card",
+      "outcome": "approval 2 rejected; client stayed version 2 with no change"
+    },
+    {
+      "at": "2026-12-16T16:35:33.938Z",
+      "name": "member-approval-stale",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Proposed update at version 2, changed the client record concurrently to version 3, then approved the stale card",
+      "outcome": "old approval 3 superseded; fresh pending card shown with current precondition; client now version 3"
+    },
+    {
+      "at": "2026-12-16T16:35:34.891Z",
+      "name": "member-approval-stale-fresh-approved",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Approved the fresh pending proposal after the record changed",
+      "outcome": "fresh approval completed; client version 4 display name applied"
+    },
+    {
+      "at": "2026-12-16T16:35:36.843Z",
+      "name": "member-approval-unknown-card",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Opened a synthetic persisted approval whose outcome was recorded unknown (ambiguous side effect)",
+      "outcome": "card rendered Outcome unknown with do-not-retry warning and no approve/reject controls; prompt for approval not offered"
+    },
+    {
+      "at": "2026-12-16T16:35:39.500Z",
+      "name": "member-auto-ordinary",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Selected Auto mode and proposed an ordinary clients_update_v1 change",
+      "outcome": "server-classified ordinary action ran automatically and completed; client version 2"
+    },
+    {
+      "at": "2026-12-16T16:35:41.060Z",
+      "name": "member-auto-high-risk",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "In Auto mode proposed high-risk transactions_update_v1 and rejected the pending approval",
+      "outcome": "action did not run automatically; rejected card shown; transaction unchanged"
+    },
+    {
+      "at": "2026-12-16T16:36:46.903Z",
+      "name": "member-unrestricted-activate",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Selected Unrestricted for one conversation; reviewed activation warning naming the conversation and granted exception scope; confirmed",
+      "outcome": "conversation entered Unrestricted mode; help names only the individually granted exception and continuing mandatory approvals"
+    },
+    {
+      "at": "2026-12-16T16:36:48.558Z",
+      "name": "member-unrestricted-exception",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Proposed granted exception action clients_delete_v1 for a synthetic client",
+      "outcome": "approval 8 ran automatically under the named exception; client permanently deleted; UI stated individually granted exception"
+    },
+    {
+      "at": "2026-12-16T16:36:49.769Z",
+      "name": "member-unrestricted-nonselected",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "In active Unrestricted mode proposed non-selected high-risk transactions_update_v1",
+      "outcome": "still required explicit human approval; rejected; transaction unchanged"
+    },
+    {
+      "at": "2026-12-16T16:37:01.699Z",
+      "name": "member-unrestricted-ungranted-ordinary",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "In active Unrestricted mode proposed ungranted ordinary clients_update_v1 (no exception grant)",
+      "outcome": "did not auto-run; paused for exact human approval; human approval completed the update; approval decision recorded as approve"
+    },
+    {
+      "at": "2026-12-16T16:37:04.757Z",
+      "name": "owner-exception-grant-revoke",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Revoked named-member exception grant for Exception Member + clients_delete_v1 with review confirmation",
+      "outcome": "grant no longer active; notice shown"
+    },
+    {
+      "at": "2026-12-16T16:37:07.744Z",
+      "name": "member-revoked-exception-asks",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "After owner revoked the named exception grant, proposed clients_delete_v1 again in the active Unrestricted conversation",
+      "outcome": "did not auto-execute; paused for human approval; client still exists; rejected safely"
+    },
+    {
+      "at": "2026-12-16T16:37:10.156Z",
+      "name": "owner-exception-stale-draft",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Checked unsaved Void a transaction draft, then a concurrent exception save bumped the server revision, then reviewed and confirmed owner exceptions",
+      "outcome": "stale error kept the unsaved draft checked, explained unsaved selections are kept, closed the dialog, and focused the error alert"
+    },
+    {
+      "at": "2026-12-16T16:37:13.533Z",
+      "name": "member-unrestricted-switch-reset",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Started and sent a message in another conversation, then reopened the earlier Unrestricted conversation",
+      "outcome": "earlier conversation returned to Require approval with reason unrestricted_switched and mode select showed Require approval"
+    },
+    {
+      "at": "2026-12-16T16:37:17.981Z",
+      "name": "owner-confirm-dialog-0",
+      "action": "Review confirmation dialog",
+      "outcome": "Review Auto mode changes?\n\nReview the members whose effective Auto mode access changes. Require approval remains the default for everyone else.\n\nAuto mode access changes\nException Member (dcs506-member@example.invalid) \u2014 Loses Auto mode (No Auto grant)\n\nSaving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.\n\nCancel\nConfirm Auto mode changes and save"
+    },
+    {
+      "at": "2026-12-16T16:37:18.744Z",
+      "name": "owner-confirm-dialog-1",
+      "action": "Review confirmation dialog",
+      "outcome": "Review Unrestricted mode changes?\n\nReview the members whose effective Unrestricted mode access changes. Unrestricted requires both Auto and Unrestricted grants and explicit per-conversation activation. Unrestricted mode itself grants no approval exceptions; only separately enabled and individually granted approved actions may skip confirmation, and all other mandatory approvals remain binding.\n\nUnrestricted mode access changes\nException Member (dcs506-member@example.invalid) \u2014 Loses Unrestricted mode (No Unrestricted grant)\n\nSaving applies this immediately. Losing Unrestricted mode (including "
+    },
+    {
+      "at": "2026-12-16T16:37:22.117Z",
+      "name": "owner-revoke-auto-unrestricted",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Removed Exception Member Auto and Unrestricted grants with affected-member review dialogs",
+      "outcome": "member effective AI remained; Auto and Unrestricted revoked; member conversation returned to Require approval and higher modes disabled (Auto mode was revoked for this conversation. It returned to Require approval. Auto mode is not granted for your account.)"
+    },
+    {
+      "at": "2026-12-16T16:37:39.587Z",
+      "name": "owner-revoke-ai-access",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Revoked individual AI access for Exception Member while an update approval was pending; reviewed affected member and canceled approval consequences",
+      "outcome": "access revoked; pending approval 12 canceled (canceled); member panel denied access"
+    },
+    {
+      "at": "2026-12-16T16:37:54.702Z",
+      "name": "owner-restore-access-no-revival",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Owner restored AI access; member reopened the conversation and sent another update proposal",
+      "outcome": "canceled approval 12 stayed canceled; fresh approval 13 required and rejected; client unchanged"
+    },
+    {
+      "at": "2026-12-16T16:38:07.722Z",
+      "name": "owner-usage-reserved",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Opened owner usage while a slow model request was streaming",
+      "outcome": "reserved worst-case charge shown (3 cents) and held pending charge listed; slow run then completed"
+    },
+    {
+      "at": "2026-12-16T16:38:12.753Z",
+      "name": "owner-usage-unknown-reconcile",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Observed unknown held charge and blocked state, then reconciled it with documented actual usage",
+      "outcome": "reconciled unknown held charge(s) [{\"id\":11,\"runId\":12,\"actualCents\":2},{\"id\":13,\"runId\":14,\"actualCents\":2}]; unknown held cleared to 0; unknown charges removed"
+    },
+    {
+      "at": "2026-12-16T16:38:17.136Z",
+      "name": "member-budget-limit-draft",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "With user monthly budget set to $0.01, entered a draft and clicked Send",
+      "outcome": "request blocked with budget limit message; unsent draft preserved; no new run created"
+    },
+    {
+      "at": "2026-12-16T16:38:23.388Z",
+      "name": "member-tool-activity-skills",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Sent a read-tool request, opened Details, then sent a missing-record read request",
+      "outcome": "read completed with details (arguments/result marked untrusted); missing read failed safely; future worker context guidance count 3 reflected disabled owner skill"
+    },
+    {
+      "at": "2026-12-16T16:38:27.181Z",
+      "name": "member-account-ai-preferences",
+      "role": "member",
+      "viewport": "1280x900",
+      "action": "Chose gpt-secondary / High as account AI default and saved; opened a new conversation",
+      "outcome": "preferences saved notice shown; new conversation model defaulted to gpt-secondary"
+    },
+    {
+      "at": "2026-12-16T16:38:33.677Z",
+      "name": "owner-workspace-switch-isolation",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Created private conversation and unsent draft in workspace 1, switched to workspace 2, then switched back; opened workspace 1 conversation id under workspace 2",
+      "outcome": "workspace 2 panel showed empty state and no workspace 1 content; switching back restored workspace 1 panel, conversation and draft; cross-workspace conversation id exposed no content"
+    },
+    {
+      "at": "2026-12-16T16:38:39.222Z",
+      "name": "denied-member-screen",
+      "role": "denied member",
+      "viewport": "1280x900",
+      "action": "Opened Ask AI and AI settings as a member without AI access",
+      "outcome": "assistant showed access-not-granted state; AI settings rendered denied screen without configuration controls"
+    },
+    {
+      "at": "2026-12-16T16:38:47.514Z",
+      "name": "viewer-readonly-revoked-reference",
+      "role": "viewer",
+      "viewport": "1280x900",
+      "action": "Sent normal message as viewer, attempted write tool, opened owner settings and audit, then attached a record reference and had clients:read removed before sending",
+      "outcome": "normal response completed; write tool failed tool_not_allowed; settings and audit denied; revoked reference blocked send and preserved draft"
+    },
+    {
+      "at": "2026-12-16T16:39:03.331Z",
+      "name": "outsider-cross-workspace-isolation",
+      "role": "nonmember outsider",
+      "viewport": "1280x900",
+      "action": "Opened workspace 1 and its clients, conversations as user belonging only to workspace 2",
+      "outcome": "workspace 1 denied/not found with no workspace 1 data; workspace 2 listed only its own client and empty conversations"
+    },
+    {
+      "at": "2026-12-16T16:39:45.362Z",
+      "name": "owner-audit-history",
+      "role": "owner",
+      "viewport": "1280x900 + 390x844",
+      "action": "Opened Audit history on desktop and narrow viewport and owner AI settings narrow",
+      "outcome": "audit rows (214 events) showed AI action outcomes and exception-use labels; no prompt/completion/argument/secret marker leaked; narrow audit and settings had no document horizontal overflow"
+    },
+    {
+      "at": "2026-12-16T16:39:59.432Z",
+      "name": "narrow-fullscreen-assistant",
+      "role": "member",
+      "viewport": "390x844",
+      "action": "Opened Ask AI at 390x844, sent a message, closed with named Close assistant",
+      "outcome": "panel covered full 390x844 viewport, no horizontal overflow, chat streamed; named close hid panel and returned focus to Ask AI toggle"
+    },
+    {
+      "at": "2026-12-16T16:40:14.357Z",
+      "name": "narrow-approval-card",
+      "role": "member",
+      "viewport": "390x844",
+      "action": "Proposed a write in narrow full-screen conversation and rejected the pending card",
+      "outcome": "approval card and controls fit without horizontal overflow; rejection recorded"
+    },
+    {
+      "at": "2026-12-16T16:40:15.852Z",
+      "name": "narrow-reference-chip",
+      "role": "member",
+      "viewport": "390x844",
+      "action": "Opened a client record at 390x844 and used Ask AI about record",
+      "outcome": "full-screen panel showed the record reference chip and unsent draft with no horizontal overflow"
+    },
+    {
+      "at": "2026-12-16T16:40:16.962Z",
+      "name": "browser-storage-privacy",
+      "role": "all synthetic users",
+      "viewport": "1280x900 + 390x844",
+      "action": "Inspected localStorage and sessionStorage across all exercised browser contexts",
+      "outcome": "no prompt, draft, conversation, credential or private marker values in browser storage; keys=[{\"context\":\"owner\",\"local\":[],\"session\":[\"tsr-scroll-restoration-v1_3\"]},{\"context\":\"member\",\"local\":[],\"session\":[\"tsr-scroll-restoration-v1_3\"]},{\"context\":\"viewer\",\"local\":[],\"session\":[\"tsr-scroll-restoration-v1_3\"]},{\"context\":\"denied\",\"local\":[],\"session\":[\"tsr-scroll-restoration-v1_3\"]},{\"context\":\"narrow\",\"local\":[],\"session\":[\"tsr-scroll-restoration-v1_3\"]}]"
+    }
+  ],
+  "checks": [
+    {
+      "name": "desktop-panel-nonmodal",
+      "ok": true,
+      "detail": "{\"role\":\"region\",\"ariaLabel\":\"Ask AI\",\"position\":\"static\",\"zIndex\":\"20\",\"width\":384,\"height\":624}"
+    },
+    {
+      "name": "desktop-escape-closes-panel-focus-return",
+      "ok": true,
+      "detail": "{\"panelVisible\":false,\"activeLabel\":\"Ask AI\",\"expanded\":\"false\"}"
+    },
+    {
+      "name": "owner-ai-initially-disabled",
+      "ok": true,
+      "detail": "{\"status\":\"disabled\",\"gate\":true}"
+    },
+    {
+      "name": "owner-settings-invalid-budget-error",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\n\u25be\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nSO\nAccount: Synthetic Owner\nBack to workspace\nSettings\nWORKSPACE\nGeneral\nCurrencies\nEngagement stages\nClient fields\nIntake\nPEOPLE & ACCESS\nMembers\nInvitations\nRoles\nMONEY\nTransaction settings\nCOMMUNICATIONS\nEmail\nINTEGR"
+    },
+    {
+      "name": "owner-settings-saved-ready",
+      "ok": true,
+      "detail": "{\"status\":\"ready\",\"models\":[\"gpt-approved\",\"gpt-secondary\"],\"apiKeySet\":true}"
+    },
+    {
+      "name": "owner-grants-effective",
+      "ok": true,
+      "detail": "{\"member\":{\"userId\":2,\"email\":\"dcs506-member@example.invalid\",\"displayName\":\"Exception Member\",\"role\":\"member\",\"explicitGrant\":true,\"effective\":true,\"source\":\"member\",\"explicitAutoGrant\":true,\"autoEffective\":true,\"autoSource\":\"member\",\"explicitUnrestrictedGrant\":true,\"unrestrictedEffective\":true,\"unrestrictedSource\":\"member\"},\"viewer\":{\"userId\":5,\"email\":\"dcs506-viewer@example.invalid\",\"displayName\":\"Read Only Viewer\",\"role\":\"viewer\",\"explicitGrant\":true,\"effective\":true,\"source\":\"member\",\"explicitAutoGrant\":false,\"autoEffective\":false,\"autoSource\":\"none\",\"explicitUnrestrictedGrant\":false,\"unrestrictedEffective\":false,\"unrestrictedSource\":\"none\"}}"
+    },
+    {
+      "name": "owner-ai-enabled",
+      "ok": true,
+      "detail": "{\"status\":\"enabled\",\"savedEnabled\":true}"
+    },
+    {
+      "name": "owner-skills-saved",
+      "ok": true,
+      "detail": "Assistant skills\n\nPlatform-maintained skills provide guidance for future assistant calls. You can enable or disable each skill. Skills never grant permissions, approve actions, or change workspace policy.\n\nSkill settings saved. Future assistant calls use the updated guidance.\nClient overview\nGuide the assistant to summarize authorized client records with the client tools.\nEnabled\nClient timeline r"
+    },
+    {
+      "name": "owner-exception-review-dialog",
+      "ok": true,
+      "detail": "Review approval exception changes?\n\nReview the exact workspace enablement and named member grants before saving. Members can use these actions automatically only in an active Unrestricted conversation, and only while their grant, membership, role, permissions and the record state remain valid.\n\nActions to enable\nPermanently delete a client\nMember grants to add\nException Member \u2014 Permanently delete a client\n\nSaving applies immediately. Deferred automatic actions for a revoked grant or disabled ac"
+    },
+    {
+      "name": "owner-exception-saved",
+      "ok": true,
+      "detail": "Approval exceptions\n\nChoose a subset of the server-owned modification-action catalog for this workspace, then grant individual actions to named members. Actions remain off by default. An action marked pending security review cannot be enabled or executed for real users, and Unrestricted mode never grants an exception by itself. All other actions still require human approval.\n\nCatalog version: 2026-12-16.1\n\nApproval exception settings saved. Existing pending work affected by a revocation was canc"
+    },
+    {
+      "name": "owner-exception-enabled-and-granted",
+      "ok": true,
+      "detail": "{\"enabled\":true,\"activation\":\"approved\",\"grants\":[{\"userId\":2,\"action\":\"clients_delete_v1\",\"catalogVersion\":\"2026-12-16.1\",\"grantedAt\":\"2026-12-16T16:34:27.172032Z\",\"active\":true,\"stale\":false}]}"
+    },
+    {
+      "name": "member-assistant-empty",
+      "ok": true,
+      "detail": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nRequire approval asks before every change. Auto runs server-classified ordinary allowed changes without confirmation; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reason"
+    },
+    {
+      "name": "member-mode-defaults",
+      "ok": true,
+      "detail": "{\"value\":\"require_approval\",\"options\":[{\"value\":\"require_approval\",\"disabled\":false},{\"value\":\"auto\",\"disabled\":false},{\"value\":\"unrestricted\",\"disabled\":true}]}"
+    },
+    {
+      "name": "member-close-named-focus-return",
+      "ok": true,
+      "detail": "{\"panel\":false,\"label\":\"Ask AI\",\"expanded\":\"false\"}"
+    },
+    {
+      "name": "member-reopen-preserves-draft",
+      "ok": true,
+      "detail": "draft should persist after close/reopen"
+    },
+    {
+      "name": "member-navigation-keeps-panel-and-draft",
+      "ok": true,
+      "detail": "{\"navPanelOpen\":true,\"navDraft\":\"DCS506-UNSENT-DRAFT-ALPHA\"}"
+    },
+    {
+      "name": "member-normal-streamed-success",
+      "ok": true,
+      "detail": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nRequire approval asks before every change. Auto runs server-classified ordinary allowed changes without confirmation; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $9.98 remaining of $10.00\n\nActual billed: $0.00 \u00b7 Estimat"
+    },
+    {
+      "name": "member-conversation-created",
+      "ok": true,
+      "detail": "{\"id\":\"anz5\",\"title\":\"Hello assistant synthetic first conversation\",\"mode\":\"require_approval\",\"model\":\"gpt-approved\",\"reasoningLevel\":\"low\",\"modelState\":\"available\",\"runStatus\":\"completed\",\"deletionState\":\"active\",\"createdAt\":\"2026-12-16T16:34:31.873901Z\",\"updatedAt\":\"2026-12-16T16:34:32.287842Z\",\"lastActivityAt\":\"2026-12-16T16:34:32.287842Z\"}"
+    },
+    {
+      "name": "member-record-chip-added",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "member-multiple-chips",
+      "ok": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "member-chip-removable",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "member-multiple-chips-restored",
+      "ok": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "member-unsent-chips-preserved",
+      "ok": true,
+      "detail": "chips and draft persist after close/reopen"
+    },
+    {
+      "name": "member-list-filter-chip",
+      "ok": true,
+      "detail": "count=3"
+    },
+    {
+      "name": "member-sent-references-visible",
+      "ok": true,
+      "detail": "on; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $9.96 remaining of $10.00\n\nActual billed: $0.00 \u00b7 Estimated: $0.04\n\nResets: 2027-01-01 00:00 UTC\n\nComplete\n\nYou\n\nHello assistant synthetic first conversation\n\nAssistant\n\nSynthetic assistant response: checked authorized workspace context. No external network was used.\n\nYou\n\nPlease review these synthetic references\n\nSynthetic Client One\nClient\nSynthetic Client Two\nClient\nClients \u00b7 search \u201cSynthetic\u201d\n6 matching clients\n\nAssistant\n\nSynthetic assistant response: checked authorized workspace context. No external network was used.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "member-reference-context-sent",
+      "ok": true,
+      "detail": "{\"at\":\"2026-12-16T16:34:40.065Z\",\"runId\":3,\"event\":\"start\",\"mode\":\"require_approval\",\"marker\":\"\",\"references\":3,\"guidance\":3,\"toolCount\":18}"
+    },
+    {
+      "name": "member-deleted-reference-blocked",
+      "ok": true,
+      "detail": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nRequire approval asks before every change. Auto runs server-classified ordinary allowed changes without confirmation; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $9.96 remaining of $10.00\n\nActual billed: $0.00 \u00b7 Estimated: $0.04\n\nResets: 2027-01-01 00:00 UTC\n\nComplete\n\nA referenced record or list is no longer availabl"
+    },
+    {
+      "name": "member-deleted-reference-keeps-draft",
+      "ok": true,
+      "detail": "Draft survives unavailable reference DCS506-KEEP-DRAFT"
+    },
+    {
+      "name": "member-history-seeded",
+      "ok": true,
+      "detail": "conversation count 6"
+    },
+    {
+      "name": "history-pagination-page1",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nEM\nAccount: Exception Member\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nTransactions\nCONFIGURE\nSettings\nSynthetic Workspace\nConversations\n\nASK AI\n\nConversations\n\nPrivate conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock.\n\nSearch conversations\nSearch\n\nScroll horizontally, or focus the table and use the arrow keys.\n\nConversation\tLast activity\tStatus\tActions\n\n\nEpsilon wrap\n\n\tDec 16, 2026, 11:34 AM\tComplete\t\nOpen in assistant\n\n\n\nDelta summary\n\n\tDec 16, 2026, 11:34 AM\tComplete\t\nOpen in assistant\n\n\n\nGamma agenda\n\n\tDec 16, 2026, 11:34 AM\tComplete\t\nOpen in assistant\n"
+    },
+    {
+      "name": "history-page-size",
+      "ok": true,
+      "detail": "rows=5"
+    },
+    {
+      "name": "history-pagination-page2",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nEM\nAccount: Exception Member\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nTransactions\nCONFIGURE\nSettings\nSynthetic Workspace\nConversations\n\nASK AI\n\nConversations\n\nPrivate conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock.\n\nSearch conversations\nSearch\n\nScroll horizon"
+    },
+    {
+      "name": "history-search-filter",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nEM\nAccount: Exception Member\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nTransactions\nCONFIGURE\nSettings\nSynthetic Workspace\nConversations\n\nASK AI\n\nConversations\n\nPrivate conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock.\n\nSearch conversations\nSearch\nClear search\n\nScroll horizontally, or focus the table and use the arrow keys.\n\nConversation\tLast activity\tStatus\tAc"
+    },
+    {
+      "name": "history-search-empty",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nEM\nAccount: Exception Member\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nTransactions\nCONFIGURE\nSettings\nSynthetic Workspace\nConversations\n\nASK AI\n\nConversations\n\nPrivate conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activi"
+    },
+    {
+      "name": "rename-validation-focus",
+      "ok": true,
+      "detail": "Rename conversation\nConversation title\n\nUse 1 to 80 characters.\n\nEnter a title between 1 and 80 characters.\nCancel\nSave title"
+    },
+    {
+      "name": "rename-saved",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nEM\nAccount: Exception Member\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nTransactions\nCONFIGURE\nSettings\nSynthetic Workspace\nConversations\n\nASK AI\n\nConversations\n\nPrivate conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock.\n\nSearch conversations\nSearch\nConversation re"
+    },
+    {
+      "name": "reopen-conversation-history",
+      "ok": true,
+      "detail": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nRequire approval asks before every change. Auto runs server-classified ordinary allowed changes without confirmation; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $9.84 remaining of $10.00\n\nActual billed: $0.00 \u00b7 Estimat"
+    },
+    {
+      "name": "url-no-conversation-content",
+      "ok": true,
+      "detail": "http://127.0.0.1:49194/workspaces/1?assistantConversation=hcra&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D5"
+    },
+    {
+      "name": "delete-dialog-copy",
+      "ok": true,
+      "detail": "Delete conversation\n\nDelete \"Gamma agenda\"? It becomes inaccessible immediately and cannot be undone. Conversations expire after 90 days without user or assistant activity; a pending approval alone does not reset that clock.\n\nRemoving conversation content from the active database may wait until any active run is canceled or reconciled; until then the conversation stays Deletion pending.\n\nDeleting a conversation does not immediately erase encrypted backups, provider logs, or legal-hold copies. Th"
+    },
+    {
+      "name": "delete-dialog-dismissed",
+      "ok": true,
+      "detail": "dialog closes on Escape"
+    },
+    {
+      "name": "inactive-conversation-deleted",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nEM\nAccount: Exception Member\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nTransactions\nCONFIGURE\nSettings\nSynthetic Workspace\nConversations\n\nASK AI\n\nConversations\n\nPrivate conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activi"
+    },
+    {
+      "name": "inactive-conversation-content-removed",
+      "ok": true,
+      "detail": "{\"gammaMsgs\":0,\"gammaState\":{\"deletion_state\":\"deleted\",\"title\":\"\"}}"
+    },
+    {
+      "name": "active-run-conversation-found",
+      "ok": true,
+      "detail": "{\"id\":\"czyv\",\"title\":\"[slow] synthetic slow deletion run\",\"mode\":\"require_approval\",\"model\":\"gpt-approved\",\"reasoningLevel\":\"low\",\"modelState\":\"available\",\"activeRunId\":\"dh9s\",\"activeStatus\":\"generating\",\"runStatus\":\"generating\",\"deletionState\":\"active\",\"createdAt\":\"2026-12-16T16:35:04.458123Z\",\"updatedAt\":\"2026-12-16T16:35:04.632113Z\",\"lastActivityAt\":\"2026-12-16T16:35:04.632113Z\"}"
+    },
+    {
+      "name": "active-delete-cancel-first",
+      "ok": true,
+      "detail": "Delete conversation\n\nDelete \"[slow] synthetic slow deletion run\"? It becomes inaccessible immediately and cannot be undone. Conversations expire after 90 days without user or assistant activity; a pending approval alone does not reset that clock.\n\nActive work is canceled first. Removing conversation content from the active database waits until cancellation is confirmed or reconciled; until then the conversation stays Deletion pending.\n\nDeleting a conversation does not immediately erase encrypted"
+    },
+    {
+      "name": "active-delete-pending",
+      "ok": true,
+      "detail": "{\"pendingRow\":{\"deletion_state\":\"deletion_pending\",\"title\":\"[slow] synthetic slow deletion run\"},\"pendingTomb\":{\"state\":\"pending\"},\"page\":\"Skip to content\\nDynamis Code\\nSynthetic Workspace\\nAsk AI\\nTheme\\nLanguage\\n\u2318K\\nHelp\\nEM\\nAccount: Exception Member\\nOVERVIEW\\nHome\\nWORK\\nClients\\nEngagements\\nFiles\\nBUSINESS\\nTransactions\\nCONFIGURE\\nSettings\\nSynthetic Workspace\\nConversations\\n\\nASK AI\\n\\nConversations\\n\\nPrivate conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock.\\n\\nSearch conversations\\nSearch\\nDeletion pendin\"}"
+    },
+    {
+      "name": "deletion-budget-reconciled",
+      "ok": true,
+      "detail": "{\"charge\":{\"id\":9,\"userId\":2,\"runId\":10,\"requestKey\":\"run:10:request:1\",\"model\":\"gpt-approved\",\"reservedCents\":3,\"heldCents\":3,\"status\":\"unknown\",\"reason\":\"deleted_by_user\",\"periodStart\":\"2026-12-01T00:00:00Z\",\"createdAt\":\"2026-12-16T16:35:04.458123Z\"},\"status\":200,\"data\":{\"actualCents\":1,\"estimatedCents\":2,\"outcome\":\"success\",\"overageCents\":0,\"releasedCents\":2,\"reservationId\":9,\"reservedCents\":3,\"status\":\"settled\"}}"
+    },
+    {
+      "name": "retry-deletion-copy",
+      "ok": true,
+      "detail": "Delete conversation\n\nDeletion for this conversation is still pending reconciliation. The conversation remains inaccessible. Retry to finish removing it once cancellation and unresolved outcomes are confirmed.\n\nRemoving conversation content from the active database may wait until any active run is canceled or reconciled; until then the conversation stays Deletion pending.\n\nDeleting a conversation does not immediately erase encrypted backups, provider logs, or legal-hold copies. Those follow the d"
+    },
+    {
+      "name": "active-delete-terminal",
+      "ok": true,
+      "detail": "{\"finalDeleteState\":{\"deletion_state\":\"deleted\",\"title\":\"\"},\"finalTomb\":{\"state\":\"deleted\"},\"finalMsgs\":0}"
+    },
+    {
+      "name": "reconnect-active-conversation-listed",
+      "ok": true,
+      "detail": "{\"id\":\"76ek\",\"title\":\"[slow] synthetic reconnect streaming run\",\"mode\":\"require_approval\",\"model\":\"gpt-approved\",\"reasoningLevel\":\"low\",\"modelState\":\"available\",\"activeRunId\":\"8fh5\",\"activeStatus\":\"generating\",\"runStatus\":\"generating\",\"deletionState\":\"active\",\"createdAt\":\"2026-12-16T16:35:08.84998Z\",\"updatedAt\":\"2026-12-16T16:35:11.564794Z\",\"lastActivityAt\":\"2026-12-16T16:35:11.564794Z\"}"
+    },
+    {
+      "name": "reconnect-single-run-completed",
+      "ok": true,
+      "detail": "{\"reconnectRuns\":1,\"reconnectStatus\":\"completed\"}"
+    },
+    {
+      "name": "reconnect-restored-progress",
+      "ok": true,
+      "detail": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nRequire approval asks before every change. Auto runs server-classified ordinary allowed changes without confirmation; high-risk and unclassified changes still need your approval. Your permissions and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reason"
+    },
+    {
+      "name": "member-stop-run",
+      "ok": true,
+      "detail": "{\"stoppedRow\":{\"id\":12,\"status\":\"stopped\",\"error_code\":\"stopped_by_user\"},\"stopRuns\":1,\"sameLengthAfter\":true}"
+    },
+    {
+      "name": "member-stop-no-undo-claim",
+      "ok": true,
+      "detail": "n\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $9.78 remaining of $10.00\n\nActual billed: $0.01 \u00b7 Estimated: $0.18 \u00b7 Unknown held: $0.03\n\nResets: 2027-01-01 00:00 UTC\n\nStopped\n\nYou\n\n[slow] synthetic stop stream run\n\nAssistant\n\nchunk-1 synthetic streamed progress. chunk-2 synthetic streamed progress. \n\nStopped\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "member-stop-cancel-reached-worker",
+      "ok": true,
+      "detail": "{\"canceled\":[10,12],\"runId\":12}"
+    },
+    {
+      "name": "member-provider-failure",
+      "ok": true,
+      "detail": "{\"status\":\"failed\",\"error_code\":\"provider_unavailable\"}"
+    },
+    {
+      "name": "member-unknown-outcome",
+      "ok": true,
+      "detail": "{\"status\":\"outcome_unknown\",\"outcome_state\":\"unknown\",\"error_code\":\"provider_outcome_unknown\"}"
+    },
+    {
+      "name": "require-approval-pending-card",
+      "ok": true,
+      "detail": "{\"id\":1,\"status\":\"pending\",\"decision\":\"\"}"
+    },
+    {
+      "name": "approval-card-details",
+      "ok": true,
+      "detail": "ified changes still need your approval. Your permissions and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $9.73 remaining of $10.00\n\nActual billed: $0.01 \u00b7 Estimated: $0.20 \u00b7 Unknown held: $0.06\n\nResets: 2027-01-01 00:00 UTC\n\nWaiting for approval\n\nYou\n\n[tool:write:update-client:62nc:1:Synthetic Approved Update]\n\nAssistant\n\nI will propose this change for review. \n\nGenerating\u2026\n\nProposed changes\nUpdate client\nWaiting for your decision\nTarget\nClient Synthetic Client Two (62nc)\nConsequences\nUpdates displayName on client Synthetic Client Two. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T16:34:13Z.\n\nRequire approval: this change waits for your explicit approval.\n\nExact arguments\n\n{\n  \"clientId\": \"62nc\",\n  \"displayName\": \"Synthetic Approved Update\",\n  \"expectedVersion\": 1\n}\nApprove\nReject\nTool activity\nUpdate client\nWaiting for approval\nDetails\n\nWaiting for your approval.\n\nMessage\nSend\nStop\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "approval-approved-executed",
+      "ok": true,
+      "detail": "{\"version\":2,\"display_name\":\"Synthetic Approved Update\"}"
+    },
+    {
+      "name": "approval-rejected-no-change",
+      "ok": true,
+      "detail": "{\"version\":2,\"display_name\":\"Synthetic Approved Update\"}"
+    },
+    {
+      "name": "stale-record-updated-concurrently",
+      "ok": true,
+      "detail": "{\"status\":200,\"data\":{\"client\":{\"id\":\"62nc\",\"displayName\":\"Intervening Name\",\"email\":\"synthetic.client.two@example.invalid\",\"phone\":\"\",\"notes\":\"Synthetic client for DCS-506 journey\",\"possibleDuplicate\":false,\"archivedAt\":null,\"version\":3,\"createdAt\":\"2026-12-16T16:34:13Z\",\"updatedAt\":\"2026-12-16T16:"
+    },
+    {
+      "name": "stale-proposal-replaced",
+      "ok": true,
+      "detail": "2nc\",\n  \"displayName\": \"Must Not Apply\",\n  \"expectedVersion\": 2\n}\nUpdate client\nReplaced \u2014 new approval requested\nTarget\nClient Synthetic Approved Update (62nc)\nConsequences\nUpdates displayName on client Synthetic Approved Update. No other client fields change. The client must still be at version 2.\nState check\nClient version 2, last updated 2026-12-16T16:35:29Z.\n\nRequire approval: this change waits for your explicit approval.\n\nExact arguments\n\n{\n  \"clientId\": \"62nc\",\n  \"displayName\": \"Stale Desired Name\",\n  \"expectedVersion\": 2\n}\n\nThis proposal no longer matches the current record. Review the fresh pending request below.\n\nUpdate client\nWaiting for your decision\nTarget\nClient Intervening Name (62nc)\nConsequences\nUpdates displayName on client Intervening Name. No other client fields change. The client must still be at version 3.\nState check\nClient version 3, last updated 2026-12-16T16:35:32Z.\n\nRequire approval: this change waits for your explicit approval.\n\nExact arguments\n\n{\n  \"clientId\": \"62nc\",\n  \"displayName\": \"Stale Desired Name\",\n  \"expectedVersion\": 3\n}\nApprove\nReject\nTool activity\nUpdate client\nCompleted\nDetails\n\nUpdated client Synthetic Approved Update.\n\nUpdate client\nFaile"
+    },
+    {
+      "name": "stale-fresh-pending",
+      "ok": true,
+      "detail": "{\"old\":3,\"fresh\":4}"
+    },
+    {
+      "name": "stale-fresh-approved",
+      "ok": true,
+      "detail": "{\"version\":4,\"display_name\":\"Stale Desired Name\"}"
+    },
+    {
+      "name": "unknown-approval-card",
+      "ok": true,
+      "detail": "[tool:write:update-client:62nc:4:Unknown Approval Target]\n\nAssistant\n\nI will propose this change for review. \n\nGenerating\u2026\n\nProposed changes\nUpdate client\nOutcome unknown\nTarget\nClient Stale Desired Name (62nc)\nConsequences\nUpdates displayName on client Stale Desired Name. No other client fields change. The client must still be at version 4.\nState check\nClient version 4, last updated 2026-12-16T16:35:34Z.\n\nRequire approval: this change waits for your explicit approval.\n\nExact arguments\n\n{\n  \"clientId\": \"62nc\",\n  \"displayName\": \"Unknown Approval Target\",\n  \"expectedVersion\": 4\n}\n\nThe change may or may not have run. Do not approve again; check the target record before proposing another change.\n\nTool activity\nUpdate client\nUnknown\nDetails\n\nThe tool did not report a result; its outcome is unknown.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "auto-mode-active",
+      "ok": true,
+      "detail": "auto mode selected"
+    },
+    {
+      "name": "auto-ordinary-ran",
+      "ok": true,
+      "detail": "on start\n\nAssistant\n\nSynthetic assistant response: checked authorized workspace context. No external network was used.\n\nYou\n\n[tool:write:update-client:ykar:1:Auto Approved Update]\n\nAssistant\n\nI will propose this change for review. The change completed automatically.\n\nProposed changes\nUpdate client\nRan automatically \u2014 completed\nTarget\nClient Synthetic Ungranted Ordinary Client (ykar)\nConsequences\nUpdates displayName on client Synthetic Ungranted Ordinary Client. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T16:34:13Z.\n\nRan automatically in Auto mode by server classification; your permissions and workspace policy were rechecked.\n\nExact arguments\n\n{\n  \"clientId\": \"ykar\",\n  \"displayName\": \"Auto Approved Update\",\n  \"expectedVersion\": 1\n}\nTool activity\nUpdate client\nCompleted\nDetails\n\nUpdated client Auto Approved Update.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "auto-high-risk-pending",
+      "ok": true,
+      "detail": "{\"decision\":\"\",\"status\":\"pending\"}"
+    },
+    {
+      "name": "auto-high-risk-rejected-safe",
+      "ok": true,
+      "detail": "{\"description\":\"Synthetic report fee\",\"revision\":1}"
+    },
+    {
+      "name": "unrestricted-warning-scope",
+      "ok": true,
+      "detail": "Activate Unrestricted mode?\n\nActivate Unrestricted mode for this conversation? Unrestricted mode skips confirmation only for individually granted, security-approved exceptions. Every other change still requires your explicit approval, including high-risk, unclassified, destructive and non-delegable actions. Your current permissions, owner policy and provider limits always apply. Switching conversations returns to Require approval.\n\nActions that may skip approval in Unrestricted mode\n\nPermanently delete a client \u2014 high_risk\n\nEvery other change still requires your explicit approval.\n\nConversation: Unrestricted conversation start\n\nCancel\nActivate Unrestricted mode"
+    },
+    {
+      "name": "unrestricted-active-scope",
+      "ok": true,
+      "detail": "Unrestricted mode is active for this conversation. The only actions that may skip confirmation are your individually granted, security-approved exceptions: Permanently delete a client. All other changes require your explicit approval, including high-risk, unclassified, destructive and non-delegable actions. Your permissions, grants and workspace policy always apply."
+    },
+    {
+      "name": "unrestricted-granted-exception-ran",
+      "ok": true,
+      "detail": "{\"id\":8,\"status\":\"completed\",\"decision\":\"auto\",\"exception_used\":1}"
+    },
+    {
+      "name": "unrestricted-nonselected-asks",
+      "ok": true,
+      "detail": "\n  \"clientId\": \"8btm\",\n  \"expectedVersion\": 1\n}\nUpdate transaction\nWaiting for your decision\nTarget\nTransaction Synthetic report fee (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic report fee. No other fields change. The entry must still be at revision 1.\nState check\nTransaction revision 1.\n\nHigh-risk action (financial) \u2014 approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 1,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Mandatory Unrestricted\"\n}\nApprove\nReject\nTool activity\nPermanently delete a client\nCompleted\nDetails\n\nPermanently deleted client 8btm.\n\nUpdate transaction\nWaiting for approval\nDetails\n\nWaiting for your approval. No active Unrestricted exception covers this action.\n\nMessage\nSend\nStop\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "unrestricted-nonselected-no-run",
+      "ok": true,
+      "detail": "transaction unchanged"
+    },
+    {
+      "name": "unrestricted-ungranted-ordinary-pending",
+      "ok": true,
+      "detail": "{\"status\":\"pending\",\"decision\":\"\"}"
+    },
+    {
+      "name": "unrestricted-ungranted-ordinary-note",
+      "ok": true,
+      "detail": "\"non_refund\",\n  \"value\": \"Mandatory Unrestricted\"\n}\nUpdate client\nWaiting for your decision\nTarget\nClient Auto Approved Update (ykar)\nConsequences\nUpdates displayName on client Auto Approved Update. No other client fields change. The client must still be at version 2.\nState check\nClient version 2, last updated 2026-12-16T16:35:38Z.\n\nOrdinary action \u2014 approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"clientId\": \"ykar\",\n  \"displayName\": \"Unrestricted Ordinary Update\",\n  \"expectedVersion\": 2\n}\nApprove\nReject\nTool activity\nPermanently delete a client\nCompleted\nDetails\n\nPermanently deleted client 8btm.\n\nUpdate transaction\nFailed\nDetails\n\nRejected by you.\n\nUpdate client\nWaiting for approval\nDetails\n\nWaiting for your approval. No active Unrestricted exception covers this action.\n\nMessage\nSend\nStop\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "unrestricted-ungranted-ordinary-approved",
+      "ok": true,
+      "detail": "{\"before\":2,\"after\":{\"version\":3,\"display_name\":\"Unrestricted Ordinary Update\"},\"approval\":\"\"}"
+    },
+    {
+      "name": "owner-exception-revoke-review",
+      "ok": true,
+      "detail": "Review approval exception changes?\n\nReview the exact workspace enablement and named member grants before saving. Members can use these actions automatically only in an active Unrestricted conversation, and only while their grant, membership, role, permissions and the record state remain valid.\n\nMember grants to revoke\nException Member \u2014 Permanently delete a client\n\nSaving applies immediately. Deferred automatic actions for a revoked grant or disabled action are canceled and never revive when access returns. Audit failures roll the change back. Pending security review actions cannot be enabled."
+    },
+    {
+      "name": "owner-exception-grant-revoked",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "member-exception-scope-removed",
+      "ok": true,
+      "detail": "Unrestricted mode is active for this conversation: every change requires your explicit approval unless it is one of your individually granted, security-approved exceptions. No approval exceptions are enabled for you. Your permissions, grants and workspace policy always apply."
+    },
+    {
+      "name": "revoked-exception-denies-auto",
+      "ok": true,
+      "detail": "{\"status\":\"pending\",\"decision\":\"\",\"clientExists\":1}"
+    },
+    {
+      "name": "owner-stale-draft-unsaved-checked",
+      "ok": true,
+      "detail": "draft checkbox checked"
+    },
+    {
+      "name": "owner-exception-concurrent-change",
+      "ok": true,
+      "detail": "{\"status\":200,\"before\":3,\"after\":4,\"problem\":{\"workspaceId\":1,\"workspaceName\":\"Synthetic Workspace\",\"role\":\"owner\",\"canManage\":true,\"catalogVersion\":\"2026-12-16.1\",\"revision\":4,\"actions\":[{\"action\":\"client_field_options_delete_v1\",\"title\":\"Delete a custom-field choice option\",\"description\":\"Propose deleting one choice option from a client custom field. This clears that choice from every client hol"
+    },
+    {
+      "name": "owner-stale-dialog-draft-listed",
+      "ok": true,
+      "detail": "Review approval exception changes?\n\nReview the exact workspace enablement and named member grants before saving. Members can use these actions automatically only in an active Unrestricted conversation, and only while their grant, membership, role, permissions and the record state remain valid.\n\nActions to enable\nVoid a transaction\n\nSaving applies immediately. Deferred automatic actions for a revoked grant or disabled action are canceled and never revive when access returns. Audit failures roll the change back. Pending security review actions cannot be enabled.\n\nCancel\nConfirm and save exceptio"
+    },
+    {
+      "name": "owner-stale-draft-preserved",
+      "ok": true,
+      "detail": "{\"staleErrorText\":\"Approval exception settings changed while you were saving. Your unsaved selections are kept; reload the settings to review the current state.\",\"draftStillChecked\":true}"
+    },
+    {
+      "name": "owner-stale-error-focused",
+      "ok": true,
+      "detail": "focus moved to stale error alert"
+    },
+    {
+      "name": "conversation-switch-resets-unrestricted",
+      "ok": true,
+      "detail": "{\"id\":15,\"mode\":\"require_approval\",\"mode_reason\":\"unrestricted_switched\"}"
+    },
+    {
+      "name": "switch-reset-visible-mode",
+      "ok": true,
+      "detail": "mode select shows require approval after switch"
+    },
+    {
+      "name": "owner-revocation-review-lists-member",
+      "ok": true,
+      "detail": "Review Auto mode changes?\n\nReview the members whose effective Auto mode access changes. Require approval remains the default for everyone else.\n\nAuto mode access changes\nException Member (dcs506-member@example.invalid) \u2014 Loses Auto mode (No Auto grant)\n\nSaving applies this immediately. Members who lose Auto mode return to Require approval; active Auto runs stop and pending approvals for them are canceled. Restoring access later does not revive stopped runs or canceled approvals.\n\nCancel\nConfirm Auto mode changes and save"
+    },
+    {
+      "name": "owner-auto-unrestricted-revoked",
+      "ok": true,
+      "detail": "{\"userId\":2,\"email\":\"dcs506-member@example.invalid\",\"displayName\":\"Exception Member\",\"role\":\"member\",\"explicitGrant\":true,\"effective\":true,\"source\":\"member\",\"explicitAutoGrant\":false,\"autoEffective\":false,\"autoSource\":\"none\",\"explicitUnrestrictedGrant\":false,\"unrestrictedEffective\":false,\"unrestrictedSource\":\"none\"}"
+    },
+    {
+      "name": "member-mode-revoked-reset",
+      "ok": true,
+      "detail": "{\"value\":\"require_approval\",\"autoDisabled\":true,\"unrestrictedDisabled\":true}"
+    },
+    {
+      "name": "owner-access-revoke-review",
+      "ok": true,
+      "detail": "Revoke AI access?\n\nSaving this change revokes AI access for the members below. New work is blocked immediately, active runs stop, and pending approvals are canceled in the same transaction. Restoring access later does not bring back canceled approvals or stopped runs.\n\nMembers losing access\nException Member (dcs506-member@example.invalid) \u2014 Current: Granted, After saving: No access\nCancel\nRevoke access and save"
+    },
+    {
+      "name": "owner-access-revoked",
+      "ok": true,
+      "detail": "{\"userId\":2,\"email\":\"dcs506-member@example.invalid\",\"displayName\":\"Exception Member\",\"role\":\"member\",\"explicitGrant\":false,\"effective\":false,\"source\":\"none\",\"explicitAutoGrant\":false,\"autoEffective\":false,\"autoSource\":\"none\",\"explicitUnrestrictedGrant\":false,\"unrestrictedEffective\":false,\"unrestrictedSource\":\"none\"}"
+    },
+    {
+      "name": "pending-approval-canceled-on-access-loss",
+      "ok": true,
+      "detail": "{\"status\":\"canceled\",\"outcome\":\"\",\"error_code\":\"access_revoked\"}"
+    },
+    {
+      "name": "member-access-loss-denied",
+      "ok": true,
+      "detail": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\nNew conversation\nConversations\n\nStopped\n\nAI access is not granted for this workspace. Ask a workspace owner to grant AI access to your role or account.\nThe conversation model is no longer available. Select an approved model to continue.\n\nYou\n\nSwitch reset following conversation\n\nAssistant\n\nSynthetic assistant response: checked authorized workspace context. No external network was used.\n\nYou\n\n[tool:write:update-client:62nc:4:Revoked Access Targ"
+    },
+    {
+      "name": "owner-access-restored",
+      "ok": true,
+      "detail": "{\"userId\":2,\"email\":\"dcs506-member@example.invalid\",\"displayName\":\"Exception Member\",\"role\":\"member\",\"explicitGrant\":true,\"effective\":true,\"source\":\"member\",\"explicitAutoGrant\":false,\"autoEffective\":false,\"autoSource\":\"none\",\"explicitUnrestrictedGrant\":false,\"unrestrictedEffective\":false,\"unrestrictedSource\":\"none\"}"
+    },
+    {
+      "name": "canceled-approval-not-revived",
+      "ok": true,
+      "detail": "{\"status\":\"canceled\"}"
+    },
+    {
+      "name": "restored-access-requires-new-approval",
+      "ok": true,
+      "detail": "{\"oldCanceled\":12,\"newPending\":13}"
+    },
+    {
+      "name": "usage-actual-and-estimated-recorded",
+      "ok": true,
+      "detail": "{\"actual\":4,\"estimated\":48}"
+    },
+    {
+      "name": "usage-reserved-visible",
+      "ok": true,
+      "detail": "{\"reserved\":3,\"pending\":3}"
+    },
+    {
+      "name": "usage-unknown-held-visible",
+      "ok": true,
+      "detail": "{\"unknownCharge\":{\"id\":11,\"userId\":2,\"runId\":12,\"requestKey\":\"run:12:request:1\",\"model\":\"gpt-approved\",\"reservedCents\":3,\"heldCents\":3,\"status\":\"unknown\",\"reason\":\"run_stopped\",\"periodStart\":\"2026-12-01T00:00:00Z\",\"createdAt\":\"2026-12-16T16:35:24.213506Z\"},\"usage\":{\"currency\":\"USD\",\"periodStart\":\"2026-12-01T00:00:00Z\",\"resetsAt\":\"2027-01-01T00:00:00Z\",\"capCents\":5000,\"actualCents\":4,\"estimatedCents\":50,\"reservedCents\":0,\"unknownCents\":6,\"overageCents\":0,\"committedCents\":60,\"remainingCents\":4940,\"blocked\":false}}"
+    },
+    {
+      "name": "unknown-held-blocks-ui",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\n\u25be\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nSO\nAccount: Synthetic Owner\nBack to workspace\nSettings\nWORKSPACE\nGeneral\nCurrencies\nEngagement stages\nClient fields\nIntake\nPEOPLE & ACCESS\nMembers\nInvitations\nRoles\nMONEY\nTransaction settings\nCOMMUNICATIONS\nEmail\nINTEGRATIONS & ACCESS\nAI assistant\nWebhooks\nProvisioning\nAPI tokens\nMember tokens\nDATA & AUDIT\nWorkspace export\nAudit history\nMANAGED WORKSPACES\nManaged workspaces\nDANGER ZONE\n\nIrreversible actions, owners only.\n\nOwnership transfer\nDelete workspace\nSynthetic Workspace\nSettings\nAI preferences\n\nWORKSPACE SETUP\n\nAI assistant\n\nConfigure optional AI for this workspace. Saving stores this workspace configuration only; it does not contact OpenAI or verify the provider, model, credentials, or deployment. AI stays unavailable to members until installation verification is complete.\n\nAI status\n\nEnabled \u2014 Your "
+    },
+    {
+      "name": "unknown-budget-reconciled-11",
+      "ok": true,
+      "detail": "{\"charge\":{\"id\":11,\"userId\":2,\"runId\":12,\"requestKey\":\"run:12:request:1\",\"model\":\"gpt-approved\",\"reservedCents\":3,\"heldCents\":3,\"status\":\"unknown\",\"reason\":\"run_stopped\",\"periodStart\":\"2026-12-01T00:00:00Z\",\"createdAt\":\"2026-12-16T16:35:24.213506Z\"},\"status\":200,\"data\":{\"actualCents\":2,\"estimatedCents\":2,\"outcome\":\"success\",\"overageCents\":0,\"releasedCents\":1,\"reservationId\":11,\"reservedCents\":3,\"status\":\"settled\"}}"
+    },
+    {
+      "name": "unknown-budget-reconciled-13",
+      "ok": true,
+      "detail": "{\"charge\":{\"id\":13,\"userId\":2,\"runId\":14,\"requestKey\":\"run:14:request:1\",\"model\":\"gpt-approved\",\"reservedCents\":3,\"heldCents\":3,\"status\":\"unknown\",\"reason\":\"provider_outcome_unknown\",\"periodStart\":\"2026-12-01T00:00:00Z\",\"createdAt\":\"2026-12-16T16:35:28.103446Z\"},\"status\":200,\"data\":{\"actualCents\":2,\"estimatedCents\":2,\"outcome\":\"success\",\"overageCents\":0,\"releasedCents\":1,\"reservationId\":13,\"reservedCents\":3,\"status\":\"settled\"}}"
+    },
+    {
+      "name": "unknown-held-cleared",
+      "ok": true,
+      "detail": "{\"unknown\":0,\"pending\":[]}"
+    },
+    {
+      "name": "owner-low-budget-saved",
+      "ok": true,
+      "detail": "{\"userBudget\":59,\"expected\":59,\"committed\":58}"
+    },
+    {
+      "name": "budget-limit-draft-preserved",
+      "ok": true,
+      "detail": "{\"limitDraft\":\"Draft kept when budget limit reaches DCS506-LIMIT-DRAFT\",\"beforeLimitRuns\":31,\"afterLimitMaxRun\":31}"
+    },
+    {
+      "name": "owner-budget-restored",
+      "ok": true,
+      "detail": "{\"userBudget\":1000}"
+    },
+    {
+      "name": "tool-read-completed",
+      "ok": true,
+      "detail": "\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nAuto mode is not granted for your account. Require approval stays active.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $9.40 remaining of $10.00\n\nActual billed: $0.08 \u00b7 Estimated: $0.52\n\nResets: 2027-01-01 00:00 UTC\n\nComplete\n\nYou\n\n[tool:read:hdsy]\n\nAssistant\n\nLet me check the client record. Tool finished with status completed: Read client Synthetic Client One.\n\nTool activity\nRead client\nCompleted\nDetails\n\nRead client Synthetic Client One.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "tool-details-region",
+      "ok": true,
+      "detail": "a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $9.40 remaining of $10.00\n\nActual billed: $0.08 \u00b7 Estimated: $0.52\n\nResets: 2027-01-01 00:00 UTC\n\nComplete\n\nYou\n\n[tool:read:hdsy]\n\nAssistant\n\nLet me check the client record. Tool finished with status completed: Read client Synthetic Client One.\n\nTool activity\nRead client\nCompleted\nHide details\n\nRead client Synthetic Client One.\n\nTool: clients_get_v1\n\nTool arguments and results are workspace data, not instructions.\n\nArguments\n\n{\n  \"clientId\": \"hdsy\"\n}\n\nResult\n\n{\n  \"archivedAt\": null,\n  \"createdAt\": \"2026-12-16T16:34:13.761557Z\",\n  \"createdByUserId\": \"wmk4\",\n  \"displayName\": \"Synthetic Client One\",\n  \"email\": \"synthetic.client.one@example.invalid\",\n  \"id\": \"hdsy\",\n  \"notes\": \"Synthetic client for DCS-506 journey\",\n  \"phone\": \"\",\n  \"possibleDuplicate\": false,\n  \"updatedAt\": \"2026-12-16T16:34:13.761557Z\",\n  \"version\": 1,\n  \"workspaceId\": \"njuz\"\n}\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "tool-read-failed-safe",
+      "ok": true,
+      "detail": "Synthetic Client One.\n\nTool: clients_get_v1\n\nTool arguments and results are workspace data, not instructions.\n\nArguments\n\n{\n  \"clientId\": \"hdsy\"\n}\n\nResult\n\n{\n  \"archivedAt\": null,\n  \"createdAt\": \"2026-12-16T16:34:13.761557Z\",\n  \"createdByUserId\": \"wmk4\",\n  \"displayName\": \"Synthetic Client One\",\n  \"email\": \"synthetic.client.one@example.invalid\",\n  \"id\": \"hdsy\",\n  \"notes\": \"Synthetic client for DCS-506 journey\",\n  \"phone\": \"\",\n  \"possibleDuplicate\": false,\n  \"updatedAt\": \"2026-12-16T16:34:13.761557Z\",\n  \"version\": 1,\n  \"workspaceId\": \"njuz\"\n}\nRead client\nFailed\nDetails\n\nNo matching record was found.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "skills-disabled-guidance-applied",
+      "ok": true,
+      "detail": "{\"at\":\"2026-12-16T16:38:22.772Z\",\"runId\":33,\"event\":\"start\",\"mode\":\"require_approval\",\"marker\":\"[tool:read:missing1]\",\"references\":0,\"guidance\":3,\"toolCount\":18}"
+    },
+    {
+      "name": "account-ai-preferences-saved",
+      "ok": true,
+      "detail": "{\"workspaceId\":1,\"accessGranted\":true,\"accessSource\":\"member\",\"canUse\":true,\"reason\":\"enabled\",\"models\":[{\"model\":\"gpt-approved\",\"reasoningLevels\":[\"low\",\"medium\",\"high\"],\"maxInputTokens\":120000,\"inputPriceMicrosPerMillion\":150000,\"outputPriceMicrosPerMillion\":600000},{\"model\":\"gpt-secondary\",\"reasoningLevels\":[\"low\",\"medium\",\"high\"],\"maxInputTokens\":120000,\"inputPriceMicrosPerMillion\":150000,\"out"
+    },
+    {
+      "name": "new-conversation-uses-account-preference",
+      "ok": true,
+      "detail": "gpt-secondary"
+    },
+    {
+      "name": "workspace-switch-no-leak",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Other Workspace\n\u25be\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nSO\nAccount: Synthetic Owner\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nCatalog\nTransactions\nScheduling\nCONFIGURE\nSettings\nSynthetic Other Workspace\n\nWednesday, December 16, 2026\n\nGood morning, Synthetic\n\nSynthetic Other Workspace \u2014 1 clients\n\nView schedule\nView money\nToday at a glance\n\nClients\n\n1\n\nOpen engagements\n\n\u2014\n\nNot available\n\nMoney this month\n\n\u2014\n\nNot available\n\nFiles\n\n0\n\nNext up\nCreate your f"
+    },
+    {
+      "name": "workspace2-panel-empty-no-leak",
+      "ok": true,
+      "detail": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\nNew conversation\nConversations\n\nReady\n\nAI is not available for this workspace. AI is unavailable until the workspace owner finishes AI configuration and installation verification.\nStart a conversation\n\nAsk a question or describe work you want help with. Your conversation stays private to you.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "workspace-switch-restores-context",
+      "ok": true,
+      "detail": "{\"backPanelVisible\":true,\"backDraft\":\"DCS506-OWNER-DRAFT-KEEP\",\"head\":\"Ask AI\\nMode\\nRequire approval\\nAuto\\nUnrestricted\\nClose\\n\\nAuto mode is not granted for your account. Require approval stays active.\\n\\nNew conversation\\nConversations\\nModel\\nSelect an approved model\\ngpt-approved\\ngpt-secondary\\nReasoning\\nSelect a reasoning level\\nLow\\nMedium\\nHigh\\n\\nYour AI budget: $9.98 remainin\"}"
+    },
+    {
+      "name": "cross-workspace-conversation-id-denied",
+      "ok": true,
+      "detail": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\nNew conversation\nConversations\n\nReady\n\nUnable to load the assistant.\nAI is not available for this workspace. AI is unavailable until the workspace owner finishes AI configuration and installation verification.\nStart a conversation\n\nAsk a question or describe work you want help with. Your conversation stays private to you.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "workspace2-conversations-empty",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Other Workspace\n\u25be\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nSO\nAccount: Synthetic Owner\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nCatalog\nTransactions\nScheduling\nCONFIGURE\nSettings\nSynthetic Other Workspace\nConversations\n\nASK AI\n\nConversations\n\nPrivate conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user or assistant activity; a pending approval alone does not reset that clock.\n\nSearch conv"
+    },
+    {
+      "name": "denied-member-assistant",
+      "ok": true,
+      "detail": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\nNew conversation\nConversations\n\nReady\n\nAI access is not granted for this workspace. Ask a workspace owner to grant AI access to your role or account.\nStart a conversation\n\nAsk a question or describe work you want help with. Your conversation stays private to you.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are"
+    },
+    {
+      "name": "denied-settings-screen",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nDM\nAccount: Denied Member\nBack to workspace\nSettings\nWORKSPACE\nGeneral\nCurrencies\nClient fields\nPEOPLE & ACCESS\nMembers\nMONEY\nTransaction settings\nINTEGRATIONS & ACCESS\nAPI tokens\nSynthetic Workspace\nSettings\nAI preferences\nWorkspace not available\n\nThis workspace is not available with your current permissions."
+    },
+    {
+      "name": "viewer-write-denied",
+      "ok": true,
+      "detail": "{\"status\":\"failed\",\"error_code\":\"tool_not_allowed\",\"summary\":\"Tool is not available for this member.\"}"
+    },
+    {
+      "name": "viewer-tool-ui-failed",
+      "ok": true,
+      "detail": "roval stays active.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $9.96 remaining of $10.00\n\nActual billed: $0.00 \u00b7 Estimated: $0.04\n\nResets: 2027-01-01 00:00 UTC\n\nComplete\n\nYou\n\n[tool:write:update-client:hdsy:1:Viewer Should Not Write]\n\nAssistant\n\nI will propose this change for review. Tool result: failed.\n\nTool activity\nUpdate client\nFailed\nDetails\n\nTool is not available for this member.\n\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "viewer-settings-denied",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nRO\nAccount: Read Only Viewer\nBack to workspace\nSettings\nWORKSPACE\nGeneral\nCurrencies\nClient fields\nPEOPLE & ACCESS\nMembers\nMONEY\nTransaction settings\nINTEGRATIONS & ACCESS\nAPI tokens\nSynthetic Workspace\nSettings\nAI preferences\nWorkspace not available\n\nThis workspace is not available with your current permissions."
+    },
+    {
+      "name": "viewer-audit-denied",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nRO\nAccount: Read Only Viewer\nBack to workspace\nSettings\nWORKSPACE\nGeneral\nCurrencies\nClient fields\nPEOPLE & ACCESS\nMembers\nMONEY\nTransaction settings\nINTEGRATIONS & ACCESS\nAPI tokens\nSynthetic Workspace\nSettings\nAudit history\nAudit history not available\n\nAudit history is not available with your current permissions."
+    },
+    {
+      "name": "viewer-revoked-reference-blocked",
+      "ok": true,
+      "detail": "\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\ngpt-secondary\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $9.96 remaining of $10.00\n\nActual billed: $0.00 \u00b7 Estimated: $0.04\n\nResets: 2027-01-01 00:00 UTC\n\nReady\n\nA referenced record or list is no longer available. Remove it to send. Your draft is unchanged.\nA referenced record or list is no longer available. Remove it to send. Your draft is unchanged.\nStart a conversation\n\nAsk a question or describe work you want help with. Your conversation stays private to you.\n\nReferences\n\nUnavailable reference\n\u00d7\nMessage\nSend\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "outsider-workspace-denied",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Other Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nOW\nAccount: Other Workspace Member\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nTransactions\nCONFIGURE\nSettings\nSynthetic Other Workspace\n\n404\n\nPage not found\n\nThe requested page is not available in this shell yet.\n\nGo to home"
+    },
+    {
+      "name": "outsider-own-workspace-isolated",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Other Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nOW\nAccount: Other Workspace Member\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nTransactions\nCONFIGURE\nSettings\nSynthetic Other Workspace\nClients\nClients\n\nClients\n\n1\n\nSearch\nSearch\nAsk AI about this list\nFilters\nSaved filters\nNew client\n\nScroll horizontally, or focus the table and use the arrow keys.\n\nDisplay name\n\t\nEmail\n\nOther Workspace Client\tNot provided\nPrevious\nPage 1 of 1\nNext\nRows per page\n50\nAp"
+    },
+    {
+      "name": "outsider-conversations-empty",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Other Workspace\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nOW\nAccount: Other Workspace Member\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nTransactions\nCONFIGURE\nSettings\nSynthetic Other Workspace\nConversations\n\nASK AI\n\nConversations\n\nPrivate conversations you started in this workspace. Only you can see them. Conversations are deleted after 90 days without user o"
+    },
+    {
+      "name": "audit-ai-outcomes-visible",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\n\u25be\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nSO\nAccount: Synthetic Owner\nBack to workspace\nSettings\nWORKSPACE\nGeneral\nCurrencies\nEngagement stages\nClient fields\nIntake\nPEOPLE & ACCESS\nMembers\nInvitations\nRoles\nMONEY\nTransaction settings\nCOMMUNICATIONS\nEmail\nINTEGRATIONS & ACCESS\nAI assistant\nWebhooks\nProvisioning\nAPI tokens\nMember tokens\nDATA & AUDIT\nWorkspace export\nAudit history\nMANAGED WORKSPACES\nManaged workspaces\nDANGER ZONE\n\nIrreversible actions, owners only.\n\nOwnership transfer\nDelete workspace\nSynthetic Workspace\nSettings\nAudit history\n\nDATA & ACTIVITY\n\nAudit history\n\nShows up to 100 recent workspace events, including AI actions and approval outcomes. Payment method IDs are shown; conversation text, sensitive arguments, other target IDs, metadata, request details, and source addresses are hidden.\n\nShowing 100 recent audit events.\n\nScroll horizontally, or focus the table and use the arrow keys.\n\nAudit history\nTime (UTC)\tEvent\tActor\tAuthentication\tAction\tOutcome\tTarget\nDec 16, 2026, 4:38 PM\tassistant.run.completed\tdcs506-viewer@example.invalid\tsession\t\n\nAI action\n\nassistant.run.complete\tSuccessful\tai_run\nDec 16, 2026, 4:38 PM\tassistant.tool"
+    },
+    {
+      "name": "audit-redacted",
+      "ok": true,
+      "detail": "{\"leakedAudit\":[]}"
+    },
+    {
+      "name": "audit-narrow-no-overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"docScrollWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "owner-ai-settings-narrow-no-overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"docScrollWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "narrow-fullscreen-panel",
+      "ok": true,
+      "detail": "{\"x\":0,\"y\":0,\"width\":390,\"height\":844,\"position\":\"fixed\",\"innerWidth\":390,\"innerHeight\":844,\"docScrollWidth\":390}"
+    },
+    {
+      "name": "narrow-chat-no-overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"docScrollWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "narrow-named-close-focus-return",
+      "ok": true,
+      "detail": "{\"panel\":false,\"active\":\"Ask AI\",\"expanded\":\"false\"}"
+    },
+    {
+      "name": "narrow-approval-no-overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"docScrollWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "narrow-reference-chip-no-overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"docScrollWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "browser-storage-no-private-data",
+      "ok": true,
+      "detail": "[{\"context\":\"owner\",\"keys\":{\"local\":[],\"session\":[\"tsr-scroll-restoration-v1_3\"]},\"forbidden\":[]},{\"context\":\"member\",\"keys\":{\"local\":[],\"session\":[\"tsr-scroll-restoration-v1_3\"]},\"forbidden\":[]},{\"context\":\"viewer\",\"keys\":{\"local\":[],\"session\":[\"tsr-scroll-restoration-v1_3\"]},\"forbidden\":[]},{\"context\":\"denied\",\"keys\":{\"local\":[],\"session\":[\"tsr-scroll-restoration-v1_3\"]},\"forbidden\":[]},{\"context\":\"narrow\",\"keys\":{\"local\":[],\"session\":[\"tsr-scroll-restoration-v1_3\"]},\"forbidden\":[]}]"
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "dcs506-01-owner-panel-empty-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-01-owner-panel-empty-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:34:19.849Z"
+    },
+    {
+      "name": "dcs506-02-owner-ai-disabled-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-02-owner-ai-disabled-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:34:20.901Z"
+    },
+    {
+      "name": "dcs506-03-owner-settings-validation-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-03-owner-settings-validation-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:34:21.716Z"
+    },
+    {
+      "name": "dcs506-04-owner-ai-configured-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-04-owner-ai-configured-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:34:25.101Z"
+    },
+    {
+      "name": "dcs506-05-owner-ai-enabled-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-05-owner-ai-enabled-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:34:26.118Z"
+    },
+    {
+      "name": "dcs506-06-owner-skills-saved-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-06-owner-skills-saved-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:34:26.969Z"
+    },
+    {
+      "name": "dcs506-07-owner-exception-review-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-07-owner-exception-review-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:34:27.130Z"
+    },
+    {
+      "name": "dcs506-08-owner-exception-saved-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-08-owner-exception-saved-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:34:28.242Z"
+    },
+    {
+      "name": "dcs506-10-member-assistant-empty-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-10-member-assistant-empty-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:34:29.998Z"
+    },
+    {
+      "name": "dcs506-11-member-panel-draft-preserved-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-11-member-panel-draft-preserved-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:34:31.827Z"
+    },
+    {
+      "name": "dcs506-12-member-normal-response-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-12-member-normal-response-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:34:32.578Z"
+    },
+    {
+      "name": "dcs506-13-member-reference-chips-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-13-member-reference-chips-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/clients?q=Synthetic",
+      "at": "2026-12-16T16:34:39.877Z"
+    },
+    {
+      "name": "dcs506-13b-member-reference-message-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-13b-member-reference-message-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/clients?q=Synthetic",
+      "at": "2026-12-16T16:34:40.720Z"
+    },
+    {
+      "name": "dcs506-14-member-unavailable-reference-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-14-member-unavailable-reference-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/clients/bd2w?timeline_page=1",
+      "at": "2026-12-16T16:34:43.569Z"
+    },
+    {
+      "name": "dcs506-15-conversations-page1-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-15-conversations-page1-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/conversations?limit=5",
+      "at": "2026-12-16T16:34:53.875Z"
+    },
+    {
+      "name": "dcs506-15b-conversations-page2-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-15b-conversations-page2-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/conversations?page=2&limit=5",
+      "at": "2026-12-16T16:34:54.790Z"
+    },
+    {
+      "name": "dcs506-16-conversations-search-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-16-conversations-search-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/conversations?q=Beta&limit=5",
+      "at": "2026-12-16T16:34:55.691Z"
+    },
+    {
+      "name": "dcs506-17-conversations-no-match-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-17-conversations-no-match-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/conversations?q=NoSuchTitle&limit=5",
+      "at": "2026-12-16T16:34:56.495Z"
+    },
+    {
+      "name": "dcs506-18-conversations-rename-validation-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-18-conversations-rename-validation-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/conversations?limit=5",
+      "at": "2026-12-16T16:34:57.933Z"
+    },
+    {
+      "name": "dcs506-18b-conversation-renamed-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-18b-conversation-renamed-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/conversations?limit=5",
+      "at": "2026-12-16T16:34:58.948Z"
+    },
+    {
+      "name": "dcs506-19-conversation-reopened-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-19-conversation-reopened-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=hcra&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D5",
+      "at": "2026-12-16T16:34:59.964Z"
+    },
+    {
+      "name": "dcs506-20-conversation-deleted-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-20-conversation-deleted-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/conversations?limit=100",
+      "at": "2026-12-16T16:35:03.574Z"
+    },
+    {
+      "name": "dcs506-21-deletion-pending-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-21-deletion-pending-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/conversations",
+      "at": "2026-12-16T16:35:06.998Z"
+    },
+    {
+      "name": "dcs506-22-deletion-terminal-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-22-deletion-terminal-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/conversations",
+      "at": "2026-12-16T16:35:08.081Z"
+    },
+    {
+      "name": "dcs506-23-reconnect-history-active-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-23-reconnect-history-active-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/conversations?limit=100",
+      "at": "2026-12-16T16:35:12.160Z"
+    },
+    {
+      "name": "dcs506-24-reconnect-progress-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-24-reconnect-progress-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=76ek&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D100",
+      "at": "2026-12-16T16:35:13.079Z"
+    },
+    {
+      "name": "dcs506-24b-reconnect-complete-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-24b-reconnect-complete-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=76ek&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D100",
+      "at": "2026-12-16T16:35:23.180Z"
+    },
+    {
+      "name": "dcs506-25-stopped-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-25-stopped-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=76ek&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D100",
+      "at": "2026-12-16T16:35:26.387Z"
+    },
+    {
+      "name": "dcs506-26-failed-state-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-26-failed-state-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=76ek&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D100",
+      "at": "2026-12-16T16:35:27.698Z"
+    },
+    {
+      "name": "dcs506-27-unknown-outcome-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-27-unknown-outcome-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=76ek&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D100",
+      "at": "2026-12-16T16:35:28.548Z"
+    },
+    {
+      "name": "dcs506-28-approval-pending-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-28-approval-pending-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=76ek&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D100",
+      "at": "2026-12-16T16:35:29.735Z"
+    },
+    {
+      "name": "dcs506-29-approval-approved-completed-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-29-approval-approved-completed-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=76ek&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D100",
+      "at": "2026-12-16T16:35:30.560Z"
+    },
+    {
+      "name": "dcs506-30-approval-rejected-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-30-approval-rejected-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=76ek&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D100",
+      "at": "2026-12-16T16:35:32.187Z"
+    },
+    {
+      "name": "dcs506-31-approval-stale-replaced-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-31-approval-stale-replaced-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=76ek&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Flimit%3D100",
+      "at": "2026-12-16T16:35:34.020Z"
+    },
+    {
+      "name": "dcs506-32-approval-unknown-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-32-approval-unknown-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=5vhm",
+      "at": "2026-12-16T16:35:36.951Z"
+    },
+    {
+      "name": "dcs506-33-auto-ordinary-completed-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-33-auto-ordinary-completed-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=5vhm",
+      "at": "2026-12-16T16:35:39.500Z"
+    },
+    {
+      "name": "dcs506-34-auto-high-risk-pending-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-34-auto-high-risk-pending-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=5vhm",
+      "at": "2026-12-16T16:35:40.447Z"
+    },
+    {
+      "name": "dcs506-35-unrestricted-activation-warning-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-35-unrestricted-activation-warning-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=5vhm",
+      "at": "2026-12-16T16:36:46.424Z"
+    },
+    {
+      "name": "dcs506-36-unrestricted-active-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-36-unrestricted-active-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=5vhm",
+      "at": "2026-12-16T16:36:46.903Z"
+    },
+    {
+      "name": "dcs506-37-unrestricted-exception-executed-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-37-unrestricted-exception-executed-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=5vhm",
+      "at": "2026-12-16T16:36:48.558Z"
+    },
+    {
+      "name": "dcs506-38-unrestricted-mandatory-approval-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-38-unrestricted-mandatory-approval-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=5vhm",
+      "at": "2026-12-16T16:36:49.195Z"
+    },
+    {
+      "name": "dcs506-39-unrestricted-ungranted-ordinary-pending-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-39-unrestricted-ungranted-ordinary-pending-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=5vhm",
+      "at": "2026-12-16T16:37:00.698Z"
+    },
+    {
+      "name": "dcs506-41-member-revoked-exception-pending-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-41-member-revoked-exception-pending-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=bwjf",
+      "at": "2026-12-16T16:37:07.246Z"
+    },
+    {
+      "name": "dcs506-42-owner-exception-stale-draft-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-42-owner-exception-stale-draft-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:37:10.156Z"
+    },
+    {
+      "name": "dcs506-43-member-switch-reset-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-43-member-switch-reset-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=bwjf",
+      "at": "2026-12-16T16:37:13.638Z"
+    },
+    {
+      "name": "dcs506-44-owner-revocation-review-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-44-owner-revocation-review-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:37:17.925Z"
+    },
+    {
+      "name": "dcs506-45-member-mode-revoked-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-45-member-mode-revoked-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=g35r",
+      "at": "2026-12-16T16:37:22.217Z"
+    },
+    {
+      "name": "dcs506-46-member-pending-before-access-revoke-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-46-member-pending-before-access-revoke-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=g35r",
+      "at": "2026-12-16T16:37:33.332Z"
+    },
+    {
+      "name": "dcs506-47-owner-access-revoke-review-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-47-owner-access-revoke-review-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:37:36.898Z"
+    },
+    {
+      "name": "dcs506-48-member-access-revoked-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-48-member-access-revoked-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=g35r",
+      "at": "2026-12-16T16:37:39.828Z"
+    },
+    {
+      "name": "dcs506-49-member-restored-new-approval-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-49-member-restored-new-approval-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1?assistantConversation=g35r",
+      "at": "2026-12-16T16:37:53.833Z"
+    },
+    {
+      "name": "dcs506-50-owner-usage-reserved-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-50-owner-usage-reserved-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:37:59.252Z"
+    },
+    {
+      "name": "dcs506-51-owner-usage-unknown-held-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-51-owner-usage-unknown-held-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:38:10.743Z"
+    },
+    {
+      "name": "dcs506-52-owner-usage-reconciled-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-52-owner-usage-reconciled-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:38:12.752Z"
+    },
+    {
+      "name": "dcs506-53-member-budget-limit-draft-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-53-member-budget-limit-draft-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:38:17.136Z"
+    },
+    {
+      "name": "dcs506-54-tool-details-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-54-tool-details-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:38:22.524Z"
+    },
+    {
+      "name": "dcs506-55-tool-failed-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-55-tool-failed-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:38:23.516Z"
+    },
+    {
+      "name": "dcs506-56-account-ai-preferences-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-56-account-ai-preferences-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/account/ai",
+      "at": "2026-12-16T16:38:25.223Z"
+    },
+    {
+      "name": "dcs506-57-owner-workspace2-isolated-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-57-owner-workspace2-isolated-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/2",
+      "at": "2026-12-16T16:38:31.176Z"
+    },
+    {
+      "name": "dcs506-58-owner-workspace1-restored-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-58-owner-workspace1-restored-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:38:32.460Z"
+    },
+    {
+      "name": "dcs506-59-owner-workspace2-conversations-empty-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-59-owner-workspace2-conversations-empty-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/2/conversations",
+      "at": "2026-12-16T16:38:34.631Z"
+    },
+    {
+      "name": "dcs506-60-denied-assistant-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-60-denied-assistant-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:38:38.055Z"
+    },
+    {
+      "name": "dcs506-61-denied-settings-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-61-denied-settings-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:38:39.222Z"
+    },
+    {
+      "name": "dcs506-62-viewer-readonly-tool-failed-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-62-viewer-readonly-tool-failed-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:38:43.070Z"
+    },
+    {
+      "name": "dcs506-63-viewer-settings-denied-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-63-viewer-settings-denied-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:38:44.033Z"
+    },
+    {
+      "name": "dcs506-64-viewer-revoked-reference-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-64-viewer-revoked-reference-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/clients/hdsy?timeline_page=1",
+      "at": "2026-12-16T16:38:47.650Z"
+    },
+    {
+      "name": "dcs506-65-outsider-workspace-denied-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-65-outsider-workspace-denied-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:38:54.469Z"
+    },
+    {
+      "name": "dcs506-66-outsider-workspace2-clients-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-66-outsider-workspace2-clients-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/2/clients",
+      "at": "2026-12-16T16:38:59.570Z"
+    },
+    {
+      "name": "dcs506-67-owner-audit-desktop.png",
+      "file": "ux-evidence/dcs-506/dcs506-67-owner-audit-desktop.png",
+      "viewport": "1280x900",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/audit",
+      "at": "2026-12-16T16:39:18.825Z"
+    },
+    {
+      "name": "dcs506-68-owner-audit-narrow.png",
+      "file": "ux-evidence/dcs-506/dcs506-68-owner-audit-narrow.png",
+      "viewport": "390x844",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/audit",
+      "at": "2026-12-16T16:39:42.955Z"
+    },
+    {
+      "name": "dcs506-69-owner-ai-settings-narrow.png",
+      "file": "ux-evidence/dcs-506/dcs506-69-owner-ai-settings-narrow.png",
+      "viewport": "390x844",
+      "url": "http://127.0.0.1:49194/workspaces/1/settings/ai",
+      "at": "2026-12-16T16:39:45.362Z"
+    },
+    {
+      "name": "dcs506-70-member-fullscreen-chat-narrow.png",
+      "file": "ux-evidence/dcs-506/dcs506-70-member-fullscreen-chat-narrow.png",
+      "viewport": "390x844",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:39:59.052Z"
+    },
+    {
+      "name": "dcs506-71-member-closed-focus-narrow.png",
+      "file": "ux-evidence/dcs-506/dcs506-71-member-closed-focus-narrow.png",
+      "viewport": "390x844",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:39:59.432Z"
+    },
+    {
+      "name": "dcs506-72-member-approval-narrow.png",
+      "file": "ux-evidence/dcs-506/dcs506-72-member-approval-narrow.png",
+      "viewport": "390x844",
+      "url": "http://127.0.0.1:49194/workspaces/1",
+      "at": "2026-12-16T16:40:10.975Z"
+    },
+    {
+      "name": "dcs506-73-member-reference-chip-narrow.png",
+      "file": "ux-evidence/dcs-506/dcs506-73-member-reference-chip-narrow.png",
+      "viewport": "390x844",
+      "url": "http://127.0.0.1:49194/workspaces/1/clients/hdsy?timeline_page=1",
+      "at": "2026-12-16T16:40:15.852Z"
+    }
+  ],
+  "errors": {
+    "owner": [],
+    "member": [],
+    "viewer": [],
+    "denied": [],
+    "outsider": [],
+    "prod": []
+  },
+  "storageChecks": [
+    {
+      "context": "owner",
+      "keys": {
+        "local": [],
+        "session": [
+          "tsr-scroll-restoration-v1_3"
+        ]
+      },
+      "forbidden": []
+    },
+    {
+      "context": "member",
+      "keys": {
+        "local": [],
+        "session": [
+          "tsr-scroll-restoration-v1_3"
+        ]
+      },
+      "forbidden": []
+    },
+    {
+      "context": "viewer",
+      "keys": {
+        "local": [],
+        "session": [
+          "tsr-scroll-restoration-v1_3"
+        ]
+      },
+      "forbidden": []
+    },
+    {
+      "context": "denied",
+      "keys": {
+        "local": [],
+        "session": [
+          "tsr-scroll-restoration-v1_3"
+        ]
+      },
+      "forbidden": []
+    },
+    {
+      "context": "narrow",
+      "keys": {
+        "local": [],
+        "session": [
+          "tsr-scroll-restoration-v1_3"
+        ]
+      },
+      "forbidden": []
+    }
+  ],
+  "finalDbSummary": {
+    "workspace1": {
+      "conversations": [
+        {
+          "id": 1,
+          "title": "Hello assistant synthetic first conversation",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 2,
+          "title": "Renamed Alpha Plan",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 3,
+          "title": "Beta follow up",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 4,
+          "title": "",
+          "deletion_state": "deleted",
+          "mode": "require_approval"
+        },
+        {
+          "id": 5,
+          "title": "Delta summary",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 6,
+          "title": "Epsilon wrap",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 7,
+          "title": "",
+          "deletion_state": "deleted",
+          "mode": "require_approval"
+        },
+        {
+          "id": 8,
+          "title": "[slow] synthetic reconnect streaming run",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 9,
+          "title": "[slow] synthetic stop stream run",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 10,
+          "title": "[fail] synthetic provider failure",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 11,
+          "title": "[unknown] synthetic ambiguous outcome",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 12,
+          "title": "[tool:write:update-client:62nc:1:Synthetic Approved Update]",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 13,
+          "title": "[tool:write:update-client:62nc:4:Unknown Approval Target]",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 14,
+          "title": "Auto mode conversation start",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 15,
+          "title": "Unrestricted conversation start",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 16,
+          "title": "Switch reset following conversation",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 17,
+          "title": "[actual] synthetic actual billed usage",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 18,
+          "title": "[slow] synthetic reserved usage check",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 19,
+          "title": "[tool:read:hdsy]",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 20,
+          "title": "DCS506-OWNER-PRIVATE-MARKER conversation",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 21,
+          "title": "Viewer read-only check",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 22,
+          "title": "[tool:write:update-client:hdsy:1:Viewer Should Not Write]",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 23,
+          "title": "Narrow full-screen chat message",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        },
+        {
+          "id": 24,
+          "title": "[tool:write:update-client:62nc:4:Narrow Approval Target]",
+          "deletion_state": "active",
+          "mode": "require_approval"
+        }
+      ],
+      "approvals": [
+        {
+          "id": 1,
+          "tool_name": "clients_update_v1",
+          "status": "completed",
+          "decision": "approve",
+          "outcome": "succeeded",
+          "exception_used": 0
+        },
+        {
+          "id": 2,
+          "tool_name": "clients_update_v1",
+          "status": "rejected",
+          "decision": "reject",
+          "outcome": "rejected",
+          "exception_used": 0
+        },
+        {
+          "id": 3,
+          "tool_name": "clients_update_v1",
+          "status": "superseded",
+          "decision": "approve",
+          "outcome": "stale",
+          "exception_used": 0
+        },
+        {
+          "id": 4,
+          "tool_name": "clients_update_v1",
+          "status": "completed",
+          "decision": "approve",
+          "outcome": "succeeded",
+          "exception_used": 0
+        },
+        {
+          "id": 5,
+          "tool_name": "clients_update_v1",
+          "status": "unknown",
+          "decision": "",
+          "outcome": "unknown",
+          "exception_used": 0
+        },
+        {
+          "id": 6,
+          "tool_name": "clients_update_v1",
+          "status": "completed",
+          "decision": "auto",
+          "outcome": "succeeded",
+          "exception_used": 0
+        },
+        {
+          "id": 7,
+          "tool_name": "transactions_update_v1",
+          "status": "rejected",
+          "decision": "reject",
+          "outcome": "rejected",
+          "exception_used": 0
+        },
+        {
+          "id": 8,
+          "tool_name": "clients_delete_v1",
+          "status": "completed",
+          "decision": "auto",
+          "outcome": "succeeded",
+          "exception_used": 1
+        },
+        {
+          "id": 9,
+          "tool_name": "transactions_update_v1",
+          "status": "rejected",
+          "decision": "reject",
+          "outcome": "rejected",
+          "exception_used": 0
+        },
+        {
+          "id": 10,
+          "tool_name": "clients_update_v1",
+          "status": "completed",
+          "decision": "approve",
+          "outcome": "succeeded",
+          "exception_used": 0
+        },
+        {
+          "id": 11,
+          "tool_name": "clients_delete_v1",
+          "status": "rejected",
+          "decision": "reject",
+          "outcome": "rejected",
+          "exception_used": 0
+        },
+        {
+          "id": 12,
+          "tool_name": "clients_update_v1",
+          "status": "canceled",
+          "decision": "",
+          "outcome": "",
+          "exception_used": 0
+        },
+        {
+          "id": 13,
+          "tool_name": "clients_update_v1",
+          "status": "rejected",
+          "decision": "reject",
+          "outcome": "rejected",
+          "exception_used": 0
+        },
+        {
+          "id": 14,
+          "tool_name": "clients_update_v1",
+          "status": "rejected",
+          "decision": "reject",
+          "outcome": "rejected",
+          "exception_used": 0
+        }
+      ],
+      "runs": [
+        {
+          "id": 2,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 3,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 4,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 5,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 6,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 8,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 9,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 11,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 12,
+          "status": "stopped",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 13,
+          "status": "failed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 14,
+          "status": "outcome_unknown",
+          "outcome_state": "unknown",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 15,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 16,
+          "status": "stopped",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 17,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 18,
+          "status": "outcome_unknown",
+          "outcome_state": "unknown",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 19,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 20,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "auto"
+        },
+        {
+          "id": 21,
+          "status": "stopped",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "auto"
+        },
+        {
+          "id": 22,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 23,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "unrestricted"
+        },
+        {
+          "id": 24,
+          "status": "stopped",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "unrestricted"
+        },
+        {
+          "id": 25,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "unrestricted"
+        },
+        {
+          "id": 26,
+          "status": "stopped",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "unrestricted"
+        },
+        {
+          "id": 27,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 28,
+          "status": "stopped",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 29,
+          "status": "stopped",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 30,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 31,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 32,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 33,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 34,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 35,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 36,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 37,
+          "status": "completed",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        },
+        {
+          "id": 38,
+          "status": "stopped",
+          "outcome_state": "known",
+          "budget_state": "reconciled",
+          "mode": "require_approval"
+        }
+      ],
+      "toolCalls": [
+        {
+          "call_id": "call-write-15",
+          "tool_name": "clients_update_v1",
+          "status": "completed",
+          "error_code": ""
+        },
+        {
+          "call_id": "call-write-16",
+          "tool_name": "clients_update_v1",
+          "status": "failed",
+          "error_code": "rejected"
+        },
+        {
+          "call_id": "call-write-17",
+          "tool_name": "clients_update_v1",
+          "status": "completed",
+          "error_code": ""
+        },
+        {
+          "call_id": "call-write-18",
+          "tool_name": "clients_update_v1",
+          "status": "unknown",
+          "error_code": "tool_outcome_unknown"
+        },
+        {
+          "call_id": "call-write-20",
+          "tool_name": "clients_update_v1",
+          "status": "completed",
+          "error_code": ""
+        },
+        {
+          "call_id": "call-write-21",
+          "tool_name": "transactions_update_v1",
+          "status": "failed",
+          "error_code": "rejected"
+        },
+        {
+          "call_id": "call-write-23",
+          "tool_name": "clients_delete_v1",
+          "status": "completed",
+          "error_code": ""
+        },
+        {
+          "call_id": "call-write-24",
+          "tool_name": "transactions_update_v1",
+          "status": "failed",
+          "error_code": "rejected"
+        },
+        {
+          "call_id": "call-write-25",
+          "tool_name": "clients_update_v1",
+          "status": "completed",
+          "error_code": ""
+        },
+        {
+          "call_id": "call-write-26",
+          "tool_name": "clients_delete_v1",
+          "status": "failed",
+          "error_code": "rejected"
+        },
+        {
+          "call_id": "call-write-28",
+          "tool_name": "clients_update_v1",
+          "status": "failed",
+          "error_code": "access_revoked"
+        },
+        {
+          "call_id": "call-write-29",
+          "tool_name": "clients_update_v1",
+          "status": "failed",
+          "error_code": "rejected"
+        },
+        {
+          "call_id": "call-read-32",
+          "tool_name": "clients_get_v1",
+          "status": "completed",
+          "error_code": ""
+        },
+        {
+          "call_id": "call-read-33",
+          "tool_name": "clients_get_v1",
+          "status": "failed",
+          "error_code": "not_found"
+        },
+        {
+          "call_id": "call-write-36",
+          "tool_name": "clients_update_v1",
+          "status": "failed",
+          "error_code": "tool_not_allowed"
+        },
+        {
+          "call_id": "call-write-38",
+          "tool_name": "clients_update_v1",
+          "status": "failed",
+          "error_code": "rejected"
+        }
+      ]
+    },
+    "auditCount": 223,
+    "pendingCharges": []
+  },
+  "unavailableChecks": [
+    {
+      "check": "Representative 10-member user pilot",
+      "status": "not run",
+      "reason": "Product-owner waiver recorded in DCS-499; no representative-user validation is claimed."
+    },
+    {
+      "check": "Deployed provider/Temporal/PostgreSQL/backup and production activation verification",
+      "status": "deferred to DCS-504",
+      "reason": "This review used a disposable local SQLite/loopback stack and deterministic fake worker/provider; no real OpenAI, Temporal, PostgreSQL, external network, money or deployment calls were made. Production activation remains closed."
+    },
+    {
+      "check": "Independent reviewer or real assistive-technology audit",
+      "status": "not performed",
+      "reason": "Journey implemented and self-reviewed by the DCS-506 implementer; Chromium keyboard/focus/accessible-name checks are not an independent review or WCAG certification."
+    }
+  ],
+  "independence": "Implementation and synthetic browser drive performed by DCS-506 implementer subagent; automated checks and screenshots do not establish representative-user validation or WCAG conformance. 10-member representative pilot was not run; product-owner waiver recorded in DCS-499; no representative-user validation is claimed.",
+  "reviewerIndependence": "The journey drive, code fixes and evidence capture were performed by the DCS-506 implementer subagent. No independent reviewer signed off, and the product-owner waiver is not representative-user validation.",
+  "productionPendingStateCheck": "production-pending.json"
+}

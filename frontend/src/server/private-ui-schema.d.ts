@@ -773,6 +773,56 @@ export interface paths {
         patch: operations["updateWorkspaceEmailSettings"];
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceAISettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceAISettings"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ai/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Records the owner's saved preference only after provider, model, credential and budget configuration are complete. Installation activation remains gated by release verification. */
+        post: operations["enableWorkspaceAISettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ai/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Disables the owner's saved AI preference without a deployment after explicit confirmation; explains effects on new requests and pending approvals in the UI. */
+        post: operations["disableWorkspaceAISettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/intake/check": {
         parameters: {
             query?: never;
@@ -3445,6 +3495,302 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/ai/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Owner-only platform-maintained skill catalog with names, purposes, enabled state, and revision; exposes no conversation content */
+        get: operations["getWorkspaceAISkills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Explicit owner save of platform-maintained skill enablement with a revision check; skills provide guidance only and cannot grant authority */
+        patch: operations["updateWorkspaceAISkills"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistantContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List the calling author's private conversations, including deletion-pending entries with content hidden for retry. Conversations expire after 90 days of inactivity; deletion does not erase encrypted backups or provider logs immediately. */
+        get: operations["listAssistantConversations"];
+        put?: never;
+        post: operations["createAssistantConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read the calling author's active private conversation; deletion-pending and deleted conversations are inaccessible. Unresolved restore replay keeps private conversations unavailable with 503 assistant-recovery-required. */
+        get: operations["getAssistantConversation"];
+        put?: never;
+        post?: never;
+        /** @description Request deletion of one of the calling author's private conversations. Deletion becomes inaccessible immediately, cancels pending approvals, requests active-run cancellation, and records a durable workspace+conversation tombstone before removing content. Active database content is removed only after a known terminal/canceled state and known billable outcome; otherwise the conversation stays deletion_pending and retry/reconciliation uses the same deletion identity without revival. Conversations also expire after 90 days without user or assistant activity; pending approval alone does not reset the clock. Deletion does not immediately erase encrypted backups, provider logs, or legal-hold copies. */
+        delete: operations["deleteAssistantConversation"];
+        options?: never;
+        head?: never;
+        /** @description Rename one of the calling author's active private conversations */
+        patch: operations["renameAssistantConversation"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Persists the user message and durable start intent/run ID before worker dispatch; repeated clientRequestId returns the same run without dispatching a duplicate */
+        post: operations["sendAssistantMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Prevents new generation or protected operations for the run; already committed or in-flight actions are not claimed undone */
+        post: operations["stopAssistantRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicit same-user resume from a fresh active session after delegated authority expired or AI was disabled; reuses the same run and start intent */
+        post: operations["resumeAssistantRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/tools/{callId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authorized on-demand arguments and result details for one tool call in the caller's private conversation; rechecks current author access and tool permission and never returns credentials */
+        get: operations["getAssistantToolDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description SSE snapshot of persisted conversation state followed by persisted run events; reconnect restores saved progress without replaying the run */
+        get: operations["streamAssistantConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pending and decided approval cards for the caller's private conversation; no arguments are returned to anyone else */
+        get: operations["listAssistantApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals/{approvalId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicitly approves or rejects one exact proposal. Approval rechecks session, membership, permission, AI policy, mode and record preconditions at decision and dispatch; changed state replaces the proposal and duplicate decisions never execute twice */
+        post: operations["decideAssistantApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Member's own default model and supported reasoning preference for this workspace; unauthorized members see no model details and unavailable selections require explicit reselection */
+        get: operations["getAssistantPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Saves the member's own default model and supported reasoning level after rechecking live membership, access and workspace allowlist */
+        patch: operations["saveAssistantPreferences"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Explicitly overrides one conversation's model and supported reasoning level after rechecking live access and allowlist; rejects disallowed/unavailable models and active-run changes, never substituting silently */
+        post: operations["setAssistantConversationModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Select Require approval, Auto, or Unrestricted for one conversation after rechecking live access and grants; Unrestricted requires both Auto and Unrestricted grants and confirmed activation, locks active runs and records a truthful audit event */
+        post: operations["setAssistantConversationMode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/references/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Resolves unsent reference descriptors against the calling member's current workspace authorization; unavailable records or lists return only a safe unavailable state without hidden data */
+        post: operations["resolveAssistantReferences"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/assistant/budget/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Owner reconciliation of a held or unknown AI budget reservation
+         * @description Owner-only atomic reconciliation of a held or unknown reservation, or documented provider billing correction. Records a redacted audit event.
+         */
+        post: operations["reconcileAssistantBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/ai/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Owner-only server-owned assistant modification action catalog, workspace exception enablement, and named member grants; pending activation is never reported enabled */
+        get: operations["getWorkspaceAIExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Explicit owner save of workspace exception enablement and named member grants with revision and confirmation checks; no wildcard or role-only grants */
+        patch: operations["updateWorkspaceAIExceptions"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3844,6 +4190,8 @@ export interface components {
             clients: boolean;
             transactions: boolean;
             files: boolean;
+            /** @description Optional AI capability is composed and available for this workspace. */
+            ai?: boolean;
         };
         WorkspaceSettingsLanding: {
             workspaceId: number;
@@ -3903,6 +4251,125 @@ export interface components {
             password?: string;
             /** @description Postmark account API token. Write-only; blank keeps the stored token. */
             accountToken?: string;
+        };
+        WorkspaceAISettings: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            canManage: boolean;
+            configured: boolean;
+            provider: string;
+            model: string;
+            apiKeySet: boolean;
+            /** Format: int64 */
+            workspaceMonthlyBudgetCents: number;
+            /** Format: int64 */
+            userMonthlyBudgetCents: number;
+            /** @description Owner's saved workspace preference, separate from the installation activation gate. */
+            savedEnabled: boolean;
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
+            activationGateOpen: boolean;
+            models: components["schemas"]["WorkspaceAIModelOption"][];
+            roleGrants: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Role-level Auto mode grants separate from individual member Auto grants. */
+            autoRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Role-level Unrestricted mode grants separate from individual member Unrestricted grants; effective only with AI access and a live Auto grant. */
+            unrestrictedRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            members: components["schemas"]["WorkspaceAIMemberAccess"][];
+            /** Format: int64 */
+            userRequestsPerMinute: number;
+            /** Format: int64 */
+            workspaceRequestsPerMinute: number;
+            /** Format: int64 */
+            maxOutputTokens: number;
+            usage: components["schemas"]["WorkspaceAIBudgetUsage"];
+            memberUsage: components["schemas"]["WorkspaceAIMemberUsage"][];
+            pendingCharges: components["schemas"]["WorkspaceAIPendingCharge"][];
+        };
+        SaveWorkspaceAISettingsRequest: {
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            provider: "openai";
+            model: string;
+            /** Format: int64 */
+            workspaceMonthlyBudgetCents: number;
+            /** Format: int64 */
+            userMonthlyBudgetCents: number;
+            /** @description OpenAI provider key. Write-only; blank keeps the stored key and it is never returned. */
+            apiKey?: string;
+            /** @description Owner-approved model allowlist with configured reasoning levels. */
+            models?: components["schemas"]["WorkspaceAIModelOption"][];
+            /** @description Legacy single-model reasoning levels when models is omitted. */
+            reasoningLevels?: ("low" | "medium" | "high")[];
+            /** @description Role-level grants separate from individual member grants. */
+            roleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Individual workspace member user IDs with explicit AI access. */
+            memberGrants?: number[];
+            /** @description Required when the save revokes AI access from a previously allowed member; cancels active work and pending approvals. */
+            confirmRevocation?: boolean;
+            /**
+             * Format: int64
+             * @description Per-user model requests per minute. 0 selects the server default (20); owners may lower.
+             */
+            userRequestsPerMinute?: number;
+            /**
+             * Format: int64
+             * @description Workspace model requests per minute. 0 selects the server default (100); owners may lower.
+             */
+            workspaceRequestsPerMinute?: number;
+            /**
+             * Format: int64
+             * @description Maximum output tokens per model request. 0 selects the server default (4096); owners may lower.
+             */
+            maxOutputTokens?: number;
+            /** @description Owner-managed role-level Auto mode grants. */
+            autoRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Individual workspace member user IDs with an explicit Auto mode grant. */
+            autoMemberGrants?: number[];
+            /** @description Required after reviewing affected users when saving changes that add or remove effective Auto mode access. */
+            confirmAutoChange?: boolean;
+            /** @description Owner-managed role-level Unrestricted mode grants; granting requires a live Auto grant for the role. */
+            unrestrictedRoleGrants?: components["schemas"]["WorkspaceAIRoleGrant"][];
+            /** @description Individual workspace member user IDs with an explicit Unrestricted mode grant; granting requires a live Auto grant. */
+            unrestrictedMemberGrants?: number[];
+            /** @description Required after reviewing affected users when saving changes that add or remove effective Unrestricted mode access. */
+            confirmUnrestrictedChange?: boolean;
+        };
+        EnableWorkspaceAISettingsRequest: {
+            /** Format: int64 */
+            revision: number;
+        };
+        DisableWorkspaceAISettingsRequest: {
+            /** Format: int64 */
+            revision: number;
+            confirmed: boolean;
+        };
+        WorkspaceAISkill: {
+            id: string;
+            name: string;
+            purpose: string;
+            enabled: boolean;
+        };
+        WorkspaceAISkills: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            canManage: boolean;
+            /** Format: int64 */
+            revision: number;
+            skills: components["schemas"]["WorkspaceAISkill"][];
+        };
+        UpdateWorkspaceAISkillsRequest: {
+            /** Format: int64 */
+            revision: number;
+            skills: {
+                id: string;
+                enabled: boolean;
+            }[];
         };
         UpdateWorkspaceNotificationPreferenceRequest: {
             /** @enum {string} */
@@ -5067,6 +5534,16 @@ export interface components {
             categoryName: string;
             categoryPreviousName: string;
             categoryNewName: string;
+            /** @description True for assistant.* events; AI fields are projected from allowlisted, sanitized metadata. */
+            aiAction: boolean;
+            /** @description Sanitized AI operation or tool identifier; empty for non-AI events or missing legacy metadata. */
+            operation: string;
+            /** @description Sanitized approval decision: approved, rejected, auto, pending, canceled, superseded, or empty. */
+            approvalDecision: string;
+            /** @description Sanitized assistant mode: require_approval, auto, unrestricted, or empty. */
+            actionMode: string;
+            /** @description True only when sanitized metadata records an assistant action exception use. */
+            exceptionUsed: boolean;
         };
         AuditHistoryContext: {
             workspaceId: number;
@@ -6181,6 +6658,441 @@ export interface components {
         };
         ApplyListViewRequest: {
             q?: string;
+        };
+        AssistantContext: {
+            available: boolean;
+            canUse: boolean;
+            provider: string;
+            model: string;
+            /** @enum {string} */
+            mode: "require_approval";
+            /** @description Whether the caller currently holds a live Auto mode grant and AI access. */
+            autoAllowed?: boolean;
+            /** @description Safe explanation when Auto mode is unavailable to the caller. */
+            autoReason?: string;
+            /** @description Whether the caller currently holds live Auto and Unrestricted mode grants and AI access. */
+            unrestrictedAllowed?: boolean;
+            /** @description Safe explanation when Unrestricted mode is unavailable to the caller. */
+            unrestrictedReason?: string;
+            /** @enum {string} */
+            status: "disabled" | "configuration_incomplete" | "ready" | "unavailable" | "activation_blocked" | "enabled";
+            activationGateOpen: boolean;
+            /** @description restore_replay_required keeps private conversations unavailable until restore deletion tombstone replay is proven. */
+            reason?: string;
+            reasoningLevel: string;
+            /** @enum {string} */
+            modelState: "available" | "unavailable";
+            models: components["schemas"]["WorkspaceAIModelOption"][];
+            budget?: components["schemas"]["WorkspaceAIBudgetUsage"];
+            /** @description Approved, workspace-enabled, member-granted exceptions that may skip confirmation only in active Unrestricted mode. */
+            exceptionScope?: {
+                action: string;
+                title: string;
+                riskClass: string;
+                riskCategory?: string;
+            }[];
+        };
+        AssistantConversationSummary: {
+            id: string;
+            title: string;
+            /** @enum {string} */
+            mode: "require_approval" | "auto" | "unrestricted";
+            /** @description Why a conversation returned to Require approval, such as auto_revoked, unrestricted_revoked, unrestricted_switched, access_revoked, or ai_disabled. */
+            modeReason?: string;
+            model: string;
+            activeRunId?: string;
+            /** @enum {string} */
+            activeStatus?: "connecting" | "generating" | "reconnecting";
+            /** @enum {string} */
+            runStatus?: "connecting" | "generating" | "reconnecting" | "stopped" | "failed" | "outcome_unknown" | "completed";
+            /**
+             * @description deletion_pending hides title/model and blocks access while cancellation or unknown outcomes reconcile; deleted content is removed from the active database but not immediately from backups or provider logs.
+             * @enum {string}
+             */
+            deletionState: "active" | "deletion_pending" | "deleted";
+            createdAt: string;
+            updatedAt: string;
+            lastActivityAt: string;
+            reasoningLevel: string;
+            /** @enum {string} */
+            modelState: "available" | "unavailable";
+        };
+        AssistantConversationList: {
+            conversations: components["schemas"]["AssistantConversationSummary"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        RenameAssistantConversationRequest: {
+            title: string;
+        };
+        AssistantConversationDeletion: {
+            id: string;
+            /** @enum {string} */
+            deletionState: "deletion_pending" | "deleted";
+            activeRunId?: string;
+            reconciliationRequired: boolean;
+        };
+        AssistantMessage: {
+            id: string;
+            role: string;
+            content: string;
+            status: string;
+            createdAt: string;
+            references?: components["schemas"]["AssistantReferenceView"][];
+        };
+        AssistantRun: {
+            id: string;
+            /** @enum {string} */
+            status: "connecting" | "generating" | "reconnecting" | "stopped" | "failed" | "outcome_unknown" | "completed";
+            dispatchState: string;
+            errorCode?: string;
+            /** @enum {string} */
+            outcomeState: "known" | "unknown";
+            budgetState: string;
+            /** Format: int64 */
+            reservedBudgetCents: number;
+            createdAt: string;
+            updatedAt: string;
+            finishedAt?: string;
+        };
+        AssistantToolCall: {
+            callId: string;
+            toolName: string;
+            title: string;
+            /** @enum {string} */
+            status: "pending" | "awaiting_approval" | "completed" | "failed" | "unknown";
+            summary: string;
+            errorCode?: string;
+            createdAt: string;
+            updatedAt: string;
+            finishedAt?: string;
+        };
+        AssistantToolDetail: {
+            callId: string;
+            toolName: string;
+            title: string;
+            /** @enum {string} */
+            status: "pending" | "awaiting_approval" | "completed" | "failed" | "unknown";
+            summary: string;
+            errorCode?: string;
+            arguments: Record<string, never>;
+            detail?: Record<string, never>;
+            createdAt: string;
+            updatedAt: string;
+            finishedAt?: string;
+        };
+        AssistantApproval: {
+            id: string;
+            operation: string;
+            toolName: string;
+            title: string;
+            arguments: Record<string, never>;
+            targetType?: string;
+            /** Format: int64 */
+            targetKey?: number;
+            targetSummary: string;
+            consequences: string;
+            preconditionSummary: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "canceled" | "superseded" | "completed" | "failed" | "unknown";
+            decision?: string;
+            /** @enum {string} */
+            mode?: "require_approval" | "auto" | "unrestricted";
+            /** @enum {string} */
+            riskClass?: "ordinary" | "high_risk" | "unclassified";
+            riskCategory?: string;
+            outcome?: string;
+            /** @enum {string} */
+            outcomeState: "known" | "unknown";
+            errorCode?: string;
+            operationId: string;
+            createdAt: string;
+            updatedAt: string;
+            decidedAt?: string;
+            finishedAt?: string;
+            exceptionUsed?: boolean;
+            exceptionCatalogVersion?: string;
+        };
+        AssistantApprovalList: {
+            approvals: components["schemas"]["AssistantApproval"][];
+        };
+        AssistantApprovalDecisionRequest: {
+            /** @enum {string} */
+            decision: "approve" | "reject";
+        };
+        AssistantConversationView: {
+            conversation: components["schemas"]["AssistantConversationSummary"];
+            messages: components["schemas"]["AssistantMessage"][];
+            toolCalls: components["schemas"]["AssistantToolCall"][];
+            approvals: components["schemas"]["AssistantApproval"][];
+            run?: components["schemas"]["AssistantRun"];
+            /** Format: int64 */
+            lastEventId: number;
+            stopDoesNotUndo: boolean;
+        };
+        CreateAssistantConversationRequest: {
+            title?: string;
+            model?: string;
+            reasoningLevel?: string;
+            /** @enum {string} */
+            mode?: "require_approval" | "auto";
+        };
+        SendAssistantMessageRequest: {
+            content: string;
+            clientRequestId?: string;
+            model?: string;
+            reasoningLevel?: string;
+            /** @enum {string} */
+            mode?: "require_approval" | "auto" | "unrestricted";
+            references?: components["schemas"]["AssistantReferenceInput"][];
+        };
+        AssistantConversationModeRequest: {
+            /** @enum {string} */
+            mode: "require_approval" | "auto" | "unrestricted";
+            /** @description Required true when activating Unrestricted mode after the confirmation warning naming the conversation and its consequences. */
+            confirmed?: boolean;
+        };
+        AssistantRunActionRequest: {
+            runId: string;
+        };
+        WorkspaceAIModelOption: {
+            model: string;
+            reasoningLevels: ("low" | "medium" | "high")[];
+            /**
+             * Format: int64
+             * @description Approved model input/context token bound; 0 is unknown and fails closed.
+             */
+            maxInputTokens: number;
+            /**
+             * Format: int64
+             * @description Approved input price in micro-USD per million tokens; 0 is unknown and fails closed.
+             */
+            inputPriceMicrosPerMillion: number;
+            /**
+             * Format: int64
+             * @description Approved output price in micro-USD per million tokens; 0 is unknown and fails closed.
+             */
+            outputPriceMicrosPerMillion: number;
+        };
+        WorkspaceAIRoleGrant: {
+            /** @enum {string} */
+            role: "admin" | "member" | "viewer";
+            granted: boolean;
+        };
+        WorkspaceAIMemberAccess: {
+            /** Format: int64 */
+            userId: number;
+            email: string;
+            displayName: string;
+            role: string;
+            explicitGrant: boolean;
+            effective: boolean;
+            /** @enum {string} */
+            source: "owner" | "role" | "member" | "role_and_member" | "none";
+            explicitAutoGrant?: boolean;
+            autoEffective?: boolean;
+            /** @enum {string} */
+            autoSource?: "role" | "member" | "role_and_member" | "none";
+            explicitUnrestrictedGrant?: boolean;
+            unrestrictedEffective?: boolean;
+            /** @enum {string} */
+            unrestrictedSource?: "role" | "member" | "role_and_member" | "none";
+        };
+        AssistantPreferences: {
+            /** Format: int64 */
+            workspaceId: number;
+            accessGranted: boolean;
+            accessSource: string;
+            canUse: boolean;
+            reason?: string;
+            models: components["schemas"]["WorkspaceAIModelOption"][];
+            defaultModel: string;
+            defaultReasoningLevel: string;
+            /** @description Empty when no preference is saved or the saved preference requires explicit reselection; disallowed models are never echoed. */
+            model: string;
+            reasoningLevel: string;
+            /** @enum {string} */
+            selectionState: "unset" | "ok" | "selection_required";
+        };
+        AssistantPreferencesRequest: {
+            model: string;
+            reasoningLevel: string;
+        };
+        AssistantConversationModelRequest: {
+            model: string;
+            reasoningLevel: string;
+        };
+        AssistantReferenceInput: {
+            /** @enum {string} */
+            kind: "record" | "list";
+            /** @enum {string} */
+            type: "client" | "engagement" | "file" | "clients" | "engagements" | "files" | "transactions";
+            id?: string;
+            query?: string;
+        };
+        AssistantReferenceView: {
+            /** @enum {string} */
+            kind: "record" | "list";
+            /** @enum {string} */
+            type: "client" | "engagement" | "file" | "clients" | "engagements" | "files" | "transactions";
+            available: boolean;
+            label?: string;
+            summary?: string;
+        };
+        ResolveAssistantReferencesRequest: {
+            references: components["schemas"]["AssistantReferenceInput"][];
+        };
+        AssistantReferenceResolveResponse: {
+            references: components["schemas"]["AssistantReferenceView"][];
+        };
+        WorkspaceAIBudgetUsage: {
+            /** @enum {string} */
+            currency: "USD";
+            /** @description UTC calendar month start, 00:00 UTC on the first day. */
+            periodStart: string;
+            /** @description Next UTC monthly reset, 00:00 UTC on the first day of the next month. */
+            resetsAt: string;
+            /** Format: int64 */
+            capCents: number;
+            /**
+             * Format: int64
+             * @description Authoritative billed usage recorded for the current UTC period.
+             */
+            actualCents: number;
+            /**
+             * Format: int64
+             * @description Token-usage cost expected before an authoritative bill is recorded.
+             */
+            estimatedCents: number;
+            /**
+             * Format: int64
+             * @description Worst-case held charges for pending model requests.
+             */
+            reservedCents: number;
+            /**
+             * Format: int64
+             * @description Held charges whose provider outcome is unknown, including prior periods until reconciled.
+             */
+            unknownCents: number;
+            /** Format: int64 */
+            overageCents: number;
+            /** Format: int64 */
+            committedCents: number;
+            /** Format: int64 */
+            remainingCents: number;
+            blocked: boolean;
+            blockReason?: string;
+            unresolvedOverage?: boolean;
+        };
+        WorkspaceAIMemberUsage: {
+            /** Format: int64 */
+            userId: number;
+            email: string;
+            displayName: string;
+            role: string;
+            usage: components["schemas"]["WorkspaceAIBudgetUsage"];
+        };
+        WorkspaceAIPendingCharge: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            userId: number;
+            /** Format: int64 */
+            runId: number;
+            requestKey: string;
+            model: string;
+            /** Format: int64 */
+            reservedCents: number;
+            /** Format: int64 */
+            heldCents: number;
+            /** @enum {string} */
+            status: "held" | "unknown";
+            reason?: string;
+            periodStart: string;
+            createdAt: string;
+        };
+        ReconcileAssistantBudgetRequest: {
+            /** Format: int64 */
+            reservationId: number;
+            /** @enum {string} */
+            outcome: "success" | "failed_no_charge" | "correction";
+            /** Format: int64 */
+            inputTokens?: number;
+            /** Format: int64 */
+            outputTokens?: number;
+            /** Format: int64 */
+            actualCents?: number;
+            actualKnown?: boolean;
+            reason: string;
+        };
+        AssistantBudgetReconciliation: {
+            /** Format: int64 */
+            reservationId: number;
+            /** @enum {string} */
+            status: "held" | "unknown" | "settled" | "released";
+            outcome: string;
+            /** Format: int64 */
+            reservedCents: number;
+            /** Format: int64 */
+            estimatedCents: number;
+            /** Format: int64 */
+            actualCents: number;
+            /** Format: int64 */
+            releasedCents: number;
+            /** Format: int64 */
+            overageCents: number;
+        };
+        WorkspaceAIExceptionAction: {
+            action: string;
+            title: string;
+            description: string;
+            riskClass: string;
+            riskCategory?: string;
+            classificationVersion: string;
+            candidate: boolean;
+            auditAction: string;
+            recovery: string;
+            /** @enum {string} */
+            activation: "approved" | "pending_security_review";
+            catalogVersion: string;
+            securityReviewRef?: string;
+            recoveryEvidenceRef?: string;
+            enabled: boolean;
+            stale: boolean;
+        };
+        WorkspaceAIExceptionGrant: {
+            /** Format: int64 */
+            userId: number;
+            action: string;
+            catalogVersion: string;
+            grantedAt: string;
+            active: boolean;
+            stale: boolean;
+        };
+        WorkspaceAIExceptions: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            canManage: boolean;
+            catalogVersion: string;
+            /** Format: int64 */
+            revision: number;
+            actions: components["schemas"]["WorkspaceAIExceptionAction"][];
+            grants: components["schemas"]["WorkspaceAIExceptionGrant"][];
+            members: components["schemas"]["WorkspaceAIMemberAccess"][];
+        };
+        UpdateWorkspaceAIExceptionsRequest: {
+            /** Format: int64 */
+            revision: number;
+            catalogVersion: string;
+            enabledActions: string[];
+            grants: {
+                /** Format: int64 */
+                userId: number;
+                action: string;
+            }[];
+            confirmed: boolean;
         };
     };
     responses: {
@@ -7763,6 +8675,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceEmailSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-only masked workspace AI settings, model allowlist, role and individual access and autonomy grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWorkspaceAISettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved masked workspace AI settings; access revocation requires confirmation and cancels active work and pending approvals in the same transaction */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    enableWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnableWorkspaceAISettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace AI settings with the saved preference and truthful activation status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    disableWorkspaceAISettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DisableWorkspaceAISettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace AI settings with the saved preference disabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISettings"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -11050,7 +12093,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Bounded newest-first audit history for an audit:read holder; actor emails only when the caller can read members */
+            /** @description Bounded newest-first audit history for an audit:read holder, including sanitized AI action and approval outcome metadata without conversation content; actor emails only when the caller can read members */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -13934,6 +14977,793 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAISkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-only skill settings with names, purposes, enabled state, and revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISkills"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceAISkills: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceAISkillsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved owner skill settings; changes apply to future assistant calls */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAISkills"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getAssistantContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assistant availability, current mode and allowed model; no provider credential or private conversation content */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listAssistantConversations: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive title search */
+                q?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calling author's private workspace conversations only, paginated and searchable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    createAssistantConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAssistantConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description Created private conversation */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationSummary"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getAssistantConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    deleteAssistantConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deletion state; deleted or deletion_pending */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationDeletion"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    renameAssistantConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameAssistantConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed private conversation summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationSummary"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    sendAssistantMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendAssistantMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    stopAssistantRun: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantRunActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    resumeAssistantRun: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantRunActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getAssistantToolDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                conversationId: string;
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized tool call details with redacted credential-like keys */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantToolDetail"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    streamAssistantConversation: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events with snapshot and run status/delta events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listAssistantApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approval cards bound to this private conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantApprovalList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    decideAssistantApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+                approvalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantApprovalDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated private conversation with the actual approval decision and outcome state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getAssistantPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPreferences"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    saveAssistantPreferences: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantPreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPreferences"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    setAssistantConversationModel: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantConversationModelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    setAssistantConversationMode: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantConversationModeRequest"];
+            };
+        };
+        responses: {
+            /** @description Conversation with the selected action mode */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversationView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    resolveAssistantReferences: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveAssistantReferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Resolved safe reference states in the same order as the request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantReferenceResolveResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    reconcileAssistantBudget: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileAssistantBudgetRequest"];
+            };
+        };
+        responses: {
+            /** @description Reconciled reservation state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantBudgetReconciliation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAIExceptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-only approval exception catalog and grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAIExceptions"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceAIExceptions: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceAIExceptionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved owner exception catalog enablement and member grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAIExceptions"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];

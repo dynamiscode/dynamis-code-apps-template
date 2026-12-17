@@ -33,6 +33,7 @@ type templateData struct {
 	Clients      bool
 	Catalog      bool
 	Transactions bool
+	AI           bool
 }
 
 type templateLock struct {
@@ -134,6 +135,8 @@ func materialize(ctx context.Context, destination string, input Input, selected 
 			data.Catalog = true
 		case CapabilityTransactions:
 			data.Transactions = true
+		case CapabilityAI:
+			data.AI = true
 		}
 	}
 	if err := fs.WalkDir(starter, "starter/base", func(source string, entry fs.DirEntry, walkErr error) error {

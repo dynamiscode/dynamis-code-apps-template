@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"{{.Module}}/internal/platform/config"
 	"{{.Module}}/internal/platform/database"
@@ -41,8 +42,45 @@ type Service struct {
 	webauthn        *webauthnlib.WebAuthn
 	singleWorkspace atomic.Bool
 	// oauthClientLimit bounds MCP OAuth client registrations (see mcp_oauth.go).
-	oauthClientLimit  int
-	presetConnections ManagedPresetConnections
+	oauthClientLimit        int
+	presetConnections       ManagedPresetConnections
+	membershipRevoked       func(context.Context, *sql.Tx, WorkspaceID, UserID, time.Time) error
+	membershipRevokedEffect func(context.Context, WorkspaceID, UserID)
+	workspaceDeleted        func(context.Context, *sql.Tx, WorkspaceID, time.Time) error
+	workspaceCleanupCheck   func(context.Context, *sql.Tx, WorkspaceID, time.Time) error
+	workspaceDeletedEffect  func(context.Context, WorkspaceID)
+	permissionCatalogMu     sync.RWMutex
+	permissionCatalog       []RoleCatalogEntry
+}
+
+// SetMembershipRevokedHook registers an in-transaction callback for dependent
+// capabilities that must revoke pending user work when membership is removed.
+func (s *Service) SetMembershipRevokedHook(hook func(context.Context, *sql.Tx, WorkspaceID, UserID, time.Time) error) {
+	s.membershipRevoked = hook
+}
+
+// SetMembershipRevokedEffect registers the post-commit callback used to request
+// remote cancellation and reconcile dependent deletion work.
+func (s *Service) SetMembershipRevokedEffect(effect func(context.Context, WorkspaceID, UserID)) {
+	s.membershipRevokedEffect = effect
+}
+
+// SetWorkspaceDeletedHook registers the in-transaction callback for dependent
+// capabilities that must record deletion requests when a workspace is deleted.
+func (s *Service) SetWorkspaceDeletedHook(hook func(context.Context, *sql.Tx, WorkspaceID, time.Time) error) {
+	s.workspaceDeleted = hook
+}
+
+// SetWorkspaceCleanupCheck registers the in-transaction check that blocks
+// irreversible workspace cleanup while dependent deletion work is unresolved.
+func (s *Service) SetWorkspaceCleanupCheck(check func(context.Context, *sql.Tx, WorkspaceID, time.Time) error) {
+	s.workspaceCleanupCheck = check
+}
+
+// SetWorkspaceDeletedEffect registers the post-commit callback used to request
+// cancellation and reconcile dependent deletion work after workspace deletion.
+func (s *Service) SetWorkspaceDeletedEffect(effect func(context.Context, WorkspaceID)) {
+	s.workspaceDeletedEffect = effect
 }
 
 func NewService(db *sql.DB, driver config.DatabaseDriver) (*Service, error) {
@@ -490,6 +528,7 @@ func (s *Service) ListAuditHistory(
 			action, outcome, created_at, CASE
 				WHEN event_type IN ('transactions.category.create', 'transactions.category.rename', 'transactions.category.archive') AND target_type = 'transactions_category' THEN metadata
 				WHEN event_type IN ('transactions.method.created', 'transactions.method.updated') AND target_type = 'transactions_method' THEN metadata
+				WHEN event_type LIKE 'assistant.%' THEN metadata
 				ELSE '{}' END
 		FROM audit_events
 		WHERE workspace_id = ?
@@ -542,6 +581,9 @@ func (s *Service) ListAuditHistory(
 				entry.CategoryPreviousName, entry.CategoryNewName = names.Before, names.After
 			}
 		}
+		if strings.HasPrefix(entry.EventType, "assistant.") {
+			projectAssistantAuditEntry(&entry, safeMetadata)
+		}
 		entry.CreatedAt, err = parseTimestamp(createdAt)
 		if err != nil {
 			return nil, err
@@ -549,6 +591,154 @@ func (s *Service) ListAuditHistory(
 		history = append(history, entry)
 	}
 	return history, rows.Err()
+}
+
+// projectAssistantAuditEntry reads only allowlisted metadata keys for
+// assistant.* events. Stored metadata is untrusted JSON: strings are bounded,
+// control characters are removed, and operations, decisions, and modes must
+// match known identifier/enum forms. Prompt, completion, arguments, and other
+// stored metadata never reach the browser projection.
+func projectAssistantAuditEntry(entry *AuditHistoryEntry, raw string) {
+	entry.AIAction = true
+	var metadata map[string]json.RawMessage
+	if json.Unmarshal([]byte(raw), &metadata) == nil {
+		entry.Operation = firstAuditIdentifier(metadata, "operation", "toolName")
+		entry.TargetLabel = firstAuditText(metadata, "targetSummary", "targetLabel")
+		entry.ApprovalDecision = projectedApprovalDecision(metadata)
+		entry.ActionMode = firstAuditMode(metadata, "mode", "toMode", "fromMode")
+		entry.ExceptionUsed = projectedExceptionUse(metadata)
+	}
+	if entry.Operation == "" && safeAuditIdentifier(entry.Action) {
+		entry.Operation = entry.Action
+	}
+}
+
+func auditMetadataString(metadata map[string]json.RawMessage, key string) (string, bool) {
+	raw, ok := metadata[key]
+	if !ok {
+		return "", false
+	}
+	var value string
+	if json.Unmarshal(raw, &value) != nil {
+		return "", false
+	}
+	return value, true
+}
+
+func safeAuditIdentifier(value string) bool {
+	if value == "" || len(value) > 128 {
+		return false
+	}
+	for _, r := range value {
+		if r == '-' || r == '_' || r == '.' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func firstAuditIdentifier(metadata map[string]json.RawMessage, keys ...string) string {
+	for _, key := range keys {
+		if value, ok := auditMetadataString(metadata, key); ok && safeAuditIdentifier(value) {
+			return value
+		}
+	}
+	return ""
+}
+
+func safeAuditText(value string) string {
+	value = strings.ToValidUTF8(value, "")
+	value = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, value)
+	value = strings.Join(strings.Fields(value), " ")
+	if value == "" {
+		return ""
+	}
+	runes := []rune(value)
+	if len(runes) > 200 {
+		value = string(runes[:200])
+	}
+	return value
+}
+
+func firstAuditText(metadata map[string]json.RawMessage, keys ...string) string {
+	for _, key := range keys {
+		if value, ok := auditMetadataString(metadata, key); ok {
+			if sanitized := safeAuditText(value); sanitized != "" {
+				return sanitized
+			}
+		}
+	}
+	return ""
+}
+
+func normalizeAuditApprovalDecision(value string) string {
+	switch value {
+	case "approve", "approved":
+		return "approved"
+	case "reject", "rejected":
+		return "rejected"
+	case "auto":
+		return "auto"
+	case "pending":
+		return "pending"
+	case "cancel", "canceled", "cancelled":
+		return "canceled"
+	case "supersede", "superseded":
+		return "superseded"
+	default:
+		return ""
+	}
+}
+
+func projectedApprovalDecision(metadata map[string]json.RawMessage) string {
+	if value, ok := auditMetadataString(metadata, "decision"); ok {
+		if normalized := normalizeAuditApprovalDecision(value); normalized != "" {
+			return normalized
+		}
+	}
+	if value, ok := auditMetadataString(metadata, "status"); ok {
+		switch value {
+		case "pending", "canceled", "superseded":
+			return value
+		}
+	}
+	return ""
+}
+
+func normalizeAuditMode(value string) string {
+	switch value {
+	case "require_approval", "auto", "unrestricted":
+		return value
+	default:
+		return ""
+	}
+}
+
+func firstAuditMode(metadata map[string]json.RawMessage, keys ...string) string {
+	for _, key := range keys {
+		if value, ok := auditMetadataString(metadata, key); ok {
+			if normalized := normalizeAuditMode(value); normalized != "" {
+				return normalized
+			}
+		}
+	}
+	return ""
+}
+
+func projectedExceptionUse(metadata map[string]json.RawMessage) bool {
+	if raw, ok := metadata["exceptionUsed"]; ok {
+		var used bool
+		if json.Unmarshal(raw, &used) == nil {
+			return used
+		}
+	}
+	return firstAuditIdentifier(metadata, "exception", "exceptionName") != ""
 }
 
 func safeTransactionsMethodID(value string) bool {
@@ -892,6 +1082,9 @@ func (s *Service) RemoveMember(
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	if s.membershipRevokedEffect != nil {
+		s.membershipRevokedEffect(ctx, actor.WorkspaceID, userID)
+	}
 	notificationErr := s.notifyMembershipRemoval(ctx, actor.WorkspaceID, ownerID, userID, self)
 	if notificationErr != nil && !self && !currentActor.Permissions[MembersRead] {
 		s.logger.Error("workspace membership notification failed", "workspace_id", actor.WorkspaceID.String())
@@ -945,6 +1138,11 @@ func (s *Service) removeWorkspaceMembershipTx(ctx context.Context, tx *sql.Tx, a
 	}
 	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID); err != nil {
 		return err
+	}
+	if s.membershipRevoked != nil {
+		if err := s.membershipRevoked(ctx, tx, actor.WorkspaceID, userID, now); err != nil {
+			return err
+		}
 	}
 	_, err = s.exec(ctx, tx, `DELETE FROM workspace_notification_preferences WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID)
 	return err

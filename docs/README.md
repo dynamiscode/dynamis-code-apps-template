@@ -22,6 +22,7 @@ Read only the route needed for the change.
 | Measure administration and data screens | [Administration evidence](ui-measurement-admin.md), [reconciliation and budget recommendation](ui-measurement-reconciliation-450.md) | None |
 | Measure account, authentication, and public screens | [Identity evidence](ui-measurement-identity.md) | None |
 | Deploy, operate, back up, restore, or upgrade | [Deployment](deployment.md), [operations](operations.md), [configuration](configuration.md) | None |
+| Prepare or collect deployed AI verification evidence for DCS-504 | [AI deployment verification](ai-deployment-verification.md), [deployment](deployment.md), [operations](operations.md), [configuration](configuration.md) | None |
 | Generate, update, or release the template | [Template lifecycle](template-lifecycle.md), [release](release.md), [capabilities](capabilities.md) | `verify-template-conformance` for verification |
 | Set up a generated application (identity, sample, demo, verify gate) | [Template lifecycle](template-lifecycle.md) | `setup-generated-app` |
 | Maintain licensing, contribution, dependency attribution, or repository governance | [Governance](governance.md), [security](../SECURITY.md), [contribution guide](../CONTRIBUTING.md) | None |

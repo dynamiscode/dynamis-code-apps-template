@@ -1,0 +1,46 @@
+{
+  "testedAt": "2026-12-16T15:29:03.692Z",
+  "base": "http://127.0.0.1:20890",
+  "results": [
+    {
+      "name": "member-ungranted-ordinary-approval",
+      "at": "2026-12-16T15:29:02.192Z",
+      "activeHelp": "Unrestricted mode is active for this conversation: every change requires your explicit approval unless it is one of your individually granted, security-approved exceptions. No approval exceptions are enabled for you. Your permissions, grants and workspace policy always apply.",
+      "panelExcerpt": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nUnrestricted mode is active for this conversation: every change requires your explicit approval unless it is one of your individually granted, security-approved exceptions. No approval exceptions are enabled for you. Your permissions, grants and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $7.98 remaining of $10.00\n\nActual billed: $0.00 · Estimated: $0.00 · Reserved pending: $1.01 · Unknown held: $1.01\n\nResets: 2027-01-01 00:00 UTC\n\nWaiting for approval\n\nYou\n\nStart an unrestricted conversation\n\nAssistant\n\nScripted synthetic assistant response.\n\nYou\n\nupdate client one\n\nAssistant\n\nProposed changes\nUpdate client\nWaiting for your decision\nTarget\nClient Synthetic Client One (hdsy)\nConsequences\nUpdates displayName on client Synthetic Client One. No other client fields change. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nOrdinary action — approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"displayName\": \"Synthetic ordinary ungranted update\",\n  \"expectedVersion\": 1\n}\nApprove\nReject\nTool activity\nUpdate client\nWaiting for approval\nDetails\n\nWaiting for your approval. No active Unrestricted exception covers this action.\n\nMessage\nSend\nStop\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "01-member-ungranted-ordinary-approval.png",
+      "at": "2026-12-16T15:29:02.317Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-review-fixes2/ux-evidence/dcs-483-review-fixes2/01-member-ungranted-ordinary-approval.png",
+      "url": "http://127.0.0.1:20890/workspaces/1"
+    },
+    {
+      "name": "02-owner-stale-alert-focus.png",
+      "at": "2026-12-16T15:29:03.458Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-review-fixes2/ux-evidence/dcs-483-review-fixes2/02-owner-stale-alert-focus.png",
+      "url": "http://127.0.0.1:20890/workspaces/1/settings/ai"
+    },
+    {
+      "name": "03-owner-stale-draft-preserved.png",
+      "at": "2026-12-16T15:29:03.539Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-review-fixes2/ux-evidence/dcs-483-review-fixes2/03-owner-stale-draft-preserved.png",
+      "url": "http://127.0.0.1:20890/workspaces/1/settings/ai"
+    },
+    {
+      "name": "owner-stale-exception-save",
+      "at": "2026-12-16T15:29:03.580Z",
+      "alertText": "Approval exception settings changed while you were saving. Your unsaved selections are kept; reload the settings to review the current state.",
+      "alertFocused": true,
+      "staleReviewText": "Review approval exception changes?\n\nReview the exact workspace enablement and named member grants before saving. Members can use these actions automatically only in an active Unrestricted conversation, and only while their grant, membership, role, permissions and the record state remain valid.\n\nActions to enable\nPermanently delete a client\nMember grants to add\nException Member — Permanently delete a client\n\nSaving applies immediately. Deferred automatic actions for a revoked grant or disabled action are canceled and never revive when access returns. Audit failures roll the change back. Pending security review actions cannot be enabled.\n\nCancel\nConfirm and save exceptions",
+      "preservedText": "Review approval exception changes?\n\nReview the exact workspace enablement and named member grants before saving. Members can use these actions automatically only in an active Unrestricted conversation, and only while their grant, membership, role, permissions and the record state remain valid.\n\nActions to enable\nPermanently delete a client\nMember grants to add\nException Member — Permanently delete a client\n\nSaving applies immediately. Deferred automatic actions for a revoked grant or disabled action are canceled and never revive when access returns. Audit failures roll the change back. Pending security review actions cannot be enabled.\n\nCancel\nConfirm and save exceptions",
+      "draftEnabled": true
+    },
+    {
+      "name": "04-owner-stale-draft-review.png",
+      "at": "2026-12-16T15:29:03.648Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-483-review-fixes2/ux-evidence/dcs-483-review-fixes2/04-owner-stale-draft-review.png",
+      "url": "http://127.0.0.1:20890/workspaces/1/settings/ai"
+    }
+  ],
+  "errors": []
+}

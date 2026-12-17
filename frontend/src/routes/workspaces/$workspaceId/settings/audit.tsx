@@ -8,6 +8,13 @@ import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { workspaceAuditHistoryOptions, type WorkspaceAuditHistoryView } from '../../../../server/audit-history'
 import type { AuditHistoryEvent } from '../../../../server/private-ui-types'
 import { PageHeader } from '../../../../components/PageHeader'
+import {
+  auditApprovalDecisionLabel,
+  auditModeLabel,
+  auditOperation,
+  auditOutcomeLabel,
+  isAIAuditEvent,
+} from '../../../../lib/audit-history'
 import { headingPageClass, pageStackClass, textLinkClass, stickyTableHeadClass } from '../../../../lib/table-classes'
 
 // TABLE-26 core-only: capped at 100 recent events, no search params for
@@ -20,7 +27,7 @@ type AuditTableFeatures = typeof auditTableFeatures
 const LABELS = withCommonLabels({
     eyebrow: 'Data & activity',
     title: 'Audit history',
-    description: 'Shows up to 100 recent workspace events. Payment method IDs are shown; other target IDs, metadata, request details, and source addresses are hidden.',
+    description: 'Shows up to 100 recent workspace events, including AI actions and approval outcomes. Payment method IDs are shown; conversation text, sensitive arguments, other target IDs, metadata, request details, and source addresses are hidden.',
     time: 'Time (UTC)',
     event: 'Event',
     actor: 'Actor',
@@ -31,9 +38,14 @@ const LABELS = withCommonLabels({
     unknownActor: 'Unknown actor',
     none: 'No audit events.',
     scrollHelp: 'Scroll horizontally, or focus the table and use the arrow keys.',
-    outcomeSuccess: 'Success',
+    aiAction: 'AI action',
+    approvalDecision: 'Approval decision',
+    actionMode: 'Mode',
+    exceptionUsed: 'Exception used',
+    outcomeSuccess: 'Successful',
     outcomeFailure: 'Failed',
     outcomeDenied: 'Denied',
+    eventsShown: 'Showing {count} recent audit events.',
     categoryName: 'Expense category',
     categoryBefore: 'Previous category name',
     categoryAfter: 'New category name',
@@ -45,7 +57,7 @@ const LABELS = withCommonLabels({
 }, {
     eyebrow: 'Datos y actividad',
     title: 'Historial de auditoría',
-    description: 'Muestra hasta 100 eventos recientes del espacio de trabajo. Se muestran los identificadores de métodos de pago; se ocultan otros identificadores de destino, los metadatos, los detalles de solicitud y las direcciones de origen.',
+    description: 'Muestra hasta 100 eventos recientes del espacio de trabajo, incluidas las acciones de IA y las decisiones de aprobación. Se muestran los identificadores de métodos de pago; se ocultan el texto de las conversaciones, los argumentos sensibles, otros identificadores de destino, los metadatos, los detalles de solicitud y las direcciones de origen.',
     time: 'Hora (UTC)',
     event: 'Evento',
     actor: 'Actor',
@@ -56,9 +68,14 @@ const LABELS = withCommonLabels({
     unknownActor: 'Actor desconocido',
     none: 'No hay eventos de auditoría.',
     scrollHelp: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
+    aiAction: 'Acción de IA',
+    approvalDecision: 'Decisión de aprobación',
+    actionMode: 'Modo',
+    exceptionUsed: 'Excepción utilizada',
     outcomeSuccess: 'Correcto',
     outcomeFailure: 'Fallido',
     outcomeDenied: 'Denegado',
+    eventsShown: 'Se muestran {count} eventos recientes de auditoría.',
     categoryName: 'Categoría de gasto',
     categoryBefore: 'Nombre anterior de la categoría',
     categoryAfter: 'Nuevo nombre de la categoría',
@@ -144,13 +161,6 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
     return labels.unknownActor
   }
 
-  function outcomeLabel(event: AuditHistoryEvent): string {
-    if (event.outcome === 'success') return labels.outcomeSuccess
-    if (event.outcome === 'failure') return labels.outcomeFailure
-    if (event.outcome === 'denied') return labels.outcomeDenied
-    return event.outcome
-  }
-
   const auditColumns: ColumnDef<AuditTableFeatures, AuditHistoryEvent>[] = [
     {
       id: 'time',
@@ -183,24 +193,34 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
       id: 'action',
       header: labels.action,
       accessorFn: (event) => event.action,
-      cell: ({ row }) => (
-        <>
-          <code>{row.original.action}</code>
-          {row.original.categoryName !== '' ? <p>{labels.categoryName}: {row.original.categoryName}</p> : null}
-          {row.original.categoryPreviousName !== '' && row.original.categoryNewName !== '' ? (
-            <>
-              <p>{labels.categoryBefore}: {row.original.categoryPreviousName}</p>
-              <p>{labels.categoryAfter}: {row.original.categoryNewName}</p>
-            </>
-          ) : null}
-        </>
-      ),
+      cell: ({ row }) => {
+        const event = row.original
+        const ai = isAIAuditEvent(event)
+        const decision = ai ? auditApprovalDecisionLabel(event.approvalDecision, locale) : ''
+        const mode = ai ? auditModeLabel(event.actionMode, locale) : ''
+        return (
+          <>
+            {ai ? <p className="font-medium">{labels.aiAction}</p> : null}
+            <code>{auditOperation(event)}</code>
+            {decision !== '' ? <p>{labels.approvalDecision}: {decision}</p> : null}
+            {mode !== '' ? <p>{labels.actionMode}: {mode}</p> : null}
+            {ai && event.exceptionUsed ? <p>{labels.exceptionUsed}</p> : null}
+            {event.categoryName !== '' ? <p>{labels.categoryName}: {event.categoryName}</p> : null}
+            {event.categoryPreviousName !== '' && event.categoryNewName !== '' ? (
+              <>
+                <p>{labels.categoryBefore}: {event.categoryPreviousName}</p>
+                <p>{labels.categoryAfter}: {event.categoryNewName}</p>
+              </>
+            ) : null}
+          </>
+        )
+      },
     },
     {
       id: 'outcome',
       header: labels.outcome,
       accessorFn: (event) => event.outcome,
-      cell: ({ row }) => outcomeLabel(row.original),
+      cell: ({ row }) => auditOutcomeLabel(row.original.outcome, locale),
     },
     {
       id: 'target',
@@ -236,6 +256,7 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
       <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
       {events.length > 0 ? (
         <>
+          <p role="status" className="sr-only">{labels.eventsShown.replace('{count}', String(events.length))}</p>
           <p id="audit-table-scroll-help">{labels.scrollHelp}</p>
           <div
             className="max-w-full overflow-x-auto"
@@ -276,7 +297,7 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
           </div>
         </>
       ) : (
-        <p className="empty-state">{labels.none}</p>
+        <p role="status" className="empty-state">{labels.none}</p>
       )}
     </main>
   )

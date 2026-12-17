@@ -1,0 +1,97 @@
+{
+  "ticket": "DCS-506",
+  "testedRevision": "473c2f3e5ac0df6d9459dfee6d2f227c3abe6879",
+  "binary": "cmd/server built without dcs496fixture tag",
+  "activationVerified": false,
+  "actions": [
+    {
+      "action": "client_field_options_delete_v1",
+      "title": "Delete a custom-field choice option",
+      "activation": "pending_security_review",
+      "enabled": false,
+      "stale": false
+    },
+    {
+      "action": "client_fields_delete_v1",
+      "title": "Delete an archived client custom field",
+      "activation": "pending_security_review",
+      "enabled": false,
+      "stale": false
+    },
+    {
+      "action": "clients_delete_v1",
+      "title": "Permanently delete a client",
+      "activation": "pending_security_review",
+      "enabled": false,
+      "stale": false
+    },
+    {
+      "action": "clients_update_v1",
+      "title": "Update client",
+      "activation": "pending_security_review",
+      "enabled": false,
+      "stale": false
+    },
+    {
+      "action": "transactions_update_v1",
+      "title": "Update transaction",
+      "activation": "pending_security_review",
+      "enabled": false,
+      "stale": false
+    },
+    {
+      "action": "transactions_void_v1",
+      "title": "Void a transaction",
+      "activation": "pending_security_review",
+      "enabled": false,
+      "stale": false
+    }
+  ],
+  "checks": [
+    {
+      "name": "production-activation-gate-closed",
+      "ok": true,
+      "detail": "Skip to content\nDynamis Code\nSynthetic Workspace\n▾\nAsk AI\nTheme\nLanguage\n⌘K\nHelp\nSO\nAccount: Synthetic Owner\nBack to workspace\nSettings\nWORKSPACE\nGeneral\nCurrencies\nEngagement stages\nClient fields\nIntake\nPEOPLE & ACCESS\nMembers\nInvitations\nRoles\nMONEY\nTransaction settings\nCOMMUNICATIONS\nEmail\nINTEGRATIONS & ACCESS\nAI assistant\nWebhooks\nProvisioning\nAPI tokens\nMember tokens\nDATA & AUDIT\nWorkspace export\nAudit history\nMANAGED WORKSPACES\nManaged workspaces\nDANGER ZONE\n\nIrreversible actions, owners "
+    },
+    {
+      "name": "production-catalog-pending",
+      "ok": true,
+      "detail": "[{\"action\":\"client_field_options_delete_v1\",\"activation\":\"pending_security_review\",\"enabled\":false},{\"action\":\"client_fields_delete_v1\",\"activation\":\"pending_security_review\",\"enabled\":false},{\"action\":\"clients_delete_v1\",\"activation\":\"pending_security_review\",\"enabled\":false},{\"action\":\"clients_update_v1\",\"activation\":\"pending_security_review\",\"enabled\":false},{\"action\":\"transactions_update_v1\",\"activation\":\"pending_security_review\",\"enabled\":false},{\"action\":\"transactions_void_v1\",\"activation\":\"pending_security_review\",\"enabled\":false}]"
+    },
+    {
+      "name": "production-no-action-enableable",
+      "ok": true,
+      "detail": "Approval exceptions\n\nChoose a subset of the server-owned modification-action catalog for this workspace, then grant individual actions to named members. Actions remain off by default. An action marked pending security review cannot be enabled or executed for real users, and Unrestricted mode never grants an exception by itself. All other actions still require human approval.\n\nCatalog version: 2026-12-16.1\n\nAction\nDelete a custom-field choice option\nclient_field_options_delete_v1\n\nPropose deletin"
+    },
+    {
+      "name": "production-checkboxes-disabled",
+      "ok": true,
+      "detail": "clients_delete_v1 checkbox disabled"
+    },
+    {
+      "name": "production-narrow-no-overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"docScrollWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "production-narrow-catalog-no-overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"docScrollWidth\":390,\"bodyScrollWidth\":390}"
+    }
+  ],
+  "steps": [
+    {
+      "name": "production-pending-exceptions",
+      "role": "owner",
+      "viewport": "1280x900",
+      "action": "Opened AI settings in production binary without dcs496fixture tag (AI_ACTIVATION_VERIFIED=false)",
+      "outcome": "installation activation closed; 6 catalog entries all disabled/pending security review; no action activatable"
+    }
+  ],
+  "screenshots": [
+    "dcs506-74-production-exceptions-pending-desktop.png",
+    "dcs506-75-production-exceptions-pending-narrow.png",
+    "dcs506-76-production-exceptions-pending-catalog-desktop.png",
+    "dcs506-77-production-exceptions-pending-catalog-narrow.png"
+  ]
+}

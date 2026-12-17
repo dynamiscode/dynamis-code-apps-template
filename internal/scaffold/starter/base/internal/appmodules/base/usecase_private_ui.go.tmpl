@@ -1,0 +1,482 @@
+package base
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+
+{{if .AI}}	"{{.Module}}/internal/assistant"
+{{end}}	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/usecases"
+	"{{.Module}}/internal/usecases/httpadapter"
+)
+
+type privateUIAuthKey struct{}
+
+type privateUIAuthentication struct {
+	Actor          identity.Principal
+	WorkspaceID    identity.WorkspaceID
+	PrincipalKind  usecases.PrincipalKind
+	RequestID      string
+	IdempotencyKey string
+	VerifiedToken  *usecases.VerifiedToken
+	Session        identity.Session
+}
+
+// legacyPrivateUIRoutes are still served by the legacy private UI handlers.
+// Registry routes with the same paths would shadow them, but these descriptors
+// currently return the registry Response envelope and short string IDs rather
+// than the additive private UI contract (raw response shapes, integer IDs,
+// binary export headers). Keep the legacy fallback authoritative until the
+// domain route bindings and response views match the private UI contract.
+var legacyPrivateUIRoutes = map[string]bool{
+	// Client private UI routes return the legacy integer-ID/raw shapes and the
+	// legacy foreign-workspace 404 behavior; registry bindings currently return
+	// 403 before the data layer and wrap different detail shapes.
+	"/_internal/ui/v1/workspaces/{workspaceId}/clients":                                                      true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail":                                    true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/field":                              true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}":                   true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}/clear":             true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/archive":                            true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive":                          true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/managed-workspaces":                                           true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/presets":                          true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations":               true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/review":        true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/send":          true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features":              true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants":                true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/preview":        true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/apply":          true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits":                true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/preview":        true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits/apply":          true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections":           true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/apply":     true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/remove":    true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/preview": true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/apply":   true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/deletion":                                            true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/deletion/schedule":                                   true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/deletion/cancel":                                     true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/deletion/delete":                                     true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/export":                                              true,
+	"/_internal/ui/v1/workspaces/{workspaceId}/settings/export/download":                                     true,
+	// The transaction list private UI response includes summary and facet
+	// views; the registry descriptor currently returns the assistant page shape.
+	"/_internal/ui/v1/workspaces/{workspaceId}/transactions": true,
+}
+
+func privateUIRouteUsesLegacyFallback(binding usecases.RouteBinding) bool {
+	return legacyPrivateUIRoutes[binding.Path]
+}
+
+// mountUseCasePrivateUIRoutes exposes registry use cases on the private UI
+// surface using the same service credential, exact-origin, session cookie, and
+// CSRF controls as the legacy private UI handler. Exact method+path patterns sit
+// alongside the legacy prefix route, so Go's ServeMux prefers them and falls
+// back to the legacy handler for everything else.
+func MountUseCasePrivateUIRoutes(shared *Services, registry *usecases.Registry, kernel *usecases.Kernel, exposure usecases.Exposure, mux *http.ServeMux) error {
+	if shared == nil || shared.Identity == nil || mux == nil {
+		return fmt.Errorf("mount use-case private UI routes: identity and mux are required")
+	}
+	authenticate := func(request *http.Request) (httpadapter.Authentication, error) {
+		auth, ok := request.Context().Value(privateUIAuthKey{}).(privateUIAuthentication)
+		if !ok {
+			return httpadapter.Authentication{}, fmt.Errorf("%w: private UI authentication is missing", identity.ErrForbidden)
+		}
+		kind := auth.PrincipalKind
+		if kind == "" {
+			kind = usecases.PrincipalUser
+		}
+		return httpadapter.Authentication{
+			Actor: auth.Actor, WorkspaceID: auth.WorkspaceID,
+			PrincipalKind: kind, RequestID: auth.RequestID,
+			IdempotencyKey: auth.IdempotencyKey,
+		}, nil
+	}
+	adapter, err := httpadapter.New(registry, kernel, usecases.SurfacePrivateUI, exposure, authenticate,
+		httpadapter.WithResponseTransform(func(response usecases.Response) any {
+			return response.Data
+		}),
+		httpadapter.WithErrorWriter(func(writer http.ResponseWriter, request *http.Request, err error) {
+			status, code, message := httpadapter.ClassifyError(err)
+			writePrivateUIProblem(writer, privateUIRequestIDFromContext(request), status, code, message)
+		}),
+	)
+	if err != nil {
+		return fmt.Errorf("compose private UI use-case adapter: %w", err)
+	}
+	privateMux := http.NewServeMux()
+	if err := adapter.Register(privateMux); err != nil {
+		return fmt.Errorf("register private UI use-case routes: %w", err)
+	}
+	for _, descriptor := range registry.ForSurface(usecases.SurfacePrivateUI) {
+		if !exposure.Allows(registry, descriptor, usecases.SurfacePrivateUI) {
+			continue
+		}
+		for _, binding := range descriptor.Routes() {
+			if binding.Surface != usecases.SurfacePrivateUI || privateUIRouteUsesLegacyFallback(binding) {
+				continue
+			}
+			descriptor := descriptor
+			binding := binding
+			pattern := binding.Method + " " + binding.Path
+			handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				requestID := privateUIRequestID(request)
+				writer.Header().Set("X-Request-ID", requestID)
+				writer.Header().Set("Cache-Control", "private, no-store")
+				auth, ok := authorizePrivateUIUseCase(shared, writer, request, requestID, descriptor)
+				if !ok {
+					return
+				}
+				requestContext := context.WithValue(request.Context(), privateUIAuthKey{}, auth)
+				if auth.VerifiedToken != nil {
+					requestContext = usecases.WithVerifiedToken(requestContext, *auth.VerifiedToken)
+				}
+{{if .AI}}				if auth.Session.ID != "" {
+					requestContext = assistant.WithSession(requestContext, auth.Session)
+				}
+{{end}}
+				privateMux.ServeHTTP(writer, request.WithContext(requestContext))
+			})
+			mux.Handle(pattern, handler)
+		}
+	}
+	return nil
+}
+
+func authorizePrivateUIUseCase(shared *Services, writer http.ResponseWriter, request *http.Request, requestID string, descriptor *usecases.Descriptor) (privateUIAuthentication, bool) {
+	if descriptor == nil {
+		writePrivateUIProblem(writer, requestID, http.StatusNotFound, "not_found", "The requested operation is not available.")
+		return privateUIAuthentication{}, false
+	}
+	if shared.Config.PrivateUIServiceCredential == "" || !privateUIBearerMatches(request.Header.Get("Authorization"), shared.Config.PrivateUIServiceCredential) {
+		writePrivateUIProblem(writer, requestID, http.StatusUnauthorized, "service-authentication-required", "The service credential is invalid.")
+		return privateUIAuthentication{}, false
+	}
+	if privateUIMutatingRequest(request) {
+		origin := strings.TrimRight(shared.Config.PublicURL, "/")
+		if origin == "" || request.Header.Get("Origin") != origin {
+			writePrivateUIProblem(writer, requestID, http.StatusForbidden, "origin-forbidden", "The request origin is not allowed.")
+			return privateUIAuthentication{}, false
+		}
+	}
+	switch descriptor.Scope {
+	case usecases.ScopeToken:
+		return authorizePrivateUIToken(shared, writer, request, requestID, descriptor)
+	case usecases.ScopeSelf:
+		return authorizePrivateUISelf(shared, writer, request, requestID, descriptor)
+	case usecases.ScopePlatform:
+		return authorizePrivateUIPlatform(writer, request, requestID)
+	default:
+		return authorizePrivateUIWorkspace(shared, writer, request, requestID, descriptor)
+	}
+}
+
+func authorizePrivateUIWorkspace(shared *Services, writer http.ResponseWriter, request *http.Request, requestID string, descriptor *usecases.Descriptor) (privateUIAuthentication, bool) {
+	session, secret, ok := authorizePrivateUISession(shared, writer, request, requestID)
+	if !ok {
+		return privateUIAuthentication{}, false
+	}
+	workspaceID, valid := privateUIWorkspaceID(request)
+	if !valid {
+		writePrivateUIProblem(writer, requestID, http.StatusBadRequest, "invalid-workspace", "The workspace selection is invalid.")
+		return privateUIAuthentication{}, false
+	}
+	principal, ok := authorizePrivateUIPermissions(shared, writer, request.Context(), secret, workspaceID, requestID, descriptor.Permissions)
+	if !ok {
+		return privateUIAuthentication{}, false
+	}
+	return privateUIAuthentication{
+		Actor: principal, WorkspaceID: workspaceID, PrincipalKind: usecases.PrincipalUser,
+		RequestID: requestID, IdempotencyKey: request.Header.Get("Idempotency-Key"),
+		Session: session,
+	}, true
+}
+
+func authorizePrivateUISelf(shared *Services, writer http.ResponseWriter, request *http.Request, requestID string, descriptor *usecases.Descriptor) (privateUIAuthentication, bool) {
+	session, secret, ok := authorizePrivateUISession(shared, writer, request, requestID)
+	if !ok {
+		return privateUIAuthentication{}, false
+	}
+	workspaceID, workspacePresent, valid := privateUIOptionalWorkspaceID(request)
+	if !valid {
+		writePrivateUIProblem(writer, requestID, http.StatusBadRequest, "invalid-workspace", "The workspace selection is invalid.")
+		return privateUIAuthentication{}, false
+	}
+	if len(descriptor.Permissions) == 0 {
+		return privateUIAuthentication{
+			Actor:       identity.Principal{UserID: session.UserID, AuthMethod: session.AuthMethod, AuthLevel: session.AuthLevel},
+			WorkspaceID: workspaceID, PrincipalKind: usecases.PrincipalUser,
+			RequestID: requestID, IdempotencyKey: request.Header.Get("Idempotency-Key"),
+			Session: session,
+		}, true
+	}
+	if workspacePresent {
+		principal, ok := authorizePrivateUIPermissions(shared, writer, request.Context(), secret, workspaceID, requestID, descriptor.Permissions)
+		if !ok {
+			return privateUIAuthentication{}, false
+		}
+		return privateUIAuthentication{
+			Actor: principal, WorkspaceID: workspaceID, PrincipalKind: usecases.PrincipalUser,
+			RequestID: requestID, IdempotencyKey: request.Header.Get("Idempotency-Key"),
+			Session: session,
+		}, true
+	}
+	workspaces, err := shared.Identity.ListWorkspaces(request.Context(), session.UserID)
+	if err != nil {
+		writePrivateUIProblem(writer, requestID, http.StatusForbidden, "forbidden", "You are not allowed to perform this operation.")
+		return privateUIAuthentication{}, false
+	}
+	for _, summary := range workspaces {
+		principal, err := shared.Identity.AuthenticateSessionForWorkspace(request.Context(), secret, summary.ID, "")
+		if err != nil {
+			if errors.Is(err, identity.ErrMFARequired) {
+				writePrivateUIProblem(writer, requestID, http.StatusForbidden, "mfa-required", "Multi-factor authentication is required.")
+				return privateUIAuthentication{}, false
+			}
+			continue
+		}
+		allowed := true
+		for _, permission := range descriptor.Permissions {
+			if _, err := shared.Identity.PlanResourceAccess(request.Context(), principal, summary.ID, permission); err != nil {
+				allowed = false
+				break
+			}
+		}
+		if !allowed {
+			continue
+		}
+		return privateUIAuthentication{
+			Actor: principal, PrincipalKind: usecases.PrincipalUser,
+			RequestID: requestID, IdempotencyKey: request.Header.Get("Idempotency-Key"),
+			Session: session,
+		}, true
+	}
+	writePrivateUIProblem(writer, requestID, http.StatusForbidden, "forbidden", "You are not allowed to perform this operation.")
+	return privateUIAuthentication{}, false
+}
+
+func authorizePrivateUIPlatform(writer http.ResponseWriter, request *http.Request, requestID string) (privateUIAuthentication, bool) {
+	workspaceID, _, valid := privateUIOptionalWorkspaceID(request)
+	if !valid {
+		writePrivateUIProblem(writer, requestID, http.StatusBadRequest, "invalid-workspace", "The workspace selection is invalid.")
+		return privateUIAuthentication{}, false
+	}
+	return privateUIAuthentication{
+		WorkspaceID: workspaceID, PrincipalKind: usecases.PrincipalPrivateUIService,
+		RequestID: requestID, IdempotencyKey: request.Header.Get("Idempotency-Key"),
+	}, true
+}
+
+func authorizePrivateUIToken(shared *Services, writer http.ResponseWriter, request *http.Request, requestID string, descriptor *usecases.Descriptor) (privateUIAuthentication, bool) {
+	const maxTokenBodyBytes = 1 << 20
+	body, err := io.ReadAll(io.LimitReader(request.Body, maxTokenBodyBytes+1))
+	if err != nil || len(body) > maxTokenBodyBytes {
+		writePrivateUIProblem(writer, requestID, http.StatusBadRequest, "invalid-request", "The request body is invalid.")
+		return privateUIAuthentication{}, false
+	}
+	request.Body = io.NopCloser(bytes.NewReader(body))
+	var fields struct {
+		Token          string `json:"token"`
+		HandoffToken   string `json:"handoffToken"`
+		HandoffBinding string `json:"handoffBinding"`
+	}
+	if len(bytes.TrimSpace(body)) > 0 {
+		if err := json.Unmarshal(body, &fields); err != nil {
+			writePrivateUIProblem(writer, requestID, http.StatusBadRequest, "invalid-request", "The request body is invalid.")
+			return privateUIAuthentication{}, false
+		}
+	}
+	var subject string
+	switch descriptor.TokenKind {
+	case "invitation_proof":
+		invitation, err := shared.Identity.InvitationForEmailVerification(request.Context(), fields.Token)
+		if err != nil {
+			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_proof_check_v1" {
+				// Peek: the handler re-checks the token and reports valid:false,
+				// so an unavailable proof is a 200 result, not a 422.
+				subject = "unverified"
+				break
+			}
+			if errors.Is(err, identity.ErrInvalidInvitation) {
+				writePrivateUIProblem(writer, requestID, http.StatusUnprocessableEntity, "invitation-token-invalid", "This invitation link is unavailable.")
+				return privateUIAuthentication{}, false
+			}
+			writePrivateUIProblem(writer, requestID, http.StatusInternalServerError, "internal_error", "The request could not be completed.")
+			return privateUIAuthentication{}, false
+		}
+		subject = invitation.ID.String()
+	case "invitation_link":
+		invitation, err := shared.Identity.InvitationForSecret(request.Context(), fields.Token)
+		if err != nil {
+			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_landing_check_v1" {
+				// Peek: the handler re-checks the token and reports valid:false,
+				// so an unavailable invitation is a 200 result, not a 422. The
+				// verify child route also passes its proof token through here.
+				subject = "unverified"
+				break
+			}
+			if errors.Is(err, identity.ErrInvalidInvitation) {
+				writePrivateUIProblem(writer, requestID, http.StatusUnprocessableEntity, "invitation-token-invalid", "This invitation link is unavailable.")
+				return privateUIAuthentication{}, false
+			}
+			writePrivateUIProblem(writer, requestID, http.StatusInternalServerError, "internal_error", "The request could not be completed.")
+			return privateUIAuthentication{}, false
+		}
+		subject = invitation.ID.String()
+	case "invitation_handoff":
+		invitation, err := shared.Identity.InvitationForReturn(request.Context(), fields.HandoffToken, fields.HandoffBinding)
+		if err != nil {
+			if errors.Is(err, identity.ErrInvalidInvitation) {
+				writePrivateUIProblem(writer, requestID, http.StatusNotFound, "invitation-unavailable", "This invitation link is unavailable.")
+				return privateUIAuthentication{}, false
+			}
+			writePrivateUIProblem(writer, requestID, http.StatusInternalServerError, "internal_error", "The request could not be completed.")
+			return privateUIAuthentication{}, false
+		}
+		subject = invitation.ID.String()
+	default:
+		writePrivateUIProblem(writer, requestID, http.StatusForbidden, "forbidden", "You are not allowed to perform this operation.")
+		return privateUIAuthentication{}, false
+	}
+	token := usecases.VerifiedToken{Kind: descriptor.TokenKind, Subject: subject}
+	return privateUIAuthentication{
+		PrincipalKind: usecases.PrincipalCapabilityToken,
+		RequestID:     requestID, IdempotencyKey: request.Header.Get("Idempotency-Key"),
+		VerifiedToken: &token,
+	}, true
+}
+
+func authorizePrivateUISession(shared *Services, writer http.ResponseWriter, request *http.Request, requestID string) (identity.Session, string, bool) {
+	secret, ok := privateUISessionSecret(request)
+	if !ok {
+		writePrivateUIProblem(writer, requestID, http.StatusUnauthorized, "session-required", "A valid session is required.")
+		return identity.Session{}, "", false
+	}
+	session, err := shared.Identity.AuthenticateSession(request.Context(), secret)
+	if err != nil {
+		writePrivateUIProblem(writer, requestID, http.StatusUnauthorized, "session-invalid", "A valid session is required.")
+		return identity.Session{}, "", false
+	}
+	if privateUIMutatingRequest(request) {
+		token := request.Header.Get("X-CSRF-Token")
+		if token == "" || !shared.Identity.VerifyCSRF(request.Context(), session.ID, token) {
+			writePrivateUIProblem(writer, requestID, http.StatusForbidden, "csrf-invalid", "A valid CSRF token is required.")
+			return identity.Session{}, "", false
+		}
+	}
+	return session, secret, true
+}
+
+func authorizePrivateUIPermissions(shared *Services, writer http.ResponseWriter, ctx context.Context, secret string, workspaceID identity.WorkspaceID, requestID string, permissions []identity.Permission) (identity.Principal, bool) {
+	if len(permissions) == 0 {
+		writePrivateUIProblem(writer, requestID, http.StatusForbidden, "forbidden", "You are not allowed to perform this operation.")
+		return identity.Principal{}, false
+	}
+	principal, err := shared.Identity.AuthenticateSessionForWorkspace(ctx, secret, workspaceID, "")
+	if err != nil {
+		if errors.Is(err, identity.ErrMFARequired) {
+			writePrivateUIProblem(writer, requestID, http.StatusForbidden, "mfa-required", "Multi-factor authentication is required.")
+			return identity.Principal{}, false
+		}
+		writePrivateUIProblem(writer, requestID, http.StatusForbidden, "forbidden", "You are not allowed to perform this operation.")
+		return identity.Principal{}, false
+	}
+	for _, permission := range permissions {
+		if _, err := shared.Identity.PlanResourceAccess(ctx, principal, workspaceID, permission); err != nil {
+			writePrivateUIProblem(writer, requestID, http.StatusForbidden, "forbidden", "You are not allowed to perform this operation.")
+			return identity.Principal{}, false
+		}
+	}
+	return principal, true
+}
+
+func privateUIMutatingRequest(request *http.Request) bool {
+	return request.Method != http.MethodGet && request.Method != http.MethodHead && request.Method != http.MethodOptions
+}
+
+func privateUIBearerMatches(header, credential string) bool {
+	prefix := "Bearer "
+	if credential == "" || len(header) != len(prefix)+len(credential) || !strings.HasPrefix(header, prefix) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(header[len(prefix):]), []byte(credential)) == 1
+}
+
+func privateUISessionSecret(request *http.Request) (string, bool) {
+	cookies := request.Cookies()
+	if len(cookies) != 1 || cookies[0].Name != "session" || cookies[0].Value == "" {
+		return "", false
+	}
+	return cookies[0].Value, true
+}
+
+func privateUIWorkspaceID(request *http.Request) (identity.WorkspaceID, bool) {
+	parsed, err := strconv.ParseInt(request.PathValue("workspaceId"), 10, 64)
+	if err != nil || parsed <= 0 {
+		return 0, false
+	}
+	return identity.WorkspaceID(parsed), true
+}
+
+func privateUIOptionalWorkspaceID(request *http.Request) (identity.WorkspaceID, bool, bool) {
+	raw := request.PathValue("workspaceId")
+	if raw == "" {
+		return 0, false, true
+	}
+	parsed, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || parsed <= 0 {
+		return 0, true, false
+	}
+	return identity.WorkspaceID(parsed), true, true
+}
+
+func privateUIRequestID(request *http.Request) string {
+	value := request.Header.Get("X-Request-ID")
+	if len(value) >= 1 && len(value) <= 128 {
+		valid := true
+		for _, character := range value {
+			if character < 0x21 || character > 0x7e {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			return value
+		}
+	}
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "unavailable"
+	}
+	return base64.RawURLEncoding.EncodeToString(random[:])
+}
+
+func privateUIRequestIDFromContext(request *http.Request) string {
+	if auth, ok := request.Context().Value(privateUIAuthKey{}).(privateUIAuthentication); ok && auth.RequestID != "" {
+		return auth.RequestID
+	}
+	return privateUIRequestID(request)
+}
+
+func writePrivateUIProblem(writer http.ResponseWriter, requestID string, status int, code, detail string) {
+	writer.Header().Set("Content-Type", "application/problem+json")
+	writer.WriteHeader(status)
+	_ = json.NewEncoder(writer).Encode(map[string]any{
+		"type": "urn:dynamis-code:problem:" + code, "title": http.StatusText(status),
+		"status": status, "detail": detail, "instance": "urn:request:" + requestID,
+		"code": code, "requestId": requestID,
+	})
+}

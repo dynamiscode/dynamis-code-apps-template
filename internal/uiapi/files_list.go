@@ -6,7 +6,6 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	appfiles "example.com/dynamis-code/apps-template/internal/files"
@@ -65,87 +64,17 @@ type filesListContextJSON struct {
 	Recovery    *fileVersionRecoveryJSON `json:"recovery"`
 }
 
-var filesQueryKeys = map[string]bool{
-	"q": true, "search": true, "mime": true, "min_size": true, "max_size": true,
-	"sort": true, "page": true, "limit": true, "match": true,
-}
-
 func filesListFail(w http.ResponseWriter, r *http.Request) {
 	writeProblem(w, http.StatusBadRequest, "invalid-files-query", "The file list selection is invalid.", requestID(r))
 }
 
-// parseFilesListQuery mirrors the legacy parseFileListQuery rules for the
-// keys this screen accepts: unknown or repeated keys, an unsupported sort,
-// out-of-range paging, and invalid size bounds are invalid. The files
-// service revalidates while listing.
 func parseFilesListQuery(w http.ResponseWriter, r *http.Request) (appfiles.ListInput, string, bool) {
-	fail := func() (appfiles.ListInput, string, bool) { filesListFail(w, r); return appfiles.ListInput{}, "", false }
-	query := r.URL.Query()
-	for key, entries := range query {
-		if !filesQueryKeys[key] || len(entries) > 1 {
-			return fail()
-		}
+	parsed, err := appfiles.ParseListQuery(r.URL.Query())
+	if err != nil {
+		filesListFail(w, r)
+		return appfiles.ListInput{}, "", false
 	}
-	search := strings.TrimSpace(query.Get("q"))
-	if search == "" {
-		search = strings.TrimSpace(query.Get("search"))
-	}
-	mimeType := strings.TrimSpace(query.Get("mime"))
-	if len(search) > 200 || len(mimeType) > 128 {
-		return fail()
-	}
-	sort := query.Get("sort")
-	if sort == "" {
-		sort = "-created_at"
-	}
-	field := strings.TrimPrefix(sort, "-")
-	if field != "original_name" && field != "size" && field != "created_at" {
-		return fail()
-	}
-	page := 1
-	if raw := query.Get("page"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 1000000 {
-			return fail()
-		}
-		page = n
-	}
-	limit := 50
-	if raw := query.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 100 {
-			return fail()
-		}
-		limit = n
-	}
-	match := query.Get("match")
-	if match == "" {
-		match = "all"
-	}
-	if match != "all" && match != "any" {
-		return fail()
-	}
-	input := appfiles.ListInput{
-		Limit: limit, Page: page, Search: search, MIME: mimeType,
-		Sort: field, Match: match, Descending: strings.HasPrefix(sort, "-"),
-	}
-	parseSize := func(raw string) (*int64, bool) {
-		if raw == "" {
-			return nil, true
-		}
-		n, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || n < 0 {
-			return nil, false
-		}
-		return &n, true
-	}
-	minSize, okMin := parseSize(query.Get("min_size"))
-	maxSize, okMax := parseSize(query.Get("max_size"))
-	if !okMin || !okMax || minSize != nil && maxSize != nil && *minSize > *maxSize {
-		return fail()
-	}
-	input.MinSize, input.MaxSize = minSize, maxSize
-	return input, sort, true
+	return parsed.Input, parsed.Sort, true
 }
 
 func (h *Handler) filesActor(w http.ResponseWriter, r *http.Request, permission identity.Permission) (identity.Session, identity.Principal, identity.WorkspaceID, bool) {

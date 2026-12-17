@@ -60,6 +60,17 @@ func (r *Router) SetFileHandling(maxBodyBytes int64, storageOrigin string) {
 
 // Register adds one module's OpenAPI operations and matching handlers.
 func (r *Router) Register(openapi json.RawMessage, handlers map[string]http.HandlerFunc) error {
+	return r.register(openapi, handlers, nil)
+}
+
+// RegisterExcept adds one module's OpenAPI operations and handlers except the
+// excluded operation IDs. Excluded operations remain in the published OpenAPI
+// contract but are not mounted on the legacy router.
+func (r *Router) RegisterExcept(openapi json.RawMessage, handlers map[string]http.HandlerFunc, excluded map[string]bool) error {
+	return r.register(openapi, handlers, excluded)
+}
+
+func (r *Router) register(openapi json.RawMessage, handlers map[string]http.HandlerFunc, excluded map[string]bool) error {
 	var document openAPIDocument
 	if err := json.Unmarshal(openapi, &document); err != nil {
 		return fmt.Errorf("decode module OpenAPI: %w", err)
@@ -75,13 +86,19 @@ func (r *Router) Register(openapi json.RawMessage, handlers map[string]http.Hand
 			if err := json.Unmarshal(raw, &operation); err != nil {
 				return fmt.Errorf("decode OpenAPI operation %s %s: %w", method, path, err)
 			}
-			if operation.ID == "" || handlers[operation.ID] == nil {
+			if operation.ID == "" {
 				return fmt.Errorf("OpenAPI operation %q at %s %s has no handler", operation.ID, method, path)
 			}
 			if moduleIDs[operation.ID] || r.operations[operation.ID] {
 				return fmt.Errorf("duplicate OpenAPI operation ID %q", operation.ID)
 			}
 			moduleIDs[operation.ID] = true
+			if excluded[operation.ID] {
+				continue
+			}
+			if handlers[operation.ID] == nil {
+				return fmt.Errorf("OpenAPI operation %q at %s %s has no handler", operation.ID, method, path)
+			}
 			used[operation.ID] = true
 			handler := handlers[operation.ID]
 			method = strings.ToUpper(method)
@@ -95,6 +112,9 @@ func (r *Router) Register(openapi json.RawMessage, handlers map[string]http.Hand
 		}
 	}
 	for id := range handlers {
+		if excluded[id] {
+			continue
+		}
 		if !used[id] {
 			return fmt.Errorf("handler %q is not defined by module OpenAPI", id)
 		}
@@ -142,6 +162,17 @@ func (r *Router) Handler() http.Handler {
 	mux := http.NewServeMux()
 	for path, routes := range r.routes {
 		handlers := routes
+		shared := r.handlers[path]
+		if shared != nil {
+			mux.Handle(path, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				if handler, ok := handlers[request.Method]; ok {
+					handler(writer, request)
+					return
+				}
+				shared.ServeHTTP(writer, request)
+			}))
+			continue
+		}
 		mux.HandleFunc(path, func(writer http.ResponseWriter, request *http.Request) {
 			handler, ok := handlers[request.Method]
 			if !ok {
@@ -158,12 +189,33 @@ func (r *Router) Handler() http.Handler {
 		})
 	}
 	for path, handler := range r.handlers {
+		if r.routes[path] != nil {
+			continue
+		}
 		mux.Handle(path, handler)
 	}
 	if r.handlers["/"] == nil {
 		mux.HandleFunc("/", notFoundProblem)
 	}
 	return wrapWithFiles(mux, r.core.Config, r.core.Logger, r.fileMaxBodyBytes, r.storageOrigin)
+}
+
+// HandleSharedPath mounts a non-OpenAPI handler on a path that may already
+// have OpenAPI method handlers. Legacy method handlers take precedence; callers
+// must reject method collisions first.
+func (r *Router) HandleSharedPath(path string, handler http.Handler) error {
+	if path == "" || handler == nil {
+		return fmt.Errorf("HTTP route path and handler are required")
+	}
+	if r.handlers[path] != nil {
+		return fmt.Errorf("duplicate HTTP route %q", path)
+	}
+	r.handlers[path] = handler
+	return nil
+}
+
+func (r *Router) legacyRouteExists(path, method string) bool {
+	return r.routes[path] != nil && r.routes[path][strings.ToUpper(method)] != nil
 }
 
 func (r *Router) OpenAPI() (json.RawMessage, error) {

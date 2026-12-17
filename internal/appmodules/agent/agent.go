@@ -29,6 +29,14 @@ func Compose(shared *base.Services, coreServices *core.Services, cfg config.Agen
 	}}, nil
 }
 
+func AddMCPOptions(services *Services, options ...mcpserver.Option) error {
+	if services == nil {
+		return fmt.Errorf("compose Agent MCP options: nil services")
+	}
+	services.options = append(services.options, options...)
+	return nil
+}
+
 func Register(shared *base.Services, services *Services) error {
 	if shared == nil {
 		return fmt.Errorf("register agent: nil base services")

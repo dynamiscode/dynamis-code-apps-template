@@ -34,6 +34,7 @@ func Compose(shared *base.Services, coreServices *core.Services, cfg config.Clie
 	coreServices.Portability.SetClientSource(clientService)
 
 	engagementService := engagement.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity)
+	clientService.SetClientDetailHome(engagementService)
 	intakeService := intake.NewService(shared.DB, shared.Config.Database.Driver, shared.Identity, clientService)
 	intakeService.ConfigureEncryption(secretbox.New(shared.Config.Encryption.Keys, shared.Config.Encryption.Primary))
 	intakeService.ConfigureNotifications(shared.Jobs, shared.Config.PublicURL)

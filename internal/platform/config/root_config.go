@@ -10,6 +10,7 @@ type RootConfig struct {
 	AgentConfig
 	FilesConfig
 	ClientsConfig
+	AIConfig
 	PrivateUIServiceCredential string
 }
 
@@ -36,8 +37,12 @@ func LoadRootFrom(lookup LookupEnv) (RootConfig, error) {
 	if err != nil {
 		return RootConfig{}, err
 	}
+	aiConfig, err := LoadAIFrom(lookup)
+	if err != nil {
+		return RootConfig{}, err
+	}
 	return RootConfig{
-		Config: shared, AgentConfig: agent, FilesConfig: files, ClientsConfig: clients,
+		Config: shared, AgentConfig: agent, FilesConfig: files, ClientsConfig: clients, AIConfig: aiConfig,
 		PrivateUIServiceCredential: strings.TrimSpace(valueOrDefault(lookup, "PRIVATE_UI_SERVICE_CREDENTIAL", "")),
 	}, nil
 }

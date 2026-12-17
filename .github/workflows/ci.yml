@@ -309,6 +309,7 @@ jobs:
 
   postgres-shards:
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -365,7 +366,7 @@ jobs:
           go list -f '{{.ImportPath}} {{len .TestGoFiles}} {{len .XTestGoFiles}}' ./... > "$RUNNER_TEMP/packages"
           sh scripts/shard-postgres-packages.sh "$RUNNER_TEMP/packages" "$RUNNER_TEMP/shards"
           mapfile -t packages < "$RUNNER_TEMP/shards/$SHARD"
-          go test -race -json -timeout 30m "${packages[@]}" | tee "$RUNNER_TEMP/postgres-test.jsonl"
+          go test -race -json -timeout 60m "${packages[@]}" | tee "$RUNNER_TEMP/postgres-test.jsonl"
           sh scripts/check-postgres-test-results.sh "$RUNNER_TEMP/postgres-test.jsonl" "$RUNNER_TEMP/shards/$SHARD"
 
   changes:

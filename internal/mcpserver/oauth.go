@@ -17,16 +17,16 @@ import (
 // configured.
 const ProtectedResourceMetadataPath = "/.well-known/oauth-protected-resource/mcp"
 
-var supportedScopes = []string{
-	string(identity.ResourcesRead), string(identity.ResourcesWrite),
-	"workspace:read", "workspace:update", "workspace:delete", "invitations:read", "invitations:create",
-	"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete", "engagements:delete",
-	"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
-	"transactions:read", "transactions:create", "transactions:update", "transactions:void", "transaction_totals:read",
-	"payment_methods:read", "payment_methods:create", "payment_methods:update",
-	"expense_categories:read", "expense_categories:create", "expense_categories:update", "expense_categories:archive",
-	"currencies:read",
-}
+// supportedScopes derives from identity.MCPSupportedScopes, the single MCP
+// OAuth scope allowlist. Order is preserved for discovery metadata.
+var supportedScopes = func() []string {
+	scopes := identity.MCPSupportedScopes()
+	names := make([]string, len(scopes))
+	for i, scope := range scopes {
+		names[i] = string(scope)
+	}
+	return names
+}()
 
 // NewProtectedResourceMetadataHandler serves RFC 9728 metadata that points
 // clients at the configured authorization server. It returns nil when discovery

@@ -1,6 +1,7 @@
+import { type QueryClient } from '@tanstack/react-query'
 import { buttonVariants } from '../components/ui/button'
 import { ToastHost } from '../components/ui/toast'
-import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
+import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
 import { AppShell } from '../components/AppShell'
 import { loadShellContext as loadShell } from '../server/shell'
 import { useWebMCP } from '../webmcp'
@@ -11,6 +12,11 @@ function workspaceIdFrom(pathname: string, search: Record<string, unknown>): num
   if (routeMatch) return Number(routeMatch[1])
   const parsed = Number(search.workspaceId)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+}
+
+function loadedShellWorkspaceId(loaderData: unknown): number | null {
+  const shell = (loaderData as { shell?: { currentWorkspace?: { id?: number } | null } | null } | undefined)?.shell
+  return typeof shell?.currentWorkspace?.id === 'number' ? shell.currentWorkspace.id : null
 }
 
 function RootError({ error, reset }: { error: Error; reset?: () => void }) {
@@ -27,19 +33,27 @@ function RootError({ error, reset }: { error: Error; reset?: () => void }) {
   )
 }
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     meta: [{ charSet: 'utf-8' }, { title: 'Cue Ledger' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }],
   }),
   loaderDeps: ({ search }) => ({ search }),
-  loader: async ({ deps, location }) => {
+  beforeLoad: async ({ location, matches }) => {
+    const previousWorkspaceId = loadedShellWorkspaceId(matches[0]?.loaderData)
     try {
-      return await loadShell({ data: { workspaceId: workspaceIdFrom(location.pathname, deps.search as Record<string, unknown>) } })
+      const shell = await loadShell({ data: { workspaceId: workspaceIdFrom(location.pathname, location.search as Record<string, unknown>) } })
+      return { ...shell, shellWorkspaceChanged: previousWorkspaceId !== loadedShellWorkspaceId(shell) }
     } catch (error) {
-      if (error instanceof Error && error.message.includes('server configuration is missing')) return { shell: null, csrf: null }
+      if (error instanceof Error && error.message.includes('server configuration is missing')) {
+        return { shell: null, csrf: null, shellWorkspaceChanged: previousWorkspaceId !== null }
+      }
       throw error
     }
   },
+  // Workspace path changes keep the same root match; reload the shell so the
+  // header and assistant switch workspace without remounting AppShell.
+  shouldReload: ({ context, preload }) => !preload && context.shellWorkspaceChanged,
+  loader: ({ context }) => ({ shell: context.shell, csrf: context.csrf }),
   pendingComponent: () => (
     <main id="main-content" aria-busy="true" className="mx-auto max-w-xl p-6">
       <div className="animate-pulse rounded-sm bg-muted h-8 w-48" aria-hidden="true" />

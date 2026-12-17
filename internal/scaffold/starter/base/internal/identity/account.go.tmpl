@@ -543,6 +543,11 @@ func (s *Service) DeleteAccount(
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	if s.membershipRevokedEffect != nil {
+		for _, workspace := range workspaces {
+			s.membershipRevokedEffect(ctx, workspace, userID)
+		}
+	}
 	var notificationErr error
 	for i, workspace := range workspaces {
 		notificationErr = errors.Join(notificationErr, s.notifyMembershipRemoval(ctx, workspace, workspaceOwners[i], userID, true))

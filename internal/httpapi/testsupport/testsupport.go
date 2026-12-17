@@ -6,7 +6,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	appmodulesfiles "example.com/dynamis-code/apps-template/internal/appmodules/files"
 	appcatalog "example.com/dynamis-code/apps-template/internal/catalog"
@@ -21,8 +23,10 @@ import (
 	httpfiles "example.com/dynamis-code/apps-template/internal/httpapi/files"
 	httptransactions "example.com/dynamis-code/apps-template/internal/httpapi/transactions"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	identityusecases "example.com/dynamis-code/apps-template/internal/identity/usecases"
 	"example.com/dynamis-code/apps-template/internal/intake"
 	"example.com/dynamis-code/apps-template/internal/jobs"
+	"example.com/dynamis-code/apps-template/internal/managementinput"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
@@ -31,6 +35,7 @@ import (
 	schedulingcatalog "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
 	schedulingcatalogclients "example.com/dynamis-code/apps-template/internal/scheduling/catalog/clients"
 	"example.com/dynamis-code/apps-template/internal/transactions"
+	"example.com/dynamis-code/apps-template/internal/usecases"
 	"example.com/dynamis-code/apps-template/internal/webhooks"
 	"example.com/dynamis-code/apps-template/internal/workspaceemail"
 )
@@ -110,8 +115,17 @@ func newFixture(t *testing.T, bodyLimit string, storage func(*config.Storage), i
 		"payment_methods:read", "payment_methods:create", "payment_methods:update",
 		"expense_categories:read", "expense_categories:create", "expense_categories:update", "expense_categories:archive",
 	}
-	token, err := auth.CreateAPIToken(ctx, principal, "test", permissions, nil, identity.AuditContext{})
+	// Non-grantable scopes (export, ownership, members/webhooks manage) can no
+	// longer be minted; seed them directly so REST fixtures keep full coverage.
+	token, err := auth.CreateAPIToken(ctx, principal, "test", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	scopeValues := make([]string, len(permissions))
+	for i, p := range permissions {
+		scopeValues[i] = string(p)
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET scopes = ? WHERE id = ?`, strings.Join(scopeValues, " "), token.ID); err != nil {
 		t.Fatal(err)
 	}
 	oidc, err := identity.NewOIDCRegistry(ctx, cfg.OIDC)
@@ -194,6 +208,45 @@ func newFixture(t *testing.T, bodyLimit string, storage func(*config.Storage), i
 		if err := registerModule(); err != nil {
 			t.Fatal(err)
 		}
+	}
+	useCaseRegistry := usecases.NewRegistry()
+	useCaseGroups := []func() ([]*usecases.Descriptor, error){
+		func() ([]*usecases.Descriptor, error) { return identityusecases.UseCases(auth) },
+		webhookService.UseCases,
+		clientService.UseCases,
+		engagementService.UseCases,
+		engagementService.AdditionalUseCases,
+		engagementService.ActionUseCases,
+		fileService.UseCases,
+		catalogService.UseCases,
+		schedulingService.UseCases,
+		catalogClientsService.UseCases,
+		transactionService.AssistantUseCases,
+		func() ([]*usecases.Descriptor, error) { return managementinput.WorkspaceLifecycleUseCases(auth) },
+		func() ([]*usecases.Descriptor, error) { return managementinput.ManagedWorkspaceUseCases(auth) },
+		func() ([]*usecases.Descriptor, error) { return managementinput.ManagedConnectionUseCases(managedEmail) },
+		portabilityService.UseCases,
+	}
+	for _, load := range useCaseGroups {
+		descriptors, err := load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, descriptor := range descriptors {
+			if err := useCaseRegistry.Register(descriptor); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	auth.SetPermissionCatalog(useCaseRegistry.RoleCatalog())
+	useCaseKernel, err := usecases.NewKernel(useCaseRegistry, auth,
+		usecases.WithIdempotencyStore(usecases.NewMemoryIdempotencyStore(nil), time.Hour),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := httpapi.MountUseCaseAPIRoutes(router, useCaseRegistry, useCaseKernel, usecases.Exposure{}); err != nil {
+		t.Fatal(err)
 	}
 	return Fixture{Handler: router.Handler(), DB: db, Workspace: owner.WorkspaceID, Token: token.Secret}
 }

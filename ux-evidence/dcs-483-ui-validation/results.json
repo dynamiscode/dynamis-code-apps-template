@@ -1,0 +1,174 @@
+{
+  "head": "42c406bdb0b456d489456ca32316bcbb31848cb3",
+  "viewport": {
+    "desktop": "1280x900",
+    "mobile": "390x844"
+  },
+  "results": [
+    {
+      "name": "01-owner-ai-settings.jpg",
+      "at": "2026-12-16T17:38:46.945Z",
+      "file": "01-owner-ai-settings.jpg",
+      "url": "http://127.0.0.1:20990/workspaces/1/settings/ai"
+    },
+    {
+      "name": "owner-ai-settings",
+      "at": "2026-12-16T17:38:46.950Z",
+      "provider": "OpenAI",
+      "model": "gpt-approved"
+    },
+    {
+      "name": "exception-member-options",
+      "at": "2026-12-16T17:38:47.020Z",
+      "options": [
+        "Select a member",
+        "Exception Member (dcs483-member1@example.invalid)",
+        "Other Member (dcs483-member2@example.invalid)",
+        "dcs483-owner@example.invalid (dcs483-owner@example.invalid)"
+      ]
+    },
+    {
+      "name": "exception-action-select",
+      "at": "2026-12-16T17:38:47.052Z",
+      "disabled": true,
+      "reason": "no catalog action approved for production exceptions"
+    },
+    {
+      "name": "02-owner-exceptions-selects.jpg",
+      "at": "2026-12-16T17:38:47.076Z",
+      "file": "02-owner-exceptions-selects.jpg",
+      "url": "http://127.0.0.1:20990/workspaces/1/settings/ai"
+    },
+    {
+      "name": "03-engagement-board-filter.jpg",
+      "at": "2026-12-16T17:38:47.304Z",
+      "file": "03-engagement-board-filter.jpg",
+      "url": "http://127.0.0.1:20990/workspaces/1/engagements/board?kind=open"
+    },
+    {
+      "name": "desktop-panel-geometry",
+      "at": "2026-12-16T17:38:48.094Z",
+      "position": "fixed",
+      "panel": {
+        "x": 896,
+        "y": 56,
+        "width": 384,
+        "height": 844,
+        "bottom": 900
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "wrapperMarginRight": "384px",
+      "transcriptOverflowY": "auto",
+      "transcriptClientHeight": 460,
+      "transcriptScrollHeight": 460
+    },
+    {
+      "name": "assistant-mode-options",
+      "at": "2026-12-16T17:38:48.144Z",
+      "options": [
+        "Require approval",
+        "Auto",
+        "Unrestricted"
+      ]
+    },
+    {
+      "name": "after-scroll-panel-geometry",
+      "at": "2026-12-16T17:38:49.011Z",
+      "x": 896,
+      "y": 56,
+      "width": 384,
+      "height": 844,
+      "scrollY": 500
+    },
+    {
+      "name": "04-assistant-panel-desktop.jpg",
+      "at": "2026-12-16T17:38:49.031Z",
+      "file": "04-assistant-panel-desktop.jpg",
+      "url": "http://127.0.0.1:20990/workspaces/1/clients"
+    },
+    {
+      "name": "account-ai-select",
+      "at": "2026-12-16T17:38:49.225Z",
+      "value": "gpt-approved"
+    },
+    {
+      "name": "05-account-ai-preferences.jpg",
+      "at": "2026-12-16T17:38:49.314Z",
+      "file": "05-account-ai-preferences.jpg",
+      "url": "http://127.0.0.1:20990/account/ai"
+    },
+    {
+      "name": "conversation-limit-options",
+      "at": "2026-12-16T17:38:49.452Z",
+      "current": "20",
+      "options": [
+        "10",
+        "20",
+        "50",
+        "100"
+      ]
+    },
+    {
+      "name": "06-conversations-limit.jpg",
+      "at": "2026-12-16T17:38:49.480Z",
+      "file": "06-conversations-limit.jpg",
+      "url": "http://127.0.0.1:20990/workspaces/1/conversations"
+    },
+    {
+      "name": "action-filter-options",
+      "at": "2026-12-16T17:38:49.708Z",
+      "current": "Urgent (overdue and today)",
+      "options": [
+        "Urgent (overdue and today)",
+        "Overdue",
+        "Due today",
+        "Upcoming",
+        "Undated",
+        "Completed"
+      ]
+    },
+    {
+      "name": "07-engagement-actions-filter.jpg",
+      "at": "2026-12-16T17:38:49.788Z",
+      "file": "07-engagement-actions-filter.jpg",
+      "url": "http://127.0.0.1:20990/workspaces/1/engagements/actions?filter=&owner=&page=1"
+    },
+    {
+      "name": "member-filter-field-options",
+      "at": "2026-12-16T17:38:50.059Z",
+      "options": [
+        "Email",
+        "Role"
+      ]
+    },
+    {
+      "name": "08-members-filter.jpg",
+      "at": "2026-12-16T17:38:50.165Z",
+      "file": "08-members-filter.jpg",
+      "url": "http://127.0.0.1:20990/workspaces/1/settings/members"
+    },
+    {
+      "name": "mobile-panel-geometry",
+      "at": "2026-12-16T17:38:51.029Z",
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 844,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "bodyOverflow": "visible"
+    },
+    {
+      "name": "09-assistant-panel-mobile.jpg",
+      "at": "2026-12-16T17:38:51.039Z",
+      "file": "09-assistant-panel-mobile.jpg",
+      "url": "http://127.0.0.1:20990/workspaces/1/clients"
+    }
+  ],
+  "errors": []
+}

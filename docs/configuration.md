@@ -61,6 +61,9 @@ begins. Changes require restart.
 | `MCP_OAUTH_ENABLED` | boolean | `false` | Requires origin-only `APP_PUBLIC_URL`; conflicts with `MCP_OAUTH_AUTHORIZATION_SERVER` | No |
 | `MCP_OAUTH_AUTHORIZATION_SERVER` | HTTPS or loopback HTTP issuer URL without credentials, query, or fragment | none (discovery off) | Requires origin-only `APP_PUBLIC_URL` | No |
 | `CLIENT_FIELDS_MAX_PER_WORKSPACE` | integer 1-50 (the slot count in ADR 0012) | `50` | Clients profile only; archived fields count | No |
+| `AI_ACTIVATION_VERIFIED` | boolean | `false` | AI profile only; keep closed until DCS-504 verifies the provider and deployment | No |
+| `AI_RESTORE_REPLAY_REQUIRED` | boolean | `false` | AI profile only; set during restore until deletion tombstones are replayed | No |
+| `AI_RESTORE_REPLAY_TOKEN` | non-empty token (max 256 bytes, no newline) | none | Required when `AI_RESTORE_REPLAY_REQUIRED=true`; hash stored only as restore replay proof | Yes |
 | `EXPORT_MAX_RECORDS` | integer 1-10000 | `1000` | No | No |
 | `EXPORT_MAX_BYTES` | bytes 65536-4194304 | `4194304` | No | No |
 | `AUDIT_RETENTION` | duration 30 days-10 years | `8760h` | No | No |
@@ -250,3 +253,71 @@ It does not accept OAuth access tokens; bearer API tokens remain the only
 OTLP exporter authentication headers use the standard
 `OTEL_EXPORTER_OTLP_HEADERS` deployment secret. The endpoint is a base URL;
 the application appends `/v1/traces` and `/v1/metrics`.
+The optional AI capability applies server-side budget defaults independent of environment configuration: USD 50 per workspace per month and USD 10 per user per month reset at 00:00 UTC on the first day of each month, 20 requests per user per minute, 100 requests per workspace per minute, and 4,096 maximum output tokens per model request. Owners may lower these bounds; approved model input limits and prices come from the workspace-approved model catalog and fail closed when unknown. OpenAI project spending controls are a second boundary and do not guarantee against delayed or unknown provider overages. Keep `AI_ACTIVATION_VERIFIED=false` until DCS-504 accepts the deployment and provider evidence.
+
+## AI deployment verification
+
+`cmd/assistant-verify` reads the deployment AI/database environment plus
+explicit operator-supplied non-secret values. Default invocation is offline and
+read-only; live probes require `-live`, and the synthetic provider call requires
+`-provider-smoke`. The verification-only variables are not required by the
+running application and must not contain secrets except the provider key noted
+below:
+
+| Variable | Type | Purpose | Secret |
+|---|---|---|---|
+| `AI_VERIFY_APP_URL` | HTTP(S) origin | Read-only `/health/live` and `/health/ready` probes. | No |
+| `AI_VERIFY_APP_VERSION` | non-empty string | Deployed app version/revision when not observed live. | No |
+| `AI_VERIFY_WORKER_VERSION` | non-empty string | Deployed assistant worker version/revision. | No |
+| `AI_VERIFY_TEMPORAL_VERSION` | non-empty string | Deployed Temporal server version when not observed live. | No |
+| `AI_VERIFY_TEMPORAL_SCHEMA_VERSION` | non-empty string | Deployed Temporal schema tool version when not observed live. | No |
+| `AI_VERIFY_TEMPORAL_SCHEMA_BIN` | path | Optional schema tool binary used by the `--version` probe. | No |
+| `AI_VERIFY_TEMPORAL_DATABASE_NAME` | database name | Non-secret Temporal PostgreSQL database name for the separation check. | No |
+| `AI_VERIFY_APP_DATABASE_VERSION` | non-empty string | Application database engine version when not observed live. | No |
+| `AI_VERIFY_PROVIDER_MODEL` | non-empty string | Approved model for the explicit provider smoke check. | No |
+| `AI_VERIFY_PROVIDER_DISPOSABLE_PROJECT` | boolean | Must be `true` to confirm a separate disposable OpenAI project before `-provider-smoke` runs. | No |
+| `AI_VERIFY_PROVIDER_API_KEY` | provider key | Explicit provider smoke only; never write, print, persist, or commit it. | Yes |
+
+Reports contain only non-secret observations and are redacted before rendering.
+The harness never accepts release evidence and never changes
+`AI_ACTIVATION_VERIFIED`. See [AI deployment verification](ai-deployment-verification.md)
+for the complete runbook and status meanings.
+
+## Use-case exposure
+
+Registered API-service use cases declare their supported and default surfaces
+(`api`, `private_ui`, `mcp`, `assistant`), required permissions, principal
+kinds, risk classification, batch semantics, and request/response schemas.
+Deployment config may narrow those defaults or enable a declared non-default
+surface, but it never grants permissions or replaces handlers. Unknown use-case
+IDs, unknown surfaces, or an allow entry for an unsupported surface stop startup.
+
+Set at most one of `USECASE_EXPOSURE_FILE` (path to a JSON file) or
+`USECASE_EXPOSURE_JSON` (inline JSON). Changes require restart. Roles, token
+scopes, workspace membership, and record-scope plans are rechecked at execution
+for every surface.
+
+Example (inline JSON; unknown fields are rejected):
+
+```json
+{
+  "disabledUseCases": ["clients_delete_v1"],
+  "disabledSurfaces": ["assistant"],
+  "useCases": {
+    "engagements_move_v1": { "deny": ["mcp"] },
+    "files_list_v1": { "allow": ["mcp"] }
+  }
+}
+```
+
+Precedence, highest first: `disableAll`, `disabledSurfaces`,
+`disabledUseCases`, then a per-use-case rule (`enabled: false` disables;
+`allow` adds any *supported* surface not already defaulted; `deny` removes
+surfaces from the allowed set), then the descriptor's `DefaultSurfaces`.
+An `allow` entry for a surface the descriptor does not support is a startup
+error, as are unknown use-case IDs and unknown surfaces. Exposure is a
+deployment narrowing only: it cannot grant a permission, widen a token
+scope, or make an unregistered action reachable. See
+[architecture](architecture.md#use-case-registry-and-kernel) for the
+registration and kernel model behind these settings.
+

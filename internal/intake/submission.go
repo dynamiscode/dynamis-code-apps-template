@@ -20,27 +20,45 @@ type Submission struct {
 	Consent                          bool
 }
 
-func (s *Service) PublicForm(ctx context.Context, token string) (string, error) {
-	if token == "" {
-		return "", ErrNotFound
+// resolvePublicForm resolves an open public intake link. The query uses the
+// numbered placeholder both SQLite and PostgreSQL accept so token-scoped API
+// authentication can verify a link without a configured database driver.
+func resolvePublicForm(ctx context.Context, db *sql.DB, auth *identity.Service, token string) (identity.WorkspaceID, string, error) {
+	if token == "" || db == nil || auth == nil {
+		return 0, "", ErrNotFound
 	}
 	var workspace identity.WorkspaceID
 	var consent string
-	err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT l.workspace_id, l.consent_text FROM public_intake_links l WHERE l.token_hash = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = l.workspace_id) AND EXISTS (SELECT 1 FROM engagement_stages s WHERE s.workspace_id = l.workspace_id AND s.kind = 'open' AND s.archived_at IS NULL)`), hashToken(token)).Scan(&workspace, &consent)
+	err := db.QueryRowContext(ctx, `SELECT l.workspace_id, l.consent_text FROM public_intake_links l WHERE l.token_hash = $1 AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = l.workspace_id) AND EXISTS (SELECT 1 FROM engagement_stages s WHERE s.workspace_id = l.workspace_id AND s.kind = 'open' AND s.archived_at IS NULL)`, hashToken(token)).Scan(&workspace, &consent)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
+		return 0, "", ErrNotFound
 	}
 	if err != nil {
-		return "", err
+		return 0, "", err
 	}
-	available, err := s.auth.FeatureAvailable(ctx, workspace, "clients")
+	available, err := auth.FeatureAvailable(ctx, workspace, "clients")
 	if err != nil {
-		return "", err
+		return 0, "", err
 	}
 	if !available {
-		return "", ErrNotFound
+		return 0, "", ErrNotFound
 	}
-	return consent, nil
+	return workspace, consent, nil
+}
+
+func (s *Service) PublicForm(ctx context.Context, token string) (string, error) {
+	_, consent, err := resolvePublicForm(ctx, s.db, s.auth, token)
+	return consent, err
+}
+
+// VerifyPublicIntakeToken verifies a public intake link token at a transport
+// boundary and returns its non-secret workspace subject.
+func VerifyPublicIntakeToken(ctx context.Context, db *sql.DB, auth *identity.Service, token string) (string, error) {
+	workspace, _, err := resolvePublicForm(ctx, db, auth, token)
+	if err != nil {
+		return "", err
+	}
+	return workspace.String(), nil
 }
 
 func (s *Service) Submit(ctx context.Context, token string, input Submission, audit identity.AuditContext) (result error) {

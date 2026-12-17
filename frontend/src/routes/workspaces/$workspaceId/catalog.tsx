@@ -6,7 +6,10 @@ import { Select } from '../../../components/ui/select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../components/ui/button'
+import { Checkbox } from '../../../components/ui/checkbox'
 import { Input } from '../../../components/ui/input'
+import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
+import { entityAction } from '../../../lib/record-actions'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
@@ -110,6 +113,7 @@ const LABELS = withCommonLabels({
   create: 'Add item', newItem: 'New item', createAction: 'Create', cancel: 'Cancel', close: 'Close', save: 'Save',
   entryDetails: 'Item details', editEntry: 'Edit item', prices: 'Price options',
   addPrice: 'Add price', editPrice: 'Edit price', deletePrice: 'Delete price',
+  selectRow: 'Select {name}', selectPage: 'Select all catalog items on this page',
   deletePriceConfirm: 'Delete this price permanently? Each item must keep at least one price.',
   deleteConfirm: 'Delete this item permanently? This cannot be undone.',
   confirm: 'Confirm', delete: 'Delete', archive: 'Archive', restore: 'Restore',
@@ -150,6 +154,7 @@ const LABELS = withCommonLabels({
   create: 'Añadir elemento', newItem: 'Nuevo elemento', createAction: 'Crear', cancel: 'Cancelar', close: 'Cerrar', save: 'Guardar',
   entryDetails: 'Detalles del elemento', editEntry: 'Editar elemento', prices: 'Opciones de precio',
   addPrice: 'Añadir precio', editPrice: 'Editar precio', deletePrice: 'Eliminar precio',
+  selectRow: 'Seleccionar {name}', selectPage: 'Seleccionar todos los elementos del catálogo de esta página',
   deletePriceConfirm: '¿Eliminar este precio permanentemente? Cada elemento debe conservar al menos un precio.',
   deleteConfirm: '¿Eliminar este elemento permanentemente? Esta acción no se puede deshacer.',
   confirm: 'Confirmar', delete: 'Eliminar', archive: 'Archivar', restore: 'Restaurar',
@@ -660,6 +665,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const [addingPrice, setAddingPrice] = useState(false)
   const [editingPrices, setEditingPrices] = useState<Record<string, boolean>>({})
   const [confirmDeleteEntry, setConfirmDeleteEntry] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   const [confirmDeletePriceId, setConfirmDeletePriceId] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
   const [hydrated, setHydrated] = useState(false)
@@ -1042,10 +1048,27 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   )
 
   const desktopRows = table.getRowModel().rows
+  const selectedEntries = visible.filter((entry) => selectedIds[entry.id])
+  const pageSelected = selectedEntries.length
   const renderDesktopRow = (row: (typeof desktopRows)[number]) => {
     const entry = row.original
     return (
       <tr key={entry.id}>
+        <td>
+          <Checkbox
+            aria-label={labels.selectRow.replace('{name}', entry.name)}
+            checked={Boolean(selectedIds[entry.id])}
+            onChange={(event) => {
+              const checked = event.target.checked
+              setSelectedIds((current) => {
+                const next = { ...current }
+                if (checked) next[entry.id] = true
+                else delete next[entry.id]
+                return next
+              })
+            }}
+          />
+        </td>
         {row.getAllCells()
           .filter((cell) => cell.column.id !== 'status' && cell.column.id !== 'actions')
           .map((cell) => (
@@ -1054,19 +1077,14 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             </td>
           ))}
         <td>
-          <span className="flex flex-wrap gap-2">
-            <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
-            {hydrated && !entry.archived && canArchive ? (
-              <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
-                {labels.archive}
-              </Button>
-            ) : null}
-            {hydrated && entry.archived && canRestore ? (
-              <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
-                {labels.restore}
-              </Button>
-            ) : null}
-          </span>
+          <RecordActionsMenu
+            label={entry.name}
+            items={[
+              entityAction('catalog', 'open', { label: labels.open, href: detailHref(entry) }),
+              ...(hydrated && !entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
+              ...(hydrated && entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
+            ]}
+          />
         </td>
       </tr>
     )
@@ -1215,12 +1233,30 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
       {context?.canRead && !search.entry && visible.length > 0 ? (
         <>
+          <RecordSelectionBar count={selectedEntries.length} onClear={() => setSelectedIds({})} />
           <p id="catalog-table-scroll" className="hidden text-sm text-muted-foreground md:block">{labels.tableScroll}</p>
           <div id="catalog-table" className="hidden max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:block" role="region" aria-label={labels.title} aria-describedby="catalog-table-scroll" tabIndex={0}>
               <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`} aria-label={labels.title}>
-              <thead>
-                <tr>
-                  {table.getHeaderGroups()[0]?.headers
+               <thead>
+                 <tr>
+                   <th scope="col">
+                     <Checkbox
+                       aria-label={labels.selectPage}
+                       checked={pageSelected === 0 ? false : pageSelected === visible.length ? true : 'indeterminate'}
+                       onChange={(event) => {
+                         const checked = event.target.checked
+                         setSelectedIds((current) => {
+                           const next = { ...current }
+                           for (const entry of visible) {
+                             if (checked) next[entry.id] = true
+                             else delete next[entry.id]
+                           }
+                           return next
+                         })
+                       }}
+                     />
+                   </th>
+                   {table.getHeaderGroups()[0]?.headers
                     .filter((header) => header.column.id !== 'status' && header.column.id !== 'actions')
                     .map((header) => (
                       <SortHeaderCell
@@ -1245,9 +1281,33 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
           <ul className="flex flex-col gap-4 md:hidden">
             {visible.map((entry) => (
               <li key={entry.id} className="rounded-lg border bg-card text-card-foreground p-4 shadow-xl [overflow-wrap:anywhere]">
+                <div className="mb-3 flex items-start gap-2">
+                  <Checkbox
+                    aria-label={labels.selectRow.replace('{name}', entry.name)}
+                    checked={Boolean(selectedIds[entry.id])}
+                    onChange={(event) => {
+                      const checked = event.target.checked
+                      setSelectedIds((current) => {
+                        const next = { ...current }
+                        if (checked) next[entry.id] = true
+                        else delete next[entry.id]
+                        return next
+                      })
+                    }}
+                  />
+                  <span className="min-w-0 flex-1 font-semibold">{entry.name}{entry.archived ? <span className={badgeVariants({ className: 'ml-2' })}>{labels.archived}</span> : null}</span>
+                  <RecordActionsMenu
+                    label={entry.name}
+                    items={[
+                      entityAction('catalog', 'open', { label: labels.open, href: detailHref(entry) }),
+                      ...(hydrated && !entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
+                      ...(hydrated && entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
+                    ]}
+                  />
+                </div>
                 <dl className="flex flex-col gap-1">
                   <dt className="text-sm text-muted-foreground">{labels.name}</dt>
-                  <dd><a href={detailHref(entry)} className="text-primary underline underline-offset-4 hover:text-primary/80">{entry.name}</a>{entry.archived ? <span className={badgeVariants({ className: 'ml-2' })}>{labels.archived}</span> : null}</dd>
+                  <dd>{entry.name}</dd>
                   <dt className="text-sm text-muted-foreground">{labels.durationLabel}</dt>
                   <dd>{durationText(entry)}</dd>
                   <dt className="text-sm text-muted-foreground">{labels.prices}</dt>
@@ -1259,19 +1319,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                     ))}
                   </dd>
                 </dl>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
-                  {hydrated && !entry.archived && canArchive ? (
-                    <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
-                      {labels.archive}
-                    </Button>
-                  ) : null}
-                  {hydrated && entry.archived && canRestore ? (
-                    <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
-                      {labels.restore}
-                    </Button>
-                  ) : null}
-                </div>
               </li>
             ))}
           </ul>
@@ -1377,25 +1424,14 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
           {(canArchive && !detailEntry.archived) || (canRestore && detailEntry.archived) || context?.canDelete ? (
             <div className="mt-6 flex flex-wrap gap-2">
-              {detailEntry.archived && canRestore ? (
-                <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, false)}>
-                  {labels.restore}
-                </Button>
-              ) : null}
-              {!detailEntry.archived && canArchive ? (
-                <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, true)}>
-                  {labels.archive}
-                </Button>
-              ) : null}
-              {context?.canDelete ? (
-                <Button
-                  type="button" variant="outline" size="sm" className="min-h-11 border-destructive text-destructive" disabled={busy !== null}
-                  aria-expanded={confirmDeleteEntry}
-                  onClick={() => setConfirmDeleteEntry(!confirmDeleteEntry)}
-                >
-                  {labels.delete}
-                </Button>
-              ) : null}
+              <RecordActionsMenu
+                label={detailEntry.name}
+                items={[
+                  ...(detailEntry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(detailEntry, false) })] : []),
+                  ...(!detailEntry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(detailEntry, true) })] : []),
+                  ...(context?.canDelete ? [entityAction('catalog', 'delete', { label: labels.delete, disabled: busy !== null, onSelect: () => setConfirmDeleteEntry((open) => !open) })] : []),
+                ]}
+              />
             </div>
           ) : null}
 

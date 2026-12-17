@@ -32,8 +32,12 @@ import { withCommonLabels, useLabels, useLocale } from '../../../../lib/locale'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
-import {headingPageClass, MUTED_TEXT, bulkBarPillClass, stickyTableHeadClass, pageStackClass, toolbarRowClass} from '../../../../lib/table-classes'
+import {headingPageClass, MUTED_TEXT, stickyTableHeadClass, pageStackClass, toolbarRowClass} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
+import { AskAIButton } from '../../../../components/AskAIButton'
+import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
+import { listReferenceQuery } from '../../../../lib/assistant-references'
+import { entityAction } from '../../../../lib/record-actions'
 import { ArrowDown, ArrowUp, Briefcase, ChevronsUpDown, Layers, Pencil, Plus } from 'lucide-react'
 import { StatCard } from '../../../../components/charts'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -97,6 +101,7 @@ const LABELS = withCommonLabels({
   pages: 'Pages',
   pageOf: 'Page {page} of {pages}',
   open: 'Open',
+  actions: 'Actions',
   sortBy: 'Sort by {name}',
   sort: 'Sort',
   defaultSort: 'Default',
@@ -170,6 +175,7 @@ const LABELS = withCommonLabels({
   pages: 'Páginas',
   pageOf: 'Página {page} de {pages}',
   open: 'Abrir',
+  actions: 'Acciones',
   sortBy: 'Ordenar por {name}',
   sort: 'Ordenar',
   defaultSort: 'Predeterminado',
@@ -389,6 +395,7 @@ function WorkspaceEngagementsContent() {
   const labels = applyWorkspaceTerms(rawLabels, locale, okContext?.workItemLabelSingular, okContext?.workItemLabelPlural)
   const eligibleRows = okContext?.selectable ? okContext.engagements.filter((item) => item.canUpdate) : []
   const selectedIds = eligibleRows.filter((item) => rowSelection[item.id]).map((item) => item.id)
+  const selectedEngagements = okContext ? okContext.engagements.filter((item) => selectedIds.includes(item.id)) : []
   useEffect(() => {
     const eligible = new Set(eligibleRows.map((item) => item.id))
     setRowSelection((current) => {
@@ -406,28 +413,14 @@ function WorkspaceEngagementsContent() {
       header: labels.name,
       accessorFn: (engagement) => engagement.name,
       enableGlobalFilter: true,
-      cell: ({ row }) => {
-        const engagementHref: string = `/workspaces/${routeWorkspaceId}/engagements/${row.original.id}`
-        return (
-          <Link className="underline underline-offset-2" to={engagementHref}>
-            {row.original.name}
-          </Link>
-        )
-      },
+      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
     },
     {
       id: 'client',
       header: labels.client,
       accessorFn: (engagement) => engagement.clientName,
       enableGlobalFilter: true,
-      cell: ({ row }) => {
-        const clientHref: string = `/workspaces/${routeWorkspaceId}/clients/${row.original.clientId}`
-        return (
-          <Link className="underline underline-offset-2" to={clientHref}>
-            {row.original.clientName}
-          </Link>
-        )
-      },
+      cell: ({ row }) => <span>{row.original.clientName}</span>,
     },
     {
       id: 'stage',
@@ -596,6 +589,14 @@ function WorkspaceEngagementsContent() {
     const facet = context.facets?.[dimension]
     return facet ? `${label} (${facet.find((entry) => entry.value === value)?.count ?? 0})` : label
   }
+  const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'stage', 'assignee', 'sort', 'direction', 'page'])
+  const listReferenceLabel = [
+    labels.title,
+    search.q ? `${labels.search}: ${search.q}` : null,
+    search.stage ? `${labels.stage}: ${stageName(search.stage) || labels.stage}` : null,
+    search.assignee ? `${labels.assignee}: ${assigneeName(search.assignee)}` : null,
+    search.sort ? `${labels.sort}: ${search.sort}` : null,
+  ].filter(Boolean).join(' · ')
 
   return (
     <div className={pageStackClass}>
@@ -713,6 +714,10 @@ function WorkspaceEngagementsContent() {
             ) : null}
           </form>
 
+          <AskAIButton
+            reference={{ kind: 'list', type: 'engagements', query: listQueryValue }}
+            label={listReferenceLabel}
+          />
           <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFiltersOpen}>
             <form method="get" action={pagePath} className="flex flex-col gap-4 p-4">
               <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['direction', search.direction], ...(!hasStageFacet ? [['stage', search.stage] as const] : []), ...(!hasAssigneeFacet ? [['assignee', search.assignee] as const] : [])]} />
@@ -803,54 +808,62 @@ function WorkspaceEngagementsContent() {
           ) : (
             <>
               {context.selectable && selectedIds.length > 0 ? (
-                <form
-                  onSubmit={(event) => { event.preventDefault(); void bulkForm.handleSubmit() }}
-                  className={bulkBarPillClass}
-                ><bulkForm.AppForm>
-                  <span className="text-sm" role="status" aria-live="polite">
-                    {selectedIds.length === 1 ? labels.bulkSelectedOne : labels.bulkSelected.replace('{count}', String(selectedIds.length))}
-                  </span>
-                  <Button type="button" variant="outline" disabled={moving} onClick={() => { setRowSelection({}); bulkForm.setFieldValue('confirm', false); setMoveError(null) }}>
-                    {labels.bulkClear}
-                  </Button>
-                  <button
-                    type="button"
-                    aria-expanded={bulkEditOpen}
-                    aria-controls="bulk-edit-panel"
-                    onClick={() => setBulkEditOpen((open) => !open)}
-                    className="inline-flex min-h-11 items-center gap-2 text-sm font-medium underline underline-offset-2"
-                  >
-                    <Pencil size={16} aria-hidden="true" />
-                    {labels.bulkEdit}
-                  </button>
-                  {bulkEditOpen ? (
-                    <div
-                      id="bulk-edit-panel"
-                      className="order-first flex w-full basis-full flex-wrap items-end gap-3 border-b border-border pb-3"
-                    >
-                      <div>
-                        <bulkForm.AppField name="stage">
-                          {(field) => (
-                            <SelectField id="bulk-engagement-stage" name="stage" required label={labels.moveStage} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.selectStage }, ...openStages.map((stage) => (
-                                ({ value: String(stage.id), label: stage.name })
-                              ))]} />
-                          )}
-                        </bulkForm.AppField>
-                      </div>
-                      <bulkForm.AppField name="confirm">
-                        {(field) => (
-                          <field.CheckboxField name="confirm" value="yes" required label={labels.bulkConfirm} />
-                        )}
-                      </bulkForm.AppField>
-                      <bulkForm.SubmitButton
-                        disabled={selectedIds.length === 0}
-                        variant="outline" className="min-h-11 w-full sm:w-auto"
-                      >
-                        {labels.apply}
-                      </bulkForm.SubmitButton>
-                    </div>
-                  ) : null}
-                </bulkForm.AppForm></form>
+                <form onSubmit={(event) => { event.preventDefault(); void bulkForm.handleSubmit() }}>
+                  <bulkForm.AppForm>
+                    <RecordSelectionBar
+                      count={selectedIds.length}
+                      summary={selectedIds.length === 1 ? labels.bulkSelectedOne : labels.bulkSelected.replace('{count}', String(selectedIds.length))}
+                      onClear={() => { setRowSelection({}); bulkForm.setFieldValue('confirm', false); setMoveError(null) }}
+                      askAI={selectedEngagements.map((item) => ({
+                        reference: { kind: 'record', type: 'engagement', id: item.id },
+                        label: item.name,
+                        summary: item.clientName,
+                      }))}
+                      disabled={moving}
+                      actions={
+                        <>
+                          <button
+                            type="button"
+                            aria-expanded={bulkEditOpen}
+                            aria-controls="bulk-edit-panel"
+                            onClick={() => setBulkEditOpen((open) => !open)}
+                            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium underline underline-offset-2"
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                            {labels.bulkEdit}
+                          </button>
+                          {bulkEditOpen ? (
+                            <div
+                              id="bulk-edit-panel"
+                              className="order-first flex w-full basis-full flex-wrap items-end gap-3 border-b border-border pb-3"
+                            >
+                              <div>
+                                <bulkForm.AppField name="stage">
+                                  {(field) => (
+                                    <SelectField id="bulk-engagement-stage" name="stage" required label={labels.moveStage} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.selectStage }, ...openStages.map((stage) => (
+                                        ({ value: String(stage.id), label: stage.name })
+                                      ))]} />
+                                  )}
+                                </bulkForm.AppField>
+                              </div>
+                              <bulkForm.AppField name="confirm">
+                                {(field) => (
+                                  <field.CheckboxField name="confirm" value="yes" required label={labels.bulkConfirm} />
+                                )}
+                              </bulkForm.AppField>
+                              <bulkForm.SubmitButton
+                                disabled={selectedIds.length === 0}
+                                variant="outline" className="min-h-11 w-full sm:w-auto"
+                              >
+                                {labels.apply}
+                              </bulkForm.SubmitButton>
+                            </div>
+                          ) : null}
+                        </>
+                      }
+                    />
+                  </bulkForm.AppForm>
+                </form>
               ) : null}
 
               <p id="engagements-table-scroll" className="text-sm text-muted-foreground">{labels.tableScroll}</p>
@@ -896,7 +909,7 @@ function WorkspaceEngagementsContent() {
                           </th>
                         )
                       })}
-                      <th scope="col">{labels.open}</th>
+                      <th scope="col">{labels.actions}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -914,7 +927,13 @@ function WorkspaceEngagementsContent() {
                                 onChange={(event) => { bulkForm.setFieldValue('confirm', false); row.toggleSelected(event.target.checked) }}
                                 aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
                               />
-                            ) : null}
+                            ) : (
+                              <Checkbox
+                                checked={false}
+                                disabled
+                                aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
+                              />
+                            )}
                           </td>
                         ) : null}
                         {row.getAllCells().map((cell) => (
@@ -923,9 +942,11 @@ function WorkspaceEngagementsContent() {
                           </td>
                         ))}
                         <td>
-                          <Link className="underline underline-offset-2" to={engagementHref}>
-                            {labels.open}
-                          </Link>
+                          <RecordActionsMenu
+                            label={engagement.name}
+                            items={[entityAction('engagement', 'open', { label: labels.open, href: engagementHref })]}
+                            askAI={{ reference: { kind: 'record', type: 'engagement', id: engagement.id }, label: engagement.name, summary: engagement.clientName }}
+                          />
                         </td>
                       </tr>
                       )

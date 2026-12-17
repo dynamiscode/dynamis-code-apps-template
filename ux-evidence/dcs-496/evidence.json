@@ -1,0 +1,141 @@
+{
+  "results": [
+    {
+      "name": "owner-exception-enabled",
+      "at": "2026-12-16T14:53:01.179Z",
+      "review": "Review approval exception changes?\n\nReview the exact workspace enablement and named member grants before saving. Members can use these actions automatically only in an active Unrestricted conversation, and only while their grant, membership, role, permissions and the record state remain valid.\n\nActions to enable\nPermanently delete a client\n\nSaving applies immediately. Deferred automatic actions for a revoked grant or disabled action are canceled and never revive when access returns. Audit failures roll the change back. Pending security review actions cannot be enabled.\n\nCancel\nConfirm and save exceptions",
+      "section": "Approval exceptions\n\nChoose a subset of the server-owned modification-action catalog for this workspace, then grant individual actions to named members. Actions remain off by default. An action marked pending security review cannot be enabled or executed for real users, and Unrestricted mode never grants an exception by itself. All other actions still require human approval.\n\nCatalog version: 2026-12-16.1\n\nApproval exception settings saved. Existing pending work affected by a revocation was canceled and cannot revive.\nAction\nDelete a custom-field choice option\nclient_field_options_delete_v1\n\nPropose deleting one choice option from a client custom field. This clears that choice from every client holding it. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.\n\nRisk: high_risk (destructive) · Audit action: client_field_option.delete\n\nRecovery: Clears the choice from every client holding it and deletes the option. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.\n\nNot enabled\n\nDelete an archived client custom field\nclient_fields_delete_v1\n\nPropose permanently deleting one archived client custom field. This clears its values from every client. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.\n\nRisk: high_risk (destructive) · Audit action: client_field.delete\n\nRecovery: Clears the field value from every client and deletes the field definition. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.\n\nNot enabled\n\nPermanently delete a client\nclients_delete_v1\n\nPropose permanently deleting one authorized client, its custom values and linked engageme"
+    },
+    {
+      "name": "01-owner-exception-enabled.png",
+      "at": "2026-12-16T14:53:01.291Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-496-catalog-exceptions/ux-evidence/dcs-496/01-owner-exception-enabled.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/ai"
+    },
+    {
+      "name": "owner-exception-granted",
+      "at": "2026-12-16T14:53:01.445Z",
+      "review": "Review approval exception changes?\n\nReview the exact workspace enablement and named member grants before saving. Members can use these actions automatically only in an active Unrestricted conversation, and only while their grant, membership, role, permissions and the record state remain valid.\n\nMember grants to add\nException Member — Permanently delete a client\n\nSaving applies immediately. Deferred automatic actions for a revoked grant or disabled action are canceled and never revive when access returns. Audit failures roll the change back. Pending security review actions cannot be enabled.\n\nCancel\nConfirm and save exceptions",
+      "section": "Approval exceptions\n\nChoose a subset of the server-owned modification-action catalog for this workspace, then grant individual actions to named members. Actions remain off by default. An action marked pending security review cannot be enabled or executed for real users, and Unrestricted mode never grants an exception by itself. All other actions still require human approval.\n\nCatalog version: 2026-12-16.1\n\nApproval exception settings saved. Existing pending work affected by a revocation was canceled and cannot revive.\nAction\nDelete a custom-field choice option\nclient_field_options_delete_v1\n\nPropose deleting one choice option from a client custom field. This clears that choice from every client holding it. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.\n\nRisk: high_risk (destructive) · Audit action: client_field_option.delete\n\nRecovery: Clears the choice from every client holding it and deletes the option. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.\n\nNot enabled\n\nDelete an archived client custom field\nclient_fields_delete_v1\n\nPropose permanently deleting one archived client custom field. This clears its values from every client. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.\n\nRisk: high_risk (destructive) · Audit action: client_field.delete\n\nRecovery: Clears the field value from every client and deletes the field definition. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.\n\nNot enabled\n\nPermanently delete a client\nclients_delete_v1\n\nPropose permanently deleting one authorized client, its custom values and linked engagements. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.\n\nRisk: high_risk (destructive) · Audit action: client.delete\n\nRecovery: Permanently removes the client row, custom values and linked engagements. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.\n\nEnabled for this workspace\n"
+    },
+    {
+      "name": "02-owner-named-grant.png",
+      "at": "2026-12-16T14:53:01.499Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-496-catalog-exceptions/ux-evidence/dcs-496/02-owner-named-grant.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/ai"
+    },
+    {
+      "name": "member-activation-warning",
+      "at": "2026-12-16T14:53:03.033Z",
+      "activationText": "Activate Unrestricted mode?\n\nActivate Unrestricted mode for this conversation? Ordinary permitted changes can run automatically without per-action confirmation. High-risk, unclassified and mandatory approvals — including destructive actions — still require your explicit approval. Your current permissions, owner policy and provider limits always apply. Switching conversations returns to Require approval.\n\nActions that may skip approval in Unrestricted mode\n\nPermanently delete a client — high_risk\n\nEvery other change still requires your explicit approval unless it is an ordinary Auto action or one of these individually granted exceptions.\n\nConversation: Start an unrestricted conversation\n\nCancel\nActivate Unrestricted mode"
+    },
+    {
+      "name": "03-member-activation-warning-scope.png",
+      "at": "2026-12-16T14:53:03.103Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-496-catalog-exceptions/ux-evidence/dcs-496/03-member-activation-warning-scope.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "member-unrestricted-active-scope",
+      "at": "2026-12-16T14:53:03.142Z",
+      "activeHelp": "Unrestricted mode is active for this conversation. The only actions that may skip confirmation are your individually granted, security-approved exceptions: Permanently delete a client. All other mandatory approvals continue, including high-risk, unclassified and destructive actions. Your permissions, grants and workspace policy always apply."
+    },
+    {
+      "name": "04-member-unrestricted-active-scope.png",
+      "at": "2026-12-16T14:53:03.198Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-496-catalog-exceptions/ux-evidence/dcs-496/04-member-unrestricted-active-scope.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "member-exception-executed",
+      "at": "2026-12-16T14:53:03.304Z",
+      "excerpt": "Ask AI\nMode\nRequire approval\nAuto\nUnrestricted\nClose\n\nUnrestricted mode is active for this conversation. The only actions that may skip confirmation are your individually granted, security-approved exceptions: Permanently delete a client. All other mandatory approvals continue, including high-risk, unclassified and destructive actions. Your permissions, grants and workspace policy always apply.\n\nNew conversation\nConversations\nModel\nSelect an approved model\ngpt-approved\nReasoning\nSelect a reasoning level\nLow\nMedium\nHigh\n\nYour AI budget: $7.98 remaining of $10.00\n\nActual billed: $0.00 · Estimated: $0.00 · Reserved pending: $1.01 · Unknown held: $1.01\n\nResets: 2027-01-01 00:00 UTC\n\nConnecting…\n\nYou\n\nStart an unrestricted conversation\n\nAssistant\n\nScripted synthetic assistant response.\n\nYou\n\ndelete client one\n\nAssistant\n\nProposed changes\nPermanently delete a client\nRan automatically — completed\nTarget\nClient Synthetic Client One (hdsy)\nConsequences\nPermanently deletes client Synthetic Client One (hdsy), its custom values, and linked engagements. This cannot be undone in the app. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan under an individually granted Unrestricted approval exception.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"expectedVersion\": 1\n}\nTool activity\nPermanently delete a client\nCompleted\nDetails\n\nPermanently deleted client hdsy.\n\nMessage\nSend\nStop\n\nStopping prevents new work. Actions already running or completed are not undone."
+    },
+    {
+      "name": "05-member-exception-executed.png",
+      "at": "2026-12-16T14:53:03.368Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-496-catalog-exceptions/ux-evidence/dcs-496/05-member-exception-executed.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "member-mandatory-approval",
+      "at": "2026-12-16T14:53:03.668Z",
+      "pendingText": "Proposed changes\nPermanently delete a client\nRan automatically — completed\nTarget\nClient Synthetic Client One (hdsy)\nConsequences\nPermanently deletes client Synthetic Client One (hdsy), its custom values, and linked engagements. This cannot be undone in the app. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:00Z.\n\nRan under an individually granted Unrestricted approval exception.\n\nExact arguments\n\n{\n  \"clientId\": \"hdsy\",\n  \"expectedVersion\": 1\n}\nUpdate transaction\nWaiting for your decision\nTarget\nTransaction Synthetic description (out 1200 USD on 2026-12-16)\nConsequences\nChanges description on transaction Synthetic description. No other fields change. The entry must still be at revision 2.\nState check\nTransaction revision 2.\n\nHigh-risk action (financial) — approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"entryId\": \"4z8a\",\n  \"expectedRevision\": 2,\n  \"field\": \"description\",\n  \"kind\": \"non_refund\",\n  \"value\": \"Synthetic high risk change 1\"\n}\nApprove\nReject"
+    },
+    {
+      "name": "06-member-mandatory-approval.png",
+      "at": "2026-12-16T14:53:03.722Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-496-catalog-exceptions/ux-evidence/dcs-496/06-member-mandatory-approval.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "owner-exception-revoked",
+      "at": "2026-12-16T14:53:04.143Z",
+      "review": "Review approval exception changes?\n\nReview the exact workspace enablement and named member grants before saving. Members can use these actions automatically only in an active Unrestricted conversation, and only while their grant, membership, role, permissions and the record state remain valid.\n\nMember grants to revoke\nException Member — Permanently delete a client\n\nSaving applies immediately. Deferred automatic actions for a revoked grant or disabled action are canceled and never revive when access returns. Audit failures roll the change back. Pending security review actions cannot be enabled.\n\nCancel\nConfirm and save exceptions"
+    },
+    {
+      "name": "07-owner-grant-revoked.png",
+      "at": "2026-12-16T14:53:04.201Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-496-catalog-exceptions/ux-evidence/dcs-496/07-owner-grant-revoked.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/ai"
+    },
+    {
+      "name": "member-narrow",
+      "at": "2026-12-16T14:53:04.419Z",
+      "overflow": {
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "panelScrollWidth": 390
+      },
+      "modeLabel": "Mode"
+    },
+    {
+      "name": "09-member-revoked-narrow.png",
+      "at": "2026-12-16T14:53:04.483Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-496-catalog-exceptions/ux-evidence/dcs-496/09-member-revoked-narrow.png",
+      "url": "http://127.0.0.1:19890/workspaces/1"
+    },
+    {
+      "name": "owner-spanish-narrow",
+      "at": "2026-12-16T14:53:04.916Z",
+      "excerpt": "Excepciones de aprobación\n\nElige un subconjunto del catálogo de acciones de modificación propiedad del servidor para este espacio y luego concede acciones individuales a miembros nombrados. Las acciones permanecen desactivadas de forma predeterminada. Una acción pendiente de revisión de seguridad no se puede activar ni ejecutar para usuarios reales, y el modo sin restricciones nunca concede una excepción por sí solo. Todas las demás acciones siguen necesitando aprobación humana.\n\nVersión del catálogo: 2026-12-16.1\n\nAcción\nDelete a custom-field choice option\nclient_field_options_delete_v1\n\nPropose deleting one choice option from a client custom field. This clears that choice from every client holding it. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.\n\nRiesgo: high_risk (destructive) · Acción de auditoría: client_field_option.delete\n\nRecuperación: Clears the choice from every client holding it and deletes the option. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.\n\nNo activada\n\nDelete an archived client custom field\nclient_fields_delete_v1\n\nPropose permanently",
+      "overflow": {
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390
+      }
+    },
+    {
+      "name": "10-owner-spanish-narrow.png",
+      "at": "2026-12-16T14:53:04.954Z",
+      "file": "/Users/davidlondono/Code/Mine/dynamis-code/dyco-home/dynamis-code-apps-template/.worktrees/dcs-496-catalog-exceptions/ux-evidence/dcs-496/10-owner-spanish-narrow.png",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/ai"
+    },
+    {
+      "name": "member-revoked-denied",
+      "at": "2026-12-16T14:54:07.289Z",
+      "pending": "Permanently delete a client\nWaiting for your decision\nTarget\nClient Synthetic Client Two (62nc)\nConsequences\nPermanently deletes client Synthetic Client Two (62nc), its custom values, and linked engagements. This cannot be undone in the app. The client must still be at version 1.\nState check\nClient version 1, last updated 2026-12-16T08:02:01Z.\n\nHigh-risk action (destructive) — approval required even in Unrestricted mode\n\nExact arguments\n\n{\n  \"clientId\": \"62nc\",\n  \"expectedVersion\": 1\n}\nApprove\nReject"
+    },
+    {
+      "name": "production-pending-not-enabled",
+      "at": "2026-12-16T14:54:07.294Z",
+      "disabled": true,
+      "aria": "false",
+      "checked": false,
+      "ok": true,
+      "excerpt": "Excepciones de aprobación\n\nElige un subconjunto del catálogo de acciones de modificación propiedad del servidor para este espacio y luego concede acciones individuales a miembros nombrados. Las acciones permanecen desactivadas de forma predeterminada. Una acción pendiente de revisión de seguridad no se puede activar ni ejecutar para usuarios reales, y el modo sin restricciones nunca concede una excepción por sí solo. Todas las demás acciones siguen necesitando aprobación humana.\n\nVersión del catálogo: 2026-12-16.1\n\nAcción\nDelete a custom-field choice option\nclient_field_options_delete_v1\n\nPropose deleting one choice option from a client custom field. This clears that choice from every client holding it. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.\n\nRiesgo: high_risk (destructive) · Acción de auditoría: client_field_option.delete\n\nRecuperación: Clears the choice from every client holding it and deletes the option. Restoration requires point-in-time restore from an operator-encrypted backup; no in-app undo.\n\nPendiente de revisión de seguridad — no activable\n\nDelete an archived client custom field\nclient_fields_delete_v1\n\nPropose permanently deleting one archived client custom field. This clears its values from every client. The change does not run until a member approves this exact proposal unless a security-approved Unrestricted exception applies.\n\nRiesgo: high_risk (destructive) · Acción de auditoría: client_field.delete\n\nRecuperación: Clears the field value from every client and deletes the f"
+    },
+    {
+      "name": "08-member-revoked-denied.png",
+      "at": "2026-12-16T14:54:07.294Z",
+      "url": "http://127.0.0.1:19890/workspaces/1?assistantConversation=anz5&assistantReturn=%2Fworkspaces%2F1%2Fconversations"
+    },
+    {
+      "name": "11-production-pending-not-enabled.png",
+      "at": "2026-12-16T14:54:07.294Z",
+      "url": "http://127.0.0.1:19890/workspaces/1/settings/ai"
+    }
+  ],
+  "errors": [],
+  "testedRevision": "57e5a4b9a0be7205b2928a834e67b13d3901a5ef",
+  "stack": "disposable SQLite stack, fake assistant worker/provider, server built with -tags dcs496fixture; then production binary without tag for pending activation check"
+}

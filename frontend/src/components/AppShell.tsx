@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useMatch, useMatchRoute, useNavigate } from '@tanstack/react-router'
+import { Link, useLocation, useMatch, useMatchRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useIsMutating } from '@tanstack/react-query'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { buttonVariants } from './ui/button'
@@ -7,7 +7,7 @@ import { cn } from '../lib/utils'
 import { createLabels, type Locale } from '../lib/locale'
 import { focusRingClass } from './ui/class-names'
 import { navDividerClass, navHeadingClass, navListClass, navSectionClass } from '../lib/table-classes'
-import { ArrowLeftRight, Bell, Briefcase, Calendar, ChevronRight, Folder, House, Languages, LogOut, Monitor, Settings, ShieldCheck, Tag, User, Users, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, Bell, Briefcase, Calendar, ChevronRight, Folder, House, Languages, LogOut, MessagesSquare, Monitor, Settings, ShieldCheck, Sparkles, Tag, User, Users, type LucideIcon } from 'lucide-react'
 import { AccountNav } from './AccountNav'
 import { CommandPalette } from './CommandPalette'
 import { HelpMenu } from './HelpMenu'
@@ -16,6 +16,22 @@ import { TopbarLanguageMenu, TopbarThemeMenu } from './TopbarControls'
 import { BrandMark } from './BrandMark'
 import { SettingsNav } from './SettingsNav'
 import { ShortcutsHelp } from './ShortcutsHelp'
+import { AssistantPanel } from './AssistantPanel'
+import { assistantDraftFor, assistantDraftKey, safeConversationsReturnHref, withAssistantDraft } from '../lib/assistant-drafts'
+import { AssistantLauncherContext } from '../lib/assistant-launcher'
+import {
+  ASSISTANT_PANEL_WIDTH_EVENT,
+  ASSISTANT_PANEL_WIDTH_DEFAULT,
+  readAssistantPanelWidth,
+} from '../lib/assistant-panel-width'
+import {
+  appendAssistantReference,
+  assistantReferencesFor,
+  newAssistantReferenceKey,
+  withAssistantReferences,
+  type AssistantReferenceDraft,
+  type AssistantReferenceInput,
+} from '../lib/assistant-references'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 
 const LABELS = createLabels({
@@ -29,6 +45,7 @@ const LABELS = createLabels({
     scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
+    askAI: 'Ask AI', ai: 'AI preferences', conversations: 'Conversations',
   }, {
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
     accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
@@ -40,6 +57,7 @@ const LABELS = createLabels({
     scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
+    askAI: 'Preguntar a IA', ai: 'Preferencias de IA', conversations: 'Conversaciones',
   })
 
 // Segment -> label key, derived from the en label keys (URL segments are
@@ -187,10 +205,26 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
   )
 }
 
+type AssistantWorkspaceState = {
+  open: boolean
+  conversationId: string | null
+  drafts: Record<string, string>
+  references: Record<string, AssistantReferenceDraft[]>
+  focusReferenceKey: string | null
+}
+const emptyAssistantState: AssistantWorkspaceState = {
+  open: false, conversationId: null, drafts: {}, references: {}, focusReferenceKey: null,
+}
+// The router may remount the shell during route-data revalidation. Keep the
+// open panel, active conversation, drafts, and reference chips in tab memory
+// so in-app navigation never closes or clears the assistant.
+let assistantStateCache: Record<string, AssistantWorkspaceState> = {}
+
 export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf: string | null; children: ReactNode }) {
   const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const pathname = useLocation({ select: (location) => location.pathname })
+  const searchStr = useRouterState({ select: (state) => state.location.searchStr })
   const wideContent = /^\/workspaces\/[^/]+\/(?:clients|engagements|files|catalog|transactions|scheduling)\/?$/.test(pathname)
   const matchRoute = useMatchRoute()
   const mutating = useIsMutating()
@@ -206,6 +240,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const visibleWorkspaceLinks = current
     ? [
         { to: '/workspaces/$workspaceId' as const, label: labels.home!, icon: House, group: 0, visible: can('workspace:read') },
+        { to: '/workspaces/$workspaceId/conversations' as const, label: labels.conversations!, icon: MessagesSquare, group: 0, visible: features.has('ai') },
         { to: '/workspaces/$workspaceId/clients' as const, label: labels.clients!, icon: Users, group: 1, visible: features.has('clients') && can('clients:read') },
         { to: '/workspaces/$workspaceId/engagements' as const, label: labels.engagements!, icon: Briefcase, group: 1, visible: features.has('clients') && can('engagements:read') },
         { to: '/workspaces/$workspaceId/files' as const, label: labels.files!, icon: Folder, group: 1, visible: features.has('files') && (can('files:read') || can('files:create')) },
@@ -272,6 +307,149 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   // itself) is open, replacing the old `dialog[open]` check, which never
   // matched SDK Dialogs. `when` preserves the off-while-open short-circuit.
   // Delta: SDK preventDefaults '/' even when no search field exists.
+  // Plain same-origin <a> links (no-JS list/record links) keep the shell, active
+  // assistant conversation, draft and reference chips by navigating client-side.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
+      if (!(anchor instanceof HTMLAnchorElement)) return
+      if (anchor.target || anchor.hasAttribute('download') || anchor.getAttribute('rel') === 'external') return
+      const raw = anchor.getAttribute('href') ?? ''
+      if (raw === '' || raw.startsWith('#') || raw.startsWith('mailto:') || raw.startsWith('tel:')) return
+      let url: URL
+      try { url = new URL(raw, window.location.href) } catch { return }
+      if (url.origin !== window.location.origin) return
+      if (url.pathname.startsWith('/_internal/') || /\/(?:download|stream)$/.test(url.pathname) || /\/(?:login|logout|auth|oauth)(?:\/|$)/.test(url.pathname)) return
+      if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash === '') return
+      event.preventDefault()
+      void navigate({ href: `${url.pathname}${url.search}${url.hash}` })
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [navigate])
+  // GET search/filter forms are still native for no-JS. With JS, route them
+  // through the router so the shell (and open assistant panel) stays mounted.
+  useEffect(() => {
+    const onSubmit = (event: SubmitEvent) => {
+      if (event.defaultPrevented) return
+      const form = event.target instanceof HTMLFormElement ? event.target : null
+      if (!form) return
+      if ((form.getAttribute('method') ?? 'get').toLowerCase() !== 'get') return
+      if (form.target && form.target !== '_self') return
+      const rawAction = form.getAttribute('action') || window.location.href
+      let url: URL
+      try { url = new URL(rawAction, window.location.href) } catch { return }
+      if (url.origin !== window.location.origin) return
+      if (url.pathname.startsWith('/_internal/') || /\/(?:download|stream)$/.test(url.pathname) || /\/(?:login|logout|auth|oauth)(?:\/|$)/.test(url.pathname)) return
+      const data = new FormData(form)
+      const params = new URLSearchParams()
+      for (const [key, value] of data.entries()) {
+        if (typeof value === 'string') params.append(key, value)
+      }
+      event.preventDefault()
+      setSidebarOpen(false)
+      const query = params.toString()
+      void navigate({ href: `${url.pathname}${query ? `?${query}` : ''}${url.hash}` })
+    }
+    document.addEventListener('submit', onSubmit)
+    return () => document.removeEventListener('submit', onSubmit)
+  }, [navigate])
+  const [assistantByWorkspace, setAssistantByWorkspace] = useState<Record<string, AssistantWorkspaceState>>(() => assistantStateCache)
+  useEffect(() => { assistantStateCache = assistantByWorkspace }, [assistantByWorkspace])
+  const [assistantWidth, setAssistantWidth] = useState(ASSISTANT_PANEL_WIDTH_DEFAULT)
+  const assistantToggleRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const sync = () => setAssistantWidth(readAssistantPanelWidth(window.innerWidth))
+    const onWidth = (event: Event) => {
+      const detail = (event as CustomEvent<number>).detail
+      if (typeof detail === 'number') setAssistantWidth(detail)
+    }
+    sync()
+    window.addEventListener('resize', sync)
+    window.addEventListener(ASSISTANT_PANEL_WIDTH_EVENT, onWidth)
+    return () => {
+      window.removeEventListener('resize', sync)
+      window.removeEventListener(ASSISTANT_PANEL_WIDTH_EVENT, onWidth)
+    }
+  }, [])
+  const assistantWorkspaceKey = current ? String(current.id) : ''
+  const assistantState = assistantWorkspaceKey
+    ? assistantByWorkspace[assistantWorkspaceKey] ?? emptyAssistantState
+    : emptyAssistantState
+  const updateAssistant = useCallback((patch: Partial<AssistantWorkspaceState>) => {
+    if (!assistantWorkspaceKey) return
+    setAssistantByWorkspace((previous) => {
+      const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
+      return { ...previous, [assistantWorkspaceKey]: { ...existing, ...patch } }
+    })
+  }, [assistantWorkspaceKey])
+  const updateAssistantDraft = useCallback((conversationId: string | null, draft: string) => {
+    if (!assistantWorkspaceKey) return
+    setAssistantByWorkspace((previous) => {
+      const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
+      return {
+        ...previous,
+        [assistantWorkspaceKey]: {
+          ...existing,
+          drafts: withAssistantDraft(existing.drafts, conversationId, draft),
+        },
+      }
+    })
+  }, [assistantWorkspaceKey])
+  const updateAssistantReferences = useCallback((conversationId: string | null, references: AssistantReferenceDraft[]) => {
+    if (!assistantWorkspaceKey) return
+    setAssistantByWorkspace((previous) => {
+      const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
+      return {
+        ...previous,
+        [assistantWorkspaceKey]: {
+          ...existing,
+          references: withAssistantReferences(existing.references, conversationId, references),
+        },
+      }
+    })
+  }, [assistantWorkspaceKey])
+  const openWithReference = useCallback((reference: AssistantReferenceInput, label: string, summary?: string) => {
+    if (!assistantWorkspaceKey) return
+    const key = newAssistantReferenceKey()
+    const draft: AssistantReferenceDraft = {
+      key, kind: reference.kind, type: reference.type,
+      id: reference.id, query: reference.query,
+      label, summary, available: null,
+    }
+    const conversationId = assistantState.conversationId
+    const referenceSlot = assistantDraftKey(conversationId)
+    setAssistantByWorkspace((previous) => {
+      const existing = previous[assistantWorkspaceKey] ?? emptyAssistantState
+      const current = existing.references[referenceSlot] ?? []
+      return {
+        ...previous,
+        [assistantWorkspaceKey]: {
+          ...existing,
+          open: true,
+          focusReferenceKey: key,
+          references: withAssistantReferences(
+            existing.references, conversationId, appendAssistantReference(current, draft),
+          ),
+        },
+      }
+    })
+  }, [assistantWorkspaceKey, assistantState.conversationId])
+  const closeAssistant = useCallback(() => {
+    updateAssistant({ open: false })
+    assistantToggleRef.current?.focus()
+  }, [updateAssistant])
+  useEffect(() => {
+    if (!assistantWorkspaceKey) return
+    const params = new URLSearchParams(searchStr)
+    const conversation = params.get('assistantConversation')
+    if (!conversation) return
+    updateAssistant({ open: true, conversationId: conversation })
+  }, [assistantWorkspaceKey, searchStr, updateAssistant])
+  const assistantReturnHref = current
+    ? safeConversationsReturnHref(current.id, new URLSearchParams(searchStr).get('assistantReturn'))
+    : undefined
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   useShortcut('?', () => setShortcutsOpen(true), { when: () => !shortcutsOpen })
   useShortcut('/', () => {
@@ -282,6 +460,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
 
   const accountLinks = [
     { to: '/account' as const, label: labels.account!, icon: User },
+    { to: '/account/ai' as const, label: labels.ai!, icon: Sparkles },
     { to: '/notifications' as const, label: labels.notifications!, icon: Bell },
     { to: '/account/language' as const, label: labels.language!, icon: Languages },
     { to: '/account/security' as const, label: labels.security!, icon: ShieldCheck },
@@ -320,6 +499,9 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const sidebarDismiss = useDismiss({ open: sidebarOpen, onClose: closeSidebar, restoreRef: toggleRef, documentEscape: true })
 
   return (
+    <AssistantLauncherContext.Provider
+      value={{ available: Boolean(current && features.has('ai')), openWithReference }}
+    >
     <div className="min-h-screen bg-muted text-foreground" onKeyDown={sidebarDismiss.onKeyDown}>
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
@@ -349,7 +531,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                   value: String(workspace.id),
                   label: <span><strong>{workspace.name}</strong>{' '}<span className="opacity-70">{workspace.role}</span></span>,
                   current: workspace.id === current.id,
-                  render: <Link to="/" search={{ workspaceId: String(workspace.id) }} />,
+                  render: <Link to="/workspaces/$workspaceId" params={{ workspaceId: String(workspace.id) }} />,
                 })),
               }]}
             />
@@ -365,6 +547,23 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
               <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-primary" />
               <span className="sr-only">{labels.busy}</span>
             </span>
+          ) : null}
+          {current && features.has('ai') ? (
+            <button
+              ref={assistantToggleRef}
+              type="button"
+              className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11' })}
+              aria-expanded={assistantState.open}
+              aria-controls="assistant-panel"
+              aria-label={labels.askAI}
+              onClick={() => {
+                if (assistantState.open) closeAssistant()
+                else updateAssistant({ open: true })
+              }}
+            >
+              <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
+              <span className="hidden sm:inline">{labels.askAI}</span>
+            </button>
           ) : null}
           <TopbarThemeMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
           <TopbarLanguageMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
@@ -411,7 +610,10 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         </div>
       </header>
 
-      <div className="flex items-start">
+      <div
+        className={cn('flex items-start', current && features.has('ai') && assistantState.open && 'assistant-main-frame')}
+        style={current && features.has('ai') && assistantState.open ? { ['--assistant-panel-width' as string]: `${assistantWidth}px` } : undefined}
+      >
         <aside
           id="app-sidebar"
           className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-64 max-w-[85vw] overflow-y-auto bg-background pt-14 shadow-lg lg:sticky lg:top-(--topbar-h) lg:pt-3 lg:z-0 lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:shadow-none')}
@@ -448,8 +650,26 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             {children}
           </main>
         </div>
+        {current && features.has('ai') ? (
+          <AssistantPanel
+            key={assistantWorkspaceKey}
+            workspaceId={Number(current.id)}
+            csrf={csrf}
+            open={assistantState.open}
+            conversationId={assistantState.conversationId}
+            draft={assistantDraftFor(assistantState.drafts, assistantState.conversationId)}
+            references={assistantReferencesFor(assistantState.references, assistantState.conversationId)}
+            focusReferenceKey={assistantState.focusReferenceKey}
+            conversationsHref={assistantReturnHref}
+            onConversationChange={(conversationId) => updateAssistant({ conversationId })}
+            onDraftChange={(draft) => updateAssistantDraft(assistantState.conversationId, draft)}
+            onReferencesChange={(references) => updateAssistantReferences(assistantState.conversationId, references)}
+            onClose={closeAssistant}
+          />
+        ) : null}
       </div>
       <ShortcutsHelp open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} locale={locale} />
     </div>
+    </AssistantLauncherContext.Provider>
   )
 }

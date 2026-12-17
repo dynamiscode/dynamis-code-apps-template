@@ -74,6 +74,44 @@ audit history, and stale realtime replay in one transaction, then appends a safe
 summary audit event. Invitation paths are redacted in request logs; query values,
 bodies, and cookies are not logged.
 `AUDIT_RETENTION` defaults to 365 days.
+Assistant conversation retention is fixed at 90 days of inactivity (measured
+from the last user or assistant activity; a pending approval alone does not
+reset the clock) and is not owner-configurable. The assistant worker reconciles
+expiry and deletion-pending conversations every minute; operators can run it
+explicitly:
+
+```sh
+go run ./cmd/assistant-maintenance reconcile
+go run ./cmd/assistant-maintenance recovery-state
+```
+
+Operators preparing DCS-504 evidence can run the read-only deployment report
+`go run ./cmd/assistant-verify -format markdown` (add `-live` only for explicit
+read-only deployment probes; see [AI deployment verification](ai-deployment-verification.md)).
+The harness never accepts release evidence or enables AI for real users.
+
+On expiry, user deletion, membership removal or workspace deletion, pending
+approvals are canceled, active-run cancellation is requested, and a durable
+workspace+conversation tombstone/deletion identity is recorded before deletion
+starts. Application-database content is removed only after a known
+terminal/canceled run state and known outcome/billable state; unavailable
+workers/Temporal, partial cancellation, ambiguous external outcomes, held
+budget reservations or unknown operations keep the conversation inaccessible
+and `deletion_pending` for reconciliation. DCS-489 budget work must keep
+reserved/unknown budget state visible to this blocker before releasing quota.
+`assistant.conversation.deleted` audit outcomes (`pending`, `success`) and
+independent 365-day audit events are retained; audit pruning does not delete
+conversations or tombstones.
+
+Backups and provider retention are separate: deleting conversation content
+from the active application database does not immediately erase encrypted
+database backups, provider logs, or legal-hold copies. Backups follow the
+operator's encrypted backup retention; provider-side retention follows the
+actual account/contract (for example OpenAI default abuse-monitoring retention
+can be up to 30 days, and no zero-retention claim is made without verified
+account evidence). Legal holds must be applied by a documented operator
+procedure (an isolated encrypted copy and case record) rather than inferred
+from user input; the application exposes no legal-hold flag.
 Transaction edits produce atomic per-field audit events. Audit metadata omits
 old and new `client_id`, `note`, and `description` values, so it cannot reconstruct
 those values. Other permitted fields include before and after values; currency
@@ -138,6 +176,41 @@ secrets (`DATABASE_URL`, OIDC client secret, OTLP headers, TLS keys) remain in
 the deployment secret store. Back up that store separately, test recovery,
 rotate access, and treat loss of an unrecoverable encryption root as permanent
 loss of encrypted data.
+
+### Assistant restore-time deletion replay
+
+Private assistant conversations are restored only after authoritative deletion
+tombstones are replayed. Keep the operator tombstone journal (exported by
+`go run ./cmd/assistant-maintenance export-tombstones -file <journal>`)
+encrypted outside backups and refresh it after deletions. On restore into an
+isolated database, set `AI_RESTORE_REPLAY_REQUIRED=true` and a fresh unique
+`AI_RESTORE_REPLAY_TOKEN`; before starting the application or assistant worker
+run:
+
+```sh
+AI_RESTORE_REPLAY_REQUIRED=true AI_RESTORE_REPLAY_TOKEN="$AI_RESTORE_REPLAY_TOKEN" \
+  go run ./cmd/assistant-maintenance replay-tombstones \
+  -file <journal> -token "$AI_RESTORE_REPLAY_TOKEN"
+```
+
+Replay records each workspace+conversation tombstone with the same deletion
+identity, immediately hides matched private conversations, cancels approvals,
+revokes delegations and reconciles deletion; idempotent retries cannot revive
+or duplicate effects. If replay is not run, fails, or uses the wrong token,
+the recovered database keeps AI disabled with reason `restore_replay_required`
+and exposes unresolved recovery state (`recovery-state`); do not enable AI or
+start workers for real users until replay is proven. Pending cancellations or
+unknown outcomes remain visible as `deletion_pending` and reconcile later.
+actual Temporal/provider versions, encrypted backup retention, delete/restore
+and no-revival evidence remain the DCS-504 deployment gate (AI stays disabled
+for real users until accepted); these application tests do not certify a
+deployment.
+
+The operator-run harness in [AI deployment verification](ai-deployment-verification.md)
+prepares the non-secret backup, restore, retention, deletion, tombstone replay,
+and reconciliation checklist for DCS-504. It does not execute backups or
+restores and does not accept deployment evidence; record observed results and
+limitations in DCS-504 without credentials or connection strings.
 
 ## Upgrades and alerts
 

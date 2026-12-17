@@ -22,6 +22,11 @@ type auditHistoryEventJSON struct {
 	CategoryName         string `json:"categoryName"`
 	CategoryPreviousName string `json:"categoryPreviousName"`
 	CategoryNewName      string `json:"categoryNewName"`
+	AIAction             bool   `json:"aiAction"`
+	Operation            string `json:"operation"`
+	ApprovalDecision     string `json:"approvalDecision"`
+	ActionMode           string `json:"actionMode"`
+	ExceptionUsed        bool   `json:"exceptionUsed"`
 }
 
 type auditHistoryContextJSON struct {
@@ -96,6 +101,11 @@ func (h *Handler) workspaceAuditHistory(w http.ResponseWriter, r *http.Request) 
 			CategoryName:         entry.CategoryName,
 			CategoryPreviousName: entry.CategoryPreviousName,
 			CategoryNewName:      entry.CategoryNewName,
+			AIAction:             entry.AIAction,
+			Operation:            entry.Operation,
+			ApprovalDecision:     entry.ApprovalDecision,
+			ActionMode:           entry.ActionMode,
+			ExceptionUsed:        entry.ExceptionUsed,
 		})
 	}
 	writeJSON(w, http.StatusOK, auditHistoryContextJSON{WorkspaceID: int64(workspaceID), Events: events})

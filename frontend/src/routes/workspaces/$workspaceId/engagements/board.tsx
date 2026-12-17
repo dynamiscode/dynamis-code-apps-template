@@ -3,6 +3,7 @@ import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../../components/FilterCondition'
+import { Select } from '../../../../components/ui/select'
 import { useEffect, useRef, useState } from 'react'
 import { SelectField, applyProblem, useAppForm } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
@@ -333,11 +334,18 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
           <FilterCondition
             field={<div><span className="block font-medium">{labels.field}</span><span className="flex min-h-11 items-center">{labels.kind}</span></div>}
             operator={<div><span className="block font-medium">{labels.operator}</span><span className="flex min-h-11 items-center">{labels.is}</span></div>}
-            value={<label className="min-w-0 font-medium">{labels.value}
-              <select name="kind" aria-label={`${labels.kind}: ${labels.value}`} value={kindDraft} onChange={(event) => setKindDraft(KINDS.find((k) => k === event.target.value) ?? 'open')} className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3">
-                {KINDS.map((k) => <option key={k} value={k}>{labels[k]}</option>)}
-              </select>
-            </label>}
+            value={<div className="min-w-0 font-medium">
+              <label htmlFor="engagement-board-kind" className="block">{labels.value}</label>
+              <Select
+                id="engagement-board-kind"
+                name="kind"
+                aria-label={`${labels.kind}: ${labels.value}`}
+                value={kindDraft}
+                onValueChange={(next) => setKindDraft(KINDS.find((k) => k === next) ?? 'open')}
+                className="mt-1 min-h-11 w-full"
+                items={KINDS.map((k) => ({ value: k, label: labels[k] }))}
+              />
+            </div>}
           />
           <FilterActions applyLabel={labels.apply} cancelLabel={labels.cancel} onCancel={() => setFilterOpen(false)} />
         </form>

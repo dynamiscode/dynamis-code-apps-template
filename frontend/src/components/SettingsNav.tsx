@@ -2,7 +2,7 @@ import { Link, getRouteApi, useRouterState } from '@tanstack/react-router'
 import { createLabels, useLabels } from '../lib/locale'
 import { HUB_GROUPS, firstVisibleSection, type Section, type SettingsFacts } from '../lib/settings-catalog'
 import { navHeadingClass, navListClass, navSectionClass } from '../lib/table-classes'
-import { ArrowLeft, ArrowRightLeft, Building2, Coins, Download, History, Inbox, KeyRound, ListOrdered, Mail, MailPlus, Network, ReceiptText, ScanText, Settings, ShieldCheck, Trash2, TriangleAlert, UserRound, Users, Webhook, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, Building2, Coins, Download, History, Inbox, KeyRound, ListOrdered, Mail, MailPlus, Network, ReceiptText, ScanText, Settings, ShieldCheck, Sparkles, Trash2, TriangleAlert, UserRound, Users, Webhook, type LucideIcon } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { focusRingClass } from './ui/class-names'
 
@@ -16,7 +16,7 @@ const LABELS = createLabels({
   general: 'General', currencies: 'Currencies', engagementStages: 'Engagement stages', clientFields: 'Client fields', intake: 'Intake',
   members: 'Members', invitations: 'Invitations', roles: 'Roles',
   transactionSettings: 'Transaction settings',
-  email: 'Email',
+  email: 'Email', ai: 'AI assistant',
   webhooks: 'Webhooks', provisioning: 'Provisioning', tokens: 'API tokens', memberTokens: 'Member tokens',
   export: 'Workspace export', audit: 'Audit history',
   managedWorkspaces: 'Managed workspaces',
@@ -29,7 +29,7 @@ const LABELS = createLabels({
   general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de compromiso', clientFields: 'Campos de cliente', intake: 'Admisión',
   members: 'Miembros', invitations: 'Invitaciones', roles: 'Roles',
   transactionSettings: 'Configuración de transacciones',
-  email: 'Correo electrónico',
+  email: 'Correo electrónico', ai: 'Asistente de IA',
   webhooks: 'Webhooks', provisioning: 'Aprovisionamiento', tokens: 'Tokens de API', memberTokens: 'Tokens de miembros',
   export: 'Exportación del espacio', audit: 'Historial de auditoría',
   managedWorkspaces: 'Espacios administrados',
@@ -46,7 +46,7 @@ const LABELS = createLabels({
 const SECTION_ICONS: Record<string, LucideIcon> = {
   general: Settings, currencies: Coins, engagementStages: ListOrdered, clientFields: ScanText, intake: Inbox,
   members: Users, invitations: MailPlus, roles: ShieldCheck,
-  transactionSettings: ReceiptText, email: Mail, webhooks: Webhook, provisioning: Network,
+  transactionSettings: ReceiptText, email: Mail, ai: Sparkles, webhooks: Webhook, provisioning: Network,
   tokens: KeyRound, memberTokens: UserRound, export: Download, audit: History,
   managedWorkspaces: Building2, ownership: ArrowRightLeft, deletion: Trash2,
 }

@@ -74,6 +74,7 @@ const (
 	ResourcesRead     Permission = "resources:read"
 	ResourcesWrite    Permission = "resources:write"
 	SCIMManage        Permission = "provisioning:manage"
+	AIConfigure       Permission = "ai:configure"
 )
 
 type Principal struct {
@@ -390,7 +391,14 @@ type AuditHistoryEntry struct {
 	CategoryName         string
 	CategoryPreviousName string
 	CategoryNewName      string
-	CreatedAt            time.Time
+	// AI action fields are projected only for assistant.* events from
+	// allowlisted, sanitized metadata; all other events leave them zero.
+	AIAction         bool
+	Operation        string
+	ApprovalDecision string
+	ActionMode       string
+	ExceptionUsed    bool
+	CreatedAt        time.Time
 }
 
 type CookiePolicy struct {

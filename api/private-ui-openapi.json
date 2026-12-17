@@ -2908,6 +2908,282 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/ai": {
+      "get": {
+        "operationId": "getWorkspaceAISettings",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-only masked workspace AI settings, model allowlist, role and individual access and autonomy grants, effective member access with source, truthful status and installation activation gate; provider keys are never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWorkspaceAISettings",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWorkspaceAISettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved masked workspace AI settings; access revocation requires confirmation and cancels active work and pending approvals in the same transaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/ai/enable": {
+      "post": {
+        "operationId": "enableWorkspaceAISettings",
+        "description": "Records the owner's saved preference only after provider, model, credential and budget configuration are complete. Installation activation remains gated by release verification.",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableWorkspaceAISettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace AI settings with the saved preference and truthful activation status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/ai/disable": {
+      "post": {
+        "operationId": "disableWorkspaceAISettings",
+        "description": "Disables the owner's saved AI preference without a deployment after explicit confirmation; explains effects on new requests and pending approvals in the UI.",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisableWorkspaceAISettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace AI settings with the saved preference disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/intake/check": {
       "post": {
         "operationId": "checkPublicIntake",
@@ -3190,34 +3466,112 @@
     "/notifications/events": {
       "get": {
         "operationId": "streamNotifications",
-        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
         "parameters": [
-          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "Last-Event-ID", "in": "header", "required": false, "schema": { "type": "string" } }
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "Notification event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
-          "401": { "description": "Invalid service credential or session" },
-          "429": { "description": "Stream connection limit reached" }
+          "200": {
+            "description": "Notification event stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid service credential or session"
+          },
+          "429": {
+            "description": "Stream connection limit reached"
+          }
         }
       }
     },
     "/workspaces/{workspaceId}/clients/events": {
       "get": {
         "operationId": "streamClientChanges",
-        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
         "parameters": [
-          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
-          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "Last-Event-ID", "in": "header", "required": false, "schema": { "type": "string" } }
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "Authorized client change event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
-          "400": { "description": "Invalid workspace ID" },
-          "401": { "description": "Invalid service credential or session" },
-          "403": { "description": "Missing client read permission" },
-          "404": { "description": "Workspace or Clients capability unavailable" },
-          "429": { "description": "Stream connection limit reached" }
+          "200": {
+            "description": "Authorized client change event stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid workspace ID"
+          },
+          "401": {
+            "description": "Invalid service credential or session"
+          },
+          "403": {
+            "description": "Missing client read permission"
+          },
+          "404": {
+            "description": "Workspace or Clients capability unavailable"
+          },
+          "429": {
+            "description": "Stream connection limit reached"
+          }
         }
       }
     },
@@ -6825,10 +7179,10 @@
           "422": {
             "$ref": "#/components/responses/Problem"
           },
-          "503": {
+          "500": {
             "$ref": "#/components/responses/Problem"
           },
-          "500": {
+          "503": {
             "$ref": "#/components/responses/Problem"
           }
         }
@@ -7609,14 +7963,6 @@
         ],
         "responses": {
           "200": {
-            "description": "Webhook administration facts from Go",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceWebhooksContext"
-                }
-              }
-            },
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -7628,6 +7974,14 @@
             },
             "500": {
               "$ref": "#/components/responses/Problem"
+            },
+            "description": "Webhook administration facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceWebhooksContext"
+                }
+              }
             }
           },
           "400": {
@@ -7692,14 +8046,6 @@
         },
         "responses": {
           "201": {
-            "description": "Workspace webhook created; the secret is shown only in this response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateWorkspaceWebhookResult"
-                }
-              }
-            },
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -7717,6 +8063,14 @@
             },
             "500": {
               "$ref": "#/components/responses/Problem"
+            },
+            "description": "Workspace webhook created; the secret is shown only in this response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateWorkspaceWebhookResult"
+                }
+              }
             }
           },
           "400": {
@@ -7797,14 +8151,6 @@
         },
         "responses": {
           "200": {
-            "description": "Replacement webhook secret, shown only in this response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RotateWorkspaceWebhookSecretResult"
-                }
-              }
-            },
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -7822,6 +8168,14 @@
             },
             "500": {
               "$ref": "#/components/responses/Problem"
+            },
+            "description": "Replacement webhook secret, shown only in this response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateWorkspaceWebhookSecretResult"
+                }
+              }
             }
           },
           "400": {
@@ -7900,14 +8254,6 @@
         },
         "responses": {
           "200": {
-            "description": "Workspace webhook deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeleteWorkspaceWebhookResult"
-                }
-              }
-            },
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -7925,6 +8271,14 @@
             },
             "500": {
               "$ref": "#/components/responses/Problem"
+            },
+            "description": "Workspace webhook deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteWorkspaceWebhookResult"
+                }
+              }
             }
           },
           "400": {
@@ -9461,9 +9815,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -9471,6 +9822,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
             "$ref": "#/components/responses/Problem"
           },
           "500": {
@@ -9627,7 +9981,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Bounded newest-first audit history for an audit:read holder; actor emails only when the caller can read members",
+            "description": "Bounded newest-first audit history for an audit:read holder, including sanitized AI action and approval outcome metadata without conversation content; actor emails only when the caller can read members",
             "content": {
               "application/json": {
                 "schema": {
@@ -9860,9 +10214,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -9874,6 +10225,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -9945,9 +10299,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -9959,6 +10310,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -10022,9 +10376,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -10036,6 +10387,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -10681,7 +11035,9 @@
             "name": "workspaceId",
             "in": "path",
             "required": true,
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -10691,22 +11047,38 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["booking"],
+                  "required": [
+                    "booking"
+                  ],
                   "properties": {
                     "booking": {
                       "nullable": true,
-                      "allOf": [{ "$ref": "#/components/schemas/WorkspaceNextBooking" }]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/WorkspaceNextBooking"
+                        }
+                      ]
                     }
                   }
                 }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/Problem" },
-          "401": { "$ref": "#/components/responses/Problem" },
-          "403": { "$ref": "#/components/responses/Problem" },
-          "404": { "$ref": "#/components/responses/Problem" },
-          "500": { "$ref": "#/components/responses/Problem" }
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
         }
       }
     },
@@ -11544,9 +11916,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/NewClientValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -11558,6 +11927,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/NewClientValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -11715,16 +12087,6 @@
               }
             }
           },
-          "422": {
-            "description": "Invalid stage",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EngagementStageValidationProblem"
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -11736,6 +12098,16 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "description": "Invalid stage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementStageValidationProblem"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -11886,16 +12258,6 @@
               }
             }
           },
-          "422": {
-            "description": "Invalid label",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EngagementStageValidationProblem"
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -11907,6 +12269,16 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "description": "Invalid label",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementStageValidationProblem"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -12965,12 +13337,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientDetailValidationProblem"
-          },
-          "412": {
-            "$ref": "#/components/responses/Problem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -12985,6 +13351,12 @@
           },
           "409": {
             "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientDetailValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13056,12 +13428,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientDetailValidationProblem"
-          },
-          "412": {
-            "$ref": "#/components/responses/Problem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13076,6 +13442,12 @@
           },
           "409": {
             "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientDetailValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13155,12 +13527,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientDetailValidationProblem"
-          },
-          "412": {
-            "$ref": "#/components/responses/Problem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13175,6 +13541,12 @@
           },
           "409": {
             "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientDetailValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13254,9 +13626,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Problem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13270,6 +13639,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
             "$ref": "#/components/responses/Problem"
           },
           "422": {
@@ -13345,9 +13717,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientDetailValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13365,6 +13734,9 @@
           },
           "412": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientDetailValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13636,9 +14008,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientFieldValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13650,6 +14019,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientFieldValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -13713,9 +14085,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientFieldValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -13727,6 +14096,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientFieldValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -14014,9 +14386,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/ClientFieldValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -14028,6 +14397,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/ClientFieldValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -14241,9 +14613,6 @@
               }
             }
           },
-          "422": {
-            "$ref": "#/components/schemas/NewEngagementValidationProblem"
-          },
           "400": {
             "$ref": "#/components/responses/Problem"
           },
@@ -14255,6 +14624,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/schemas/NewEngagementValidationProblem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -16233,6 +16605,1790 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings/ai/skills": {
+      "get": {
+        "operationId": "getWorkspaceAISkills",
+        "description": "Owner-only platform-maintained skill catalog with names, purposes, enabled state, and revision; exposes no conversation content",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-only skill settings with names, purposes, enabled state, and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISkills"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWorkspaceAISkills",
+        "description": "Explicit owner save of platform-maintained skill enablement with a revision check; skills provide guidance only and cannot grant authority",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceAISkillsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved owner skill settings; changes apply to future assistant calls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAISkills"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant": {
+      "get": {
+        "operationId": "getAssistantContext",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Assistant availability, current mode and allowed model; no provider credential or private conversation content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations": {
+      "get": {
+        "operationId": "listAssistantConversations",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive title search",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The calling author's private workspace conversations only, paginated and searchable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "List the calling author's private conversations, including deletion-pending entries with content hidden for retry. Conversations expire after 90 days of inactivity; deletion does not erase encrypted backups or provider logs immediately."
+      },
+      "post": {
+        "operationId": "createAssistantConversation",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssistantConversationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created private conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}": {
+      "patch": {
+        "operationId": "renameAssistantConversation",
+        "description": "Rename one of the calling author's active private conversations",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameAssistantConversationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed private conversation summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAssistantConversation",
+        "description": "Request deletion of one of the calling author's private conversations. Deletion becomes inaccessible immediately, cancels pending approvals, requests active-run cancellation, and records a durable workspace+conversation tombstone before removing content. Active database content is removed only after a known terminal/canceled state and known billable outcome; otherwise the conversation stays deletion_pending and retry/reconciliation uses the same deletion identity without revival. Conversations also expire after 90 days without user or assistant activity; pending approval alone does not reset the clock. Deletion does not immediately erase encrypted backups, provider logs, or legal-hold copies.",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion state; deleted or deletion_pending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationDeletion"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getAssistantConversation",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "description": "Read the calling author's active private conversation; deletion-pending and deleted conversations are inaccessible. Unresolved restore replay keeps private conversations unavailable with 503 assistant-recovery-required."
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/messages": {
+      "post": {
+        "operationId": "sendAssistantMessage",
+        "description": "Persists the user message and durable start intent/run ID before worker dispatch; repeated clientRequestId returns the same run without dispatching a duplicate",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendAssistantMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stop": {
+      "post": {
+        "operationId": "stopAssistantRun",
+        "description": "Prevents new generation or protected operations for the run; already committed or in-flight actions are not claimed undone",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantRunActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/resume": {
+      "post": {
+        "operationId": "resumeAssistantRun",
+        "description": "Explicit same-user resume from a fresh active session after delegated authority expired or AI was disabled; reuses the same run and start intent",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantRunActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Persisted private assistant conversation, messages and latest run state; reconnect reads this state without starting a run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/tools/{callId}": {
+      "get": {
+        "operationId": "getAssistantToolDetail",
+        "description": "Authorized on-demand arguments and result details for one tool call in the caller's private conversation; rechecks current author access and tool permission and never returns credentials",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized tool call details with redacted credential-like keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantToolDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/stream": {
+      "get": {
+        "operationId": "streamAssistantConversation",
+        "description": "SSE snapshot of persisted conversation state followed by persisted run events; reconnect restores saved progress without replaying the run",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events with snapshot and run status/delta events",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals": {
+      "get": {
+        "operationId": "listAssistantApprovals",
+        "description": "Pending and decided approval cards for the caller's private conversation; no arguments are returned to anyone else",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approval cards bound to this private conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantApprovalList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/approvals/{approvalId}/decision": {
+      "post": {
+        "operationId": "decideAssistantApproval",
+        "description": "Explicitly approves or rejects one exact proposal. Approval rechecks session, membership, permission, AI policy, mode and record preconditions at decision and dispatch; changed state replaces the proposal and duplicate decisions never execute twice",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "approvalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantApprovalDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated private conversation with the actual approval decision and outcome state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/preferences": {
+      "get": {
+        "operationId": "getAssistantPreferences",
+        "description": "Member's own default model and supported reasoning preference for this workspace; unauthorized members see no model details and unavailable selections require explicit reselection",
+        "security": [
+          {
+            "ServiceCredential": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "saveAssistantPreferences",
+        "description": "Saves the member's own default model and supported reasoning level after rechecking live membership, access and workspace allowlist",
+        "security": [
+          {
+            "ServiceCredential": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantPreferencesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/model": {
+      "post": {
+        "operationId": "setAssistantConversationModel",
+        "description": "Explicitly overrides one conversation's model and supported reasoning level after rechecking live access and allowlist; rejects disallowed/unavailable models and active-run changes, never substituting silently",
+        "security": [
+          {
+            "ServiceCredential": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantConversationModelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/conversations/{conversationId}/mode": {
+      "post": {
+        "operationId": "setAssistantConversationMode",
+        "description": "Select Require approval, Auto, or Unrestricted for one conversation after rechecking live access and grants; Unrestricted requires both Auto and Unrestricted grants and confirmed activation, locks active runs and records a truthful audit event",
+        "security": [
+          {
+            "ServiceCredential": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantConversationModeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conversation with the selected action mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConversationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/references/resolve": {
+      "post": {
+        "operationId": "resolveAssistantReferences",
+        "description": "Resolves unsent reference descriptors against the calling member's current workspace authorization; unavailable records or lists return only a safe unavailable state without hidden data",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveAssistantReferencesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resolved safe reference states in the same order as the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantReferenceResolveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/assistant/budget/reconcile": {
+      "post": {
+        "operationId": "reconcileAssistantBudget",
+        "summary": "Owner reconciliation of a held or unknown AI budget reservation",
+        "description": "Owner-only atomic reconciliation of a held or unknown reservation, or documented provider billing correction. Records a redacted audit event.",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileAssistantBudgetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reconciled reservation state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantBudgetReconciliation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/ai/exceptions": {
+      "get": {
+        "operationId": "getWorkspaceAIExceptions",
+        "description": "Owner-only server-owned assistant modification action catalog, workspace exception enablement, and named member grants; pending activation is never reported enabled",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-only approval exception catalog and grants",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAIExceptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWorkspaceAIExceptions",
+        "description": "Explicit owner save of workspace exception enablement and named member grants with revision and confirmation checks; no wildcard or role-only grants",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceAIExceptionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved owner exception catalog enablement and member grants",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAIExceptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -17801,6 +19957,10 @@
           },
           "files": {
             "type": "boolean"
+          },
+          "ai": {
+            "type": "boolean",
+            "description": "Optional AI capability is composed and available for this workspace."
           }
         }
       },
@@ -18032,6 +20192,424 @@
           }
         },
         "additionalProperties": false
+      },
+      "WorkspaceAISettings": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "canManage",
+          "configured",
+          "provider",
+          "model",
+          "apiKeySet",
+          "workspaceMonthlyBudgetCents",
+          "userMonthlyBudgetCents",
+          "savedEnabled",
+          "revision",
+          "status",
+          "activationGateOpen",
+          "models",
+          "roleGrants",
+          "members",
+          "userRequestsPerMinute",
+          "workspaceRequestsPerMinute",
+          "maxOutputTokens",
+          "usage",
+          "memberUsage",
+          "pendingCharges"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "apiKeySet": {
+            "type": "boolean"
+          },
+          "workspaceMonthlyBudgetCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "userMonthlyBudgetCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "savedEnabled": {
+            "type": "boolean",
+            "description": "Owner's saved workspace preference, separate from the installation activation gate."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "configuration_incomplete",
+              "ready",
+              "unavailable",
+              "activation_blocked",
+              "enabled"
+            ]
+          },
+          "activationGateOpen": {
+            "type": "boolean"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIModelOption"
+            }
+          },
+          "roleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            }
+          },
+          "autoRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Role-level Auto mode grants separate from individual member Auto grants."
+          },
+          "unrestrictedRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Role-level Unrestricted mode grants separate from individual member Unrestricted grants; effective only with AI access and a live Auto grant."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIMemberAccess"
+            }
+          },
+          "userRequestsPerMinute": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "workspaceRequestsPerMinute": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "maxOutputTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 4096
+          },
+          "usage": {
+            "$ref": "#/components/schemas/WorkspaceAIBudgetUsage"
+          },
+          "memberUsage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIMemberUsage"
+            }
+          },
+          "pendingCharges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIPendingCharge"
+            }
+          }
+        }
+      },
+      "SaveWorkspaceAISettingsRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "provider",
+          "model",
+          "workspaceMonthlyBudgetCents",
+          "userMonthlyBudgetCents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "openai"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "workspaceMonthlyBudgetCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "userMonthlyBudgetCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "apiKey": {
+            "type": "string",
+            "description": "OpenAI provider key. Write-only; blank keeps the stored key and it is never returned."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIModelOption"
+            },
+            "description": "Owner-approved model allowlist with configured reasoning levels."
+          },
+          "reasoningLevels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            "description": "Legacy single-model reasoning levels when models is omitted."
+          },
+          "roleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Role-level grants separate from individual member grants."
+          },
+          "memberGrants": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Individual workspace member user IDs with explicit AI access."
+          },
+          "confirmRevocation": {
+            "type": "boolean",
+            "description": "Required when the save revokes AI access from a previously allowed member; cancels active work and pending approvals."
+          },
+          "userRequestsPerMinute": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 20,
+            "description": "Per-user model requests per minute. 0 selects the server default (20); owners may lower."
+          },
+          "workspaceRequestsPerMinute": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Workspace model requests per minute. 0 selects the server default (100); owners may lower."
+          },
+          "maxOutputTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 4096,
+            "description": "Maximum output tokens per model request. 0 selects the server default (4096); owners may lower."
+          },
+          "autoRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Owner-managed role-level Auto mode grants."
+          },
+          "autoMemberGrants": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Individual workspace member user IDs with an explicit Auto mode grant."
+          },
+          "confirmAutoChange": {
+            "type": "boolean",
+            "description": "Required after reviewing affected users when saving changes that add or remove effective Auto mode access."
+          },
+          "unrestrictedRoleGrants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIRoleGrant"
+            },
+            "description": "Owner-managed role-level Unrestricted mode grants; granting requires a live Auto grant for the role."
+          },
+          "unrestrictedMemberGrants": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Individual workspace member user IDs with an explicit Unrestricted mode grant; granting requires a live Auto grant."
+          },
+          "confirmUnrestrictedChange": {
+            "type": "boolean",
+            "description": "Required after reviewing affected users when saving changes that add or remove effective Unrestricted mode access."
+          }
+        }
+      },
+      "EnableWorkspaceAISettingsRequest": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "DisableWorkspaceAISettingsRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "confirmed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAISkill": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "purpose",
+          "enabled"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAISkills": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "canManage",
+          "revision",
+          "skills"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAISkill"
+            }
+          }
+        }
+      },
+      "UpdateWorkspaceAISkillsRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "skills"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "enabled"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
       },
       "UpdateWorkspaceNotificationPreferenceRequest": {
         "type": "object",
@@ -22732,7 +25310,12 @@
           "targetLabel",
           "categoryName",
           "categoryPreviousName",
-          "categoryNewName"
+          "categoryNewName",
+          "aiAction",
+          "operation",
+          "approvalDecision",
+          "actionMode",
+          "exceptionUsed"
         ],
         "properties": {
           "createdAt": {
@@ -22770,6 +25353,26 @@
           },
           "categoryNewName": {
             "type": "string"
+          },
+          "aiAction": {
+            "type": "boolean",
+            "description": "True for assistant.* events; AI fields are projected from allowlisted, sanitized metadata."
+          },
+          "operation": {
+            "type": "string",
+            "description": "Sanitized AI operation or tool identifier; empty for non-AI events or missing legacy metadata."
+          },
+          "approvalDecision": {
+            "type": "string",
+            "description": "Sanitized approval decision: approved, rejected, auto, pending, canceled, superseded, or empty."
+          },
+          "actionMode": {
+            "type": "string",
+            "description": "Sanitized assistant mode: require_approval, auto, unrestricted, or empty."
+          },
+          "exceptionUsed": {
+            "type": "boolean",
+            "description": "True only when sanitized metadata records an assistant action exception use."
           }
         }
       },
@@ -24004,13 +26607,28 @@
       },
       "WorkspaceNextBooking": {
         "type": "object",
-        "required": ["title", "startInput", "endLabel", "resourceName"],
+        "required": [
+          "title",
+          "startInput",
+          "endLabel",
+          "resourceName"
+        ],
         "properties": {
-          "title": { "type": "string" },
-          "startInput": { "type": "string" },
-          "endLabel": { "type": "string" },
-          "resourceName": { "type": "string" },
-          "engagementLabel": { "type": "string" }
+          "title": {
+            "type": "string"
+          },
+          "startInput": {
+            "type": "string"
+          },
+          "endLabel": {
+            "type": "string"
+          },
+          "resourceName": {
+            "type": "string"
+          },
+          "engagementLabel": {
+            "type": "string"
+          }
         }
       },
       "WorkspaceSchedulingContext": {
@@ -27334,6 +29952,1599 @@
         "properties": {
           "q": {
             "type": "string"
+          }
+        }
+      },
+      "AssistantContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "available",
+          "canUse",
+          "provider",
+          "model",
+          "mode",
+          "status",
+          "activationGateOpen",
+          "reasoningLevel",
+          "modelState",
+          "models"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "canUse": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval"
+            ]
+          },
+          "autoAllowed": {
+            "type": "boolean",
+            "description": "Whether the caller currently holds a live Auto mode grant and AI access."
+          },
+          "autoReason": {
+            "type": "string",
+            "description": "Safe explanation when Auto mode is unavailable to the caller."
+          },
+          "unrestrictedAllowed": {
+            "type": "boolean",
+            "description": "Whether the caller currently holds live Auto and Unrestricted mode grants and AI access."
+          },
+          "unrestrictedReason": {
+            "type": "string",
+            "description": "Safe explanation when Unrestricted mode is unavailable to the caller."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "configuration_incomplete",
+              "ready",
+              "unavailable",
+              "activation_blocked",
+              "enabled"
+            ]
+          },
+          "activationGateOpen": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "description": "restore_replay_required keeps private conversations unavailable until restore deletion tombstone replay is proven."
+          },
+          "reasoningLevel": {
+            "type": "string"
+          },
+          "modelState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIModelOption"
+            }
+          },
+          "budget": {
+            "$ref": "#/components/schemas/WorkspaceAIBudgetUsage"
+          },
+          "exceptionScope": {
+            "type": "array",
+            "description": "Approved, workspace-enabled, member-granted exceptions that may skip confirmation only in active Unrestricted mode.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action",
+                "title",
+                "riskClass"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "riskClass": {
+                  "type": "string"
+                },
+                "riskCategory": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "AssistantConversationSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "mode",
+          "model",
+          "createdAt",
+          "updatedAt",
+          "lastActivityAt",
+          "reasoningLevel",
+          "modelState",
+          "deletionState"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto",
+              "unrestricted"
+            ]
+          },
+          "modeReason": {
+            "type": "string",
+            "description": "Why a conversation returned to Require approval, such as auto_revoked, unrestricted_revoked, unrestricted_switched, access_revoked, or ai_disabled."
+          },
+          "model": {
+            "type": "string"
+          },
+          "activeRunId": {
+            "type": "string"
+          },
+          "activeStatus": {
+            "type": "string",
+            "enum": [
+              "connecting",
+              "generating",
+              "reconnecting"
+            ]
+          },
+          "runStatus": {
+            "type": "string",
+            "enum": [
+              "connecting",
+              "generating",
+              "reconnecting",
+              "stopped",
+              "failed",
+              "outcome_unknown",
+              "completed"
+            ]
+          },
+          "deletionState": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deletion_pending",
+              "deleted"
+            ],
+            "description": "deletion_pending hides title/model and blocks access while cancellation or unknown outcomes reconcile; deleted content is removed from the active database but not immediately from backups or provider logs."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "lastActivityAt": {
+            "type": "string"
+          },
+          "reasoningLevel": {
+            "type": "string"
+          },
+          "modelState": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ]
+          }
+        }
+      },
+      "AssistantConversationList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "conversations",
+          "total",
+          "page",
+          "limit"
+        ],
+        "properties": {
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantConversationSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "RenameAssistantConversationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      },
+      "AssistantConversationDeletion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "deletionState",
+          "reconciliationRequired"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "deletionState": {
+            "type": "string",
+            "enum": [
+              "deletion_pending",
+              "deleted"
+            ]
+          },
+          "activeRunId": {
+            "type": "string"
+          },
+          "reconciliationRequired": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AssistantMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "role",
+          "content",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantReferenceView"
+            }
+          }
+        }
+      },
+      "AssistantRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "dispatchState",
+          "outcomeState",
+          "budgetState",
+          "reservedBudgetCents",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "connecting",
+              "generating",
+              "reconnecting",
+              "stopped",
+              "failed",
+              "outcome_unknown",
+              "completed"
+            ]
+          },
+          "dispatchState": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "outcomeState": {
+            "type": "string",
+            "enum": [
+              "known",
+              "unknown"
+            ]
+          },
+          "budgetState": {
+            "type": "string"
+          },
+          "reservedBudgetCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantToolCall": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "callId",
+          "toolName",
+          "title",
+          "status",
+          "summary",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "callId": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "awaiting_approval",
+              "completed",
+              "failed",
+              "unknown"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantToolDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "callId",
+          "toolName",
+          "title",
+          "status",
+          "summary",
+          "arguments",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "callId": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "awaiting_approval",
+              "completed",
+              "failed",
+              "unknown"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "arguments": {
+            "type": "object"
+          },
+          "detail": {
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantApproval": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "operation",
+          "toolName",
+          "title",
+          "arguments",
+          "targetSummary",
+          "consequences",
+          "preconditionSummary",
+          "status",
+          "outcomeState",
+          "operationId",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "arguments": {
+            "type": "object"
+          },
+          "targetType": {
+            "type": "string"
+          },
+          "targetKey": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "targetSummary": {
+            "type": "string"
+          },
+          "consequences": {
+            "type": "string"
+          },
+          "preconditionSummary": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "canceled",
+              "superseded",
+              "completed",
+              "failed",
+              "unknown"
+            ]
+          },
+          "decision": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto",
+              "unrestricted"
+            ]
+          },
+          "riskClass": {
+            "type": "string",
+            "enum": [
+              "ordinary",
+              "high_risk",
+              "unclassified"
+            ]
+          },
+          "riskCategory": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "outcomeState": {
+            "type": "string",
+            "enum": [
+              "known",
+              "unknown"
+            ]
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string"
+          },
+          "exceptionUsed": {
+            "type": "boolean"
+          },
+          "exceptionCatalogVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantApprovalList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "approvals"
+        ],
+        "properties": {
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantApproval"
+            }
+          }
+        }
+      },
+      "AssistantApprovalDecisionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ]
+          }
+        }
+      },
+      "AssistantConversationView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "conversation",
+          "messages",
+          "toolCalls",
+          "approvals",
+          "lastEventId",
+          "stopDoesNotUndo"
+        ],
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/AssistantConversationSummary"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantMessage"
+            }
+          },
+          "toolCalls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantToolCall"
+            }
+          },
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantApproval"
+            }
+          },
+          "run": {
+            "$ref": "#/components/schemas/AssistantRun"
+          },
+          "lastEventId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "stopDoesNotUndo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreateAssistantConversationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reasoningLevel": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto"
+            ]
+          }
+        }
+      },
+      "SendAssistantMessageRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "clientRequestId": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reasoningLevel": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto",
+              "unrestricted"
+            ]
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/AssistantReferenceInput"
+            }
+          }
+        }
+      },
+      "AssistantConversationModeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "require_approval",
+              "auto",
+              "unrestricted"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "Required true when activating Unrestricted mode after the confirmation warning naming the conversation and its consequences."
+          }
+        }
+      },
+      "AssistantRunActionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "runId"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceAIModelOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model",
+          "reasoningLevels",
+          "maxInputTokens",
+          "inputPriceMicrosPerMillion",
+          "outputPriceMicrosPerMillion"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "reasoningLevels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            }
+          },
+          "maxInputTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Approved model input/context token bound; 0 is unknown and fails closed."
+          },
+          "inputPriceMicrosPerMillion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Approved input price in micro-USD per million tokens; 0 is unknown and fails closed."
+          },
+          "outputPriceMicrosPerMillion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Approved output price in micro-USD per million tokens; 0 is unknown and fails closed."
+          }
+        }
+      },
+      "WorkspaceAIRoleGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "granted"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member",
+              "viewer"
+            ]
+          },
+          "granted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAIMemberAccess": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "email",
+          "displayName",
+          "role",
+          "explicitGrant",
+          "effective",
+          "source"
+        ],
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "email": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "explicitGrant": {
+            "type": "boolean"
+          },
+          "effective": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "role",
+              "member",
+              "role_and_member",
+              "none"
+            ]
+          },
+          "explicitAutoGrant": {
+            "type": "boolean"
+          },
+          "autoEffective": {
+            "type": "boolean"
+          },
+          "autoSource": {
+            "type": "string",
+            "enum": [
+              "role",
+              "member",
+              "role_and_member",
+              "none"
+            ]
+          },
+          "explicitUnrestrictedGrant": {
+            "type": "boolean"
+          },
+          "unrestrictedEffective": {
+            "type": "boolean"
+          },
+          "unrestrictedSource": {
+            "type": "string",
+            "enum": [
+              "role",
+              "member",
+              "role_and_member",
+              "none"
+            ]
+          }
+        }
+      },
+      "AssistantPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workspaceId",
+          "accessGranted",
+          "accessSource",
+          "canUse",
+          "models",
+          "defaultModel",
+          "defaultReasoningLevel",
+          "model",
+          "reasoningLevel",
+          "selectionState"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accessGranted": {
+            "type": "boolean"
+          },
+          "accessSource": {
+            "type": "string"
+          },
+          "canUse": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIModelOption"
+            }
+          },
+          "defaultModel": {
+            "type": "string"
+          },
+          "defaultReasoningLevel": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "description": "Empty when no preference is saved or the saved preference requires explicit reselection; disallowed models are never echoed."
+          },
+          "reasoningLevel": {
+            "type": "string"
+          },
+          "selectionState": {
+            "type": "string",
+            "enum": [
+              "unset",
+              "ok",
+              "selection_required"
+            ]
+          }
+        }
+      },
+      "AssistantPreferencesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model",
+          "reasoningLevel"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "reasoningLevel": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantConversationModelRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model",
+          "reasoningLevel"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "reasoningLevel": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantReferenceInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "type"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "record",
+              "list"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "client",
+              "engagement",
+              "file",
+              "clients",
+              "engagements",
+              "files",
+              "transactions"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      },
+      "AssistantReferenceView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "type",
+          "available"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "record",
+              "list"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "client",
+              "engagement",
+              "file",
+              "clients",
+              "engagements",
+              "files",
+              "transactions"
+            ]
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "ResolveAssistantReferencesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "references"
+        ],
+        "properties": {
+          "references": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/AssistantReferenceInput"
+            }
+          }
+        }
+      },
+      "AssistantReferenceResolveResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "references"
+        ],
+        "properties": {
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantReferenceView"
+            }
+          }
+        }
+      },
+      "WorkspaceAIBudgetUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "currency",
+          "periodStart",
+          "resetsAt",
+          "capCents",
+          "actualCents",
+          "estimatedCents",
+          "reservedCents",
+          "unknownCents",
+          "overageCents",
+          "committedCents",
+          "remainingCents",
+          "blocked"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD"
+            ]
+          },
+          "periodStart": {
+            "type": "string",
+            "description": "UTC calendar month start, 00:00 UTC on the first day."
+          },
+          "resetsAt": {
+            "type": "string",
+            "description": "Next UTC monthly reset, 00:00 UTC on the first day of the next month."
+          },
+          "capCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "actualCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Authoritative billed usage recorded for the current UTC period."
+          },
+          "estimatedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Token-usage cost expected before an authoritative bill is recorded."
+          },
+          "reservedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Worst-case held charges for pending model requests."
+          },
+          "unknownCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Held charges whose provider outcome is unknown, including prior periods until reconciled."
+          },
+          "overageCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "committedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "remainingCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "blockReason": {
+            "type": "string"
+          },
+          "unresolvedOverage": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAIMemberUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "email",
+          "displayName",
+          "role",
+          "usage"
+        ],
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "email": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/WorkspaceAIBudgetUsage"
+          }
+        }
+      },
+      "WorkspaceAIPendingCharge": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "userId",
+          "runId",
+          "requestKey",
+          "model",
+          "reservedCents",
+          "heldCents",
+          "status",
+          "periodStart",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "runId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestKey": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reservedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "heldCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "held",
+              "unknown"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "periodStart": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        }
+      },
+      "ReconcileAssistantBudgetRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reservationId",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "reservationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "success",
+              "failed_no_charge",
+              "correction"
+            ]
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "actualCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "actualKnown": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 240
+          }
+        }
+      },
+      "AssistantBudgetReconciliation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reservationId",
+          "status",
+          "outcome",
+          "reservedCents",
+          "estimatedCents",
+          "actualCents",
+          "releasedCents",
+          "overageCents"
+        ],
+        "properties": {
+          "reservationId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "held",
+              "unknown",
+              "settled",
+              "released"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reservedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "estimatedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "actualCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "releasedCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "overageCents": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "WorkspaceAIExceptionAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "title",
+          "description",
+          "riskClass",
+          "classificationVersion",
+          "candidate",
+          "auditAction",
+          "recovery",
+          "activation",
+          "catalogVersion",
+          "enabled",
+          "stale"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "riskClass": {
+            "type": "string"
+          },
+          "riskCategory": {
+            "type": "string"
+          },
+          "classificationVersion": {
+            "type": "string"
+          },
+          "candidate": {
+            "type": "boolean"
+          },
+          "auditAction": {
+            "type": "string"
+          },
+          "recovery": {
+            "type": "string"
+          },
+          "activation": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "pending_security_review"
+            ]
+          },
+          "catalogVersion": {
+            "type": "string"
+          },
+          "securityReviewRef": {
+            "type": "string"
+          },
+          "recoveryEvidenceRef": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAIExceptionGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "action",
+          "catalogVersion",
+          "grantedAt",
+          "active",
+          "stale"
+        ],
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "type": "string"
+          },
+          "catalogVersion": {
+            "type": "string"
+          },
+          "grantedAt": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceAIExceptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "canManage",
+          "catalogVersion",
+          "revision",
+          "actions",
+          "grants",
+          "members"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "catalogVersion": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIExceptionAction"
+            }
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIExceptionGrant"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAIMemberAccess"
+            }
+          }
+        }
+      },
+      "UpdateWorkspaceAIExceptionsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "catalogVersion",
+          "enabledActions",
+          "grants",
+          "confirmed"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "catalogVersion": {
+            "type": "string"
+          },
+          "enabledActions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "userId",
+                "action"
+              ],
+              "properties": {
+                "userId": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "action": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "confirmed": {
+            "type": "boolean"
           }
         }
       }

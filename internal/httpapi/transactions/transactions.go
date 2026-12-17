@@ -27,7 +27,7 @@ func Register(router *httpapi.Router, service *apptransactions.Service) error {
 		return err
 	}
 	h := &handler{Core: router.Core(), service: service}
-	return router.Register(spec, map[string]http.HandlerFunc{
+	return router.RegisterExcept(spec, map[string]http.HandlerFunc{
 		"listTransactionsEntries":     h.listTransactionsEntries,
 		"createTransactionsEntry":     h.createTransactionsEntry,
 		"voidTransactionsEntry":       h.voidTransactionsEntry,
@@ -39,6 +39,11 @@ func Register(router *httpapi.Router, service *apptransactions.Service) error {
 		"archiveTransactionsCategory": h.changeTransactionsCategory,
 		"createTransactionsMethod":    h.saveTransactionsMethod,
 		"updateTransactionsMethod":    h.saveTransactionsMethod,
+	}, map[string]bool{
+		"listTransactionsEntries": true, "createTransactionsEntry": true, "voidTransactionsEntry": true,
+		"listTransactionsMethods": true, "transactionsTotals": true, "listTransactionsCategories": true,
+		"createTransactionsCategory": true, "renameTransactionsCategory": true, "archiveTransactionsCategory": true,
+		"createTransactionsMethod": true, "updateTransactionsMethod": true,
 	})
 }
 

@@ -122,8 +122,9 @@ func (s *Service) resourceAccess(ctx context.Context, q rowQueryer, actor Princi
 			if err != nil {
 				return ResourceAccessPlan{}, err
 			}
+			catalog := s.roleCatalog()
 			for _, grant := range grants {
-				if grant.Permission == permission && supportedGrantConditions(grant) {
+				if grant.Permission == permission && supportedGrantConditions(grant, catalog) {
 					plan.Grants = append(plan.Grants, grant.Conditions)
 				}
 			}
@@ -135,8 +136,8 @@ func (s *Service) resourceAccess(ctx context.Context, q rowQueryer, actor Princi
 	return plan, nil
 }
 
-func supportedGrantConditions(grant RoleGrant) bool {
-	for _, entry := range roleCatalog() {
+func supportedGrantConditions(grant RoleGrant, catalog []RoleCatalogEntry) bool {
+	for _, entry := range catalog {
 		if entry.Permission != grant.Permission {
 			continue
 		}

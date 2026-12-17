@@ -44,7 +44,7 @@ func middleware(
 func concurrencyMiddleware(next http.Handler, maximum int) http.Handler {
 	active := make(chan struct{}, maximum)
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if isChangeStreamPath(request.URL.Path) || isNotificationEventsPath(request.URL.Path) {
+		if isChangeStreamPath(request.URL.Path) || isNotificationEventsPath(request.URL.Path) || isAssistantStreamPath(request.URL.Path) {
 			next.ServeHTTP(writer, request)
 			return
 		}
@@ -147,9 +147,7 @@ func bodyLimitMiddleware(next http.Handler, maximum, fileMaximum int64) http.Han
 
 func isFileBodyPath(request *http.Request) bool {
 	path := request.URL.Path
-	if request.Method == http.MethodPut &&
-		strings.HasPrefix(path, "/api/v1/workspaces/") &&
-		strings.HasSuffix(path, "/files/content") {
+	if request.Method == http.MethodPut && isFileContentPath(path, "/api/v1/workspaces/") {
 		return true
 	}
 	if request.Method != http.MethodPost ||
@@ -259,7 +257,24 @@ func timeoutMiddleware(
 }
 
 func isStreamingPath(path string) bool {
-	return isChangeStreamPath(path) || isNotificationEventsPath(path) || isFileStreamingPath(path)
+	return isChangeStreamPath(path) || isNotificationEventsPath(path) || isFileStreamingPath(path) || isAssistantStreamPath(path)
+}
+
+// isAssistantStreamPath reports the private assistant conversation SSE stream.
+// It is exempt from response buffering and the ordinary request concurrency
+// limit so the BFF can proxy persisted progress without buffering.
+func isAssistantStreamPath(path string) bool {
+	const prefix = "/_internal/ui/v1/workspaces/"
+	const marker = "/assistant/conversations/"
+	if !strings.HasPrefix(path, prefix) || !strings.HasSuffix(path, "/stream") || !strings.Contains(path, marker) {
+		return false
+	}
+	remainder := strings.TrimSuffix(strings.TrimPrefix(path, prefix), "/stream")
+	parts := strings.Split(remainder, marker)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" || strings.Contains(parts[1], "/") {
+		return false
+	}
+	return true
 }
 
 func isNotificationEventsPath(path string) bool {
@@ -282,8 +297,17 @@ func isChangeStreamPath(path string) bool {
 }
 
 func isFileStreamingPath(path string) bool {
-	return (strings.HasPrefix(path, "/api/v1/workspaces/") && strings.HasSuffix(path, "/files/content")) ||
-		(strings.HasPrefix(path, "/workspaces/") && strings.HasSuffix(path, "/files/content"))
+	return isFileContentPath(path, "/api/v1/workspaces/") ||
+		isFileContentPath(path, "/workspaces/") ||
+		isFileContentPath(path, "/_internal/ui/v1/workspaces/")
+}
+
+func isFileContentPath(path, prefix string) bool {
+	if !strings.HasPrefix(path, prefix) {
+		return false
+	}
+	rest := strings.TrimPrefix(path, prefix)
+	return strings.Contains(rest, "/files/") && strings.HasSuffix(rest, "/content")
 }
 
 func copyHeaders(destination http.Header, source http.Header) {

@@ -16,7 +16,7 @@ import (
 
 func TestManagedGrantMCPConsent(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
-	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement())
+	state.handler = managementRegistryHandler(t, state, config.MCP{}, WithManagement())
 	ctx := context.Background()
 	var child identity.WorkspaceID
 	now := time.Now().UTC().Format(time.RFC3339Nano)

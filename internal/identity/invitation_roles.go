@@ -81,7 +81,7 @@ func (s *Service) invitationRoleAccessInGraph(ctx context.Context, tx *sql.Tx, a
 				return "", ErrForbidden
 			}
 		}
-		for _, entry := range roleCatalog() {
+		for _, entry := range s.roleCatalog() {
 			if !actor.Permissions[entry.Permission] {
 				return "", ErrForbidden
 			}

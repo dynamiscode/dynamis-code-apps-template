@@ -44,8 +44,14 @@ func main() {
 		slog.Error("Clients configuration invalid", "error", err)
 		os.Exit(1)
 	}
+{{end}}{{if .AI}}
+	aiConfig, err := config.LoadAIFrom(os.LookupEnv)
+	if err != nil {
+		slog.Error("AI configuration invalid", "error", err)
+		os.Exit(1)
+	}
 {{end}}
-	if err := bootstrap.Run(ctx, cfg, generated.Plan({{if .Agent}}agentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig{{end}})); err != nil {
+	if err := bootstrap.Run(ctx, cfg, generated.Plan({{if .Agent}}agentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig{{end}}{{if .AI}}{{if or .Agent .Files .Clients}}, {{end}}aiConfig{{end}})); err != nil {
 		slog.Error("application stopped", "error", err)
 		os.Exit(1)
 	}

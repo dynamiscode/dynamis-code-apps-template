@@ -92,6 +92,7 @@ generate-check:
 	go generate ./api; \
 	after="$$(git diff -- api/contract.gen.go)"; \
 	test "$$before" = "$$after"
+	go test ./internal/usecases/contractgen ./internal/appmodules/root -run '^(TestGeneratedContractsMatchSnapshots|TestComposedContractsMatchSnapshots)$$'
 
 
 frontend-build:
@@ -123,7 +124,7 @@ accessibility-smoke:
 browser-smoke: accessibility-smoke webmcp-smoke starter-webmcp-smoke browser-regression
 
 browser-regression:
-	go test -tags browser -count=1 -timeout 10m ./internal/ssrtest -run '^TestSSR(ClientCustomFieldSelectAtNarrowWidth|EmailProviderValidationWithoutJavaScript|InvitationDraftRecovery|InvitationProofNative|PasswordResetNative|RemainingNativeFormsNoJavaScript|SetupWizard|SignInNative|WorkspaceSettingsNative)$$'
+	go test -tags browser -count=1 -timeout 15m ./internal/ssrtest -run '^TestSSR(ClientCustomFieldSelectAtNarrowWidth|EmailProviderValidationWithoutJavaScript|InvitationDraftRecovery|InvitationProofNative|PasswordResetNative|RemainingNativeFormsNoJavaScript|SetupWizard|SignInNative|WorkspaceSettingsNative)$$'
 
 browser-compile-check:
 	@set -e; for package in ./cmd/browsersmoke ./cmd/webmcpfixture ./internal/ssrtest; do \

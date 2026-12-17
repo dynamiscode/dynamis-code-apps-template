@@ -1,0 +1,45 @@
+tested_revision: 26bef2561db34b0771fef4c19e9a00f46b7aaef2
+evidence_revision_name: merged-26bef2561d
+stack: Go UI backend + TanStack Start Vite frontend; disposable SQLite synthetic data with deterministic seeded budget reservations and outcomes (no real provider calls or credentials)
+viewports: 1280x900 desktop, 390x844 narrow; roles: owner, synthetic member; provider: no external provider call
+states: owner caps/limits/pricing, actual/estimated/reserved/unknown usage, pending reconciliation, overage, limit validation, member own allowance/usage, member at limit with preserved draft, executing-action non-interruption copy, keyboard/focus, owner-settings denial, merged mode/deletion UI
+seeded synthetic member account through local SQLite disposable database
+owner saved initial caps (workspace $50, user $10), limits (20/user/min, 100/workspace/min, 4096 output tokens), model gpt-approved (100000 input tokens, $2/M input, $8/M output), API key via UI, and enabled AI
+owner granted member role access through AI settings UI
+owner limit validation rejected user rate 21 with field error: Enter a whole number within the server bound shown in the help text.
+screenshot: merged-26bef2561d-owner-limits-invalid-desktop.png
+owner changed per-user cap to $0.02 through the owner settings form and saved; workspace cap $50, limits 20/100/4096 and model pricing persisted after reload
+screenshot: merged-26bef2561d-owner-caps-limits-desktop.png
+seeded owner actual=$0.10 estimated=$0.05 reserved=$0.03
+owner usage visible after save: Monthly cap $50.00 Actual billed $0.10 Estimated (usage before bill) $0.05 Reserved for pending requests $0.03 Unknown held $0.00 Recorded overage $0.00 Committed against cap $0.18 Remaining $49.82 UTC monthly reset 2027-01-01 00:00 UTC
+seeded owner unknown provider_timeout charge $0.20 after initial usage capture
+owner usage visible with unknown held: actual=$0.10 estimated=$0.05 reserved=$0.03 unknown=$0.20 committed=$0.38 remaining=$49.62 reset=2027-01-01 00:00 UTC
+owner pending charges rendered: $0.03 held pending (pending provider request) and $0.20 unknown reconciliation required (provider_timeout), period start 2026-12-01 00:00 UTC
+screenshot: merged-26bef2561d-owner-unknown-outcome-desktop.png
+screenshot: merged-26bef2561d-owner-budget-after-unknown-desktop.png
+screenshot: merged-26bef2561d-owner-budget-usage-desktop.png
+screenshot: merged-26bef2561d-owner-budget-usage-narrow.png
+seeded unavoidable overage scenario (+$0.03 overage, actual $0.17)
+owner overage rendered: Recorded overage $0.03 Committed against cap $0.45 Remaining $49.55; status New model requests are blocked — An unavoidable overage was recorded. New model requests are blocked until the overage is reconciled or the cap is increased.
+screenshot: merged-26bef2561d-owner-overage-usage-desktop.png
+merged mode UI intact: Auto mode and Unrestricted mode sections rendered with 3 role checks each
+screenshot: merged-26bef2561d-owner-mode-sections-desktop.png
+synthetic member with own actual billed $0.02 against per-user cap $0.02 saw: Your AI budget: $0.00 remaining of $0.02 Actual billed: $0.02 · Estimated: $0.00 Resets: 2027-01-01 00:00 UTC
+member budget block text present: "Your AI budget limit is reached. New requests are blocked until the UTC reset on 2027-01-01 00:00 UTC or until a workspace owner raises your cap. Existing tool actions already running are not interrupted. Ask a workspace owner to increase the cap."
+existing tool actions not interrupted copy present: true
+seeded completed reply rendered in member conversation
+member keyboard opened assistant; focus after open: {"tag":"ASIDE","id":"assistant-panel","role":"region"}
+member keyboard Tab after open reached: {"tag":"SELECT","id":"assistant-mode-select"}
+member unsent draft preserved and Send disabled at limit (desktop draft: "Reply draft kept at limit")
+screenshot: merged-26bef2561d-member-budget-limit-desktop.png
+screenshot: merged-26bef2561d-member-budget-draft-preserved-desktop.png
+member narrow 390x844 draft preserved: "Reply draft kept at limit", Send disabled
+screenshot: merged-26bef2561d-member-budget-limit-narrow.png
+member narrow keyboard focus reached: {"tag":"BUTTON","text":"New conversation"}
+screenshot: merged-26bef2561d-member-budget-keyboard-focus-narrow.png
+member owner-settings denied: forms=0, text includes "Workspace not available" and no AI configuration form
+screenshot: merged-26bef2561d-member-settings-ai-denied-desktop.png
+merged conversation history rendered seeded row Budget check reply and delete dialog opened with pending cancellation/reconciliation copy
+screenshot: merged-26bef2561d-member-conversation-delete-dialog-desktop.png
+unavailable checks: none for the exercised budget and merged settings/conversation states; real OpenAI account/provider billing and Temporal worker deployment remain DCS-504 activation-gated
+RESULT: PASS

@@ -185,6 +185,16 @@ func renderMigration(sql string, driver config.DatabaseDriver) string {
 		transactionsReset = `SELECT setval(pg_get_serial_sequence('transactions_entries_next', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM transactions_entries), 0), (SELECT last_value FROM transactions_entries_id_seq)), true);`
 	}
 	sql = strings.ReplaceAll(sql, "{{transactions_identity_reset}}", transactionsReset)
+	runSequenceSeed := ""
+	if driver != config.Postgres {
+		runSequenceSeed = `INSERT INTO ai_run_id_sequence (id)
+			SELECT MAX(id) FROM (
+				SELECT COALESCE(MAX(id), 0) AS id FROM ai_runs
+				UNION ALL SELECT COALESCE(MAX(run_id), 0) FROM ai_budget_reservations
+				UNION ALL SELECT COALESCE(MAX(run_id), 0) FROM ai_usage_ledger
+			) WHERE id > 0`
+	}
+	sql = strings.ReplaceAll(sql, "{{ai_run_id_sequence_seed}}", runSequenceSeed)
 	clientRevisionTrigger := `CREATE TRIGGER transactions_client_revision AFTER UPDATE OF client_id ON transactions_entries
 		WHEN OLD.client_id IS NOT NULL AND NEW.client_id IS NULL AND NEW.revision = OLD.revision
 		BEGIN UPDATE transactions_entries SET revision = revision + 1 WHERE id = NEW.id; END;`

@@ -38,11 +38,16 @@ func TestRootScheduleListReturnsLinkedEngagementID(t *testing.T) {
 		t.Fatal(err)
 	}
 	encodedID := linked.ID.String()
+	available, err := fixture.app.Identity.AvailableAPITokenScopes(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var scopes []identity.Permission
-	for permission, allowed := range actor.Permissions {
-		if allowed {
-			scopes = append(scopes, permission)
-		}
+	for _, entry := range available {
+		scopes = append(scopes, entry.Permission)
+	}
+	if len(scopes) == 0 {
+		t.Fatal("no available token scopes")
 	}
 	token, err := fixture.app.Identity.CreateAPIToken(ctx, actor, "schedule-list", scopes, nil, identity.AuditContext{})
 	if err != nil {

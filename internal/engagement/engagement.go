@@ -482,3 +482,48 @@ func (s *Service) ListForClient(ctx context.Context, actor identity.Principal, w
 	}
 	return values, nil
 }
+
+// ClientDetailHome implements the clients client-detail home provider so the
+// registry-backed private UI client detail matches the legacy page facts.
+func (s *Service) ClientDetailHome(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID clients.ClientID) (clients.ClientDetailHomeContext, error) {
+	out := clients.ClientDetailHomeContext{Engagements: []clients.DetailEngagement{}}
+	labels, err := s.Labels(ctx, actor, workspaceID)
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
+		return clients.ClientDetailHomeContext{}, err
+	}
+	if err == nil {
+		out.LabelSingular = labels.Singular
+		out.LabelPlural = labels.Plural
+	}
+	if !actor.Permissions["engagements:read"] {
+		return out, nil
+	}
+	out.Enabled = true
+	stageNames := map[string]string{}
+	if actor.Permissions["engagement_stages:read"] {
+		stages, stageErr := s.ListStages(ctx, actor, workspaceID)
+		if stageErr != nil && !errors.Is(stageErr, identity.ErrForbidden) {
+			return clients.ClientDetailHomeContext{}, stageErr
+		}
+		if stageErr == nil {
+			out.CanReadStages = true
+			for _, stage := range stages {
+				stageNames[stage.ID.String()] = stage.Name
+				if stage.Kind == "open" && !stage.Archived {
+					out.HasOpenStage = true
+				}
+			}
+		}
+	}
+	engagements, err := s.ListForClient(ctx, actor, workspaceID, clientID)
+	if err != nil {
+		return clients.ClientDetailHomeContext{}, err
+	}
+	for _, item := range engagements {
+		stageID := item.StageID.String()
+		out.Engagements = append(out.Engagements, clients.DetailEngagement{
+			ID: item.ID.String(), Name: item.Name, StageID: stageID, StageName: stageNames[stageID],
+		})
+	}
+	return out, nil
+}

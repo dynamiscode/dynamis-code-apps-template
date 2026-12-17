@@ -1,0 +1,657 @@
+{
+  "testedRevision": "ee62389d45ac542ae6e3ac23a9f3421392e2af6d",
+  "mergedBranchRevision": "ddae78312d0b52889f832a9fa12a802900c1f821",
+  "integrationHistory": [
+    "08170aff421ab6a3eafd68cc8141ad90edda36a3",
+    "ddae78312d0b52889f832a9fa12a802900c1f821",
+    "9e0a91d910f912a5778b1e446d2b02211c151a0d",
+    "5983ce43192d60ae296922434fd398331b359dea",
+    "ee62389d45ac542ae6e3ac23a9f3421392e2af6d"
+  ],
+  "environment": {
+    "browser": "Chromium headless via Playwright 1.66.0",
+    "frontend": "built TanStack Start SSR output from tested revision on loopback http://127.0.0.1:19090",
+    "backend": "disposable SQLite Go server binary built from tested revision on loopback http://127.0.0.1:19080",
+    "worker": "deterministic local fake worker on loopback http://127.0.0.1:19091 (no provider/network/money calls)",
+    "data": "disposable synthetic users and conversations; no real data",
+    "activationGate": "AI_ACTIVATION_VERIFIED=true override only on this disposable synthetic instance",
+    "specialStates": "unavailable/loading/error exercised through a local loopback proxy returning synthetic 404/delay/500 to the real frontend BFF"
+  },
+  "checks": {
+    "total": 67,
+    "passed": 67,
+    "failed": 0,
+    "items": [
+      {
+        "name": "page 2 shows paging status",
+        "ok": true,
+        "detail": "Skip to content\nDynamis Code\nAlpha\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nO\nAccount: owner@example.com\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nCatalog\nTransactions\nScheduling\nCONFIGURE\nSettings\nA"
+      },
+      {
+        "name": "page 2 has 10 rows",
+        "ok": true,
+        "detail": "10"
+      },
+      {
+        "name": "desktop list has no horizontal overflow",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "list status live region is polite",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "previous returns page 1",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "search shows only matching rows",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "unmatched row absent",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "no-match renders zero rows",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "empty user sees no rows",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "empty state has no overflow",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "rename validation is an alert",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "rename validation message announced",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "rename returns focus to open link",
+        "ok": true,
+        "detail": "conversation-open-76ek"
+      },
+      {
+        "name": "filtered page 2 has 2 rows",
+        "ok": true,
+        "detail": "[\"Archive item 02\\n\\n\\tDec 16, 2026, 1:58 AM\\tIdle\\t\\nOpen in assistant\",\"Archive item 01\\n\\n\\tDec 16, 2026, 1:58 AM\\tIdle\\t\\nOpen in assistant\"]"
+      },
+      {
+        "name": "parsed archive titles",
+        "ok": true,
+        "detail": "[\"Archive item 02\",\"Archive item 01\"]"
+      },
+      {
+        "name": "desktop panel opens beside page",
+        "ok": true,
+        "detail": "{\"x\":896,\"y\":56,\"width\":384,\"height\":655}"
+      },
+      {
+        "name": "URL keeps conversation and return context",
+        "ok": true,
+        "detail": "http://127.0.0.1:19090/workspaces/1?assistantConversation=puqa&assistantReturn=%2Fworkspaces%2F1%2Fconversations%3Fq%3DArchive%2Bitem%26page%3D2%26limit%3D10"
+      },
+      {
+        "name": "return restores filter and page",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "first conversation draft preserved",
+        "ok": true,
+        "detail": "Draft for first conversation"
+      },
+      {
+        "name": "new conversation draft is independent",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "second conversation draft preserved",
+        "ok": true,
+        "detail": "Draft for second conversation"
+      },
+      {
+        "name": "closing panel restores focus to Ask AI toggle",
+        "ok": true,
+        "detail": "Ask AI"
+      },
+      {
+        "name": "reopened panel keeps conversation draft",
+        "ok": true,
+        "detail": "Draft for second conversation"
+      },
+      {
+        "name": "drafts are not in browser storage",
+        "ok": true,
+        "detail": "{\"local\":{},\"session\":{\"tsr-scroll-restoration-v1_3\":\"{\\\"fuukh\\\":{\\\"window\\\":{\\\"scrollX\\\":0,\\\"scrollY\\\":267}},\\\"odmv2\\\":{},\\\"0bnm7\\\":{},\\\"ldlhnk\\\":{},\\\"gy1tv\\\":{},\\\"q8v5e\\\":{}}\"}}"
+      },
+      {
+        "name": "drafts caused no submissions",
+        "ok": true,
+        "detail": "4 -> 4"
+      },
+      {
+        "name": "reopen active conversation did not duplicate dispatch",
+        "ok": true,
+        "detail": "4 -> 4"
+      },
+      {
+        "name": "keyboard focus reaches action menu trigger",
+        "ok": true,
+        "detail": "Conversation actions: Renamed planning notes"
+      },
+      {
+        "name": "menu focuses an item after Enter",
+        "ok": true,
+        "detail": "Rename"
+      },
+      {
+        "name": "rename dialog moves focus into title field",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "Escape closes dialog and restores focus",
+        "ok": true,
+        "detail": "conversation-open-76ek"
+      },
+      {
+        "name": "validation alert receives focus",
+        "ok": true,
+        "detail": "conversation-rename-error"
+      },
+      {
+        "name": "keyboard submit returns focus to open link",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "idle delete dialog names conversation and cancel note",
+        "ok": true,
+        "detail": "Delete conversation\n\nDelete \"Deletable idle conversation\"? This removes it from your conversation history and cannot be undone.\n\nIf a run becomes active, it will be canceled before deletion completes.\n\nCancel\nDelete conversation"
+      },
+      {
+        "name": "delete dialog is a modal dialog",
+        "ok": true,
+        "detail": "dialog"
+      },
+      {
+        "name": "inactive delete removed row",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "idle delete did not request cancel",
+        "ok": true,
+        "detail": "{\"dispatchCount\":4,\"cancelCount\":2,\"cancelFail\":true,\"seen\":[{\"kind\":\"dispatch\",\"at\":1797404311086},{\"kind\":\"dispatch\",\"at\":1797404311090},{\"kind\":\"cancel\",\"runId\":2,\"fail\":true,\"at\":1797404311093},{\"kind\":\"dispatch\",\"at\":1797404311097},{\"kind\":\"cancel\",\"runId\":3,\"fail\":true,\"at\":1797404311100},{\"kind\":\"dispatch\",\"at\":1797404311119}]}"
+      },
+      {
+        "name": "idle delete moves focus to search when list empty",
+        "ok": true,
+        "detail": "conversation-search"
+      },
+      {
+        "name": "active delete dialog explains pending cancellation",
+        "ok": true,
+        "detail": "Delete conversation\n\nDelete \"Active cancellation conversation\"? This removes it from your conversation history and cannot be undone.\n\nAn active run will be canceled first, and the conversation stays deletion pending until cancellation is confirmed.\n\nCancel\nDelete conversation"
+      },
+      {
+        "name": "pending row remains",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "cancel request reached worker",
+        "ok": true,
+        "detail": "{\"dispatchCount\":4,\"cancelCount\":3,\"cancelFail\":true,\"seen\":[{\"kind\":\"dispatch\",\"at\":1797404311086},{\"kind\":\"dispatch\",\"at\":1797404311090},{\"kind\":\"cancel\",\"runId\":2,\"fail\":true,\"at\":1797404311093},{\"kind\":\"dispatch\",\"at\":1797404311097},{\"kind\":\"cancel\",\"runId\":3,\"fail\":true,\"at\":1797404311100},{\"kind\":\"dispatch\",\"at\":1797404311119},{\"kind\":\"cancel\",\"runId\":1,\"fail\":true,\"at\":1797404319197}]}"
+      },
+      {
+        "name": "pending row hides open link",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "pending status receives focus",
+        "ok": true,
+        "detail": "conversation-status"
+      },
+      {
+        "name": "retry dialog explains pending reconciliation",
+        "ok": true,
+        "detail": "Delete conversation\n\nDeletion for \"Active cancellation conversation\" is still pending reconciliation. Retry to finish removing it once cancellation is confirmed.\n\nIf a run becomes active, it will be canceled before deletion completes.\n\nCancel\nRetry deletion"
+      },
+      {
+        "name": "active conversation removed after reconcile",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "retry requested another cancellation",
+        "ok": true,
+        "detail": "{\"dispatchCount\":4,\"cancelCount\":4,\"cancelFail\":false,\"seen\":[{\"kind\":\"dispatch\",\"at\":1797404311086},{\"kind\":\"dispatch\",\"at\":1797404311090},{\"kind\":\"cancel\",\"runId\":2,\"fail\":true,\"at\":1797404311093},{\"kind\":\"dispatch\",\"at\":1797404311097},{\"kind\":\"cancel\",\"runId\":3,\"fail\":true,\"at\":1797404311100},{\"kind\":\"dispatch\",\"at\":1797404311119},{\"kind\":\"cancel\",\"runId\":1,\"fail\":true,\"at\":1797404319197},{\"kind\":\"cancel\",\"runId\":1,\"fail\":false,\"at\":1797404319733}]}"
+      },
+      {
+        "name": "audit tombstone cleared title and content",
+        "ok": true,
+        "detail": "[{\"id\":9,\"title\":\"\",\"deletion_state\":\"deleted\",\"has_deleted_at\":1,\"has_requested_at\":1},{\"id\":10,\"title\":\"\",\"deletion_state\":\"deleted\",\"has_deleted_at\":1,\"has_requested_at\":1}]"
+      },
+      {
+        "name": "conversation content tables purged after delete",
+        "ok": true,
+        "detail": "{\"tombstones\":[{\"id\":9,\"title\":\"\",\"deletion_state\":\"deleted\",\"has_deleted_at\":1,\"has_requested_at\":1},{\"id\":10,\"title\":\"\",\"deletion_state\":\"deleted\",\"has_deleted_at\":1,\"has_requested_at\":1}],\"remainingMessages\":[],\"remainingRuns\":[],\"remainingEvents\":[],\"remainingApprovals\":[],\"deletedAudit\":[{\"outcome\":\"pending\",\"n\":1},{\"outcome\":\"success\",\"n\":2}],\"runStartedAudit\":[{\"n\":4}],\"renamedAudit\":[{\"outcome\":\"success\",\"metadata\":\"{\\\"conversationId\\\":8}\"},{\"outcome\":\"success\",\"metadata\":\"{\\\"conversationId\\\":8}\"}],\"deletedAuditMetadata\":[{\"outcome\":\"success\",\"metadata\":\"{\\\"conversationId\\\":9}\"},{\"outcome\":\"pending\",\"metadata\":\"{\\\"conversationId\\\":10}\"},{\"outcome\":\"success\",\"metadata\":\"{\\\"conversationId\\\":10}\"}]}"
+      },
+      {
+        "name": "audit events preserved after delete",
+        "ok": true,
+        "detail": "[{\"outcome\":\"pending\",\"n\":1},{\"outcome\":\"success\",\"n\":2}]"
+      },
+      {
+        "name": "rename audit metadata omits title content",
+        "ok": true,
+        "detail": "[{\"outcome\":\"success\",\"metadata\":\"{\\\"conversationId\\\":8}\"},{\"outcome\":\"success\",\"metadata\":\"{\\\"conversationId\\\":8}\"}]"
+      },
+      {
+        "name": "delete audit metadata omits title content",
+        "ok": true,
+        "detail": "[{\"outcome\":\"success\",\"metadata\":\"{\\\"conversationId\\\":9}\"},{\"outcome\":\"pending\",\"metadata\":\"{\\\"conversationId\\\":10}\"},{\"outcome\":\"success\",\"metadata\":\"{\\\"conversationId\\\":10}\"}]"
+      },
+      {
+        "name": "long content desktop has no page overflow",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "narrow list has 10 rows",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "narrow list has no page horizontal overflow",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "narrow conversation is full-screen",
+        "ok": true,
+        "detail": "{\"x\":0,\"y\":0,\"width\":390,\"height\":844}"
+      },
+      {
+        "name": "narrow conversation has no horizontal overflow",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "narrow panel closed",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "narrow dialog fits viewport",
+        "ok": true,
+        "detail": "{\"x\":0,\"y\":582,\"width\":390,\"height\":262}"
+      },
+      {
+        "name": "owner search cannot find member conversation",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "owner direct conversation load hides member content",
+        "ok": true,
+        "detail": "Skip to content\nDynamis Code\nAlpha\nAsk AI\nTheme\nLanguage\n\u2318K\nHelp\nO\nAccount: owner@example.com\nOVERVIEW\nHome\nWORK\nClients\nEngagements\nFiles\nBUSINESS\nCatalog\nTransactions\nScheduling\nCONFIGURE\nSettings\nA"
+      },
+      {
+        "name": "author sees own conversation",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "non-member sees no conversation content",
+        "ok": true,
+        "detail": "Skip to content\nDynamis Code\nTheme\nLanguage\n\u2318K\nHelp\nS\nAccount: Stranger\nHome\nConversations\n\n404\n\nPage not found\n\nThe requested page is not available in this shell yet.\n\nGo to home"
+      },
+      {
+        "name": "non-member denied or no-workspace state shown",
+        "ok": true,
+        "detail": "Skip to content\nDynamis Code\nTheme\nLanguage\n\u2318K\nHelp\nS\nAccount: Stranger\nHome\nConversations\n\n404\n\nPage not found\n\nThe requested page is not available in this shell yet.\n\nGo to home"
+      },
+      {
+        "name": "unavailable state shows no rows",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "loading state is announced",
+        "ok": true,
+        "detail": "Loading\u2026"
+      },
+      {
+        "name": "loading route is aria-busy",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "error state is an alert",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "error retry recovers",
+        "ok": true,
+        "detail": "20"
+      }
+    ]
+  },
+  "audit": {
+    "tombstones": [
+      {
+        "id": 9,
+        "title": "",
+        "deletion_state": "deleted",
+        "has_deleted_at": 1,
+        "has_requested_at": 1
+      },
+      {
+        "id": 10,
+        "title": "",
+        "deletion_state": "deleted",
+        "has_deleted_at": 1,
+        "has_requested_at": 1
+      }
+    ],
+    "remainingMessages": [],
+    "remainingRuns": [],
+    "remainingEvents": [],
+    "remainingApprovals": [],
+    "deletedAudit": [
+      {
+        "outcome": "pending",
+        "n": 1
+      },
+      {
+        "outcome": "success",
+        "n": 2
+      }
+    ],
+    "runStartedAudit": [
+      {
+        "n": 4
+      }
+    ],
+    "renamedAudit": [
+      {
+        "outcome": "success",
+        "metadata": "{\"conversationId\":8}"
+      },
+      {
+        "outcome": "success",
+        "metadata": "{\"conversationId\":8}"
+      }
+    ],
+    "deletedAuditMetadata": [
+      {
+        "outcome": "success",
+        "metadata": "{\"conversationId\":9}"
+      },
+      {
+        "outcome": "pending",
+        "metadata": "{\"conversationId\":10}"
+      },
+      {
+        "outcome": "success",
+        "metadata": "{\"conversationId\":10}"
+      }
+    ]
+  },
+  "states": [
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner (author of seeded rows)",
+      "state": "populated / pagination",
+      "action": "Opened conversations page 2 with limit 10",
+      "outcome": "Saw 10 rows and Page 2 of 3; no page overflow",
+      "screenshot": "01-conversations-page2-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "populated / filtered",
+      "action": "Searched title Alpha",
+      "outcome": "Only 2 matching conversations remained and page reset to 1",
+      "screenshot": "02-search-alpha-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "empty / no-match",
+      "action": "Searched a title with no matches",
+      "outcome": "Saw no-match empty state and no rows",
+      "screenshot": "03-no-match-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace admin with no conversations",
+      "state": "empty",
+      "action": "Opened conversations page as author with zero conversations",
+      "outcome": "Saw \"No conversations yet\" empty state",
+      "screenshot": "04-empty-state-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "error / validation",
+      "action": "Submitted empty title in rename dialog",
+      "outcome": "Inline alert announced 1-80 character validation; dialog stayed open",
+      "screenshot": "05-rename-validation-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "success / renamed",
+      "action": "Saved valid renamed title and reloaded",
+      "outcome": "Renamed title persisted; live status announced and focus returned to open link",
+      "screenshot": "06-renamed-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "partial / draft",
+      "action": "Opened Archive item 02 from filtered page 2 and typed unsent draft",
+      "outcome": "Desktop side panel opened with preserved list return context and draft",
+      "screenshot": "07-panel-first-draft-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "partial / multiple drafts",
+      "action": "Switched between two conversations and a new conversation using preserved filtered page 2",
+      "outcome": "Each conversation kept its own unsent draft; none were sent or discarded",
+      "screenshot": "08-drafts-switched-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "partial / reopened panel",
+      "action": "Closed side panel with keyboard-accessible button and reopened from Ask AI",
+      "outcome": "Same conversation/draft remained after close and reopen; focus returned to toggle",
+      "screenshot": "09-panel-reopen-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "active / resumed",
+      "action": "Reopened conversation with an active run",
+      "outcome": "Existing message and run reconnected without new worker dispatch",
+      "screenshot": "10-active-reopen-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "keyboard / actions menu",
+      "action": "Focused conversation actions trigger and pressed Enter; used arrow keys to move between Rename and Delete",
+      "outcome": "Action menu opened from keyboard with first item focused and arrow-key navigation worked",
+      "screenshot": "11-keyboard-menu-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "error / keyboard",
+      "action": "Opened rename menu with Enter and submitted empty title with Enter",
+      "outcome": "Focus moved into title input, arrow keys moved menu items, alert received focus",
+      "screenshot": "12-keyboard-validation-focus-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "destructive confirmation",
+      "action": "Opened Delete dialog for inactive conversation",
+      "outcome": "Dialog named the conversation, explained cancellation behavior and used modal dialog semantics",
+      "screenshot": "13-delete-inactive-dialog-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "success / deleted",
+      "action": "Confirmed deletion of inactive conversation",
+      "outcome": "Conversation removed immediately with status notice and focus recovered to search",
+      "screenshot": "14-inactive-deleted-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "active / destructive confirmation",
+      "action": "Opened Delete dialog for active conversation",
+      "outcome": "Dialog stated active run cancellation must be confirmed before removal",
+      "screenshot": "15-delete-active-dialog-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "pending / deletion_pending",
+      "action": "Confirmed deletion while worker cancellation failed",
+      "outcome": "Row stayed visible as Deletion pending with no open action; cancellation requested and status focused",
+      "screenshot": "16-deletion-pending-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "pending / retry",
+      "action": "Opened retry dialog after worker cancellation became available",
+      "outcome": "Dialog explained pending reconciliation and offered Retry deletion",
+      "screenshot": "17-retry-deletion-dialog-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "success / reconciled delete",
+      "action": "Retried deletion after cancellation confirmed",
+      "outcome": "Conversation removed and audit/status notice confirmed completion",
+      "screenshot": "18-active-deleted-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "long-content",
+      "action": "Opened conversation with long repeated message text",
+      "outcome": "Long transcript wrapped without page-level horizontal overflow",
+      "screenshot": "19-long-content-desktop.png"
+    },
+    {
+      "viewport": "390x844",
+      "role": "workspace owner",
+      "state": "populated / narrow",
+      "action": "Opened conversations page at narrow viewport",
+      "outcome": "List reflowed without page overflow; table region scrolls internally ({\"client\":364,\"scroll\":364})",
+      "screenshot": "20-conversations-narrow.png"
+    },
+    {
+      "viewport": "390x844",
+      "role": "workspace owner",
+      "state": "narrow / full-screen conversation",
+      "action": "Opened Stopped conversation in assistant at narrow viewport",
+      "outcome": "Conversation filled the viewport with transcript and composer, no horizontal overflow, draft kept local",
+      "screenshot": "21-conversation-fullscreen-narrow.png"
+    },
+    {
+      "viewport": "390x844",
+      "role": "workspace owner",
+      "state": "dialog / narrow",
+      "action": "Opened rename dialog on narrow viewport",
+      "outcome": "Dialog reflowed within viewport without horizontal overflow",
+      "screenshot": "22-rename-dialog-narrow.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner (not author)",
+      "state": "permission / no-match",
+      "action": "Searched Member private as owner",
+      "outcome": "No rows shown; member private conversation title/content not disclosed",
+      "screenshot": "23-owner-no-member-content-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner (not author)",
+      "state": "denied / author-only",
+      "action": "Attempted to open member conversation id via assistant deep link",
+      "outcome": "Assistant showed unable-to-load error and disclosed no conversation content",
+      "screenshot": "24-owner-conversation-denied-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace admin author (non-owner)",
+      "state": "populated / author",
+      "action": "Opened conversations as the author",
+      "outcome": "Author sees their own private conversation only",
+      "screenshot": "25-member-author-view-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "authenticated instance user with no workspace membership",
+      "state": "denied",
+      "action": "Navigated directly to workspace conversations URL",
+      "outcome": "Access denied/no workspace state shown; no workspace conversation data rendered",
+      "screenshot": "26-denied-nonmember-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "unavailable",
+      "action": "Loaded conversations while upstream capability endpoint returned 404",
+      "outcome": "Unavailable screen explained conversations are unavailable; no crash or stale rows",
+      "screenshot": "27-unavailable-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "loading",
+      "action": "Navigated to conversations from the assistant panel while list request was delayed",
+      "outcome": "Pending skeleton with role=status, aria-busy=true and Loading text shown",
+      "screenshot": "28-loading-desktop.png"
+    },
+    {
+      "viewport": "1280x900",
+      "role": "workspace owner",
+      "state": "error / route failure",
+      "action": "Loaded conversations while upstream returned 500",
+      "outcome": "Route error alert explained failure and offered Try again",
+      "screenshot": "29-error-desktop.png"
+    }
+  ]
+}

@@ -1,0 +1,284 @@
+{
+  "contractVersion": "v1",
+  "surface": "api",
+  "routes": [
+    {
+      "useCase": "clients_list_v1",
+      "useCaseVersion": "v1",
+      "title": "List clients",
+      "description": "List authorized workspace clients.",
+      "method": "GET",
+      "path": "/api/v1/workspaces/{workspaceId}/clients",
+      "successStatus": 200,
+      "permissions": [
+        "clients:read"
+      ],
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "clients_bulk_archive_v1",
+      "useCaseVersion": "v1",
+      "title": "Archive clients in bulk",
+      "description": "Archive up to 100 authorized workspace clients in one bounded batch.",
+      "method": "POST",
+      "path": "/api/v1/workspaces/{workspaceId}/clients/bulk-archive",
+      "successStatus": 200,
+      "permissions": [
+        "clients:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": true,
+      "requiresIdempotencyKey": false,
+      "batch": {
+        "action": "clients_update_v1",
+        "maxItems": 100,
+        "mode": "partial",
+        "deduplicate": true
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "displayName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "displayName"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "string"
+                },
+                "index": {
+                  "type": "integer"
+                },
+                "result": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "clientId": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "clientId",
+                        "displayName"
+                      ],
+                      "type": "object"
+                    },
+                    "reference": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "route": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "workspaceId": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "id"
+                      ],
+                      "type": [
+                        "null",
+                        "object"
+                      ]
+                    },
+                    "summary": {
+                      "type": "string"
+                    }
+                  },
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "index",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "mode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "clients_update_v1",
+      "useCaseVersion": "v1",
+      "title": "Update client",
+      "description": "Update one authorized workspace client.",
+      "method": "PATCH",
+      "path": "/api/v1/workspaces/{workspaceId}/clients/{clientId}",
+      "successStatus": 200,
+      "permissions": [
+        "clients:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "high_risk",
+        "category": "financial",
+        "version": "2026-12-16"
+      },
+      "idempotent": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientId",
+          "displayName"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "api_only_report_v1",
+      "useCaseVersion": "v1",
+      "title": "Workspace report",
+      "description": "Read workspace totals through the public API only by default.",
+      "method": "GET",
+      "path": "/api/v1/workspaces/{workspaceId}/reports",
+      "successStatus": 200,
+      "permissions": [
+        "workspace:read"
+      ],
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}
