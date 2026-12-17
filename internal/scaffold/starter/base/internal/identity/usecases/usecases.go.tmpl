@@ -1584,9 +1584,11 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 
 	// Ownership transfer and leaving.
 	descriptor, err = usecases.Define(
+		// Legacy gate is membership, not ownership:transfer — targets must read
+		// the context to accept. The service still enforces owner/target authority.
 		useCaseMeta("ownership_context_get_v1", "Read ownership transfer context",
 			"Read the workspace members eligible for an ownership transfer and any pending transfer for the caller.",
-			[]ident.Permission{ident.OwnershipTransfer}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "ownership.context.get", ""),
+			[]ident.Permission{ident.WorkspaceRead}, usecases.RiskRead, usecases.OrdinaryAction(), usecases.ScopeWorkspace, "ownership.context.get", ""),
 		func(ctx context.Context, ex usecases.Execution, input ownershipContextUseCaseInput) (usecases.Reply[map[string]any], error) {
 			workspaceName := ""
 			workspaceRole := string(ex.Actor.Role)
@@ -1716,9 +1718,9 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil, err
 	}
 	descriptor, err = usecases.Define(
-		ownershipMeta("ownership_transfer_accept_v1", "Accept ownership transfer",
+		useCaseMeta("ownership_transfer_accept_v1", "Accept ownership transfer",
 			"Accept a pending ownership transfer to the caller after fresh reauthentication.",
-			"ownership.transfer.accept", "Transfer ownership back."),
+			[]ident.Permission{ident.WorkspaceRead}, usecases.RiskWrite, usecases.HighRiskAction(usecases.ActionCategoryAccessPolicy), usecases.ScopeWorkspace, "ownership.transfer.accept", "Transfer ownership back."),
 		func(ctx context.Context, ex usecases.Execution, input ownershipMutationUseCaseInput) (usecases.Reply[map[string]any], error) {
 			if input.SessionSecret == "" {
 				return usecases.Reply[map[string]any]{}, invalidUseCaseInput("sessionSecret is required")

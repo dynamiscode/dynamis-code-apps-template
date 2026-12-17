@@ -299,6 +299,48 @@ type engagementBoardMoveResult struct {
 	Saved        bool   `json:"saved"`
 }
 
+// engagementStageProblem carries the legacy private-UI stage problem
+// contract; the root private-UI adapter reads it structurally. The public
+// API adapter keeps mapping the wrapped sentinel itself.
+type engagementStageProblem struct {
+	status int
+	code   string
+	detail string
+	cause  error
+}
+
+func (e engagementStageProblem) Error() string {
+	if e.cause != nil {
+		return e.cause.Error()
+	}
+	return e.code + ": " + e.detail
+}
+
+func (e engagementStageProblem) Unwrap() error { return e.cause }
+
+func (e engagementStageProblem) HTTPProblem() (int, string, string) {
+	return e.status, e.code, e.detail
+}
+
+// engagementStageReorderError restores the legacy uiapi stage codes the
+// settings UI keys its stale/invalid handling on. Without them the kernel
+// adapter surfaces a stale snapshot as a generic 500 and the UI never
+// refetches the fresh stage list.
+func engagementStageReorderError(surface usecases.Surface, err error) error {
+	if err == nil {
+		return nil
+	}
+	if surface == usecases.SurfacePrivateUI {
+		switch {
+		case errors.Is(err, ErrStaleStages):
+			return engagementStageProblem{status: http.StatusConflict, code: "engagement-stages-stale", detail: "Stages or the number of affected engagements changed. Review the current stages and try again.", cause: err}
+		case errors.Is(err, ErrConfirmationRequired):
+			return engagementStageProblem{status: http.StatusUnprocessableEntity, code: "invalid-stage-move", detail: "This stage move is not valid. Review the stages and try again.", cause: err}
+		}
+	}
+	return engagementContractError(surface, err)
+}
+
 func engagementContractError(surface usecases.Surface, err error) error {
 	if err == nil {
 		return nil

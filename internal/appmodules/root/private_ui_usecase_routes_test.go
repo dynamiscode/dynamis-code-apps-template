@@ -109,6 +109,33 @@ func TestClientBulkArchiveUseCaseOnPrivateUI(t *testing.T) {
 	}
 }
 
+func TestInvitationTokenPeeksReportInvalidAsValidFalse(t *testing.T) {
+	f := newClientAuthorizationFixture(t, identity.Owner, false)
+	post := func(path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(body))
+		request.Header.Set("Authorization", "Bearer matrix-service-secret")
+		request.Header.Set("Origin", "https://matrix.example")
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		f.app.Handler.ServeHTTP(response, request)
+		return response
+	}
+	for _, path := range []string{"/_internal/ui/v1/invitations/landing/check", "/_internal/ui/v1/invitations/proof/check"} {
+		response := post(path, `{"token":"nope"}`)
+		var status struct {
+			Valid bool `json:"valid"`
+		}
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &status) != nil || status.Valid {
+			t.Fatalf("%s unknown token = %d %s", path, response.Code, response.Body.String())
+		}
+	}
+	// Writes keep refusing an unavailable invitation with 422.
+	response := post("/_internal/ui/v1/invitations/landing/register", `{"token":"nope"}`)
+	if response.Code != http.StatusUnprocessableEntity || !bytes.Contains(response.Body.Bytes(), []byte("invitation-token-invalid")) {
+		t.Fatalf("register unknown token = %d %s", response.Code, response.Body.String())
+	}
+}
+
 func TestPrivateUIScopeAuthorizationHandlesZeroPermissionSelfAndToken(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})

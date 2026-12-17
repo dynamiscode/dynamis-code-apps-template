@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/usecases"
 	"example.com/dynamis-code/apps-template/internal/workspacetools"
 )
@@ -94,11 +95,49 @@ type fileListItemView struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
+type fileRecoveryView struct {
+	FileID         string `json:"fileId"`
+	State          string `json:"state"`
+	CleanupPending bool   `json:"cleanupPending"`
+}
+
+// fileListView is the private-UI files screen context (FilesListContext);
+// the API surface returns its own bounded map above.
+// shortcut: creator-without-read (upload-only) legacy state is unreachable here because the kernel requires files:read for this descriptor; restore only if that mode returns.
 type fileListView struct {
-	Files []fileListItemView `json:"files"`
-	Total int                `json:"total"`
-	Page  int                `json:"page"`
-	Limit int                `json:"limit"`
+	WorkspaceID int64              `json:"workspaceId"`
+	Locale      string             `json:"locale"`
+	CanRead     bool               `json:"canRead"`
+	CanUpload   bool               `json:"canUpload"`
+	Files       []fileListItemView `json:"files"`
+	Total       int                `json:"total"`
+	Page        int                `json:"page"`
+	Limit       int                `json:"limit"`
+	Search      string             `json:"search"`
+	MIME        string             `json:"mime"`
+	MinSize     *int64             `json:"minSize,omitempty"`
+	MaxSize     *int64             `json:"maxSize,omitempty"`
+	Sort        string             `json:"sort"`
+	Match       string             `json:"match"`
+	OperationID string             `json:"operationId,omitempty"`
+	Recovery    *fileRecoveryView  `json:"recovery"`
+}
+
+func (s *Service) workspaceLocale(ctx context.Context, userID identity.UserID, workspaceID identity.WorkspaceID) string {
+	if s.auth == nil {
+		return "en"
+	}
+	if summaries, err := s.auth.ListWorkspaces(ctx, userID); err == nil {
+		for _, summary := range summaries {
+			if summary.ID == workspaceID && summary.Locale != "" {
+				return summary.Locale
+			}
+		}
+	}
+	if profile, err := s.auth.GetUserProfile(ctx, userID); err == nil && profile.Locale != "" {
+		return profile.Locale
+	}
+	return "en"
 }
 
 type fileExportEntryView struct {
@@ -298,7 +337,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			if err != nil {
 				return usecases.Reply[any]{}, fmt.Errorf("%w: query is invalid", usecases.ErrInvalidInput)
 			}
-			if parsed.Input.Limit > 20 {
+			if ex.Surface == usecases.SurfaceAssistant && parsed.Input.Limit > 20 {
 				parsed.Input.Limit = 20
 			}
 			page, err := s.ListPage(ctx, ex.Actor, ex.WorkspaceID, parsed.Input)
@@ -316,8 +355,29 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 					CreatedAt: file.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: file.UpdatedAt.UTC().Format(time.RFC3339),
 				})
 			}
+			view := fileListView{
+				WorkspaceID: int64(ex.WorkspaceID), Locale: s.workspaceLocale(ctx, ex.Actor.UserID, ex.WorkspaceID),
+				CanRead: ex.Actor.Permissions["files:read"], CanUpload: ex.Actor.Permissions["files:create"],
+				Files: items, Total: page.Total, Page: parsed.Input.Page, Limit: parsed.Input.Limit,
+				Search: parsed.Input.Search, MIME: parsed.Input.MIME, Sort: parsed.Sort, Match: parsed.Input.Match,
+				MinSize: parsed.Input.MinSize, MaxSize: parsed.Input.MaxSize,
+			}
+			if view.CanUpload && ex.Surface == usecases.SurfacePrivateUI {
+				recoveryID, status, err := s.BrowserUnacknowledged(ctx, ex.Actor, ex.WorkspaceID)
+				if err != nil {
+					return usecases.Reply[any]{}, fileUseCaseError(err)
+				}
+				operationID, err := id.New()
+				if err != nil {
+					return usecases.Reply[any]{}, err
+				}
+				view.OperationID = operationID
+				if recoveryID != 0 {
+					view.Recovery = &fileRecoveryView{FileID: recoveryID.String(), State: status.State, CleanupPending: status.CleanupPending}
+				}
+			}
 			return usecases.Reply[any]{
-				Data:    fileListView{Files: items, Total: page.Total, Page: parsed.Input.Page, Limit: parsed.Input.Limit},
+				Data:    view,
 				Summary: fmt.Sprintf("Listed %d of %d file(s).", len(items), page.Total),
 			}, nil
 		},

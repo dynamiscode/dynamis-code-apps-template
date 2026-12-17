@@ -265,6 +265,12 @@ func authorizePrivateUIToken(shared *base.Services, writer http.ResponseWriter, 
 	case "invitation_proof":
 		invitation, err := shared.Identity.InvitationForEmailVerification(request.Context(), fields.Token)
 		if err != nil {
+			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_proof_check_v1" {
+				// Peek: the handler re-checks the token and reports valid:false,
+				// so an unavailable proof is a 200 result, not a 422.
+				subject = "unverified"
+				break
+			}
 			if errors.Is(err, identity.ErrInvalidInvitation) {
 				writePrivateUIProblem(writer, requestID, http.StatusUnprocessableEntity, "invitation-token-invalid", "This invitation link is unavailable.")
 				return privateUIAuthentication{}, false
@@ -276,6 +282,13 @@ func authorizePrivateUIToken(shared *base.Services, writer http.ResponseWriter, 
 	case "invitation_link":
 		invitation, err := shared.Identity.InvitationForSecret(request.Context(), fields.Token)
 		if err != nil {
+			if errors.Is(err, identity.ErrInvalidInvitation) && descriptor.ID == "invitation_landing_check_v1" {
+				// Peek: the handler re-checks the token and reports valid:false,
+				// so an unavailable invitation is a 200 result, not a 422. The
+				// verify child route also passes its proof token through here.
+				subject = "unverified"
+				break
+			}
 			if errors.Is(err, identity.ErrInvalidInvitation) {
 				writePrivateUIProblem(writer, requestID, http.StatusUnprocessableEntity, "invitation-token-invalid", "This invitation link is unavailable.")
 				return privateUIAuthentication{}, false

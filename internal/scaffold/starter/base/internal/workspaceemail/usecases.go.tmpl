@@ -91,14 +91,62 @@ func (s *Service) workspaceEmailView(ctx context.Context, actor identity.Princip
 	return view
 }
 
-func workspaceEmailUseCaseError(err error) error {
+type workspaceEmailHTTPProblem struct {
+	status int
+	code   string
+	detail string
+	fields map[string]string
+	cause  error
+}
+
+func (e workspaceEmailHTTPProblem) Error() string {
+	if e.cause != nil {
+		return e.cause.Error()
+	}
+	return e.detail
+}
+
+func (e workspaceEmailHTTPProblem) Unwrap() error { return e.cause }
+
+func (e workspaceEmailHTTPProblem) HTTPProblem() (int, string, string) {
+	return e.status, e.code, e.detail
+}
+
+func (e workspaceEmailHTTPProblem) HTTPProblemFields() map[string]string { return e.fields }
+
+// workspaceEmailUseCaseError maps domain errors to the legacy UI problem
+// codes (see uiapi workspace email) so the SSR form surfaces the same
+// error codes and status/messages as before the migration.
+func workspaceEmailUseCaseError(provider string, err error) error {
 	var loginErr *LoginError
 	switch {
+	case err == nil:
+		return nil
 	case errors.Is(err, identity.ErrForbidden):
 		return fmt.Errorf("%w: workspace email settings access denied", identity.ErrForbidden)
-	case errors.As(err, &loginErr), errors.Is(err, ErrInvalidInput),
-		errors.Is(err, ErrPasswordRequired), errors.Is(err, ErrAccountTokenRequired):
-		return fmt.Errorf("%w: %v", usecases.ErrInvalidInput, err)
+	case errors.As(err, &loginErr):
+		detail := "SMTP login test failed. Check the host, port, username, and password. Nothing was saved."
+		switch provider {
+		case ProviderResend:
+			detail = "Resend check failed. Check the API key, then save again. Nothing was saved."
+		case ProviderPostmark:
+			detail = "Postmark check failed. Check the server and account tokens, then save again. Nothing was saved."
+		}
+		return workspaceEmailHTTPProblem{status: http.StatusUnprocessableEntity, code: "email-check-failed", detail: detail, cause: fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)}
+	case errors.Is(err, ErrPasswordRequired):
+		detail := "Enter the password or API key again when the provider, server, port, or username changes."
+		return workspaceEmailHTTPProblem{status: http.StatusUnprocessableEntity, code: "email-password-required", detail: detail, fields: map[string]string{"password": detail}, cause: fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)}
+	case errors.Is(err, ErrAccountTokenRequired):
+		detail := "Enter the Postmark account token on the first save. Nothing was saved."
+		return workspaceEmailHTTPProblem{status: http.StatusUnprocessableEntity, code: "email-account-token-required", detail: detail, fields: map[string]string{"accountToken": "Enter the Postmark account token on the first save."}, cause: fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)}
+	case errors.Is(err, ErrSettingsStale):
+		return workspaceEmailHTTPProblem{status: http.StatusConflict, code: "email-settings-stale", detail: "Email settings changed while you were saving. Review the current settings and try again.", cause: err}
+	case errors.Is(err, ErrSecretKey):
+		return workspaceEmailHTTPProblem{status: http.StatusUnprocessableEntity, code: "email-secret-key", detail: "Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.", cause: err}
+	case errors.Is(err, ErrUnreadable):
+		return workspaceEmailHTTPProblem{status: http.StatusUnprocessableEntity, code: "email-save-failed", detail: "The email settings could not be saved.", cause: err}
+	case errors.Is(err, ErrInvalidInput):
+		return workspaceEmailHTTPProblem{status: http.StatusUnprocessableEntity, code: "email-invalid", detail: "The email settings are invalid.", cause: fmt.Errorf("%w: %w", usecases.ErrInvalidInput, err)}
 	default:
 		return err
 	}
@@ -131,7 +179,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		func(ctx context.Context, ex usecases.Execution, _ struct{}) (usecases.Reply[workspaceEmailSettingsView], error) {
 			settings, err := s.Get(ctx, ex.Actor, ex.WorkspaceID)
 			if err != nil {
-				return usecases.Reply[workspaceEmailSettingsView]{}, workspaceEmailUseCaseError(err)
+				return usecases.Reply[workspaceEmailSettingsView]{}, workspaceEmailUseCaseError("", err)
 			}
 			canRead := ex.Actor.Permissions["workspace_email:read"]
 			return usecases.Reply[workspaceEmailSettingsView]{
@@ -164,7 +212,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Password: input.Password, AccountToken: input.AccountToken,
 			}, identity.AuditContext{RequestID: ex.RequestID})
 			if err != nil {
-				return usecases.Reply[workspaceEmailSettingsView]{}, workspaceEmailUseCaseError(err)
+				return usecases.Reply[workspaceEmailSettingsView]{}, workspaceEmailUseCaseError(input.Provider, err)
 			}
 			canRead := ex.Actor.Permissions["workspace_email:read"]
 			settings := Settings{}
@@ -173,7 +221,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				if getErr == nil {
 					settings = loaded
 				} else if !errors.Is(getErr, identity.ErrForbidden) {
-					return usecases.Reply[workspaceEmailSettingsView]{}, workspaceEmailUseCaseError(getErr)
+					return usecases.Reply[workspaceEmailSettingsView]{}, workspaceEmailUseCaseError(input.Provider, getErr)
 				}
 			}
 			return usecases.Reply[workspaceEmailSettingsView]{
@@ -191,7 +239,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			input := value.(workspaceEmailUseCaseInput)
 			current, err := s.Get(ctx, ex.Actor, ex.WorkspaceID)
 			if err != nil {
-				return nil, workspaceEmailUseCaseError(err)
+				return nil, workspaceEmailUseCaseError(input.Provider, err)
 			}
 			arguments := map[string]any{
 				"provider": input.Provider, "senderAddress": input.SenderAddress, "senderName": input.SenderName,

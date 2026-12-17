@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -132,5 +133,65 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 	other := identity.Principal{UserID: 999, WorkspaceID: owner.WorkspaceID, Role: identity.Member}
 	if _, err := workspaceEmailExecute(t, kernel, other, owner.WorkspaceID, "workspace_email_get_v1", map[string]any{}); !errors.Is(err, usecases.ErrForbidden) {
 		t.Fatalf("unauthorized get error = %v", err)
+	}
+}
+
+func TestWorkspaceEmailUseCaseErrorLegacyCodes(t *testing.T) {
+	cases := []struct {
+		name     string
+		provider string
+		err      error
+		status   int
+		code     string
+		detail   string
+		fields   map[string]string
+	}{
+		{"password required", ProviderResend, ErrPasswordRequired, http.StatusUnprocessableEntity, "email-password-required", "Enter the password or API key again when the provider, server, port, or username changes.", map[string]string{"password": "Enter the password or API key again when the provider, server, port, or username changes."}},
+		{"account token required", ProviderPostmark, ErrAccountTokenRequired, http.StatusUnprocessableEntity, "email-account-token-required", "Enter the Postmark account token on the first save. Nothing was saved.", map[string]string{"accountToken": "Enter the Postmark account token on the first save."}},
+		{"smtp check failed", ProviderSMTP, &LoginError{Reason: "dial refused"}, http.StatusUnprocessableEntity, "email-check-failed", "SMTP login test failed. Check the host, port, username, and password. Nothing was saved.", nil},
+		{"resend check failed", ProviderResend, &LoginError{Reason: "bad key"}, http.StatusUnprocessableEntity, "email-check-failed", "Resend check failed. Check the API key, then save again. Nothing was saved.", nil},
+		{"postmark check failed", ProviderPostmark, &LoginError{Reason: "bad token"}, http.StatusUnprocessableEntity, "email-check-failed", "Postmark check failed. Check the server and account tokens, then save again. Nothing was saved.", nil},
+		{"invalid", ProviderSMTP, ErrInvalidInput, http.StatusUnprocessableEntity, "email-invalid", "The email settings are invalid.", nil},
+		{"stale", ProviderSMTP, ErrSettingsStale, http.StatusConflict, "email-settings-stale", "Email settings changed while you were saving. Review the current settings and try again.", nil},
+		{"secret key", ProviderSMTP, ErrSecretKey, http.StatusUnprocessableEntity, "email-secret-key", "Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.", nil},
+		{"unreadable", ProviderSMTP, ErrUnreadable, http.StatusUnprocessableEntity, "email-save-failed", "The email settings could not be saved.", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mapped := workspaceEmailUseCaseError(tc.provider, tc.err)
+			var problem interface{ HTTPProblem() (int, string, string) }
+			if !errors.As(mapped, &problem) {
+				t.Fatalf("mapped error %v does not expose HTTPProblem", mapped)
+			}
+			status, code, detail := problem.HTTPProblem()
+			if status != tc.status || code != tc.code || detail != tc.detail {
+				t.Fatalf("HTTPProblem() = (%d, %q, %q), want (%d, %q, %q)", status, code, detail, tc.status, tc.code, tc.detail)
+			}
+			if !errors.Is(mapped, tc.err) {
+				t.Fatalf("mapped error does not wrap %v: %v", tc.err, mapped)
+			}
+			var fieldsProblem interface{ HTTPProblemFields() map[string]string }
+			if errors.As(mapped, &fieldsProblem) {
+				got := fieldsProblem.HTTPProblemFields()
+				if len(got) != len(tc.fields) {
+					t.Fatalf("fields = %v, want %v", got, tc.fields)
+				}
+				for k, v := range tc.fields {
+					if got[k] != v {
+						t.Fatalf("fields[%q] = %q, want %q", k, got[k], v)
+					}
+				}
+			} else if len(tc.fields) > 0 {
+				t.Fatalf("mapped error does not expose fields, want %v", tc.fields)
+			}
+		})
+	}
+	for _, err := range []error{ErrPasswordRequired, ErrAccountTokenRequired, ErrInvalidInput, &LoginError{Reason: "x"}} {
+		if !errors.Is(workspaceEmailUseCaseError(ProviderSMTP, err), usecases.ErrInvalidInput) {
+			t.Fatalf("error %v should wrap usecases.ErrInvalidInput", err)
+		}
+	}
+	if got := workspaceEmailUseCaseError(ProviderSMTP, nil); got != nil {
+		t.Fatalf("nil error mapped to %v", got)
 	}
 }

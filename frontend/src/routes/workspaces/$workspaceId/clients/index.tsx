@@ -1199,7 +1199,7 @@ function WorkspaceClientsPage() {
                          {row.getAllCells().map((cell) => (
                            <td key={cell.id}>
                              {cell.column.id === 'displayName' ? (
-                               <span className="font-semibold text-foreground"><table.FlexRender cell={cell} /></span>
+                               <a className="font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}`}><table.FlexRender cell={cell} /></a>
                              ) : (
                                <table.FlexRender cell={cell} />
                              )}
@@ -1240,10 +1240,10 @@ function WorkspaceClientsPage() {
                           })
                         }}
                       />
-                      <span className="min-w-0 flex-1 font-semibold text-foreground">
+                      <a className="min-w-0 flex-1 font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}`}>
                         {client.displayName}
                         {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
-                      </span>
+                      </a>
                        <RecordActionsMenu
                          label={client.displayName}
                          items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}` })]}

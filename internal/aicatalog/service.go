@@ -541,14 +541,7 @@ func (s *Service) List(ctx context.Context, query Query) (Result, error) {
 		return Result{}, err
 	}
 	defer rows.Close()
-	capacity := query.Limit
-	if capacity > maxListLimit {
-		capacity = maxListLimit
-	}
-	if capacity < 0 {
-		capacity = 0
-	}
-	models := make([]Model, 0, capacity)
+	var models []Model
 	for rows.Next() {
 		var model Model
 		var tools, vision, streaming, structured int
@@ -571,6 +564,9 @@ func (s *Service) List(ctx context.Context, query Query) (Result, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return Result{}, err
+	}
+	if models == nil {
+		models = []Model{}
 	}
 	result := Result{Models: models, Total: total, SnapshotID: snapshotID}
 	if query.Offset+len(models) < total {

@@ -317,7 +317,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 	), func(ctx context.Context, ex usecases.Execution, input engagementStageBatchCreateInput) (usecases.Reply[engagementStageBatchResult], error) {
 		stages, err := s.CreateStageConfiguration(ctx, ex.Actor, ex.WorkspaceID, input.Stages, identity.AuditContext{RequestID: ex.RequestID})
 		if err != nil {
-			return usecases.Reply[engagementStageBatchResult]{}, engagementContractError(ex.Surface, err)
+			return usecases.Reply[engagementStageBatchResult]{}, engagementStageReorderError(ex.Surface, err)
 		}
 		views := make([]stageView, 0, len(stages))
 		for _, stage := range stages {
@@ -373,18 +373,18 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 			if moved.Kind != input.NewKind && !input.Confirmed {
 				current, err := s.ListStages(ctx, ex.Actor, ex.WorkspaceID)
 				if err != nil {
-					return usecases.Reply[any]{}, engagementContractError(ex.Surface, err)
+					return usecases.Reply[any]{}, engagementStageReorderError(ex.Surface, err)
 				}
 				currentBytes, err := json.Marshal(current)
 				if err != nil {
 					return usecases.Reply[any]{}, err
 				}
 				if string(currentBytes) != input.SnapshotRaw {
-					return usecases.Reply[any]{}, fmt.Errorf("%w: stage snapshot is stale", ErrStaleStages)
+					return usecases.Reply[any]{}, engagementStageReorderError(ex.Surface, fmt.Errorf("%w: stage snapshot is stale", ErrStaleStages))
 				}
 				currentCount, err := s.StageEngagementCount(ctx, ex.Actor, ex.WorkspaceID, movedID)
 				if err != nil {
-					return usecases.Reply[any]{}, engagementContractError(ex.Surface, err)
+					return usecases.Reply[any]{}, engagementStageReorderError(ex.Surface, err)
 				}
 				return usecases.Reply[any]{
 					Data: engagementStageReorderResult{
@@ -395,7 +395,7 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 				}, nil
 			}
 			if err := s.MoveStages(ctx, ex.Actor, ex.WorkspaceID, snapshot, ids, movedID, input.NewKind, count, input.Confirmed, audit); err != nil {
-				return usecases.Reply[any]{}, engagementContractError(ex.Surface, err)
+				return usecases.Reply[any]{}, engagementStageReorderError(ex.Surface, err)
 			}
 			return usecases.Reply[any]{
 				Data: engagementStageReorderResult{

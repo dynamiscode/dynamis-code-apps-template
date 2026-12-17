@@ -21082,7 +21082,7 @@ export const privateUIContract: PrivateUIContract = {
       "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/ownership",
       "successStatus": 200,
       "permissions": [
-        "ownership:transfer"
+        "workspace:read"
       ],
       "risk": "read",
       "classification": {
@@ -21117,7 +21117,7 @@ export const privateUIContract: PrivateUIContract = {
       "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/ownership/accept",
       "successStatus": 200,
       "permissions": [
-        "ownership:transfer"
+        "workspace:read"
       ],
       "risk": "write",
       "classification": {
