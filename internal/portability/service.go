@@ -47,19 +47,34 @@ type Source interface {
 // ClientExport is the additive client section of dynamis-code.workspace/v1.
 // Its keys are documented in docs/data-lifecycle.md.
 type ClientExport struct {
-	Clients                 []ClientRecord            `json:"clients"`
-	ClientFields            []ClientField             `json:"clientFields"`
-	ClientFieldOptions      []ClientFieldOption       `json:"clientFieldOptions"`
-	Engagements             []EngagementRecord        `json:"engagements"`
-	EngagementNextActions   []EngagementNextAction    `json:"engagementNextActions"`
-	EngagementActionHistory []EngagementActionHistory `json:"engagementActionHistory"`
-	EngagementStageHistory  []EngagementStageHistory  `json:"engagementStageHistory"`
+	Clients                  []ClientRecord            `json:"clients"`
+	CommunicationPreferences []CommunicationPreference `json:"communicationPreferences"`
+	ClientFields             []ClientField             `json:"clientFields"`
+	ClientFieldOptions       []ClientFieldOption       `json:"clientFieldOptions"`
+	Engagements              []EngagementRecord        `json:"engagements"`
+	EngagementNextActions    []EngagementNextAction    `json:"engagementNextActions"`
+	EngagementActionHistory  []EngagementActionHistory `json:"engagementActionHistory"`
+	EngagementStageHistory   []EngagementStageHistory  `json:"engagementStageHistory"`
 }
 
 // The client record types are declared here, not in the Clients package, so
 // this package does not import internal/clients. The generator prunes that
 // package from apps without the Clients profile, and the export ships in every
 // app. IDs are short IDs.
+
+type CommunicationPreference struct {
+	Version       int64            `json:"version"`
+	ClientID      string           `json:"clientId"`
+	ActorID       *identity.UserID `json:"actorId"`
+	Purpose       string           `json:"purpose"`
+	Channel       string           `json:"channel"`
+	Decision      string           `json:"decision"`
+	Source        string           `json:"source"`
+	PolicyVersion string           `json:"policyVersion"`
+	Wording       string           `json:"wording"`
+	Address       string           `json:"address"`
+	CreatedAt     time.Time        `json:"createdAt"`
+}
 
 // ClientRecord is one client. CustomValues is keyed by field short ID.
 type ClientRecord struct {
@@ -316,7 +331,7 @@ func (s *Service) Export(
 	}
 	records := 1 + len(result.Members) + len(result.AuditEvents) + len(result.EngagementStages)
 	if result.ClientExport != nil {
-		records += len(result.Clients) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
+		records += len(result.Clients) + len(result.CommunicationPreferences) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
 	}
 	base, encodeErr := json.Marshal(result)
 	if encodeErr != nil {

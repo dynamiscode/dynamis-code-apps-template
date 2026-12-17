@@ -238,6 +238,7 @@ func (s *Service) setManagedFeatureRestrictionAuthorizedInTx(ctx context.Context
 func featureForPermission(permission Permission) string {
 	switch permission {
 	case "clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
+		"communication_preferences:read", "communication_preferences:create",
 		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
 		"engagements:read", "engagements:create", "engagements:update", "engagements:delete",
 		"engagement_stages:read", "engagement_stages:create", "engagement_stages:update", "engagement_stages:archive",
