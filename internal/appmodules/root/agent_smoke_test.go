@@ -366,8 +366,11 @@ func TestWorkspaceLifecycleRealCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deletion, err := app.Identity.CreateAPIToken(ctx, actor, "delete", []identity.Permission{identity.WorkspaceDelete}, nil, identity.AuditContext{})
+	deletion, err := app.Identity.CreateAPIToken(ctx, actor, "delete", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.DB.Exec(`UPDATE api_tokens SET scopes = ? WHERE id = ?`, string(identity.WorkspaceDelete), deletion.ID); err != nil {
 		t.Fatal(err)
 	}
 	limited, err := app.Identity.CreateAPIToken(ctx, actor, "limited", []identity.Permission{identity.WorkspaceRead, identity.WorkspaceUpdate}, nil, identity.AuditContext{})

@@ -1,6 +1,7 @@
 package generated
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"{{.Module}}/internal/bootstrap"
 	"{{.Module}}/internal/httpapi"
 	"{{.Module}}/internal/i18n"
+	"{{.Module}}/internal/identity"
 	identityusecases "{{.Module}}/internal/identity/usecases"
 	appmail "{{.Module}}/internal/platform/mail"
 	"{{.Module}}/internal/realtime"
@@ -91,6 +93,11 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	}
 {{end}}
 	useCaseRegistry := usecases.NewRegistry()
+	for _, declaration := range identity.PermissionDeclarations() {
+		if err := useCaseRegistry.DeclarePermission(declaration); err != nil {
+			return fmt.Errorf("declare permission %q: %w", declaration.Permission, err)
+		}
+	}
 {{if .Clients}}	workspaceSettings := workspacesettings.NewService(baseServices.Identity, clientServices.Engagement, {{if .Catalog}}clientCatalogScheduling{{else}}nil{{end}})
 {{end}}	groups := []struct {
 		name string

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/bootstrap"
+	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/usecases/contractgen"
 )
@@ -34,6 +35,12 @@ func TestComposedContractsMatchSnapshots(t *testing.T) {
 	t.Cleanup(func() { _ = app.Close() })
 	if capture.Registry == nil {
 		t.Fatal("root composition did not capture the use-case registry")
+	}
+	if got, want := len(capture.Registry.Permissions()), len(identity.PermissionDeclarations()); got != want {
+		t.Errorf("composed permission catalog = %d permissions, want %d declared", got, want)
+	}
+	if got, want := len(capture.Registry.RoleCatalog()), len(identity.GrantablePermissionDeclarations()); got != want {
+		t.Errorf("composed role catalog = %d entries, want %d grantable", got, want)
 	}
 	artifacts, err := contractgen.GenerateArtifacts(capture.Registry, capture.Exposure)
 	if err != nil {

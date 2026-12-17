@@ -261,8 +261,16 @@ func newTestStateWith(t *testing.T, mcpConfig config.MCP, withClients bool) *tes
 		}
 		scopes = append(scopes, identity.MembersRead)
 	}
-	token, err := authService.CreateAPIToken(ctx, actor, "MCP test", scopes, nil, identity.AuditContext{})
+	// supportedScopes includes non-grantable workspace:delete; seed it directly.
+	token, err := authService.CreateAPIToken(ctx, actor, "MCP test", []identity.Permission{identity.ResourcesRead, identity.ResourcesWrite}, nil, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	scopeValues := make([]string, len(scopes))
+	for i, s := range scopes {
+		scopeValues[i] = string(s)
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET scopes = ? WHERE id = ?`, strings.Join(scopeValues, " "), token.ID); err != nil {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))

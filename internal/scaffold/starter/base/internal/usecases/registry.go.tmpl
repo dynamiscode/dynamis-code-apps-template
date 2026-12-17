@@ -20,6 +20,16 @@ type Registry struct {
 	descriptors map[string]*Descriptor
 	order       []string
 	routes      map[string]routeKey
+	// declared holds declarations made through DeclarePermission, kept
+	// separate from identity.PermissionDeclarations(). Permissions() seeds
+	// its catalog from the identity declarations and overlays these explicit
+	// registrations, so a registry with no explicit declarations still
+	// catalogs every identity permission; root composition pre-declares
+	// every identity permission explicitly. Descriptor usage never creates
+	// a declaration: undeclared permissions fail closed at
+	// Register/Validate and never enter Permissions()/RoleCatalog().
+	declared      map[identity.Permission]identity.PermissionDeclaration
+	declaredOrder []identity.Permission
 }
 
 type routeKey struct {
@@ -30,7 +40,11 @@ type routeKey struct {
 }
 
 func NewRegistry() *Registry {
-	return &Registry{descriptors: make(map[string]*Descriptor), routes: make(map[string]routeKey)}
+	return &Registry{
+		descriptors: make(map[string]*Descriptor),
+		routes:      make(map[string]routeKey),
+		declared:    make(map[identity.Permission]identity.PermissionDeclaration),
+	}
 }
 
 // Register adds one descriptor. All structural validation happens here; cross
@@ -39,7 +53,7 @@ func (r *Registry) Register(descriptor *Descriptor) error {
 	if descriptor == nil {
 		return fmt.Errorf("use case descriptor is required")
 	}
-	if err := validateDescriptor(descriptor); err != nil {
+	if err := r.validateDescriptor(descriptor); err != nil {
 		return err
 	}
 	r.mu.Lock()
@@ -98,7 +112,7 @@ func (r *Registry) Validate() error {
 	all := r.All()
 	for _, descriptor := range all {
 		for _, permission := range descriptor.Permissions {
-			if _, ok := identity.LookupPermission(permission); !ok {
+			if !r.knownPermission(permission) {
 				return fmt.Errorf("use case %q declares unknown permission %q", descriptor.ID, permission)
 			}
 		}
@@ -122,7 +136,7 @@ func (r *Registry) Validate() error {
 	return nil
 }
 
-func validateDescriptor(descriptor *Descriptor) error {
+func (r *Registry) validateDescriptor(descriptor *Descriptor) error {
 	if !identifierPattern.MatchString(descriptor.ID) {
 		return fmt.Errorf("use case id %q must match %s", descriptor.ID, identifierPattern.String())
 	}
@@ -156,7 +170,7 @@ func validateDescriptor(descriptor *Descriptor) error {
 		if seenPermissions[permission] {
 			return fmt.Errorf("use case %q declares duplicate permission %q", descriptor.ID, permission)
 		}
-		if _, ok := identity.LookupPermission(permission); !ok {
+		if !r.knownPermission(permission) {
 			return fmt.Errorf("use case %q declares unknown permission %q", descriptor.ID, permission)
 		}
 		seenPermissions[permission] = true

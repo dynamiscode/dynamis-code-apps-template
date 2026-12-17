@@ -19,6 +19,19 @@ const (
 	RolesAssign Permission = "roles:assign"
 )
 
+// ValidRoleCondition reports whether condition is a role condition identity
+// knows how to plan. This is the single source for the supported condition
+// set; other packages (e.g. usecases declaration validation) call it
+// instead of enumerating the constants themselves.
+func ValidRoleCondition(condition RoleCondition) bool {
+	switch condition {
+	case RoleConditionCreatedByCurrentMember, RoleConditionAssignedToCurrentMember:
+		return true
+	default:
+		return false
+	}
+}
+
 var (
 	ErrInvalidRole  = errors.New("workspace role is invalid")
 	ErrRoleConflict = errors.New("workspace role preview is stale")
@@ -102,6 +115,9 @@ func KnownPermission(permission Permission) bool {
 	return ok
 }
 
+// roleCatalog returns the catalog installed by SetPermissionCatalog when
+// present. When no catalog is installed (non-composed or test use without
+// a registry catalog) it falls back to GrantablePermissionDeclarations().
 func (s *Service) roleCatalog() []RoleCatalogEntry {
 	if s != nil {
 		s.permissionCatalogMu.RLock()

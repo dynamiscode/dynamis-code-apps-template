@@ -61,8 +61,11 @@ func TestPublicAPIUseCaseBearerWorkspaceAndProblemContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deleteToken, err := service.CreateAPIToken(context.Background(), actor, "delete", []identity.Permission{identity.WorkspaceDelete}, nil, identity.AuditContext{})
+	deleteToken, err := service.CreateAPIToken(context.Background(), actor, "delete", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET scopes = ? WHERE id = ?`, string(identity.WorkspaceDelete), deleteToken.ID); err != nil {
 		t.Fatal(err)
 	}
 	rootConflict := serveAuthorized(handler, http.MethodGet, "/api/v1/workspaces/"+workspace+"/deletion", "", deleteToken.Secret, nil)

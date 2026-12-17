@@ -565,7 +565,7 @@ func (s *Service) cancelInaccessiblePending(ctx context.Context, workspaceID ide
 			tool, found := s.registeredTool(ref.toolName)
 			if !found || !tool.Writable() {
 				reason = "tool_not_allowed"
-			} else if _, err := s.auth.PlanResourceAccess(ctx, identity.Principal{UserID: userID, WorkspaceID: workspaceID}, workspaceID, tool.Permission); err != nil {
+			} else if err := s.planToolAccess(ctx, identity.Principal{UserID: userID, WorkspaceID: workspaceID}, workspaceID, tool); err != nil {
 				reason = "permission_revoked"
 			}
 		}
@@ -652,9 +652,9 @@ func (s *Service) verifyApprovalAuthorityTx(ctx context.Context, tx *sql.Tx, row
 	if err != nil {
 		return identity.Principal{}, err
 	}
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, identity.Principal{
+	if _, err := s.authorizeToolTx(ctx, tx, identity.Principal{
 		UserID: row.AuthorUserID, WorkspaceID: row.WorkspaceID, AuthMethod: authMethod,
-	}, row.WorkspaceID, tool.Permission); err != nil {
+	}, row.WorkspaceID, tool); err != nil {
 		return identity.Principal{}, err
 	}
 	enabled, err := s.approvalAIEnabledTx(ctx, tx, row.WorkspaceID)
@@ -690,7 +690,7 @@ func (s *Service) verifyApprovalAuthorityTx(ctx context.Context, tx *sql.Tx, row
 		return identity.Principal{}, &InvalidError{Fields: map[string]string{"arguments": "The proposed arguments are invalid."}}
 	}
 	probe := identity.Principal{UserID: row.AuthorUserID, WorkspaceID: row.WorkspaceID, AuthMethod: authMethod}
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, probe, row.WorkspaceID, tool.Permission)
+	principal, err := s.authorizeToolTx(ctx, tx, probe, row.WorkspaceID, tool)
 	if err != nil {
 		return identity.Principal{}, err
 	}
@@ -822,7 +822,7 @@ func (s *Service) DecideApproval(ctx context.Context, actor identity.Principal, 
 		}
 		return ConversationView{}, ErrAIUnavailable
 	}
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, principal, workspaceID, tool.Permission); err != nil {
+	if _, err := s.authorizeToolTx(ctx, tx, principal, workspaceID, tool); err != nil {
 		if errors.Is(err, identity.ErrForbidden) {
 			if cancelErr := s.cancelPendingApprovalsTx(ctx, tx, workspaceID, conversationKey, 0, "permission_revoked", actor.UserID, actor.AuthMethod, now); cancelErr != nil {
 				return ConversationView{}, cancelErr
@@ -1142,7 +1142,7 @@ func (s *Service) dispatchApprovedApproval(ctx context.Context, workspaceID iden
 	// Recheck authority and preconditions with a fresh principal before the
 	// dispatch transaction. The tool's Propose callback reads current state.
 	probe := identity.Principal{UserID: row.AuthorUserID, WorkspaceID: workspaceID, AuthMethod: "session"}
-	fresh, err := s.auth.AuthorizePrincipal(ctx, probe, workspaceID, tool.Permission)
+	fresh, err := s.authorizeTool(ctx, probe, workspaceID, tool)
 	if err != nil {
 		if cancelErr := s.finalizeApprovedCancelTx(ctx, row, ApprovalStatusApproved, approvalAuthorityReason(err), now); cancelErr != nil {
 			return ConversationView{}, cancelErr
@@ -1564,7 +1564,7 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	}
 	authMethod := initial.principal.AuthMethod
 	probe := identity.Principal{UserID: row.AuthorUserID, WorkspaceID: row.WorkspaceID, AuthMethod: authMethod}
-	fresh, err := s.auth.AuthorizePrincipal(ctx, probe, req.WorkspaceID, tool.Permission)
+	fresh, err := s.authorizeTool(ctx, probe, req.WorkspaceID, tool)
 	if err != nil {
 		return s.cancelAutomaticBeforeExecution(ctx, req, row, autoAuthorityReason(err), "You no longer have authority to run this action.", authMethod, audit)
 	}
@@ -1630,9 +1630,9 @@ func (s *Service) dispatchAutomaticApproval(ctx context.Context, req DelegationR
 	if err := s.queryRow(ctx, tx, `SELECT mode FROM ai_conversations WHERE id = ? AND workspace_id = ?`, req.ConversationID, req.WorkspaceID).Scan(&conversationModeTx); err != nil {
 		return ToolCallResult{}, err
 	}
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, identity.Principal{
+	principal, err := s.authorizeToolTx(ctx, tx, identity.Principal{
 		UserID: row.AuthorUserID, WorkspaceID: row.WorkspaceID, AuthMethod: authMethod,
-	}, req.WorkspaceID, tool.Permission)
+	}, req.WorkspaceID, tool)
 	if err != nil {
 		tx.Rollback()
 		return s.cancelAutomaticBeforeExecution(ctx, req, row, autoAuthorityReason(err), "You no longer have authority to run this action.", authMethod, audit)

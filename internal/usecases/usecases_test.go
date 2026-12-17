@@ -49,6 +49,42 @@ func testMeta(id string) usecases.Meta {
 	}
 }
 
+func TestDefineAndDefineRawCloneCallerPermissions(t *testing.T) {
+	type input struct {
+		Name string `json:"name"`
+	}
+	type output struct {
+		Greeting string `json:"greeting"`
+	}
+	permissions := []identity.Permission{"clients:read"}
+	meta := testMeta("records_clone_v1")
+	meta.Permissions = permissions
+	descriptor, err := usecases.Define[input, output](meta, func(_ context.Context, _ usecases.Execution, in input) (usecases.Reply[output], error) {
+		return usecases.Reply[output]{Data: output{Greeting: in.Name}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	permissions[0] = "mutated:read"
+	if descriptor.Permissions[0] != "clients:read" {
+		t.Fatalf("mutating caller slice after Define mutated descriptor: %v", descriptor.Permissions)
+	}
+
+	rawPermissions := []identity.Permission{"clients:read"}
+	rawMeta := testMeta("records_clone_raw_v1")
+	rawMeta.Permissions = rawPermissions
+	rawDescriptor, err := usecases.DefineRaw(rawMeta, json.RawMessage(`{"type":"object"}`), nil, func(_ context.Context, _ usecases.Execution, _ json.RawMessage) (usecases.Response, error) {
+		return usecases.Response{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawPermissions[0] = "mutated:read"
+	if rawDescriptor.Permissions[0] != "clients:read" {
+		t.Fatalf("mutating caller slice after DefineRaw mutated descriptor: %v", rawDescriptor.Permissions)
+	}
+}
+
 func TestKernelAuthorizesAndRunsTypedUseCase(t *testing.T) {
 	registry := usecases.NewRegistry()
 	type input struct {

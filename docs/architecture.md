@@ -256,14 +256,93 @@ another transport (see exclusions below).
 
 ### Permission catalog
 
-`identity.PermissionDeclarations` is the single declarative source for
-workspace permissions. `Registry.Permissions()` derives the authoritative
-catalog (group, action, grantable flag, supported conditions, plus the use
-cases, scopes, and scope resolvers that require each permission), and
-`Registry.RoleCatalog()` derives role-editor options from it; composition
-installs it with `Identity.SetPermissionCatalog`. Declaring an unknown
-permission fails registry validation. Add a permission by adding one
-declaration there, not a new hardcoded list in a handler or editor.
+`identity.PermissionDeclarations()` plus explicit
+`Registry.DeclarePermission` registrations are the permission declaration
+table — the definition source for workspace permissions: each declaration
+states the permission key (`group:action`), its group and action,
+supported grant conditions, and whether a custom workspace role may grant
+it. Descriptor permission strings are never a source of permission
+metadata. `usecases.Registry` derives the authoritative catalog from
+those declarations plus descriptor usage: `Registry.Permissions()`
+returns every declared permission with its declaration metadata, enriched
+with the use cases, scopes, and scope resolvers that require it, sorted by
+permission key, and `Registry.RoleCatalog()` returns the grantable subset
+in declaration order for role-editor options and role grant validation.
+Composition declares every identity permission into the registry with
+`Registry.DeclarePermission`, then installs `RoleCatalog()` with
+`Identity.SetPermissionCatalog`; API-token scope listing reads that same
+installed catalog, and token minting rejects any scope outside the
+installed grantable set, so token scopes cannot exceed what the catalog
+declares grantable — except the legacy `resources:read`/`resources:write`
+scopes, which remain mintable because the MCP server's API-token scope
+check still requires them for tools without a more specific scope mapping.
+The `identity` built-in role defaults (`rolePermissions`), the
+`featureForPermission` managed-workspace axis, the MCP OAuth protocol
+scope allowlist, and frontend i18n label maps are likewise deliberately
+retained beside the catalog (listed below), not sources for it. When no
+catalog is installed on the identity service (non-composed or test use
+without `SetPermissionCatalog`), `Service.roleCatalog()` falls back to
+`identity.GrantablePermissionDeclarations()`. Kernel surface checks are
+the same funnel: registration and validation reject a descriptor
+permission that is neither declared through `DeclarePermission` nor
+present in the identity declaration table, and authorization plans access
+for every permission a descriptor requires.
+
+Rules that keep the catalog on the one declaration table:
+
+- Grantable status is explicit. A declaration is non-grantable unless
+  `RoleGrantable` is true; descriptor usage never makes a permission
+  grantable, and a permission that appears only in a descriptor
+  (descriptor-only) fails closed: it is rejected at registration and never
+  synthesized into `Permissions()` or `RoleCatalog()`. Making one
+  grantable requires an explicit `DeclarePermission` declaration with
+  group, action, conditions, and grantable status, never inference from
+  usage or from splitting the key string.
+- Non-grantable declarations remain valid permissions for owner, admin,
+  and service policy, but stay out of role-editor options, custom-role
+  grants, and API-token scopes — except the legacy
+  `resources:read`/`resources:write` token scopes the MCP API-token flow
+  still requires (see retained exceptions below).
+- Consumers do not fork permission-metadata lists (retained exceptions
+  are listed immediately below: built-in role defaults, the feature axis,
+  OAuth protocol scopes, frontend label maps, and legacy `resources:*`
+  token scopes). Roles, API-token scopes, and kernel
+  surfaces (public API, private UI, MCP, assistant) read the
+  registry-derived catalog or validate against the declaration table. The
+  assistant surface is no exception: a tool derived from a descriptor
+  carries every permission the descriptor requires, tools are discovered
+  only when the actor plans access for all of them, and approval authority
+  is rechecked against all of them, matching the kernel's
+  all-permissions check rather than the first permission alone.
+
+Deliberately retained beside the catalog (not duplicates to delete without
+replacing their consumers):
+
+- `identity` built-in role defaults (`rolePermissions` in
+  `identity/policy.go`) and the coarse `Can*` policy helpers: they define
+  what owner/admin/member/viewer roles hold by default, including
+  non-grantable legacy scopes, which the catalog does not express.
+- `featureForPermission` (`identity/managed_workspace_features.go`): maps
+  permissions to managed-workspace features, a different axis from the
+  permission catalog.
+- The MCP OAuth scope allowlist (`identity.MCPSupportedScopes`, consumed
+  by `mcpserver` discovery metadata): a protocol list, not the catalog.
+  It includes non-grantable `resources:read`/`resources:write` and omits
+  most declared permissions by design; authorization still plans access
+  per scope.
+- Legacy `resources:read`/`resources:write` API-token scopes: token
+  minting accepts these two non-grantable scopes because `mcpserver`
+  API-token authentication still checks them for tools without a more
+  specific scope mapping. This is the sole exception to grantable-only
+  token minting; token scope listing still returns grantable scopes only.
+- Frontend label maps for scopes and permission groups: display text
+  only; gating facts come from the Go session/catalog responses.
+
+Add a permission by adding one declaration to
+`identity.PermissionDeclarations()` (or an explicit `DeclarePermission`
+for a registry-only permission, declared before its descriptors register),
+then referencing the key from descriptors as needed. Do not add a new
+hardcoded permission list in a handler, editor, or surface adapter.
 
 ### Contract generation
 

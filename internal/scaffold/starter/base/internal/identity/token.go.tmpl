@@ -397,6 +397,26 @@ func isExpired(now time.Time, value sql.NullString) bool {
 	return err != nil || !now.Before(expires)
 }
 
+// mintableScopes is the set of permissions an API token may be minted
+// with: the grantable permissions in the catalog installed on this service
+// (GrantablePermissionDeclarations when none is installed), plus the
+// legacy resources:read/resources:write scopes. Those two are a named
+// exception: the MCP server's API-token scope check still requires them
+// for tools without a more specific scope mapping, and existing token
+// flows were minted with them before the catalog existed. Every other
+// declared non-grantable permission is rejected even when the actor
+// holds it.
+func (s *Service) mintableScopes() map[Permission]bool {
+	mintable := map[Permission]bool{
+		ResourcesRead:  true,
+		ResourcesWrite: true,
+	}
+	for _, entry := range s.roleCatalog() {
+		mintable[entry.Permission] = true
+	}
+	return mintable
+}
+
 func (s *Service) scopesAllowed(
 	ctx context.Context,
 	actor Principal,
@@ -405,9 +425,10 @@ func (s *Service) scopesAllowed(
 	if len(scopes) == 0 {
 		return false
 	}
+	mintable := s.mintableScopes()
 	seen := make(map[Permission]bool, len(scopes))
 	for _, scope := range scopes {
-		if seen[scope] {
+		if seen[scope] || !mintable[scope] {
 			return false
 		}
 		seen[scope] = true
@@ -427,9 +448,10 @@ func (s *Service) scopesAllowedTx(
 	if len(scopes) == 0 {
 		return false
 	}
+	mintable := s.mintableScopes()
 	seen := make(map[Permission]bool, len(scopes))
 	for _, scope := range scopes {
-		if seen[scope] {
+		if seen[scope] || !mintable[scope] {
 			return false
 		}
 		seen[scope] = true

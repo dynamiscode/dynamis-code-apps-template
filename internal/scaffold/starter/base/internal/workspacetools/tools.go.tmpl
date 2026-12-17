@@ -101,10 +101,14 @@ type Proposal struct {
 // Execute must call an existing authorized workspace service, never SQL, shell,
 // or unrestricted network access.
 type Tool struct {
-	Name           string
-	Title          string
-	Description    string
-	Permission     identity.Permission
+	Name        string
+	Title       string
+	Description string
+	Permission  identity.Permission
+	// Permissions lists every permission the underlying use case requires.
+	// Permission is the first entry, kept for existing single-permission
+	// callers; authorization checks must use RequiredPermissions.
+	Permissions    []identity.Permission
 	Risk           string
 	Classification ActionClassification
 	Schema         json.RawMessage
@@ -125,6 +129,16 @@ type Tool struct {
 
 // ReadOnly reports whether a tool may be executed as a read tool.
 func (t Tool) ReadOnly() bool { return t.Risk == RiskRead }
+
+// RequiredPermissions returns every permission a caller must hold for this
+// tool, falling back to the legacy single Permission for tools that do not
+// set Permissions.
+func (t Tool) RequiredPermissions() []identity.Permission {
+	if len(t.Permissions) > 0 {
+		return append([]identity.Permission(nil), t.Permissions...)
+	}
+	return []identity.Permission{t.Permission}
+}
 
 // Classify returns the effective server classification. Missing, stale, or
 // unexpected metadata fails closed as unclassified. Only an explicitly

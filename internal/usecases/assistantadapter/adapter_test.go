@@ -95,6 +95,45 @@ func TestAssistantAdapterExposesSafeDomainToolsOnceAndSkipsUnsupportedWrites(t *
 	}
 }
 
+func TestAssistantAdapterToolCarriesAllDescriptorPermissions(t *testing.T) {
+	registry := usecases.NewRegistry()
+	descriptor, err := usecases.Define[struct{}, string](usecases.Meta{
+		ID: "multi_permission_read_v1", Title: "Multi permission read", Description: "Requires two permissions.",
+		Permissions: []identity.Permission{"clients:read", "clients:update"}, PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalAssistantDelegation},
+		Risk: usecases.RiskRead, Classification: usecases.OrdinaryAction(),
+		SupportedSurfaces: []usecases.Surface{usecases.SurfaceAssistant},
+		DefaultSurfaces:   []usecases.Surface{usecases.SurfaceAssistant},
+	}, func(context.Context, usecases.Execution, struct{}) (usecases.Reply[string], error) {
+		return usecases.Reply[string]{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(descriptor); err != nil {
+		t.Fatal(err)
+	}
+	kernel, err := usecases.NewKernel(registry, allowAll{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := assistantadapter.New(registry, kernel, usecases.Exposure{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := adapter.Tools()
+	if len(tools) != 1 {
+		t.Fatalf("tools = %d, want 1", len(tools))
+	}
+	got := tools[0].RequiredPermissions()
+	want := []identity.Permission{"clients:read", "clients:update"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("RequiredPermissions = %v, want %v", got, want)
+	}
+	if tools[0].Permission != want[0] {
+		t.Fatalf("Permission = %q, want primary %q", tools[0].Permission, want[0])
+	}
+}
+
 func TestAssistantAdapterConvertsDescriptorAndRoutesExecution(t *testing.T) {
 	registry := usecases.NewRegistry()
 	type input struct {

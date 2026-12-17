@@ -275,8 +275,11 @@ func TestWorkspaceDeletionRecoveryUseCasesThroughKernel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := service.CreateAPIToken(context.Background(), owner, "recovery", []identity.Permission{identity.WorkspaceRead, identity.WorkspaceUpdate, identity.WorkspaceDelete}, nil, identity.AuditContext{})
+	token, err := service.CreateAPIToken(context.Background(), owner, "recovery", []identity.Permission{identity.WorkspaceRead, identity.WorkspaceUpdate}, nil, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET scopes = ? WHERE id = ?`, "workspace:read workspace:update workspace:delete", token.ID); err != nil {
 		t.Fatal(err)
 	}
 	tokenActor, err := service.AuthenticateAPIToken(context.Background(), token.Secret, "", identity.AuditContext{})

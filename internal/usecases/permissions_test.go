@@ -34,8 +34,52 @@ func TestRegistryRejectsUnknownPermission(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "unknown permission") {
 		t.Fatalf("register unknown permission error = %v, want unknown permission", err)
 	}
+	if !strings.Contains(err.Error(), `"records_unknown_v1"`) || !strings.Contains(err.Error(), `"records:read"`) {
+		t.Fatalf("register error = %v, want it to name use case and permission", err)
+	}
 	if len(registry.All()) != 0 {
 		t.Fatalf("unknown permission use case was registered: %#v", registry.All())
+	}
+	for _, definition := range registry.Permissions() {
+		if definition.Permission == "records:read" {
+			t.Fatalf("undeclared records:read entered Permissions(): %#v", definition)
+		}
+	}
+	for _, entry := range registry.RoleCatalog() {
+		if entry.Permission == "records:read" {
+			t.Fatalf("undeclared records:read entered RoleCatalog(): %#v", entry)
+		}
+	}
+}
+
+func TestRegistryValidateRejectsUndeclaredDescriptorPermission(t *testing.T) {
+	registry := usecases.NewRegistry()
+	descriptor := declareTestDescriptor(t, "clients_read_v1", "clients:read")
+	if err := registry.Register(descriptor); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a descriptor bypassing Register's gate (post-registration
+	// mutation): Validate must reject it and the catalogs must not
+	// synthesize an entry for the undeclared permission.
+	descriptor.Permissions = []identity.Permission{"ghost:read"}
+	err := registry.Validate()
+	if err == nil || !strings.Contains(err.Error(), "unknown permission") ||
+		!strings.Contains(err.Error(), `"clients_read_v1"`) || !strings.Contains(err.Error(), `"ghost:read"`) {
+		t.Fatalf("validate error = %v, want unknown permission naming use case and permission", err)
+	}
+	catalog := registry.Permissions()
+	if len(catalog) != len(identity.PermissionDeclarations()) {
+		t.Fatalf("catalog entries = %d, want declared-only %d", len(catalog), len(identity.PermissionDeclarations()))
+	}
+	for _, definition := range catalog {
+		if definition.Permission == "ghost:read" {
+			t.Fatalf("undeclared ghost:read entered Permissions(): %#v", definition)
+		}
+	}
+	for _, entry := range registry.RoleCatalog() {
+		if entry.Permission == "ghost:read" {
+			t.Fatalf("undeclared ghost:read entered RoleCatalog(): %#v", entry)
+		}
 	}
 }
 
@@ -179,6 +223,203 @@ func TestRegistryAcceptsNonGrantableDeclaredPermission(t *testing.T) {
 	for _, entry := range registry.RoleCatalog() {
 		if entry.Permission == identity.WorkspaceDelete {
 			t.Fatal("role catalog must not offer workspace:delete")
+		}
+	}
+}
+
+func declareTestDescriptor(t *testing.T, id string, permission identity.Permission) *usecases.Descriptor {
+	t.Helper()
+	descriptor, err := usecases.Define[struct{}, string](
+		catalogTestMeta(id, permission, usecases.RiskRead, usecases.ScopeWorkspace),
+		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
+			return usecases.Reply[string]{}, nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return descriptor
+}
+
+func TestDeclarePermissionValidatesFailClosed(t *testing.T) {
+	cases := []struct {
+		name        string
+		declaration identity.PermissionDeclaration
+		want        string
+	}{
+		{"empty permission", identity.PermissionDeclaration{Group: "widgets", Action: "read"}, "requires a permission"},
+		{"empty group", identity.PermissionDeclaration{Permission: "widgets:read", Action: "read"}, "requires a group"},
+		{"empty action", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets"}, "requires an action"},
+		{"group action mismatch", identity.PermissionDeclaration{Permission: "widgets:read", Group: "gadgets", Action: "read"}, "must equal group:action"},
+		{"unknown condition", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets", Action: "read", RoleGrantable: true, SupportedConditions: []identity.RoleCondition{"bogus_condition"}}, "unsupported condition"},
+		{"empty condition", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets", Action: "read", SupportedConditions: []identity.RoleCondition{""}}, "empty supported condition"},
+		{"duplicate condition", identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets", Action: "read", SupportedConditions: []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember, identity.RoleConditionCreatedByCurrentMember}}, "duplicates supported condition"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			registry := usecases.NewRegistry()
+			err := registry.DeclarePermission(tc.declaration)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("DeclarePermission error = %v, want %q", err, tc.want)
+			}
+			for _, definition := range registry.Permissions() {
+				if definition.Permission == tc.declaration.Permission && tc.declaration.Permission != "" {
+					t.Fatalf("rejected declaration %q entered catalog: %#v", tc.declaration.Permission, definition)
+				}
+			}
+		})
+	}
+}
+
+func TestDeclarePermissionDuplicateAndConflictErrors(t *testing.T) {
+	registry := usecases.NewRegistry()
+	decl := identity.PermissionDeclaration{Permission: "widgets:read", Group: "widgets", Action: "read"}
+	if err := registry.DeclarePermission(decl); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.DeclarePermission(decl); err == nil || !strings.Contains(err.Error(), "duplicate permission declaration") {
+		t.Fatalf("identical redeclare error = %v, want duplicate", err)
+	}
+	conflicting := decl
+	conflicting.RoleGrantable = true
+	if err := registry.DeclarePermission(conflicting); err == nil || !strings.Contains(err.Error(), "conflicting permission declaration") {
+		t.Fatalf("conflicting redeclare error = %v, want conflicting", err)
+	}
+	// Conflict against the identity fallback must also fail.
+	identityDecl, ok := identity.LookupPermission("clients:read")
+	if !ok {
+		t.Fatal("clients:read not declared by identity")
+	}
+	identityDecl.RoleGrantable = false
+	if err := registry.DeclarePermission(identityDecl); err == nil || !strings.Contains(err.Error(), "conflicting permission declaration") {
+		t.Fatalf("identity-conflicting declare error = %v, want conflicting", err)
+	}
+}
+
+func TestDeclarePermissionDedupesIdenticalIdentityDeclaration(t *testing.T) {
+	registry := usecases.NewRegistry()
+	if err := registry.Register(declareTestDescriptor(t, "clients_read_v1", "clients:read")); err != nil {
+		t.Fatal(err)
+	}
+	decl, _ := identity.LookupPermission("clients:read")
+	// Declare after the descriptor registered: identical identity metadata
+	// dedupes (one catalog entry) and descriptor usage still attaches.
+	if err := registry.DeclarePermission(decl); err != nil {
+		t.Fatalf("declare identical identity permission after register: %v", err)
+	}
+	catalog := registry.Permissions()
+	if len(catalog) != len(identity.PermissionDeclarations()) {
+		t.Fatalf("catalog entries = %d, want identity count %d (no duplicate)", len(catalog), len(identity.PermissionDeclarations()))
+	}
+	count := 0
+	var found usecases.PermissionDefinition
+	for _, definition := range catalog {
+		if definition.Permission == "clients:read" {
+			count++
+			found = definition
+		}
+	}
+	if count != 1 {
+		t.Fatalf("clients:read entries = %d, want 1", count)
+	}
+	if !reflect.DeepEqual(found.UseCases, []string{"clients_read_v1"}) {
+		t.Fatalf("clients:read use cases after declare-after-register = %#v", found.UseCases)
+	}
+	// Once explicitly declared, a second identical declaration is a duplicate.
+	if err := registry.DeclarePermission(decl); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("second explicit declare error = %v, want duplicate", err)
+	}
+}
+
+func TestDeclarePermissionSyntheticGrantableOptInAndDescriptorUsage(t *testing.T) {
+	registry := usecases.NewRegistry()
+	// Ordering rule: a descriptor using an undeclared synthetic permission
+	// is rejected; declaring first makes it known.
+	if err := registry.Register(declareTestDescriptor(t, "widgets_read_v1", "widgets:read")); err == nil || !strings.Contains(err.Error(), "unknown permission") {
+		t.Fatalf("register before declare error = %v, want unknown permission", err)
+	}
+	if err := registry.DeclarePermission(identity.PermissionDeclaration{
+		Permission: "widgets:read", Group: "widgets", Action: "read",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.DeclarePermission(identity.PermissionDeclaration{
+		Permission: "widgets:update", Group: "widgets", Action: "update", RoleGrantable: true,
+		SupportedConditions: []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := usecases.Define[struct{}, string](
+		catalogTestMeta("widgets_update_v1", "widgets:update", usecases.RiskWrite, usecases.ScopeWorkspace),
+		func(_ context.Context, _ usecases.Execution, _ struct{}) (usecases.Reply[string], error) {
+			return usecases.Reply[string]{}, nil
+		},
+		usecases.WithScopeResolver(func(_ context.Context, _ usecases.Execution, _ any) error { return nil }),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(declareTestDescriptor(t, "widgets_read_v1", "widgets:read")); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(resolved); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Validate(); err != nil {
+		t.Fatal(err)
+	}
+
+	catalog := registry.Permissions()
+	if !sort.SliceIsSorted(catalog, func(i, j int) bool { return catalog[i].Permission < catalog[j].Permission }) {
+		t.Fatal("catalog with synthetic permissions is not sorted")
+	}
+	if !reflect.DeepEqual(catalog, registry.Permissions()) {
+		t.Fatal("catalog with synthetic permissions is not deterministic")
+	}
+	if len(catalog) != len(identity.PermissionDeclarations())+2 {
+		t.Fatalf("catalog entries = %d, want identity + 2 synthetic", len(catalog))
+	}
+	byPermission := make(map[identity.Permission]usecases.PermissionDefinition)
+	for _, definition := range catalog {
+		byPermission[definition.Permission] = definition
+	}
+	readDef := byPermission["widgets:read"]
+	if readDef.Grantable {
+		t.Fatal("widgets:read must default to non-grantable")
+	}
+	if !reflect.DeepEqual(readDef.UseCases, []string{"widgets_read_v1"}) || !reflect.DeepEqual(readDef.Scopes, []usecases.ScopeKind{usecases.ScopeWorkspace}) {
+		t.Fatalf("widgets:read usage = %#v", readDef)
+	}
+	updateDef := byPermission["widgets:update"]
+	if !updateDef.Grantable {
+		t.Fatal("widgets:update must be grantable when explicitly opted in")
+	}
+	if !reflect.DeepEqual(updateDef.UseCases, []string{"widgets_update_v1"}) || !reflect.DeepEqual(updateDef.ScopeResolvers, []string{"widgets_update_v1"}) {
+		t.Fatalf("widgets:update usage = %#v", updateDef)
+	}
+	if !reflect.DeepEqual(updateDef.SupportedConditions, []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}) {
+		t.Fatalf("widgets:update conditions = %#v", updateDef.SupportedConditions)
+	}
+
+	roleCatalog := registry.RoleCatalog()
+	for _, entry := range roleCatalog {
+		if entry.Permission == "widgets:read" {
+			t.Fatal("role catalog must exclude non-grantable widgets:read")
+		}
+	}
+	last := roleCatalog[len(roleCatalog)-1]
+	if last.Permission != "widgets:update" || last.Group != "widgets" || last.Action != "update" ||
+		!reflect.DeepEqual(last.SupportedConditions, []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}) {
+		t.Fatalf("role catalog last entry = %#v, want grantable synthetic widgets:update", last)
+	}
+	// Identity grantables keep their established prefix order.
+	identityGrantable := identity.GrantablePermissionDeclarations()
+	if len(roleCatalog) != len(identityGrantable)+1 {
+		t.Fatalf("role catalog entries = %d, want identity grantable + 1", len(roleCatalog))
+	}
+	for i, entry := range identityGrantable {
+		if roleCatalog[i].Permission != entry.Permission {
+			t.Fatalf("role catalog[%d] = %q, want identity order %q", i, roleCatalog[i].Permission, entry.Permission)
 		}
 	}
 }

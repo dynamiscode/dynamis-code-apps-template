@@ -34,12 +34,12 @@ func New(registry *usecases.Registry, kernel *usecases.Kernel, exposure usecases
 // first-class use case. Capabilities can migrate to Define incrementally while
 // their existing assistant behavior already executes through the kernel.
 func FromWorkspaceTool(tool workspacetools.Tool) (*usecases.Descriptor, error) {
-	if tool.Name == "" || tool.Permission == "" || len(tool.Schema) == 0 {
+	if tool.Name == "" || len(tool.RequiredPermissions()) == 0 || tool.RequiredPermissions()[0] == "" || len(tool.Schema) == 0 {
 		return nil, fmt.Errorf("workspace tool requires name, permission, and schema")
 	}
 	meta := usecases.Meta{
 		ID: tool.Name, Version: "v1", Title: tool.Title, Description: tool.Description,
-		Permissions:    []identity.Permission{tool.Permission},
+		Permissions:    tool.RequiredPermissions(),
 		PrincipalKinds: []usecases.PrincipalKind{usecases.PrincipalAssistantDelegation},
 		Risk:           usecases.Risk(tool.Risk),
 		Classification: usecases.ActionClassification{
@@ -88,11 +88,16 @@ func (a *Adapter) Tools() []workspacetools.Tool {
 		if descriptor.Writable() && descriptor.Propose() == nil {
 			continue
 		}
+		var primaryPermission identity.Permission
+		if len(descriptor.Permissions) > 0 {
+			primaryPermission = descriptor.Permissions[0]
+		}
 		tool := workspacetools.Tool{
 			Name:        descriptor.ID,
 			Title:       descriptor.Title,
 			Description: descriptor.Description,
-			Permission:  descriptor.Permissions[0],
+			Permission:  primaryPermission,
+			Permissions: append([]identity.Permission(nil), descriptor.Permissions...),
 			Risk:        string(descriptor.Risk),
 			Classification: workspacetools.ActionClassification{
 				Class:    descriptor.Classification.Class,

@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/google/jsonschema-go/jsonschema"
+
+	"{{.Module}}/internal/identity"
 )
 
 // Define registers a typed use case. Input and output JSON schemas are derived
@@ -41,6 +43,7 @@ func Define[TIn, TOut any](meta Meta, handler Handler[TIn, TOut], options ...Opt
 		}
 		return Response{Data: reply.Data, Summary: reply.Summary, Reference: reply.Reference}, nil
 	}
+	meta.Permissions = append([]identity.Permission(nil), meta.Permissions...)
 	descriptor := &Descriptor{
 		Meta: meta, inputSchema: inputSchema, outputSchema: outputSchema,
 		decodeInput: decode, invoke: invoke,
@@ -107,6 +110,7 @@ func DefineRaw(meta Meta, inputSchema, outputSchema json.RawMessage, handler Raw
 		}
 		return handler(ctx, ex, raw)
 	}
+	meta.Permissions = append([]identity.Permission(nil), meta.Permissions...)
 	descriptor := &Descriptor{Meta: meta, inputSchema: append(json.RawMessage(nil), inputSchema...), outputSchema: append(json.RawMessage(nil), outputSchema...), decodeInput: decode, invoke: invoke}
 	for _, option := range options {
 		if option != nil {

@@ -139,9 +139,13 @@ func runExportContract(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err := auth.SetMemberWorkspaceRoles(ctx, actor, viewerMemberID, []identity.WorkspaceRoleID{roles[0].ID}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
+	// workspace:export is non-grantable and cannot be minted; seed it directly.
 	token, err := auth.CreateAPIToken(ctx, actor, "export test",
-		[]identity.Permission{identity.WorkspaceExport}, nil, identity.AuditContext{})
+		[]identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, database.Rebind(driver, `UPDATE api_tokens SET scopes = ? WHERE id = ?`), string(identity.WorkspaceExport), token.ID); err != nil {
 		t.Fatal(err)
 	}
 	service := NewService(db, driver, auth, 100, 1024*1024, nil)

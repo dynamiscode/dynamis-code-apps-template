@@ -14,10 +14,11 @@ type PermissionDeclaration struct {
 	RoleGrantable       bool
 }
 
-// PermissionDeclarations is the single declarative source for workspace
-// permissions: the role editor grantable options, role grant validation,
-// resource condition metadata, and use-case registry validation all read this
-// table. Order is stable so catalogs stay deterministic.
+// PermissionDeclarations is the identity half of the permission
+// declaration table (this table plus explicit Registry.DeclarePermission
+// registrations in usecases): the role editor grantable options, role
+// grant validation, resource condition metadata, and use-case registry
+// validation all read it. Order is stable so catalogs stay deterministic.
 func PermissionDeclarations() []PermissionDeclaration {
 	groups := []struct {
 		name, actions string

@@ -85,7 +85,7 @@ func (s *Service) discoveredTools(ctx context.Context, principal identity.Princi
 		if !supportedTool(tool) {
 			continue
 		}
-		if _, err := s.auth.PlanResourceAccess(ctx, principal, workspaceID, tool.Permission); err != nil {
+		if err := s.planToolAccess(ctx, principal, workspaceID, tool); err != nil {
 			if errors.Is(err, identity.ErrForbidden) {
 				continue
 			}
@@ -122,13 +122,57 @@ func (s *Service) toolAuthorizedTx(ctx context.Context, tx *sql.Tx, principal id
 	if !supportedTool(tool) {
 		return errToolDenied
 	}
-	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, workspaceID, tool.Permission); err != nil {
+	if err := s.planToolAccessTx(ctx, tx, principal, workspaceID, tool); err != nil {
 		if errors.Is(err, identity.ErrForbidden) {
 			return errToolDenied
 		}
 		return err
 	}
 	return nil
+}
+
+// planToolAccess checks every permission the tool requires, matching the
+// kernel's all-permissions descriptor check.
+func (s *Service) planToolAccess(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID, tool workspacetools.Tool) error {
+	for _, permission := range tool.RequiredPermissions() {
+		if _, err := s.auth.PlanResourceAccess(ctx, principal, workspaceID, permission); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) planToolAccessTx(ctx context.Context, tx *sql.Tx, principal identity.Principal, workspaceID identity.WorkspaceID, tool workspacetools.Tool) error {
+	for _, permission := range tool.RequiredPermissions() {
+		if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, workspaceID, permission); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) authorizeTool(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID, tool workspacetools.Tool) (identity.Principal, error) {
+	current := principal
+	for _, permission := range tool.RequiredPermissions() {
+		fresh, err := s.auth.AuthorizePrincipal(ctx, current, workspaceID, permission)
+		if err != nil {
+			return identity.Principal{}, err
+		}
+		current = fresh
+	}
+	return current, nil
+}
+
+func (s *Service) authorizeToolTx(ctx context.Context, tx *sql.Tx, principal identity.Principal, workspaceID identity.WorkspaceID, tool workspacetools.Tool) (identity.Principal, error) {
+	current := principal
+	for _, permission := range tool.RequiredPermissions() {
+		fresh, err := s.auth.AuthorizePrincipalInTx(ctx, tx, current, workspaceID, permission)
+		if err != nil {
+			return identity.Principal{}, err
+		}
+		current = fresh
+	}
+	return current, nil
 }
 
 type toolCallRow struct {
@@ -776,7 +820,7 @@ func (s *Service) ToolDetails(ctx context.Context, actor identity.Principal, wor
 	if !found || !supportedTool(tool) {
 		return ToolCallDetail{}, identity.ErrForbidden
 	}
-	if _, err := s.auth.PlanResourceAccess(ctx, principal, workspaceID, tool.Permission); err != nil {
+	if err := s.planToolAccess(ctx, principal, workspaceID, tool); err != nil {
 		return ToolCallDetail{}, identity.ErrForbidden
 	}
 	detail := ToolCallDetail{

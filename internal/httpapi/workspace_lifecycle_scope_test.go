@@ -41,8 +41,16 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 	}
 	issue := func(name string, scopes []identity.Permission) string {
 		t.Helper()
-		token, err := service.CreateAPIToken(context.Background(), actor, name, scopes, nil, identity.AuditContext{})
+		// workspace:delete is non-grantable and cannot be minted; seed it directly.
+		token, err := service.CreateAPIToken(context.Background(), actor, name, []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 		if err != nil {
+			t.Fatal(err)
+		}
+		scopeValues := make([]string, len(scopes))
+		for i, p := range scopes {
+			scopeValues[i] = string(p)
+		}
+		if _, err := db.Exec(`UPDATE api_tokens SET scopes = ? WHERE id = ?`, strings.Join(scopeValues, " "), token.ID); err != nil {
 			t.Fatal(err)
 		}
 		return token.Secret

@@ -8,6 +8,23 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
 
+func TestRequiredPermissionsReturnsClone(t *testing.T) {
+	tool := Tool{
+		Permission:  "clients:read",
+		Permissions: []identity.Permission{"clients:read", "clients:update"},
+	}
+	got := tool.RequiredPermissions()
+	got[0] = "mutated:read"
+	if tool.Permissions[0] != "clients:read" || tool.RequiredPermissions()[0] != "clients:read" {
+		t.Fatalf("mutating returned slice mutated tool: Permissions=%v RequiredPermissions=%v", tool.Permissions, tool.RequiredPermissions())
+	}
+	fallback := Tool{Permission: "clients:read"}
+	fallback.RequiredPermissions()[0] = "mutated:read"
+	if fallback.RequiredPermissions()[0] != "clients:read" {
+		t.Fatalf("mutating fallback slice mutated tool: %v", fallback.RequiredPermissions())
+	}
+}
+
 func TestActionClassificationFailsClosedUnlessVerifiedOrdinaryOrHighRisk(t *testing.T) {
 	base := Tool{
 		Name: "records_update_v1", Title: "Update", Description: "Update", Permission: identity.WorkspaceRead,

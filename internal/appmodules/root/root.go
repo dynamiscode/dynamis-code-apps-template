@@ -110,6 +110,11 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return fmt.Errorf("compose AI: %w", err)
 	}
 	useCaseRegistry := usecases.NewRegistry()
+	for _, declaration := range identity.PermissionDeclarations() {
+		if err := useCaseRegistry.DeclarePermission(declaration); err != nil {
+			return fmt.Errorf("declare permission %q: %w", declaration.Permission, err)
+		}
+	}
 	workspaceSettings := workspacesettings.NewService(shared.Identity, clientServices.Engagement, catalogClientScheduling)
 	groups := []struct {
 		name string
@@ -204,13 +209,6 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		}
 	}
 	shared.Identity.SetPermissionCatalog(useCaseRegistry.RoleCatalog())
-	for _, descriptor := range useCaseRegistry.All() {
-		for _, permission := range descriptor.Permissions {
-			if !identity.KnownPermission(permission) {
-				return fmt.Errorf("use case %q declares unknown permission %q", descriptor.ID, permission)
-			}
-		}
-	}
 	exposure, err := usecases.LoadExposureFromEnv(os.LookupEnv)
 	if err != nil {
 		return fmt.Errorf("load use-case exposure: %w", err)

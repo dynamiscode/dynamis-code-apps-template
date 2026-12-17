@@ -556,18 +556,32 @@ func pkceMatches(verifier, challenge string) bool {
 	return subtle.ConstantTimeCompare([]byte(pkceChallenge(verifier)), []byte(challenge)) == 1
 }
 
+// MCPSupportedScopes returns the single ordered list of permissions the MCP
+// OAuth protocol accepts as scopes. It is a protocol allowlist, not the
+// permission catalog: it includes non-grantable legacy scopes
+// (resources:read/write) and omits most declared permissions. Consumers
+// (authorization checks here, discovery metadata in mcpserver) must derive
+// from this list rather than keeping a second copy.
+func MCPSupportedScopes() []Permission {
+	return []Permission{
+		ResourcesRead, ResourcesWrite, WorkspaceRead, WorkspaceUpdate, WorkspaceDelete, "invitations:read", "invitations:create",
+		"clients:read", "clients:create", "clients:update",
+		"clients:archive", "clients:restore", "clients:delete", "engagements:delete",
+		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
+		"transactions:read", "transactions:create", "transactions:update", "transactions:void", "transaction_totals:read",
+		"payment_methods:read", "payment_methods:create", "payment_methods:update",
+		"expense_categories:read", "expense_categories:create", "expense_categories:update", "expense_categories:archive",
+		"currencies:read",
+	}
+}
+
 func mcpScopesOnly(scopes []Permission) bool {
+	supported := make(map[Permission]bool, len(MCPSupportedScopes()))
+	for _, scope := range MCPSupportedScopes() {
+		supported[scope] = true
+	}
 	for _, scope := range scopes {
-		switch scope {
-		case ResourcesRead, ResourcesWrite, WorkspaceRead, WorkspaceUpdate, WorkspaceDelete, "invitations:read", "invitations:create",
-			"clients:read", "clients:create", "clients:update",
-			"clients:archive", "clients:restore", "clients:delete", "engagements:delete",
-			"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
-			"transactions:read", "transactions:create", "transactions:update", "transactions:void", "transaction_totals:read",
-			"payment_methods:read", "payment_methods:create", "payment_methods:update",
-			"expense_categories:read", "expense_categories:create", "expense_categories:update", "expense_categories:archive",
-			"currencies:read":
-		default:
+		if !supported[scope] {
 			return false
 		}
 	}
