@@ -29,6 +29,9 @@ Read only the route needed for the change.
 | Maintain formal verification after covered code changes | [Formal verification maintenance](agents/formal-verification.md) | `maintain-formal-verification-skill` |
 | Propose a deferred capability | [Capabilities](capabilities.md), [decisions](decisions/README.md) | None; accept its trigger first |
 
+For approved but not yet implemented finance and inventory boundaries, see
+[ADR 0034](decisions/0034-finance-inventory-boundaries.md) and DCS-427.
+
 For the approved engagement redesign requirements and outstanding decisions,
 see [engagement workflow decisions](engagement-workflow-decisions.md). These
 requirements do not describe implemented behavior.

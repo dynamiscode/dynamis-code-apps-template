@@ -316,7 +316,7 @@ jobs:
         shard: [0, 1, 2]
     services:
       postgres:
-        image: postgres:14.24-alpine3.24@sha256:727876d274666da0b92a445390ba093c84b8e9f8343e1c53cd4e9a7ab2d85310
+        image: postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df
         env:
           POSTGRES_DB: dynamis_code_test
           POSTGRES_USER: postgres

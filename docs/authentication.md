@@ -3,6 +3,10 @@
 Identity is global. Workspace authority comes only from an active membership;
 instance administration never grants workspace access.
 
+[Decision 0033](decisions/0033-customer-public-access.md) approves a separate,
+planned customer-to-client grant. It is not workspace membership and does not
+grant ordinary workspace authority.
+
 ## First owner
 
 Bootstrap runs once and creates the first user, workspace, and owner membership

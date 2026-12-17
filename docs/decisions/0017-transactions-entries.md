@@ -31,8 +31,11 @@ of at most 100, numbered 1 through 1,000,000; MCP and CLI accept a page argument
 Creation is audited. Owners, admins, and members can create and read entries;
 viewers and outsiders cannot. Shared policy enforces authorization and workspace
 isolation across surfaces. Members cannot access totals.
-Permanent client deletion clears the client reference while preserving the
-money entry and its other fields.
+For existing entries without linked new financial records, permanent client
+deletion clears the client reference while preserving the money entry and its
+other fields. The planned financial-history restriction in
+[ADR 0034](0034-finance-inventory-boundaries.md) blocks deletion while linked
+financial records remain unresolved.
 The web form offers a searchable, paginated client selector. Entry lists show
 client and current member names, and a former-member label when the author is
 no longer a workspace member. Successful creation displays confirmation at the
@@ -50,6 +53,13 @@ Voided refunds no longer consume the remainder; replacement refunds retain the
 original receipt link. Method management, categories, and reporting are separate.
 Engagement and Catalog integration, expected payments, and tax reporting remain
 outside this slice.
+
+## Approved future extension
+
+[ADR 0034](0034-finance-inventory-boundaries.md) defines optional finance and
+inventory, including explicit account reconciliation and compensating corrections
+for linked entries. It does not change revision-checked edits for unrelated
+transactions or imply those capabilities are implemented.
 
 ## Revisit when
 
