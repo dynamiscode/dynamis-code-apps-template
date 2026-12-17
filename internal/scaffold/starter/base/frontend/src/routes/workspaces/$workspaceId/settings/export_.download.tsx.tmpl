@@ -6,12 +6,19 @@ import { fetchWorkspaceExportDownload } from '../../../../server/workspace-expor
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/export_/download')({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ params, request }) => {
         const workspaceId = Number(params.workspaceId)
         if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
           return new Response(null, { status: 400, headers: { 'Cache-Control': 'no-store' } })
         }
-        return fetchWorkspaceExportDownload(workspaceId)
+        const response = await fetchWorkspaceExportDownload(workspaceId)
+        if (response.status === 409 && request.headers.get('sec-fetch-dest') === 'document') {
+          return new Response(null, {
+            status: 303,
+            headers: { Location: `/workspaces/${workspaceId}/settings/export?exportError=limit`, 'Cache-Control': 'no-store' },
+          })
+        }
+        return response
       },
     },
   },

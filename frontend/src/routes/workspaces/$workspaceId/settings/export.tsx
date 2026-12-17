@@ -11,6 +11,7 @@ import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { HubTabs } from '../../../../components/HubTabs'
+import { z } from 'zod'
 
 
 const LABELS = withCommonLabels({
@@ -46,6 +47,7 @@ const LABELS = withCommonLabels({
 
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/export')({
+  validateSearch: z.object({ exportError: z.literal('limit').optional().catch(undefined) }),
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
@@ -80,7 +82,8 @@ function WorkspaceExportSettingsPage() {
 function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const { data } = useSuspenseQuery(workspaceExportSettingsOptions({ workspaceId: routeWorkspaceId }))
   const labels = useLabels(LABELS)
-  const [downloadError, setDownloadError] = useState<string | null>(null)
+  const { exportError } = Route.useSearch()
+  const [downloadError, setDownloadError] = useState<string | null>(exportError === 'limit' ? labels.exportLimit : null)
   const [downloading, setDownloading] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
 
