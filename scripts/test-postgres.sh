@@ -53,7 +53,7 @@ if ! docker_bounded 10 info >/dev/null 2>&1; then
 fi
 
 name="dynamis-code-test-pg-$$"
-if ! docker_bounded 120 run -d --name "$name" -e POSTGRES_DB=dynamis_code_test -e POSTGRES_USER=postgres -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1::5432 postgres:14.24-alpine3.24@sha256:727876d274666da0b92a445390ba093c84b8e9f8343e1c53cd4e9a7ab2d85310 >/dev/null; then
+if ! docker_bounded 120 run -d --name "$name" --tmpfs /var/lib/postgresql -e POSTGRES_DB=dynamis_code_test -e POSTGRES_USER=postgres -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1::5432 postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df >/dev/null; then
 	echo 'Could not start the PostgreSQL test container. Check Docker output or use PostgreSQL CI.' >&2
 	exit 1
 fi

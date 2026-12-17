@@ -17,8 +17,9 @@ Before opening a PR, run `make pre-pr` on a clean committed tree. It runs local 
 
 Use Go 1.26 or newer; the module records the development toolchain. Run
 `make test-postgres` for identity, files, and scheduling tests against fresh
-databases in a disposable container using CI's pinned PostgreSQL image. Docker
-is required. The container binds only to localhost and is removed on exit.
+databases in a disposable container using CI's pinned PostgreSQL 18 image. Docker
+is required. The container binds only to localhost, stores data in temporary
+memory, and is removed on exit.
 
 For affected packages, pass whitespace-separated local Go package paths:
 

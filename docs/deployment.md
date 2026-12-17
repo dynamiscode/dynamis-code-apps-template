@@ -83,6 +83,20 @@ POSTGRES_PASSWORD='local-only-password' \
   docker compose -f compose.yaml -f compose.postgres.yaml up --build -d
 ```
 
+The overlay uses PostgreSQL 18 and a separate `postgres-18-data` volume. The
+official image stores data in `/var/lib/postgresql/18/docker` and mounts its
+volume at `/var/lib/postgresql`. The previous `postgres-data` volume is not
+reused or removed. Do not mount a PostgreSQL 14 data directory into PostgreSQL
+18 or remove the old volume. Major upgrades require a separate, planned
+migration and backup. PostgreSQL 14 reached
+[end of support on November 12, 2026](https://www.postgresql.org/support/versioning/).
+
+To use an existing PostgreSQL 18 instance instead, run the application from
+source with `DATABASE_DRIVER=postgres` and `DATABASE_URL` set to the instance's
+connection details and TLS settings. For Compose, supply those variables to the
+app service through a separate override and omit the PostgreSQL overlay. Do not
+point tests at a database containing data to keep.
+
 Production PostgreSQL must be external, backed up, TLS-protected, and injected
 through `DATABASE_URL`. Multiple application instances also require external
 traffic distribution. SSE polling shares database state; connections remain
