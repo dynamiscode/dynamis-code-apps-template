@@ -1199,7 +1199,7 @@ function WorkspaceClientsPage() {
                          {row.getAllCells().map((cell) => (
                            <td key={cell.id}>
                              {cell.column.id === 'displayName' ? (
-                               <a className="font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}`}><table.FlexRender cell={cell} /></a>
+                               <a className="font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}><table.FlexRender cell={cell} /></a>
                              ) : (
                                <table.FlexRender cell={cell} />
                              )}
@@ -1211,7 +1211,7 @@ function WorkspaceClientsPage() {
                          <td>
                            <RecordActionsMenu
                              label={client.displayName}
-                             items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}` })]}
+                             items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}` })]}
                              askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
                            />
                          </td>
@@ -1240,13 +1240,13 @@ function WorkspaceClientsPage() {
                           })
                         }}
                       />
-                      <a className="min-w-0 flex-1 font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}`}>
+                      <a className="min-w-0 flex-1 font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}>
                         {client.displayName}
                         {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
                       </a>
                        <RecordActionsMenu
                          label={client.displayName}
-                         items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}` })]}
+                         items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}` })]}
                          askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
                        />
                     </div>

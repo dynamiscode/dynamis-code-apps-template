@@ -97,6 +97,7 @@ const CHANNEL_LABELS = createLabels({ '': 'None', phone: 'Phone', whatsapp: 'Wha
 // Manual semantics kept: string-only, Number(value) > 0 (Infinity kept), else 1 (key always present).
 const clientDetailSearchSchema = z.object({
   timeline_page: z.string().transform((value) => Number(value)).pipe(z.union([z.number().positive(), z.literal(Infinity)])).catch(1).prefault('1'),
+  list: z.string().optional().catch(undefined),
 })
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
@@ -238,7 +239,7 @@ function ClientDetailPage() {
       <section className="relative overflow-hidden rounded-2xl bg-[oklch(16%_0.006_70)] p-6 text-[oklch(94%_0.006_80)] sm:p-8">
         <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,oklch(76%_0.17_76/0.28),transparent)]" />
         <div className="relative flex flex-col gap-2">
-          <p><a href={`${base}/clients`} className="text-sm font-medium text-[oklch(76%_0.17_76)] underline underline-offset-2">{labels.back}</a></p>
+          <p><a href={`${base}/clients${search.list ? `?${search.list}` : ''}`} className="text-sm font-medium text-[oklch(76%_0.17_76)] underline underline-offset-2">{labels.back}</a></p>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-2">
               <h1 className="min-w-0 break-words text-[1.75rem] leading-tight font-semibold tracking-tight">{context.client.displayName}</h1>
@@ -463,10 +464,10 @@ function ClientDetailPage() {
         )}
         <nav aria-label={labels.timeline} className="mt-4 flex flex-wrap gap-2">
           {search.timeline_page > 1 ? (
-            <a href={`?timeline_page=${search.timeline_page - 1}#client-timeline-heading`} className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })}>{labels.previous}</a>
+            <a href={`?${new URLSearchParams({ timeline_page: String(search.timeline_page - 1), ...(search.list ? { list: search.list } : {}) })}#client-timeline-heading`} className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })}>{labels.previous}</a>
           ) : null}
           {context.timelineHasMore ? (
-            <a href={`?timeline_page=${search.timeline_page + 1}#client-timeline-heading`} className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })}>{labels.next}</a>
+            <a href={`?${new URLSearchParams({ timeline_page: String(search.timeline_page + 1), ...(search.list ? { list: search.list } : {}) })}#client-timeline-heading`} className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })}>{labels.next}</a>
           ) : null}
         </nav>
 
