@@ -44,6 +44,8 @@ the source that owns the behavior; when they disagree, the source wins.
 | Token | A bearer credential for REST, MCP, or CLI access. Shown once; intersected with the user's current role on every use. | [Authentication](docs/authentication.md#workspace-permissions) |
 | Clients profile | Optional profile for workspace clients and their custom fields. Requires Identity and Agent. | [Clients decision](docs/decisions/0013-clients-profile.md) |
 | Client | A workspace-scoped record of a party the workspace manages, such as a customer. Holds common fields and custom values. | [Clients decision](docs/decisions/0013-clients-profile.md) |
+| Customer-to-client grant | Planned revocable permission for an authenticated customer to use one linked client's customer journey, distinct from workspace membership. | [Customer access decision](docs/decisions/0033-customer-public-access.md) |
+| Promotional permission | A person's permission for promotional communication for a specific channel and purpose, separate from operational communication. | [Customer access decision](docs/decisions/0033-customer-public-access.md) |
 | Common field | A fixed client field every workspace has: display name, email, phone, notes, and archived-at. Defined by the template. | [Clients decision](docs/decisions/0013-clients-profile.md) |
 | Custom field | A client field a workspace defines, typed as text, number, date, yes/no, or single choice. | [Clients decision](docs/decisions/0013-clients-profile.md) |
 | Choice option | A selectable value of a single-choice custom field. | [Clients decision](docs/decisions/0013-clients-profile.md) |
