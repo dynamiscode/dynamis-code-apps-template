@@ -56,8 +56,8 @@ func bulkBatchMeta(action clientBulkAction) usecases.Meta {
 	meta.ID = action.id
 	meta.Title = action.title
 	meta.Description = "Archive or restore up to 100 authorized workspace clients in one bounded batch. Each item reports archived, restored, skipped, or failed."
-	meta.SupportedSurfaces = []usecases.Surface{usecases.SurfaceAPI, usecases.SurfaceMCP, usecases.SurfaceAssistant}
-	meta.DefaultSurfaces = []usecases.Surface{usecases.SurfaceAPI, usecases.SurfaceMCP, usecases.SurfaceAssistant}
+	meta.SupportedSurfaces = []usecases.Surface{usecases.SurfaceAPI, usecases.SurfacePrivateUI, usecases.SurfaceMCP, usecases.SurfaceAssistant}
+	meta.DefaultSurfaces = []usecases.Surface{usecases.SurfaceAPI, usecases.SurfacePrivateUI, usecases.SurfaceMCP, usecases.SurfaceAssistant}
 	meta.Batch = &usecases.BatchSpec{Action: action.actionID, MaxItems: 100, Mode: usecases.BatchModePartial, Deduplicate: true}
 	return meta
 }
@@ -98,12 +98,20 @@ func (s *Service) BulkUseCases() ([]*usecases.Descriptor, error) {
 				reply.Items = append(reply.Items, usecases.BatchItem[BulkClientResult]{Index: index, Status: result.Data.Status, Result: &result})
 			}
 			return reply, nil
-		}, usecases.WithRoute(usecases.RouteBinding{
-			Surface: usecases.SurfaceAPI, Method: "POST",
-			Path:          "/api/v1/workspaces/{workspaceId}/clients/" + action.routePath,
-			SuccessStatus: 200,
-			DecodeRequest: usecases.DefaultJSONRoute,
-		}))
+		},
+			usecases.WithRoute(usecases.RouteBinding{
+				Surface: usecases.SurfaceAPI, Method: "POST",
+				Path:          "/api/v1/workspaces/{workspaceId}/clients/" + action.routePath,
+				SuccessStatus: 200,
+				DecodeRequest: usecases.DefaultJSONRoute,
+			}),
+			usecases.WithRoute(usecases.RouteBinding{
+				Surface: usecases.SurfacePrivateUI, Method: "POST",
+				Path:          "/_internal/ui/v1/workspaces/{workspaceId}/clients/" + action.routePath,
+				SuccessStatus: 200,
+				DecodeRequest: usecases.DefaultJSONRoute,
+			}),
+		)
 		if err != nil {
 			return nil, err
 		}

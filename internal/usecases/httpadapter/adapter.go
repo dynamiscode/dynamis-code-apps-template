@@ -28,6 +28,24 @@ type Authentication struct {
 	IdempotencyKey string
 }
 
+// ErrorWriter overrides the default JSON error envelope so a surface can keep
+// its own framing (for example RFC 7807 problem details in the private UI).
+type ErrorWriter func(http.ResponseWriter, *http.Request, error)
+
+// Option configures transport behavior that is specific to a surface.
+type Option func(*Adapter) error
+
+// WithErrorWriter replaces the default error response writer.
+func WithErrorWriter(writer ErrorWriter) Option {
+	return func(adapter *Adapter) error {
+		if writer == nil {
+			return fmt.Errorf("HTTP use-case error writer is required")
+		}
+		adapter.ErrorWriter = writer
+		return nil
+	}
+}
+
 // Adapter registers use-case routes from one surface on a net/http mux.
 type Adapter struct {
 	Registry     *usecases.Registry
@@ -35,11 +53,12 @@ type Adapter struct {
 	Surface      usecases.Surface
 	Authenticate func(*http.Request) (Authentication, error)
 	Exposure     usecases.Exposure
+	ErrorWriter  ErrorWriter
 }
 
 // New constructs an HTTP adapter. Pass the same exposure policy used by the
 // kernel so disabled routes are not registered at all.
-func New(registry *usecases.Registry, kernel *usecases.Kernel, surface usecases.Surface, exposure usecases.Exposure, authenticate func(*http.Request) (Authentication, error)) (*Adapter, error) {
+func New(registry *usecases.Registry, kernel *usecases.Kernel, surface usecases.Surface, exposure usecases.Exposure, authenticate func(*http.Request) (Authentication, error), options ...Option) (*Adapter, error) {
 	if registry == nil || kernel == nil {
 		return nil, fmt.Errorf("use-case registry and kernel are required")
 	}
@@ -52,7 +71,19 @@ func New(registry *usecases.Registry, kernel *usecases.Kernel, surface usecases.
 	if err := exposure.Validate(registry); err != nil {
 		return nil, err
 	}
-	return &Adapter{Registry: registry, Kernel: kernel, Surface: surface, Authenticate: authenticate, Exposure: exposure}, nil
+	adapter := &Adapter{Registry: registry, Kernel: kernel, Surface: surface, Authenticate: authenticate, Exposure: exposure}
+	for _, option := range options {
+		if option == nil {
+			continue
+		}
+		if err := option(adapter); err != nil {
+			return nil, err
+		}
+	}
+	if adapter.ErrorWriter == nil {
+		adapter.ErrorWriter = writeError
+	}
+	return adapter, nil
 }
 
 // Register attaches every exposed route whose binding targets this adapter's
@@ -77,13 +108,13 @@ func (a *Adapter) handler(descriptor *usecases.Descriptor, binding usecases.Rout
 	return func(writer http.ResponseWriter, request *http.Request) {
 		authentication, err := a.Authenticate(request)
 		if err != nil {
-			writeError(writer, err)
+			a.ErrorWriter(writer, request, err)
 			return
 		}
 		request.Body = http.MaxBytesReader(writer, request.Body, maxRequestBodyBytes)
 		raw, err := binding.DecodeRequest(request)
 		if err != nil {
-			writeError(writer, fmt.Errorf("%w: %v", usecases.ErrInvalidInput, err))
+			a.ErrorWriter(writer, request, fmt.Errorf("%w: %v", usecases.ErrInvalidInput, err))
 			return
 		}
 		idempotencyKey := authentication.IdempotencyKey
@@ -96,7 +127,7 @@ func (a *Adapter) handler(descriptor *usecases.Descriptor, binding usecases.Rout
 			Input: raw, RequestID: authentication.RequestID, IdempotencyKey: idempotencyKey,
 		})
 		if err != nil {
-			writeError(writer, err)
+			a.ErrorWriter(writer, request, err)
 			return
 		}
 		status := binding.SuccessStatus
@@ -118,10 +149,13 @@ type errorEnvelope struct {
 	} `json:"error"`
 }
 
-func writeError(writer http.ResponseWriter, err error) {
-	status := http.StatusInternalServerError
-	code := "internal_error"
-	message := "The request could not be completed."
+// ClassifyError maps a use-case error to an HTTP status, stable code, and
+// surface-safe message. Adapters may format the response differently while
+// keeping the same error semantics.
+func ClassifyError(err error) (status int, code, message string) {
+	status = http.StatusInternalServerError
+	code = "internal_error"
+	message = "The request could not be completed."
 	switch {
 	case errors.Is(err, usecases.ErrInvalidInput):
 		status, code, message = http.StatusBadRequest, "invalid_input", err.Error()
@@ -134,6 +168,11 @@ func writeError(writer http.ResponseWriter, err error) {
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		status, code, message = http.StatusBadRequest, "invalid_input", "The request body is invalid."
 	}
+	return status, code, message
+}
+
+func writeError(writer http.ResponseWriter, _ *http.Request, err error) {
+	status, code, message := ClassifyError(err)
 	var envelope errorEnvelope
 	envelope.Error.Code = code
 	envelope.Error.Message = message
