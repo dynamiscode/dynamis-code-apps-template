@@ -2,7 +2,7 @@ GOVULNCHECK_VERSION ?= v1.7.0
 ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
 
-.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-check frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-compile-check webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-preflight scaffold-preflight-quick verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check
+.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-check frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-compile-check webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-generate-smoke scaffold-preflight scaffold-preflight-quick verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check migration-history-check
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
@@ -49,6 +49,15 @@ submitbutton-check:
 migration-history-guard:
 	go test ./scripts/check-numeric-history
 	go run ./scripts/check-numeric-history
+
+MIGRATION_BASE_REF ?= origin/main
+
+migration-history-check:
+	@if git rev-parse --verify -q "$(MIGRATION_BASE_REF)" >/dev/null 2>&1; then \
+		sh scripts/check-migration-history.sh "$(MIGRATION_BASE_REF)" HEAD; \
+	else \
+		echo "Skipping migration history check: $(MIGRATION_BASE_REF) not found (run git fetch origin)."; \
+	fi
 
 logger-injection:
 	./scripts/check-logger-injection.sh
@@ -140,11 +149,27 @@ scaffold-preflight-quick:
 scaffold-smoke:
 	sh scripts/scaffold-smoke.sh
 
+# Lightweight generated-app proof for ci-local: generate the minimal app, compile
+# and vet it, and prove its frontend lockfile is in sync with `npm ci`. The full
+# scaffold-smoke (all capability sets, live servers, frontend builds) stays in
+# `verify`/`pre-pr` because it starts services and builds every app.
+scaffold-generate-smoke:
+	@work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	go run ./cmd/scaffold -output "$$work/minimal" -name Ledger -module example.com/acme/ledger -repository https://github.com/acme/ledger -security-url https://github.com/acme/ledger/security/advisories/new -maintainer @acme/platform -source https://github.com/dynamiscode/dynamis-code-apps-template -version 0.1.0 -commit 0123456789abcdef0123456789abcdef01234567 -capabilities Core,Identity && \
+	cd "$$work/minimal" && go build ./... && go vet ./... && cd frontend && npm ci
+
 # ci-local mirrors the CI jobs that run without Docker, Postgres, or browser smoke.
 # race (go test -race -timeout 30m ./...) replaces plain go test to avoid running the suite twice.
+# lint already includes doc-links, migration-history-guard, scaffold-preflight-quick,
+# and frontend-check; migration-history-check adds the CI base-ref history guard and
+# scaffold-generate-smoke adds the generated-app build/lockfile proof.
 # Excluded (CI-only): workflow-check, vuln-check, docker-smoke, accessibility-smoke,
-# webmcp-smoke, scaffold-smoke, and the Postgres job. See docs/development.md.
-ci-local: lint test-unit race deps-check generate-check build secret-check
+# webmcp-smoke, scaffold-smoke (full multi-app live smoke; see scaffold-generate-smoke),
+# browser-regression, and the Postgres job. browser-regression stays CI-only because it
+# needs the separate Playwright Chromium install (see docs/development.md) and drives
+# real browser servers with a 15m timeout; run `make browser-regression` explicitly
+# after installing the driver. See docs/development.md.
+ci-local: lint test-unit race deps-check generate-check build secret-check migration-history-check scaffold-generate-smoke
 
 .PHONY: change-check pre-pr
 change-check:

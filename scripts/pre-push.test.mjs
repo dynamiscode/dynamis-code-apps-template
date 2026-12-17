@@ -43,10 +43,10 @@ test("pre-push skips only known documentation-only updates", (t) => {
     writeFileSync(calls, "");
     const result = run(input);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(readFileSync(calls, "utf8"), "scaffold-preflight-quick\n");
+    assert.equal(readFileSync(calls, "utf8"), "migration-history-check migration-history-guard generate-check scaffold-preflight-quick\n");
   };
 
-  assert.match(run(update(docs, base)).stdout, /Skipping scaffold preflight/);
+  assert.match(run(update(docs, base)).stdout, /Skipping pre-push checks/);
   expectRun("");
   expectRun(update(docs, "0".repeat(40)));
   expectRun(update("0".repeat(40), base));

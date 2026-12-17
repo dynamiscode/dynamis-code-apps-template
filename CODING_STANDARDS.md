@@ -24,3 +24,7 @@ List and table toolbar markup lives in shared templ components. Per-page copies 
 ## Verify by effect
 
 Claim CI parity only after running that smoke locally. Verify remote mutations by re-fetched state or remote SHA, not command output.
+
+## Handler migration shape
+
+Before deleting a legacy handler, diff the migrated handler's response shape (fields, error codes, status) against the legacy handler and the frontend schema. A dropped field is a regression, not a cleanup.
