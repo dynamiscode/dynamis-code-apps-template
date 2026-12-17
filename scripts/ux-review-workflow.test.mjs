@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,6 +86,74 @@ test("local preflight fails closed without exposing PR content or command errors
   const human = run({}, ["--local"]);
   assert.equal(human.status, 0);
   assert.match(human.stdout, /^UX_REVIEW_VALID:/);
+});
+
+test("proposed body validates local HEAD and verifies only safe repository artifacts", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ux-proposed-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "git"), '#!/bin/sh\n[ "$1" = rev-parse ] || exit 1\ncase "$3" in b*) printf "%040d" 0 | tr 0 b;; *) printf "%s" "$HEAD_SHA";; esac\n');
+  writeFileSync(join(bin, "gh"), `#!/bin/sh
+case "$1 $2" in
+  "repo view") printf '%s' '{"nameWithOwner":"example/repo","url":"https://github.com/example/repo"}';;
+  "api --hostname")
+    printf '%s\\n' "$4" >> "$CALLS"
+    [ "$FAIL_ARTIFACT" != 1 ] || { echo secret >&2; exit 1; }
+    printf '%s' "$ARTIFACT_JSON";;
+  *) echo secret >&2; exit 1;;
+esac
+`);
+  chmodSync(join(bin, "git"), 0o755);
+  chmodSync(join(bin, "gh"), 0o755);
+  const head = "a".repeat(40);
+  const bodyPath = join(dir, "body");
+  const calls = join(dir, "calls");
+  const link = `https://github.com/example/repo/blob/${head}/evidence/screen.png`;
+  const run = (body, extra = {}, flags = ["--verify-artifacts"]) => {
+    if (body !== undefined) writeFileSync(bodyPath, body);
+    const result = spawnSync(process.execPath, [checker, "--local", "--body-file", bodyPath, ...flags, "--json"], {
+      cwd: dir, encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HEAD_SHA: head, CALLS: calls,
+        ARTIFACT_JSON: JSON.stringify({ type: "file", path: "evidence/screen.png" }), ...extra },
+    });
+    assert.doesNotMatch(result.stdout + result.stderr, /secret|attacker-content/);
+    const output = JSON.parse(result.stdout);
+    assert.equal(result.status, output.ok ? 0 : 1);
+    return output;
+  };
+  const body = review(head).replace("https://example.org/evidence", link);
+  assert.equal(run(body).code, "UX_REVIEW_VALID");
+  assert.match(readFileSync(calls, "utf8"), new RegExp(`repos/example/repo/contents/evidence/screen\\.png\\?ref=${head}`));
+  assert.equal(run(body, { FAIL_ARTIFACT: "1" }).code, "ARTIFACT_UNAVAILABLE");
+  assert.equal(run(body, { ARTIFACT_JSON: '{"type":"dir","path":"evidence/screen.png"}' }).code, "ARTIFACT_UNAVAILABLE");
+  assert.equal(run(body, { ARTIFACT_JSON: '{"type":"file","path":"other"}' }).code, "ARTIFACT_UNAVAILABLE");
+  assert.equal(run(review(head)).code, "ARTIFACT_INCONCLUSIVE");
+  assert.equal(run(review(head), {}, []).code, "UX_REVIEW_VALID");
+  assert.equal(run(review("b".repeat(40))).subcode, "STALE_REVISION");
+  assert.equal(run("attacker-content").code, "REVIEW_BLOCKED");
+  for (const unsafe of [
+    `https://github.com/other/repo/blob/${head}/evidence/screen.png`,
+    "https://github.com/example/repo/blob/main/evidence/screen.png",
+    `${link}?token=secret`, `${link}#fragment`,
+    `https://github.com/example/repo/blob/${head}/evidence/%2e%2e/screen.png`,
+    `https://user:secret@github.com/example/repo/blob/${head}/evidence/screen.png`,
+  ]) assert.equal(run(body.replace(link, unsafe)).code, "ARTIFACT_UNSAFE");
+  const exercised = body.replace("error | not applicable | Not relevant", `error | exercised | Opened | ${link}`);
+  assert.equal(run(exercised).code, "UX_REVIEW_VALID");
+  assert.equal(run(exercised.replace(`Opened | ${link}`, "Opened | https://example.org/private")).code, "ARTIFACT_INCONCLUSIVE");
+  assert.equal(run(body.replace(link, Array(21).fill(link).join(" "))).code, "ARTIFACT_UNSAFE");
+  assert.equal(run(exempt).code, "UX_REVIEW_VALID");
+  assert.equal(run(Buffer.from([0xff])).code, "INVALID_BODY_FILE");
+  assert.equal(run("x".repeat(1024 * 1024 + 1)).code, "INVALID_BODY_FILE");
+  assert.equal(run("x\0y").code, "INVALID_BODY_FILE");
+  rmSync(bodyPath);
+  assert.equal(run(undefined).code, "INVALID_BODY_FILE");
+  symlinkSync(calls, bodyPath);
+  assert.equal(run(undefined).code, "INVALID_BODY_FILE");
+  rmSync(bodyPath);
+  mkdirSync(bodyPath);
+  assert.equal(run(undefined).code, "INVALID_BODY_FILE");
 });
 
 test("reruns use current PR metadata and reject stale or unverifiable heads", (t) => {

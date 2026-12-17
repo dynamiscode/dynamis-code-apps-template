@@ -30,7 +30,7 @@ test-unit:
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/webmcp-smoke.test.mjs
 	node --test scripts/table-browser-fixture.test.mjs
-	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/pre-pr-check.test.mjs scripts/pre-push.test.mjs
+	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/diagnose-pr-checks.test.mjs scripts/pre-pr-check.test.mjs scripts/pre-push.test.mjs
 	sh scripts/test-postgres-routing.sh
 	sh scripts/test-compare-baselines.sh
 	sh scripts/test-postgres-workflow.sh
