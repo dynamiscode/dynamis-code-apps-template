@@ -45,7 +45,10 @@ is unchanged.
   notification links by short ID and carries no client data.
 
 The surfaces are the web form and a public REST submission endpoint. There is
-no public listing or search, and no MCP, WebMCP, or CLI surface.
+no public listing or search, and no MCP, WebMCP, or CLI surface. The planned
+owner-selected offering disclosure in [decision 0033](0033-customer-public-access.md)
+is a limited exception to the listing and read-back restrictions, not a general
+public catalog or a change to the generic submission confirmation.
 
 ## Consequences
 
