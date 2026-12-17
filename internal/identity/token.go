@@ -320,7 +320,7 @@ func (s *Service) AvailableAPITokenScopes(ctx context.Context, actor Principal) 
 		return nil, ErrForbidden
 	}
 	var available []RoleCatalogEntry
-	for _, entry := range roleCatalog() {
+	for _, entry := range s.roleCatalog() {
 		if _, err := s.planResourceAccess(ctx, s.db, actor, actor.WorkspaceID, entry.Permission); err == nil {
 			available = append(available, entry)
 		} else if !errors.Is(err, ErrForbidden) {

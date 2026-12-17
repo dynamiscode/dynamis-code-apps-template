@@ -32,12 +32,12 @@ import { withCommonLabels, useLabels, useLocale } from '../../../../lib/locale'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
-import {headingPageClass, MUTED_TEXT, bulkBarPillClass, stickyTableHeadClass, pageStackClass, toolbarRowClass} from '../../../../lib/table-classes'
+import {headingPageClass, MUTED_TEXT, stickyTableHeadClass, pageStackClass, toolbarRowClass} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { AskAIButton } from '../../../../components/AskAIButton'
-import { RecordActionsMenu } from '../../../../components/RecordTableActions'
-import { useAssistantLauncher } from '../../../../lib/assistant-launcher'
+import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
+import { entityAction } from '../../../../lib/record-actions'
 import { ArrowDown, ArrowUp, Briefcase, ChevronsUpDown, Layers, Pencil, Plus } from 'lucide-react'
 import { StatCard } from '../../../../components/charts'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -102,7 +102,6 @@ const LABELS = withCommonLabels({
   pageOf: 'Page {page} of {pages}',
   open: 'Open',
   actions: 'Actions',
-  askAISelected: 'Ask AI about selected',
   sortBy: 'Sort by {name}',
   sort: 'Sort',
   defaultSort: 'Default',
@@ -177,7 +176,6 @@ const LABELS = withCommonLabels({
   pageOf: 'Página {page} de {pages}',
   open: 'Abrir',
   actions: 'Acciones',
-  askAISelected: 'Preguntar a IA sobre seleccionadas',
   sortBy: 'Ordenar por {name}',
   sort: 'Ordenar',
   defaultSort: 'Predeterminado',
@@ -395,7 +393,6 @@ function WorkspaceEngagementsContent() {
   const navigate = Route.useNavigate()
   const okContext = data.status === 'ok' ? data.context : null
   const labels = applyWorkspaceTerms(rawLabels, locale, okContext?.workItemLabelSingular, okContext?.workItemLabelPlural)
-  const launcher = useAssistantLauncher()
   const eligibleRows = okContext?.selectable ? okContext.engagements.filter((item) => item.canUpdate) : []
   const selectedIds = eligibleRows.filter((item) => rowSelection[item.id]).map((item) => item.id)
   const selectedEngagements = okContext ? okContext.engagements.filter((item) => selectedIds.includes(item.id)) : []
@@ -811,68 +808,62 @@ function WorkspaceEngagementsContent() {
           ) : (
             <>
               {context.selectable && selectedIds.length > 0 ? (
-                <form
-                  onSubmit={(event) => { event.preventDefault(); void bulkForm.handleSubmit() }}
-                  className={bulkBarPillClass}
-                ><bulkForm.AppForm>
-                  <span className="text-sm" role="status" aria-live="polite">
-                    {selectedIds.length === 1 ? labels.bulkSelectedOne : labels.bulkSelected.replace('{count}', String(selectedIds.length))}
-                  </span>
-                  <Button type="button" variant="outline" disabled={moving} onClick={() => { setRowSelection({}); bulkForm.setFieldValue('confirm', false); setMoveError(null) }}>
-                    {labels.bulkClear}
-                  </Button>
-                  {launcher.available && selectedEngagements.length > 0 ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
+                <form onSubmit={(event) => { event.preventDefault(); void bulkForm.handleSubmit() }}>
+                  <bulkForm.AppForm>
+                    <RecordSelectionBar
+                      count={selectedIds.length}
+                      summary={selectedIds.length === 1 ? labels.bulkSelectedOne : labels.bulkSelected.replace('{count}', String(selectedIds.length))}
+                      onClear={() => { setRowSelection({}); bulkForm.setFieldValue('confirm', false); setMoveError(null) }}
+                      askAI={selectedEngagements.map((item) => ({
+                        reference: { kind: 'record', type: 'engagement', id: item.id },
+                        label: item.name,
+                        summary: item.clientName,
+                      }))}
                       disabled={moving}
-                      onClick={() => {
-                        for (const item of selectedEngagements) {
-                          launcher.openWithReference({ kind: 'record', type: 'engagement', id: item.id }, item.name, item.clientName)
-                        }
-                      }}
-                    >
-                      {labels.askAISelected}
-                    </Button>
-                  ) : null}
-                  <button
-                    type="button"
-                    aria-expanded={bulkEditOpen}
-                    aria-controls="bulk-edit-panel"
-                    onClick={() => setBulkEditOpen((open) => !open)}
-                    className="inline-flex min-h-11 items-center gap-2 text-sm font-medium underline underline-offset-2"
-                  >
-                    <Pencil size={16} aria-hidden="true" />
-                    {labels.bulkEdit}
-                  </button>
-                  {bulkEditOpen ? (
-                    <div
-                      id="bulk-edit-panel"
-                      className="order-first flex w-full basis-full flex-wrap items-end gap-3 border-b border-border pb-3"
-                    >
-                      <div>
-                        <bulkForm.AppField name="stage">
-                          {(field) => (
-                            <SelectField id="bulk-engagement-stage" name="stage" required label={labels.moveStage} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.selectStage }, ...openStages.map((stage) => (
-                                ({ value: String(stage.id), label: stage.name })
-                              ))]} />
-                          )}
-                        </bulkForm.AppField>
-                      </div>
-                      <bulkForm.AppField name="confirm">
-                        {(field) => (
-                          <field.CheckboxField name="confirm" value="yes" required label={labels.bulkConfirm} />
-                        )}
-                      </bulkForm.AppField>
-                      <bulkForm.SubmitButton
-                        disabled={selectedIds.length === 0}
-                        variant="outline" className="min-h-11 w-full sm:w-auto"
-                      >
-                        {labels.apply}
-                      </bulkForm.SubmitButton>
-                    </div>
-                  ) : null}
-                </bulkForm.AppForm></form>
+                      actions={
+                        <>
+                          <button
+                            type="button"
+                            aria-expanded={bulkEditOpen}
+                            aria-controls="bulk-edit-panel"
+                            onClick={() => setBulkEditOpen((open) => !open)}
+                            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium underline underline-offset-2"
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                            {labels.bulkEdit}
+                          </button>
+                          {bulkEditOpen ? (
+                            <div
+                              id="bulk-edit-panel"
+                              className="order-first flex w-full basis-full flex-wrap items-end gap-3 border-b border-border pb-3"
+                            >
+                              <div>
+                                <bulkForm.AppField name="stage">
+                                  {(field) => (
+                                    <SelectField id="bulk-engagement-stage" name="stage" required label={labels.moveStage} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.selectStage }, ...openStages.map((stage) => (
+                                        ({ value: String(stage.id), label: stage.name })
+                                      ))]} />
+                                  )}
+                                </bulkForm.AppField>
+                              </div>
+                              <bulkForm.AppField name="confirm">
+                                {(field) => (
+                                  <field.CheckboxField name="confirm" value="yes" required label={labels.bulkConfirm} />
+                                )}
+                              </bulkForm.AppField>
+                              <bulkForm.SubmitButton
+                                disabled={selectedIds.length === 0}
+                                variant="outline" className="min-h-11 w-full sm:w-auto"
+                              >
+                                {labels.apply}
+                              </bulkForm.SubmitButton>
+                            </div>
+                          ) : null}
+                        </>
+                      }
+                    />
+                  </bulkForm.AppForm>
+                </form>
               ) : null}
 
               <p id="engagements-table-scroll" className="text-sm text-muted-foreground">{labels.tableScroll}</p>
@@ -953,7 +944,7 @@ function WorkspaceEngagementsContent() {
                         <td>
                           <RecordActionsMenu
                             label={engagement.name}
-                            items={[{ value: 'open', label: labels.open, href: engagementHref }]}
+                            items={[entityAction('engagement', 'open', { label: labels.open, href: engagementHref })]}
                             askAI={{ reference: { kind: 'record', type: 'engagement', id: engagement.id }, label: engagement.name, summary: engagement.clientName }}
                           />
                         </td>

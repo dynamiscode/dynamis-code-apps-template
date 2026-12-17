@@ -11,7 +11,7 @@ import (
 
 func TestWorkspaceLifecycleMCPScope(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
-	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement())
+	state.handler = managementRegistryHandler(t, state, config.MCP{}, WithManagement())
 	readOnly, err := state.auth.CreateAPIToken(context.Background(), state.actor, "read only", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)

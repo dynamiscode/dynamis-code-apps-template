@@ -3,15 +3,14 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { flexRender, type ColumnDef } from '@tanstack/react-table'
-import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { z } from 'zod'
 import { Alert } from '../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../components/ui/button'
 import { Dialog } from '../../../components/ui/dialog'
 import { Input } from '../../../components/ui/input'
 import { Checkbox } from '../../../components/ui/checkbox'
-import { Menu } from '../../../components/ui/menu'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
+import { entityAction } from '../../../lib/record-actions'
 import { Select } from '../../../components/ui/select'
 import { PageHeader } from '../../../components/PageHeader'
 import { EmptyState } from '../../../lib/empty-state'
@@ -542,23 +541,25 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         const title = pending ? retention.pendingTitle : conversation.title || labels.newConversation
         const accessibleTitle = pending ? `${title} (${conversation.id})` : title
          const openParams = new URLSearchParams({ assistantConversation: conversation.id, assistantReturn: returnHref })
-         return (
-           <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
-             <RecordActionsMenu
-               label={accessibleTitle}
-               items={[
-                 ...(pending ? [] : [{ value: 'open', label: labels.open, href: `/workspaces/${workspaceId}?${openParams.toString()}` }]),
-                 {
-                   value: 'rename',
-                   label: labels.rename,
-                   disabled: pending,
-                   onSelect: () => openRename(conversation),
-                 },
-                 { value: 'delete', label: pending ? labels.retryDelete : labels.delete, destructive: true, onSelect: () => openDelete(conversation) },
-               ]}
-             />
-           </div>
-         )
+        return (
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+            <RecordActionsMenu
+              label={accessibleTitle}
+              items={[
+                ...(pending ? [] : [entityAction('conversation', 'open', { label: labels.open, href: `/workspaces/${workspaceId}?${openParams.toString()}` })]),
+                entityAction('conversation', 'rename', {
+                  label: labels.rename,
+                  disabled: pending,
+                  onSelect: () => openRename(conversation),
+                }),
+                entityAction('conversation', 'delete', {
+                  label: pending ? labels.retryDelete : labels.delete,
+                  onSelect: () => openDelete(conversation),
+                }),
+              ]}
+            />
+          </div>
+        )
       },
     },
   ]

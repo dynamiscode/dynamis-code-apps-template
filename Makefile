@@ -92,6 +92,7 @@ generate-check:
 	go generate ./api; \
 	after="$$(git diff -- api/contract.gen.go)"; \
 	test "$$before" = "$$after"
+	go test ./internal/usecases/contractgen ./internal/appmodules/root -run '^(TestGeneratedContractsMatchSnapshots|TestComposedContractsMatchSnapshots)$$'
 
 
 frontend-build:

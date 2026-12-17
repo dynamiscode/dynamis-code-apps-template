@@ -58,8 +58,8 @@ func TestBulkUseCasesExecuteThroughKernel(t *testing.T) {
 		}
 	}
 	if _, err := kernel.Execute(f.ctx, usecases.Request{
-		UseCase: "clients_bulk_archive_v1", Surface: usecases.SurfaceAssistant,
-		PrincipalKind: usecases.PrincipalAssistantDelegation, Actor: f.viewer, WorkspaceID: f.workspaceID,
+		UseCase: "clients_bulk_archive_v1", Surface: usecases.SurfaceAPI,
+		PrincipalKind: usecases.PrincipalAPIToken, Actor: f.viewer, WorkspaceID: f.workspaceID,
 		Input: json.RawMessage(`{"items":[{"clientId":"` + first.ID.String() + `"}]}`),
 	}); err == nil {
 		t.Fatal("viewer batch archive succeeded without permission")

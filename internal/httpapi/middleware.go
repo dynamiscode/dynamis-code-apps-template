@@ -147,9 +147,7 @@ func bodyLimitMiddleware(next http.Handler, maximum, fileMaximum int64) http.Han
 
 func isFileBodyPath(request *http.Request) bool {
 	path := request.URL.Path
-	if request.Method == http.MethodPut &&
-		strings.HasPrefix(path, "/api/v1/workspaces/") &&
-		strings.HasSuffix(path, "/files/content") {
+	if request.Method == http.MethodPut && isFileContentPath(path, "/api/v1/workspaces/") {
 		return true
 	}
 	if request.Method != http.MethodPost ||
@@ -299,8 +297,17 @@ func isChangeStreamPath(path string) bool {
 }
 
 func isFileStreamingPath(path string) bool {
-	return (strings.HasPrefix(path, "/api/v1/workspaces/") && strings.HasSuffix(path, "/files/content")) ||
-		(strings.HasPrefix(path, "/workspaces/") && strings.HasSuffix(path, "/files/content"))
+	return isFileContentPath(path, "/api/v1/workspaces/") ||
+		isFileContentPath(path, "/workspaces/") ||
+		isFileContentPath(path, "/_internal/ui/v1/workspaces/")
+}
+
+func isFileContentPath(path, prefix string) bool {
+	if !strings.HasPrefix(path, prefix) {
+		return false
+	}
+	rest := strings.TrimPrefix(path, prefix)
+	return strings.Contains(rest, "/files/") && strings.HasSuffix(rest, "/content")
 }
 
 func copyHeaders(destination http.Header, source http.Header) {

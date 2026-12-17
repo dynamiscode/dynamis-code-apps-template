@@ -16,16 +16,16 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// WithClients registers the client and custom-field tools. Bootstrap passes it
-// only when the Clients profile is composed, so without it no client tool exists.
-// Every tool calls the shared Clients service, which owns authorization.
+// WithClients registers the client and custom-field tools from the clients
+// registry descriptors. Bootstrap passes it only when the Clients profile is
+// composed, so without it no client tool exists. Registration deduplicates
+// against the composed full-registry adapter (see registerAdapter).
 func WithClients(service *clients.Service) Option {
 	return func(h *handler, server *mcp.Server) {
 		if service == nil {
 			return
 		}
-		c := clientTools{service: service, identity: h.identity}
-		c.register(h, server)
+		registerServiceUseCases(h, server, service.UseCases)
 	}
 }
 
@@ -241,77 +241,6 @@ func addClientTool[In, Out any](c clientTools, server *mcp.Server, h *handler, t
 		}
 		return out, result
 	})
-}
-
-func (c clientTools) register(h *handler, server *mcp.Server) {
-	addClientTool(c, server, h, &mcp.Tool{Name: "clients_timeline_list_v1", Description: "List a page of client timeline entries in date order.", Annotations: clientRead}, clientContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "entries", 100) }, c.listTimeline)
-	addClientTool(c, server, h, &mcp.Tool{Name: "clients_timeline_add_v1", Description: "Add an append-only client timeline entry.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, clientContractTypes, allowWriteOnly, c.addTimeline)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "clients_list_v1", Description: "List one workspace's clients with filter, sort, archived selector, and bounded page pagination.",
-		Annotations: clientRead,
-	}, clientContractTypes, func(input, output *jsonschema.Schema) {
-		boundArray(input, "filters", 10)
-		boundArray(output, "clients", 100)
-	}, c.listClients)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "clients_get_v1", Description: "Get one client in an authorized workspace.", Annotations: clientRead,
-	}, clientContractTypes, nil, c.getClient)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "clients_create_v1", Description: "Create a client.", Annotations: clientWrite,
-	}, clientContractTypes, allowWriteOnly, c.createClient)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "clients_update_v1", Description: "Update a client's common fields when its version matches.", Annotations: clientWrite,
-	}, clientContractTypes, func(input, output *jsonschema.Schema) {
-		requireOneOf("displayName", "email", "phone", "notes")(input, output)
-		allowWriteOnly(input, output)
-	}, c.updateClient)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "clients_archive_v1", Description: "Archive a client.", Annotations: clientWrite,
-	}, clientContractTypes, allowWriteOnly, c.archiveClient)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "clients_unarchive_v1", Description: "Unarchive a client.", Annotations: clientWrite,
-	}, clientContractTypes, allowWriteOnly, c.unarchiveClient)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "clients_delete_v1", Description: "Permanently delete a client and its custom values after client-side human approval.",
-		Annotations: clientDestructive,
-	}, clientContractTypes, allowWriteOnly, c.deleteClient)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "clients_values_list_v1", Description: "List a client's values for the workspace's active custom fields.", Annotations: clientRead,
-	}, clientContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "values", 50) }, c.listValues)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "clients_value_set_v1", Description: "Set one custom field value on a client when the client's version matches.", Annotations: clientWrite,
-	}, clientContractTypes, allowWriteOnly, c.setValue)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "clients_value_clear_v1", Description: "Clear one custom field value on a client when the client's version matches.", Annotations: clientWrite,
-	}, clientContractTypes, allowWriteOnly, c.clearValue)
-
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "client_fields_list_v1", Description: "List the workspace's custom field definitions. Archived fields are omitted unless requested.", Annotations: clientRead,
-	}, clientContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "fields", 50) }, c.listFields)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "client_fields_define_v1", Description: "Define a text, number, date, yes/no, or single-choice custom field.", Annotations: clientWrite,
-	}, clientContractTypes, allowWriteOnly, c.defineField)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "client_fields_archive_v1", Description: "Archive a custom field, keeping its values.", Annotations: clientWrite,
-	}, clientContractTypes, allowWriteOnly, c.archiveField)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "client_fields_restore_v1", Description: "Restore an archived custom field.", Annotations: clientWrite,
-	}, clientContractTypes, allowWriteOnly, c.restoreField)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "client_fields_delete_v1", Description: "Permanently delete an archived custom field and clear its values after client-side human approval.",
-		Annotations: clientDestructive,
-	}, clientContractTypes, allowWriteOnly, c.deleteField)
-
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "client_field_options_list_v1", Description: "List a single-choice field's options.", Annotations: clientRead,
-	}, clientContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "options", 100) }, c.listOptions)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "client_field_options_add_v1", Description: "Add an option to a single-choice field.", Annotations: clientWrite,
-	}, clientContractTypes, allowWriteOnly, c.addOption)
-	addClientTool(c, server, h, &mcp.Tool{
-		Name: "client_field_options_delete_v1", Description: "Delete an option and clear its values after client-side human approval.",
-		Annotations: clientDestructive,
-	}, clientContractTypes, allowWriteOnly, c.deleteOption)
 }
 
 func allowWriteOnly(_, output *jsonschema.Schema) {

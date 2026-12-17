@@ -2,33 +2,54 @@ package generated
 
 import (
 	"net/http"
+	"os"
+	"time"
 
 	"{{.Module}}/internal/appmodules/base"
 	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/httpapi"
 	"{{.Module}}/internal/i18n"
+	identityusecases "{{.Module}}/internal/identity/usecases"
 	appmail "{{.Module}}/internal/platform/mail"
 	"{{.Module}}/internal/realtime"
 	"{{.Module}}/internal/uiapi"
+	"{{.Module}}/internal/usecases"
 {{if or .Agent .Files .Clients .AI}}	"{{.Module}}/internal/platform/config"
 {{end}}	"{{.Module}}/internal/platform/database"
 	"{{.Module}}/internal/appmodules/core"
 	coremigrations "{{.Module}}/internal/appmodules/core/migrations"
+	"{{.Module}}/internal/managementinput"
+	domainlistviews "{{.Module}}/internal/listviews"
+	domainscheduling "{{.Module}}/internal/scheduling"
+	domainwebhooks "{{.Module}}/internal/webhooks"
 {{if .AI}}	"{{.Module}}/internal/appmodules/ai"
 	aimigrations "{{.Module}}/internal/appmodules/ai/migrations"
 	"{{.Module}}/internal/assistant"
 	"{{.Module}}/internal/assistantrefs"
+	domainworkspaceai "{{.Module}}/internal/workspaceai"
+	"{{.Module}}/internal/usecases/assistantadapter"
 {{end}}
 {{if .Agent}}	"{{.Module}}/internal/appmodules/agent"
+	"{{.Module}}/internal/mcpserver"
+	"{{.Module}}/internal/usecases/mcpadapter"
 {{end}}{{if .Clients}}	"{{.Module}}/internal/appmodules/clients"
 	clientsmigrations "{{.Module}}/internal/appmodules/clients/migrations"
+	domainclients "{{.Module}}/internal/clients"
+	domainengagement "{{.Module}}/internal/engagement"
+	"{{.Module}}/internal/workspacesettings"
 {{end}}{{if .Catalog}}	"{{.Module}}/internal/appmodules/catalog"
 	catalogmigrations "{{.Module}}/internal/appmodules/catalog/migrations"
+	domaincatalog "{{.Module}}/internal/catalog"
 {{end}}{{if and .Clients .Catalog}}	catalogclients "{{.Module}}/internal/appmodules/catalog/clients"
 	catalogclientmigrations "{{.Module}}/internal/appmodules/catalog/clients/migrations"
+	domainbookings "{{.Module}}/internal/scheduling/catalog/clients"
+	domainnotifications "{{.Module}}/internal/notifications"
 {{end}}{{if .Files}}	"{{.Module}}/internal/appmodules/files"
 	filesmigrations "{{.Module}}/internal/appmodules/files/migrations"
+	domainfiles "{{.Module}}/internal/files"
 {{end}}{{if .Transactions}}	"{{.Module}}/internal/appmodules/transactions"
 	transactionmigrations "{{.Module}}/internal/appmodules/transactions/migrations"
+	domaintransactions "{{.Module}}/internal/transactions"
 {{end}})
 
 func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentConfig{{end}}{{if .Files}}, filesConfig config.FilesConfig{{end}}{{if .Clients}}, clientsConfig config.ClientsConfig{{end}}{{if .AI}}, aiConfig config.AIConfig{{end}}) error {
@@ -68,11 +89,135 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	if err != nil {
 		return err
 	}
-{{end}}{{if .AI}}{{if .Clients}}	aiServices.Assistant.RegisterTools(clientServices.Clients.AssistantTools()...)
-	aiServices.Assistant.RegisterTools(clientServices.Engagement.AssistantTools()...)
-{{end}}{{if .Files}}	aiServices.Assistant.RegisterTools(fileServices.Files.AssistantTools()...)
-{{end}}{{if .Transactions}}	aiServices.Assistant.RegisterTools(transactionServices.Transactions.AssistantTools()...)
-{{end}}	aiServices.Settings.SetUnrestrictedCatalog(aiServices.Assistant.RegisteredTools)
+{{end}}
+	useCaseRegistry := usecases.NewRegistry()
+{{if .Clients}}	workspaceSettings := workspacesettings.NewService(baseServices.Identity, clientServices.Engagement, {{if .Catalog}}clientCatalogScheduling{{else}}nil{{end}})
+{{end}}	groups := []struct {
+		name string
+		load func() ([]*usecases.Descriptor, error)
+	}{
+{{if .Transactions}}		{"transaction assistant use cases", transactionServices.Transactions.AssistantUseCases},
+{{end}}		{"currency assistant use cases", coreServices.Currency.AssistantUseCases},
+{{if .Clients}}		{"client use cases", clientServices.Clients.UseCases},
+		{"engagement use cases", clientServices.Engagement.UseCases},
+		{"additional engagement use cases", clientServices.Engagement.AdditionalUseCases},
+		{"engagement action use cases", clientServices.Engagement.ActionUseCases},
+{{end}}{{if .Files}}		{"file use cases", fileServices.Files.UseCases},
+{{end}}{{if .Catalog}}		{"catalog use cases", catalogServices.Catalog.UseCases},
+{{end}}		{"scheduling use cases", coreServices.Scheduling.UseCases},
+{{if and .Clients .Catalog}}		{"clients catalog scheduling use cases", clientCatalogScheduling.UseCases},
+{{end}}{{if .AI}}		{"workspace AI use cases", aiServices.Settings.UseCases},
+		{"workspace AI management use cases", func() ([]*usecases.Descriptor, error) {
+			return aiServices.Settings.ManagementUseCases(aiServices.Providers, aiServices.Catalog)
+		}},
+		{"assistant use cases", aiServices.Assistant.UseCases},
+{{end}}		{"identity use cases", func() ([]*usecases.Descriptor, error) {
+			return identityusecases.UseCases(baseServices.Identity)
+		}},
+		{"account use cases", func() ([]*usecases.Descriptor, error) {
+			return identityusecases.AccountUseCases(baseServices.Identity)
+		}},
+		{"invitation token use cases", func() ([]*usecases.Descriptor, error) {
+			return identityusecases.InvitationTokenUseCases(baseServices.Identity)
+		}},
+		{"workspace email use cases", coreServices.Mailer.UseCases},
+{{if .Clients}}		{"intake use cases", clientServices.Intake.UseCases},
+{{end}}		{"list view use cases", func() ([]*usecases.Descriptor, error) {
+			return coreServices.ListViews.UseCases(coreServices.ListPreferences, {{if .Clients}}clientServices.Clients{{else}}nil{{end}})
+		}},
+		{"webhook use cases", coreServices.Webhooks.UseCases},
+{{if .Clients}}		{"workspace settings use cases", workspaceSettings.UseCases},
+{{end}}		{"workspace lifecycle use cases", func() ([]*usecases.Descriptor, error) {
+			return managementinput.WorkspaceLifecycleUseCases(baseServices.Identity)
+		}},
+		{"managed workspace use cases", func() ([]*usecases.Descriptor, error) {
+			return managementinput.ManagedWorkspaceUseCases(baseServices.Identity)
+		}},
+		{"managed connection use cases", func() ([]*usecases.Descriptor, error) {
+			return managementinput.ManagedConnectionUseCases(coreServices.Mailer)
+		}},
+		{"portability use cases", coreServices.Portability.UseCases},
+{{if and .Clients .Catalog}}		{"notification use cases", func() ([]*usecases.Descriptor, error) {
+			return domainnotifications.UseCases(baseServices.Identity)
+		}},
+{{end}}	}
+	registered := make(map[string][]*usecases.Descriptor, len(groups))
+	for _, group := range groups {
+		descriptors, err := group.load()
+		if err != nil {
+			return err
+		}
+		registered[group.name] = descriptors
+		for _, descriptor := range descriptors {
+			if err := useCaseRegistry.Register(descriptor); err != nil {
+				return err
+			}
+		}
+	}
+	batchGroups := []struct {
+		name    string
+		parents []*usecases.Descriptor
+		load    func([]*usecases.Descriptor) ([]*usecases.Descriptor, error)
+	}{
+{{if .Clients}}		{"client batch use cases", registered["client use cases"], domainclients.BatchUseCases},
+		{"engagement batch use cases", append(append(append([]*usecases.Descriptor(nil), registered["engagement use cases"]...), registered["additional engagement use cases"]...), registered["engagement action use cases"]...), domainengagement.BatchUseCases},
+{{end}}{{if .Catalog}}		{"catalog batch use cases", registered["catalog use cases"], domaincatalog.BatchUseCases},
+{{end}}		{"scheduling batch use cases", registered["scheduling use cases"], domainscheduling.BatchUseCases},
+{{if and .Clients .Catalog}}		{"bookings batch use cases", registered["clients catalog scheduling use cases"], domainbookings.BatchUseCases},
+{{end}}{{if .Transactions}}		{"transaction batch use cases", registered["transaction assistant use cases"], domaintransactions.BatchUseCases},
+{{end}}{{if .Files}}		{"file batch use cases", registered["file use cases"], domainfiles.BatchUseCases},
+{{end}}		{"identity batch use cases", registered["identity use cases"], identityusecases.BatchUseCases},
+		{"management batch use cases", append(append(append([]*usecases.Descriptor(nil), registered["workspace lifecycle use cases"]...), registered["managed workspace use cases"]...), registered["managed connection use cases"]...), managementinput.BatchUseCases},
+{{if .AI}}		{"workspace AI batch use cases", append(append([]*usecases.Descriptor(nil), registered["workspace AI use cases"]...), registered["workspace AI management use cases"]...), domainworkspaceai.BatchUseCases},
+{{end}}		{"webhook batch use cases", registered["webhook use cases"], domainwebhooks.BatchUseCases},
+		{"list view batch use cases", registered["list view use cases"], domainlistviews.BatchUseCases},
+{{if and .Clients .Catalog}}		{"notification batch use cases", registered["notification use cases"], domainnotifications.BatchUseCases},
+{{end}}	}
+	for _, group := range batchGroups {
+		descriptors, err := group.load(group.parents)
+		if err != nil {
+			return err
+		}
+		for _, descriptor := range descriptors {
+			if err := useCaseRegistry.Register(descriptor); err != nil {
+				return err
+			}
+		}
+	}
+	baseServices.Identity.SetPermissionCatalog(useCaseRegistry.RoleCatalog())
+	exposure, err := usecases.LoadExposureFromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	idempotencyStore, err := usecases.NewSQLIdempotencyStore(baseServices.DB, baseServices.Config.Database.Driver, nil)
+	if err != nil {
+		return err
+	}
+	auditSink, err := usecases.NewSQLAuditSink(baseServices.DB, baseServices.Config.Database.Driver, nil)
+	if err != nil {
+		return err
+	}
+	useCaseKernel, err := usecases.NewKernel(useCaseRegistry, baseServices.Identity,
+		usecases.WithExposure(exposure),
+		usecases.WithIdempotencyStore(idempotencyStore, 24*time.Hour),
+		usecases.WithAuditSink(auditSink),
+	)
+	if err != nil {
+		return err
+	}
+{{if .AI}}	assistantToolsAdapter, err := assistantadapter.New(useCaseRegistry, useCaseKernel, exposure)
+	if err != nil {
+		return err
+	}
+	aiServices.Assistant.RegisterTools(assistantToolsAdapter.Tools()...)
+{{end}}	if err := httpapi.MountUseCaseAPIRoutes(baseServices.Router, useCaseRegistry, useCaseKernel, exposure); err != nil {
+		return err
+	}
+{{if .Agent}}	mcpUseCaseAdapter, err := mcpadapter.New(useCaseRegistry, useCaseKernel, exposure, nil)
+	if err != nil {
+		return err
+	}
+{{end}}{{if .AI}}	aiServices.Settings.SetUnrestrictedCatalog(aiServices.Assistant.RegisteredTools)
 	aiServices.Settings.SetUnrestrictedCatalogFixture(unrestrictedActivationFixture())
 	referenceResolver := assistantrefs.NewResolver()
 {{if .Clients}}	clientServices.Clients.RegisterAssistantReferences(referenceResolver)
@@ -90,7 +235,10 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 {{end}}{{if .Transactions}}	if err := agent.ComposeTransactions(agentServices, transactionServices.Transactions); err != nil {
 		return err
 	}
-{{end}}	if err := agent.Register(baseServices, agentServices); err != nil {
+{{end}}	if err := agent.AddMCPOptions(agentServices, mcpserver.WithUseCases(mcpUseCaseAdapter)); err != nil {
+		return err
+	}
+	if err := agent.Register(baseServices, agentServices); err != nil {
 		return err
 	}
 {{end}}	catalog, err := i18n.New()
@@ -145,7 +293,12 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	}
 {{end}}{{if .Clients}}	handler := uiapi.NewWithEngagement(baseServices.Identity, clientServices.Engagement, baseServices.Config.PrivateUIServiceCredential, baseServices.Config.PublicURL, opts...)
 {{else}}	handler := uiapi.New(baseServices.Identity, baseServices.Config.PrivateUIServiceCredential, baseServices.Config.PublicURL, opts...)
-{{end}}	if err := baseServices.Router.Handle("/_internal/ui/v1/", handler); err != nil {
+{{end}}	uiMux := http.NewServeMux()
+	uiMux.Handle("/_internal/ui/v1/", handler)
+	if err := base.MountUseCasePrivateUIRoutes(baseServices, useCaseRegistry, useCaseKernel, exposure, uiMux); err != nil {
+		return err
+	}
+	if err := baseServices.Router.Handle("/_internal/ui/v1/", uiMux); err != nil {
 		return err
 	}
 	return nil

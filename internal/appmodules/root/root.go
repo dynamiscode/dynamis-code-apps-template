@@ -27,18 +27,31 @@ import (
 	"example.com/dynamis-code/apps-template/internal/assistant"
 	"example.com/dynamis-code/apps-template/internal/assistantrefs"
 	"example.com/dynamis-code/apps-template/internal/bootstrap"
+	domaincatalog "example.com/dynamis-code/apps-template/internal/catalog"
+	domainclients "example.com/dynamis-code/apps-template/internal/clients"
+	domainengagement "example.com/dynamis-code/apps-template/internal/engagement"
+	domainfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	identityusecases "example.com/dynamis-code/apps-template/internal/identity/usecases"
+	domainlistviews "example.com/dynamis-code/apps-template/internal/listviews"
+	"example.com/dynamis-code/apps-template/internal/managementinput"
 	"example.com/dynamis-code/apps-template/internal/mcpserver"
+	"example.com/dynamis-code/apps-template/internal/notifications"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 	"example.com/dynamis-code/apps-template/internal/realtime"
+	domainscheduling "example.com/dynamis-code/apps-template/internal/scheduling"
+	domainbookings "example.com/dynamis-code/apps-template/internal/scheduling/catalog/clients"
+	domaintransactions "example.com/dynamis-code/apps-template/internal/transactions"
 	"example.com/dynamis-code/apps-template/internal/uiapi"
 	"example.com/dynamis-code/apps-template/internal/usecases"
 	"example.com/dynamis-code/apps-template/internal/usecases/assistantadapter"
 	"example.com/dynamis-code/apps-template/internal/usecases/mcpadapter"
-	"example.com/dynamis-code/apps-template/internal/workspacetools"
+	domainwebhooks "example.com/dynamis-code/apps-template/internal/webhooks"
+	domainworkspaceai "example.com/dynamis-code/apps-template/internal/workspaceai"
+	"example.com/dynamis-code/apps-template/internal/workspacesettings"
 )
 
 type handlerSlot struct{ handler http.Handler }
@@ -97,91 +110,100 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return fmt.Errorf("compose AI: %w", err)
 	}
 	useCaseRegistry := usecases.NewRegistry()
-	transactionAssistantUseCases, err := transactionServices.Transactions.AssistantUseCases()
-	if err != nil {
-		return fmt.Errorf("register transaction assistant use cases: %w", err)
+	workspaceSettings := workspacesettings.NewService(shared.Identity, clientServices.Engagement, catalogClientScheduling)
+	groups := []struct {
+		name string
+		load func() ([]*usecases.Descriptor, error)
+	}{
+		{"transaction assistant use cases", transactionServices.Transactions.AssistantUseCases},
+		{"currency assistant use cases", coreServices.Currency.AssistantUseCases},
+		{"client use cases", clientServices.Clients.UseCases},
+		{"engagement use cases", clientServices.Engagement.UseCases},
+		{"additional engagement use cases", clientServices.Engagement.AdditionalUseCases},
+		{"engagement action use cases", clientServices.Engagement.ActionUseCases},
+		{"file use cases", fileServices.Files.UseCases},
+		{"catalog use cases", catalogServices.Catalog.UseCases},
+		{"scheduling use cases", coreServices.Scheduling.UseCases},
+		{"clients catalog scheduling use cases", catalogClientScheduling.UseCases},
+		{"workspace AI use cases", aiServices.Settings.UseCases},
+		{"workspace AI management use cases", func() ([]*usecases.Descriptor, error) {
+			return aiServices.Settings.ManagementUseCases(aiServices.Providers, aiServices.Catalog)
+		}},
+		{"assistant use cases", aiServices.Assistant.UseCases},
+		{"identity use cases", func() ([]*usecases.Descriptor, error) {
+			return identityusecases.UseCases(shared.Identity)
+		}},
+		{"account use cases", func() ([]*usecases.Descriptor, error) {
+			return identityusecases.AccountUseCases(shared.Identity)
+		}},
+		{"invitation token use cases", func() ([]*usecases.Descriptor, error) {
+			return identityusecases.InvitationTokenUseCases(shared.Identity)
+		}},
+		{"workspace email use cases", coreServices.Mailer.UseCases},
+		{"intake use cases", clientServices.Intake.UseCases},
+		{"list view use cases", func() ([]*usecases.Descriptor, error) {
+			return coreServices.ListViews.UseCases(coreServices.ListPreferences, clientServices.Clients)
+		}},
+		{"webhook use cases", coreServices.Webhooks.UseCases},
+		{"workspace settings use cases", workspaceSettings.UseCases},
+		{"workspace lifecycle use cases", func() ([]*usecases.Descriptor, error) {
+			return managementinput.WorkspaceLifecycleUseCases(shared.Identity)
+		}},
+		{"managed workspace use cases", func() ([]*usecases.Descriptor, error) {
+			return managementinput.ManagedWorkspaceUseCases(shared.Identity)
+		}},
+		{"managed connection use cases", func() ([]*usecases.Descriptor, error) {
+			return managementinput.ManagedConnectionUseCases(coreServices.Mailer)
+		}},
+		{"portability use cases", coreServices.Portability.UseCases},
+		{"notification use cases", func() ([]*usecases.Descriptor, error) {
+			return notifications.UseCases(shared.Identity)
+		}},
 	}
-	for _, descriptor := range transactionAssistantUseCases {
-		if err := useCaseRegistry.Register(descriptor); err != nil {
-			return err
+	registered := make(map[string][]*usecases.Descriptor, len(groups))
+	for _, group := range groups {
+		descriptors, err := group.load()
+		if err != nil {
+			return fmt.Errorf("register %s: %w", group.name, err)
 		}
-	}
-	registerAssistantTools := func(tools ...workspacetools.Tool) error {
-		for _, tool := range tools {
-			descriptor, err := assistantadapter.FromWorkspaceTool(tool)
-			if err != nil {
-				return fmt.Errorf("register assistant tool %q: %w", tool.Name, err)
-			}
+		registered[group.name] = descriptors
+		for _, descriptor := range descriptors {
 			if err := useCaseRegistry.Register(descriptor); err != nil {
-				return err
+				return fmt.Errorf("register %s: %w", group.name, err)
 			}
 		}
-		return nil
 	}
-	for _, group := range [][]workspacetools.Tool{
-		clientServices.Clients.AssistantTools(),
-		clientServices.Engagement.AssistantTools(),
-		fileServices.Files.AssistantTools(),
-		transactionServices.Transactions.AssistantTools(),
-	} {
-		if err := registerAssistantTools(group...); err != nil {
-			return err
+	batchGroups := []struct {
+		name    string
+		parents []*usecases.Descriptor
+		load    func([]*usecases.Descriptor) ([]*usecases.Descriptor, error)
+	}{
+		{"client batch use cases", registered["client use cases"], domainclients.BatchUseCases},
+		{"engagement batch use cases", append(append(append([]*usecases.Descriptor(nil), registered["engagement use cases"]...), registered["additional engagement use cases"]...), registered["engagement action use cases"]...), domainengagement.BatchUseCases},
+		{"catalog batch use cases", registered["catalog use cases"], domaincatalog.BatchUseCases},
+		{"scheduling batch use cases", registered["scheduling use cases"], domainscheduling.BatchUseCases},
+		{"bookings batch use cases", registered["clients catalog scheduling use cases"], domainbookings.BatchUseCases},
+		{"transaction batch use cases", registered["transaction assistant use cases"], domaintransactions.BatchUseCases},
+		{"file batch use cases", registered["file use cases"], domainfiles.BatchUseCases},
+		{"identity batch use cases", registered["identity use cases"], identityusecases.BatchUseCases},
+		{"management batch use cases", append(append(append([]*usecases.Descriptor(nil), registered["workspace lifecycle use cases"]...), registered["managed workspace use cases"]...), registered["managed connection use cases"]...), managementinput.BatchUseCases},
+		{"workspace AI batch use cases", append(append([]*usecases.Descriptor(nil), registered["workspace AI use cases"]...), registered["workspace AI management use cases"]...), domainworkspaceai.BatchUseCases},
+		{"webhook batch use cases", registered["webhook use cases"], domainwebhooks.BatchUseCases},
+		{"list view batch use cases", registered["list view use cases"], domainlistviews.BatchUseCases},
+		{"notification batch use cases", registered["notification use cases"], notifications.BatchUseCases},
+	}
+	for _, group := range batchGroups {
+		descriptors, err := group.load(group.parents)
+		if err != nil {
+			return fmt.Errorf("register %s: %w", group.name, err)
+		}
+		for _, descriptor := range descriptors {
+			if err := useCaseRegistry.Register(descriptor); err != nil {
+				return fmt.Errorf("register %s: %w", group.name, err)
+			}
 		}
 	}
-	fileUseCases, err := fileServices.Files.UseCases()
-	if err != nil {
-		return fmt.Errorf("register file use cases: %w", err)
-	}
-	for _, descriptor := range fileUseCases {
-		if err := useCaseRegistry.Register(descriptor); err != nil {
-			return err
-		}
-	}
-	bulkUseCases, err := clientServices.Clients.BulkUseCases()
-	if err != nil {
-		return fmt.Errorf("register client bulk use cases: %w", err)
-	}
-	for _, descriptor := range bulkUseCases {
-		if err := useCaseRegistry.Register(descriptor); err != nil {
-			return err
-		}
-	}
-	clientAssistantUseCases, err := clientServices.Clients.AssistantUseCases()
-	if err != nil {
-		return fmt.Errorf("register client assistant use cases: %w", err)
-	}
-	for _, descriptor := range clientAssistantUseCases {
-		if err := useCaseRegistry.Register(descriptor); err != nil {
-			return err
-		}
-	}
-	engagementUseCases, err := clientServices.Engagement.UseCases()
-	if err != nil {
-		return fmt.Errorf("register engagement use cases: %w", err)
-	}
-	for _, descriptor := range engagementUseCases {
-		if err := useCaseRegistry.Register(descriptor); err != nil {
-			return err
-		}
-	}
-	engagementAdditionalUseCases, err := clientServices.Engagement.AdditionalUseCases()
-	if err != nil {
-		return fmt.Errorf("register additional engagement use cases: %w", err)
-	}
-	for _, descriptor := range engagementAdditionalUseCases {
-		if err := useCaseRegistry.Register(descriptor); err != nil {
-			return err
-		}
-	}
-	engagementActionUseCases, err := clientServices.Engagement.ActionUseCases()
-	if err != nil {
-		return fmt.Errorf("register engagement action use cases: %w", err)
-	}
-	for _, descriptor := range engagementActionUseCases {
-		if err := useCaseRegistry.Register(descriptor); err != nil {
-			return err
-		}
-	}
+	shared.Identity.SetPermissionCatalog(useCaseRegistry.RoleCatalog())
 	for _, descriptor := range useCaseRegistry.All() {
 		for _, permission := range descriptor.Permissions {
 			if !identity.KnownPermission(permission) {
@@ -193,9 +215,25 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	if err != nil {
 		return fmt.Errorf("load use-case exposure: %w", err)
 	}
-	useCaseKernel, err := usecases.NewKernel(useCaseRegistry, shared.Identity, usecases.WithExposure(exposure))
+	idempotencyStore, err := usecases.NewSQLIdempotencyStore(shared.DB, shared.Config.Database.Driver, nil)
+	if err != nil {
+		return fmt.Errorf("compose use-case idempotency store: %w", err)
+	}
+	auditSink, err := usecases.NewSQLAuditSink(shared.DB, shared.Config.Database.Driver, nil)
+	if err != nil {
+		return fmt.Errorf("compose use-case audit sink: %w", err)
+	}
+	useCaseKernel, err := usecases.NewKernel(useCaseRegistry, shared.Identity,
+		usecases.WithExposure(exposure),
+		usecases.WithIdempotencyStore(idempotencyStore, 24*time.Hour),
+		usecases.WithAuditSink(auditSink),
+	)
 	if err != nil {
 		return fmt.Errorf("compose use-case kernel: %w", err)
+	}
+	if capture, ok := shared.Context.Value(composedUseCaseCaptureKey{}).(*composedUseCaseCapture); ok {
+		capture.Registry = useCaseRegistry
+		capture.Exposure = exposure
 	}
 	assistantToolsAdapter, err := assistantadapter.New(useCaseRegistry, useCaseKernel, exposure)
 	if err != nil {

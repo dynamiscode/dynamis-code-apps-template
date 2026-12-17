@@ -9,6 +9,7 @@ import { Button, buttonVariants } from '../../../components/ui/button'
 import { Checkbox } from '../../../components/ui/checkbox'
 import { Input } from '../../../components/ui/input'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
+import { entityAction } from '../../../lib/record-actions'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
@@ -1079,9 +1080,9 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
           <RecordActionsMenu
             label={entry.name}
             items={[
-              { value: 'open', label: labels.open, href: detailHref(entry) },
-              ...(hydrated && !entry.archived && canArchive ? [{ value: 'archive', label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) }] : []),
-              ...(hydrated && entry.archived && canRestore ? [{ value: 'restore', label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) }] : []),
+              entityAction('catalog', 'open', { label: labels.open, href: detailHref(entry) }),
+              ...(hydrated && !entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
+              ...(hydrated && entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
             ]}
           />
         </td>
@@ -1298,9 +1299,9 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                   <RecordActionsMenu
                     label={entry.name}
                     items={[
-                      { value: 'open', label: labels.open, href: detailHref(entry) },
-                      ...(hydrated && !entry.archived && canArchive ? [{ value: 'archive', label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) }] : []),
-                      ...(hydrated && entry.archived && canRestore ? [{ value: 'restore', label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) }] : []),
+                      entityAction('catalog', 'open', { label: labels.open, href: detailHref(entry) }),
+                      ...(hydrated && !entry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(entry, true) })] : []),
+                      ...(hydrated && entry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(entry, false) })] : []),
                     ]}
                   />
                 </div>
@@ -1423,25 +1424,14 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
           {(canArchive && !detailEntry.archived) || (canRestore && detailEntry.archived) || context?.canDelete ? (
             <div className="mt-6 flex flex-wrap gap-2">
-              {detailEntry.archived && canRestore ? (
-                <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, false)}>
-                  {labels.restore}
-                </Button>
-              ) : null}
-              {!detailEntry.archived && canArchive ? (
-                <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, true)}>
-                  {labels.archive}
-                </Button>
-              ) : null}
-              {context?.canDelete ? (
-                <Button
-                  type="button" variant="outline" size="sm" className="min-h-11 border-destructive text-destructive" disabled={busy !== null}
-                  aria-expanded={confirmDeleteEntry}
-                  onClick={() => setConfirmDeleteEntry(!confirmDeleteEntry)}
-                >
-                  {labels.delete}
-                </Button>
-              ) : null}
+              <RecordActionsMenu
+                label={detailEntry.name}
+                items={[
+                  ...(detailEntry.archived && canRestore ? [entityAction('catalog', 'restore', { label: labels.restore, disabled: busy !== null, onSelect: () => void onArchive(detailEntry, false) })] : []),
+                  ...(!detailEntry.archived && canArchive ? [entityAction('catalog', 'archive', { label: labels.archive, disabled: busy !== null, onSelect: () => void onArchive(detailEntry, true) })] : []),
+                  ...(context?.canDelete ? [entityAction('catalog', 'delete', { label: labels.delete, disabled: busy !== null, onSelect: () => setConfirmDeleteEntry((open) => !open) })] : []),
+                ]}
+              />
             </div>
           ) : null}
 

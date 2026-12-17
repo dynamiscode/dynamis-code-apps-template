@@ -16,25 +16,15 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// WithTransactions registers transactions tools only when the Transactions profile is composed.
+// WithTransactions registers transactions tools from the transactions
+// registry descriptors, only when the Transactions profile is composed.
+// Registration deduplicates against the composed full-registry adapter.
 func WithTransactions(service *transactions.Service) Option {
 	return func(h *handler, server *mcp.Server) {
 		if service == nil {
 			return
 		}
-		tools := transactionsTools{service: service}
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_list_v1", Description: "List a page of workspace transactions entries.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "entries", 100) }, tools.list)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_totals_v1", Description: "Page through workspace transactions currency totals and method and category breakdowns.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "items", 100) }, tools.totals)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_methods_v1", Description: "List enabled workspace transactions payment methods.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "methods", 100) }, tools.methods)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_method_list_v1", Description: "Page through payment method IDs, names, and enabled states.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "methods", 100) }, tools.listMethods)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_method_create_v1", Description: "Create an enabled payment method.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.createMethod)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_method_update_v1", Description: "Rename or enable or disable a payment method.", Annotations: clientWrite}, transactionsContractTypes, allowWriteOnly, tools.updateMethod)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_create_v1", Description: "Create an immutable workspace transactions entry.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.create)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_categories_v1", Description: "List workspace expense categories.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "categories", 100) }, tools.categories)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_category_create_v1", Description: "Create an expense category.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.categoryCreate)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_category_rename_v1", Description: "Rename an expense category.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.categoryRename)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_category_archive_v1", Description: "Archive an expense category.", Annotations: &mcp.ToolAnnotations{OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.categoryArchive)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_void_v1", Description: "Void a workspace transactions entry after client-side human approval.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &trueValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.void)
+		registerServiceUseCases(h, server, service.AssistantUseCases)
 	}
 }
 

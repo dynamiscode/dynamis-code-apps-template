@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/usecases"
@@ -78,14 +79,15 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 	if s == nil {
 		return nil, errors.New("client assistant use cases require the clients service")
 	}
-	meta := func(id, title, description, auditAction, recovery string, permission identity.Permission) usecases.Meta {
+	meta := func(id, title, description, auditAction, recovery string, permission identity.Permission, surfaces ...usecases.Surface) usecases.Meta {
+		effective := clientUsecaseSurfaces(surfaces...)
 		return usecases.Meta{
 			ID: id, Version: "v1", Title: title, Description: description,
 			Permissions: []identity.Permission{permission}, PrincipalKinds: usecases.UserPrincipalKinds(),
 			Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),
 			AuditAction: auditAction, Recovery: recovery,
-			SupportedSurfaces: []usecases.Surface{usecases.SurfaceAssistant},
-			DefaultSurfaces:   []usecases.Surface{usecases.SurfaceAssistant},
+			SupportedSurfaces: effective,
+			DefaultSurfaces:   append([]usecases.Surface(nil), effective...),
 		}
 	}
 	create, err := usecases.Define(meta(
@@ -93,18 +95,34 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		"Create one authorized workspace client with an optional email, phone, and notes.",
 		"client.create", "Delete the created client to reverse the change.",
 		clientCreate,
-	), func(ctx context.Context, ex usecases.Execution, input clientCreateUseCaseInput) (usecases.Reply[clientStatusUseCaseResult], error) {
+		usecases.SurfaceAssistant, usecases.SurfaceAPI, usecases.SurfacePrivateUI,
+	), func(ctx context.Context, ex usecases.Execution, input clientCreateUseCaseInput) (usecases.Reply[any], error) {
 		created, err := s.Create(ctx, ex.Actor, ex.WorkspaceID, Input{
 			DisplayName: input.DisplayName, Email: input.Email, Phone: input.Phone, Notes: input.Notes,
 		}, identity.AuditContext{RequestID: ex.RequestID})
 		if err != nil {
-			return usecases.Reply[clientStatusUseCaseResult]{}, clientUseCaseError(err)
+			return usecases.Reply[any]{}, clientSurfaceError(ex.Surface, err)
 		}
-		return usecases.Reply[clientStatusUseCaseResult]{
-			Data:      clientStatusUseCaseResult{ClientID: created.ID.String(), Version: created.Version},
-			Summary:   "Created client " + created.ID.String() + ".",
-			Reference: &usecases.Reference{Type: "client", ID: created.ID.String()},
-		}, nil
+		summary := "Created client " + created.ID.String() + "."
+		reference := &usecases.Reference{Type: "client", ID: created.ID.String()}
+		switch ex.Surface {
+		case usecases.SurfaceMCP:
+			return usecases.Reply[any]{Data: created, Summary: summary, Reference: reference}, nil
+		case usecases.SurfaceAPI:
+			return usecases.Reply[any]{Data: apiClientResult{Client: created, includeLocation: true}, Summary: summary, Reference: reference}, nil
+		case usecases.SurfacePrivateUI:
+			return usecases.Reply[any]{
+				Data:      clientCreatedResultView{Client: clientCreatedViewOf(created)},
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		default:
+			return usecases.Reply[any]{
+				Data:      clientStatusUseCaseResult{ClientID: created.ID.String(), Version: created.Version},
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		}
 	}, usecases.WithPropose(func(_ context.Context, _ usecases.Execution, value any) (any, error) {
 		input := value.(clientCreateUseCaseInput)
 		raw, err := json.Marshal(input)
@@ -118,7 +136,18 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 			PreconditionSummary: "No existing client precondition.",
 			Arguments:           raw,
 		}, nil
-	}))
+	}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfaceAPI, Method: http.MethodPost,
+			Path: clientsAPIPrefix + "/clients", SuccessStatus: http.StatusCreated,
+			DecodeRequest: decodeClientCreateAPIRoute,
+		}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfacePrivateUI, Method: http.MethodPost,
+			Path: clientsPrivateUIPrefix + "/clients/new", SuccessStatus: http.StatusCreated,
+			DecodeRequest: decodeClientCreatePrivateUIRoute,
+		}),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -127,20 +156,44 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		"Set one custom-field value on an authorized client when its current version matches.",
 		"client.value.set", "Set the field to its previous value or clear it with the clear action.",
 		clientUpdate,
-	), func(ctx context.Context, ex usecases.Execution, input clientValueUseCaseInput) (usecases.Reply[clientStatusUseCaseResult], error) {
-		clientID, fieldID, err := parseClientValueInput(input)
+		usecases.SurfaceAssistant, usecases.SurfaceAPI, usecases.SurfacePrivateUI,
+	), func(ctx context.Context, ex usecases.Execution, input clientValueUseCaseInput) (usecases.Reply[any], error) {
+		if problem := apiPreconditionError(ex.Surface, input.ExpectedVersion); problem != nil {
+			return usecases.Reply[any]{}, problem
+		}
+		clientID, fieldID, err := parseClientValueInputForSurface(ex.Surface, input)
 		if err != nil {
-			return usecases.Reply[clientStatusUseCaseResult]{}, err
+			if ex.Surface == usecases.SurfacePrivateUI {
+				return usecases.Reply[any]{}, privateUIProblem{status: http.StatusNotFound, code: "client-not-found", detail: "The requested client is not available.", cause: err}
+			}
+			return usecases.Reply[any]{}, clientUseCaseError(err)
 		}
 		updated, err := s.SetValue(ctx, ex.Actor, ex.WorkspaceID, clientID, input.ExpectedVersion, fieldID, input.Value, identity.AuditContext{RequestID: ex.RequestID})
 		if err != nil {
-			return usecases.Reply[clientStatusUseCaseResult]{}, clientUseCaseError(err)
+			if ex.Surface == usecases.SurfaceAPI {
+				return s.apiClientWriteFailure(ctx, ex, clientID, err)
+			}
+			if ex.Surface == usecases.SurfacePrivateUI {
+				return usecases.Reply[any]{}, clientPrivateUIDetailError(err)
+			}
+			return usecases.Reply[any]{}, clientUseCaseError(err)
 		}
-		return clientWriteReply(updated, "Set the client custom-field value."), nil
+		return clientMutationReply(ex, updated, "Set the client custom-field value."), nil
 	}, usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
 		input := value.(clientValueUseCaseInput)
 		return s.clientProposal(ctx, ex, input.ClientID, input, "Set client custom-field value", "Sets one custom-field value when the client version still matches.")
-	}))
+	}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfaceAPI, Method: http.MethodPut,
+			Path: clientsAPIPrefix + "/clients/{clientId}/values/{fieldId}", SuccessStatus: http.StatusOK,
+			DecodeRequest: decodeClientValueSetAPIRoute,
+		}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfacePrivateUI, Method: http.MethodPost,
+			Path: clientsPrivateUIPrefix + "/clients/{clientId}/detail/values/{fieldId}", SuccessStatus: http.StatusOK,
+			DecodeRequest: decodeClientValueSetPrivateUIRoute,
+		}),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -149,20 +202,44 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		"Clear one custom-field value on an authorized client when its current version matches.",
 		"client.value.clear", "Reapply the previous field value with the set action.",
 		clientUpdate,
-	), func(ctx context.Context, ex usecases.Execution, input clientValueUseCaseInput) (usecases.Reply[clientStatusUseCaseResult], error) {
-		clientID, fieldID, err := parseClientValueInput(input)
+		usecases.SurfaceAssistant, usecases.SurfaceAPI, usecases.SurfacePrivateUI,
+	), func(ctx context.Context, ex usecases.Execution, input clientValueUseCaseInput) (usecases.Reply[any], error) {
+		if problem := apiPreconditionError(ex.Surface, input.ExpectedVersion); problem != nil {
+			return usecases.Reply[any]{}, problem
+		}
+		clientID, fieldID, err := parseClientValueInputForSurface(ex.Surface, input)
 		if err != nil {
-			return usecases.Reply[clientStatusUseCaseResult]{}, err
+			if ex.Surface == usecases.SurfacePrivateUI {
+				return usecases.Reply[any]{}, privateUIProblem{status: http.StatusNotFound, code: "client-not-found", detail: "The requested client is not available.", cause: err}
+			}
+			return usecases.Reply[any]{}, clientUseCaseError(err)
 		}
 		updated, err := s.ClearValue(ctx, ex.Actor, ex.WorkspaceID, clientID, input.ExpectedVersion, fieldID, identity.AuditContext{RequestID: ex.RequestID})
 		if err != nil {
-			return usecases.Reply[clientStatusUseCaseResult]{}, clientUseCaseError(err)
+			if ex.Surface == usecases.SurfaceAPI {
+				return s.apiClientWriteFailure(ctx, ex, clientID, err)
+			}
+			if ex.Surface == usecases.SurfacePrivateUI {
+				return usecases.Reply[any]{}, clientPrivateUIDetailError(err)
+			}
+			return usecases.Reply[any]{}, clientUseCaseError(err)
 		}
-		return clientWriteReply(updated, "Cleared the client custom-field value."), nil
+		return clientMutationReply(ex, updated, "Cleared the client custom-field value."), nil
 	}, usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
 		input := value.(clientValueUseCaseInput)
 		return s.clientProposal(ctx, ex, input.ClientID, input, "Clear client custom-field value", "Clears one custom-field value when the client version still matches.")
-	}))
+	}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfaceAPI, Method: http.MethodDelete,
+			Path: clientsAPIPrefix + "/clients/{clientId}/values/{fieldId}", SuccessStatus: http.StatusOK,
+			DecodeRequest: decodeClientValueClearAPIRoute,
+		}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfacePrivateUI, Method: http.MethodPost,
+			Path: clientsPrivateUIPrefix + "/clients/{clientId}/detail/values/{fieldId}/clear", SuccessStatus: http.StatusOK,
+			DecodeRequest: decodeClientValueClearPrivateUIRoute,
+		}),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -171,16 +248,17 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		"Append one timeline note to an authorized client.",
 		"client.timeline.add", "The timeline is append-only; add a correcting timeline entry if needed.",
 		clientUpdate,
-	), func(ctx context.Context, ex usecases.Execution, input clientTimelineUseCaseInput) (usecases.Reply[clientStatusUseCaseResult], error) {
-		clientID, err := ParseClientID(input.ClientID)
+		usecases.SurfaceAssistant, usecases.SurfaceAPI, usecases.SurfacePrivateUI,
+	), func(ctx context.Context, ex usecases.Execution, input clientTimelineUseCaseInput) (usecases.Reply[any], error) {
+		clientID, err := parseClientIDForSurface(ex.Surface, input.ClientID)
 		if err != nil {
-			return usecases.Reply[clientStatusUseCaseResult]{}, fmt.Errorf("%w: clientId is invalid", usecases.ErrInvalidInput)
+			return usecases.Reply[any]{}, clientUseCaseError(err)
 		}
 		var correctsID *TimelineEntryID
 		if input.CorrectsID != nil && *input.CorrectsID != "" {
 			parsed, parseErr := ParseTimelineEntryID(*input.CorrectsID)
 			if parseErr != nil {
-				return usecases.Reply[clientStatusUseCaseResult]{}, fmt.Errorf("%w: correctsId is invalid", usecases.ErrInvalidInput)
+				return usecases.Reply[any]{}, clientSurfaceError(ex.Surface, fmt.Errorf("%w: correctsId is invalid", usecases.ErrInvalidInput))
 			}
 			correctsID = &parsed
 		}
@@ -188,17 +266,48 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 			Type: input.Type, Channel: input.Channel, Text: input.Text, CorrectsID: correctsID,
 		}, identity.AuditContext{RequestID: ex.RequestID})
 		if err != nil {
-			return usecases.Reply[clientStatusUseCaseResult]{}, clientUseCaseError(err)
+			if ex.Surface == usecases.SurfaceAPI {
+				return s.apiClientWriteFailure(ctx, ex, clientID, err)
+			}
+			return usecases.Reply[any]{}, clientUseCaseError(err)
 		}
-		return usecases.Reply[clientStatusUseCaseResult]{
-			Data:      clientStatusUseCaseResult{ClientID: input.ClientID},
-			Summary:   "Added client timeline entry " + entry.ID.String() + ".",
-			Reference: &usecases.Reference{Type: "client", ID: input.ClientID},
-		}, nil
+		summary := "Added client timeline entry " + entry.ID.String() + "."
+		reference := &usecases.Reference{Type: "client", ID: input.ClientID}
+		switch ex.Surface {
+		case usecases.SurfaceMCP:
+			return usecases.Reply[any]{Data: entry, Summary: summary, Reference: reference}, nil
+		case usecases.SurfaceAPI:
+			return usecases.Reply[any]{Data: apiClientTimelineResult{TimelineEntry: entry}, Summary: summary, Reference: reference}, nil
+		case usecases.SurfacePrivateUI:
+			return usecases.Reply[any]{
+				Data: clientTimelineResultView{
+					TimelineEntry: s.privateUITimelineEntryView(ctx, ex.Actor, entry),
+				},
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		default:
+			return usecases.Reply[any]{
+				Data:      clientStatusUseCaseResult{ClientID: input.ClientID},
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		}
 	}, usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
 		input := value.(clientTimelineUseCaseInput)
 		return s.clientProposal(ctx, ex, input.ClientID, input, "Add client timeline entry", "Appends one timeline entry to the client.")
-	}))
+	}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfaceAPI, Method: http.MethodPost,
+			Path: clientsAPIPrefix + "/clients/{clientId}/timeline", SuccessStatus: http.StatusCreated,
+			DecodeRequest: decodeClientTimelineAddAPIRoute,
+		}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfacePrivateUI, Method: http.MethodPost,
+			Path: clientsPrivateUIPrefix + "/clients/{clientId}/detail/timeline", SuccessStatus: http.StatusCreated,
+			DecodeRequest: decodeClientTimelineAddPrivateUIRoute,
+		}),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -207,16 +316,32 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		"Add one text, number, date, yes/no, or single-choice custom field to the workspace.",
 		"client_field.create", "Delete the field if it has no stored values, or archive it to retire it safely.",
 		"client_fields:create",
-	), func(ctx context.Context, ex usecases.Execution, input clientFieldDefineUseCaseInput) (usecases.Reply[clientFieldUseCaseResult], error) {
+		usecases.SurfaceAssistant, usecases.SurfaceAPI, usecases.SurfacePrivateUI,
+	), func(ctx context.Context, ex usecases.Execution, input clientFieldDefineUseCaseInput) (usecases.Reply[any], error) {
 		field, err := s.DefineField(ctx, ex.Actor, ex.WorkspaceID, FieldInput{Label: input.Label, Type: input.Type}, identity.AuditContext{RequestID: ex.RequestID})
 		if err != nil {
-			return usecases.Reply[clientFieldUseCaseResult]{}, clientUseCaseError(err)
+			return usecases.Reply[any]{}, clientSurfaceError(ex.Surface, err)
 		}
-		return usecases.Reply[clientFieldUseCaseResult]{
-			Data:      clientFieldUseCaseResult{FieldID: field.ID.String(), Label: field.Label, Type: field.Type},
-			Summary:   "Defined client custom field " + field.Label + ".",
-			Reference: &usecases.Reference{Type: "client_field", ID: field.ID.String()},
-		}, nil
+		summary := "Defined client custom field " + field.Label + "."
+		reference := &usecases.Reference{Type: "client_field", ID: field.ID.String()}
+		switch ex.Surface {
+		case usecases.SurfaceMCP:
+			return usecases.Reply[any]{Data: field, Summary: summary, Reference: reference}, nil
+		case usecases.SurfaceAPI:
+			return usecases.Reply[any]{Data: apiClientFieldResult{Field: field, includeLocation: true}, Summary: summary, Reference: reference}, nil
+		case usecases.SurfacePrivateUI:
+			return usecases.Reply[any]{
+				Data:      clientFieldChangeViewFor(field, nil, nil),
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		default:
+			return usecases.Reply[any]{
+				Data:      clientFieldUseCaseResult{FieldID: field.ID.String(), Label: field.Label, Type: field.Type},
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		}
 	}, usecases.WithPropose(func(_ context.Context, _ usecases.Execution, _ any) (any, error) {
 		return workspacetools.Proposal{
 			TargetType: "client_field", TargetSummary: "Define client custom field",
@@ -225,7 +350,18 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 			PreconditionSummary: "No existing field precondition.",
 			Arguments:           []byte(`{}`),
 		}, nil
-	}))
+	}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfaceAPI, Method: http.MethodPost,
+			Path: clientsAPIPrefix + "/client-fields", SuccessStatus: http.StatusCreated,
+			DecodeRequest: decodeClientFieldCreateAPIRoute,
+		}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfacePrivateUI, Method: http.MethodPost,
+			Path: clientsPrivateUIPrefix + "/settings/client-fields", SuccessStatus: http.StatusCreated,
+			DecodeRequest: decodeClientFieldCreatePrivateUIRoute,
+		}),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -234,20 +370,43 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 		"Add one choice option to an authorized single-choice client custom field.",
 		"client_field_option.create", "Delete the option when no client uses it, or leave it for existing clients.",
 		"client_fields:create",
-	), func(ctx context.Context, ex usecases.Execution, input clientOptionAddUseCaseInput) (usecases.Reply[clientOptionUseCaseResult], error) {
-		fieldID, err := ParseFieldID(input.FieldID)
+		usecases.SurfaceAssistant, usecases.SurfaceAPI, usecases.SurfacePrivateUI,
+	), func(ctx context.Context, ex usecases.Execution, input clientOptionAddUseCaseInput) (usecases.Reply[any], error) {
+		fieldID, err := parseFieldIDForSurface(ex.Surface, input.FieldID)
 		if err != nil {
-			return usecases.Reply[clientOptionUseCaseResult]{}, fmt.Errorf("%w: fieldId is invalid", usecases.ErrInvalidInput)
+			return usecases.Reply[any]{}, clientUseCaseError(err)
 		}
 		option, err := s.AddOption(ctx, ex.Actor, ex.WorkspaceID, fieldID, input.Label, identity.AuditContext{RequestID: ex.RequestID})
 		if err != nil {
-			return usecases.Reply[clientOptionUseCaseResult]{}, clientUseCaseError(err)
+			if ex.Surface == usecases.SurfaceAPI {
+				return s.apiFieldWriteFailure(ctx, ex, err)
+			}
+			return usecases.Reply[any]{}, clientUseCaseError(err)
 		}
-		return usecases.Reply[clientOptionUseCaseResult]{
-			Data:      clientOptionUseCaseResult{FieldID: input.FieldID, OptionID: option.ID.String(), Label: option.Label},
-			Summary:   "Added choice option " + option.Label + ".",
-			Reference: &usecases.Reference{Type: "client_field", ID: input.FieldID},
-		}, nil
+		summary := "Added choice option " + option.Label + "."
+		reference := &usecases.Reference{Type: "client_field", ID: input.FieldID}
+		switch ex.Surface {
+		case usecases.SurfaceMCP:
+			return usecases.Reply[any]{Data: option, Summary: summary, Reference: reference}, nil
+		case usecases.SurfaceAPI:
+			return usecases.Reply[any]{
+				Data:      apiClientOptionResult{Option: option, workspaceID: ex.WorkspaceID, includeLocation: true},
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		case usecases.SurfacePrivateUI:
+			return usecases.Reply[any]{
+				Data:      clientFieldChangeViewFor(Field{}, nil, &option),
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		default:
+			return usecases.Reply[any]{
+				Data:      clientOptionUseCaseResult{FieldID: input.FieldID, OptionID: option.ID.String(), Label: option.Label},
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		}
 	}, usecases.WithPropose(func(_ context.Context, _ usecases.Execution, _ any) (any, error) {
 		return workspacetools.Proposal{
 			TargetType: "client_field", TargetSummary: "Add custom-field choice option",
@@ -256,7 +415,18 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 			PreconditionSummary: "No existing option precondition.",
 			Arguments:           []byte(`{}`),
 		}, nil
-	}))
+	}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfaceAPI, Method: http.MethodPost,
+			Path: clientsAPIPrefix + "/client-fields/{fieldId}/options", SuccessStatus: http.StatusCreated,
+			DecodeRequest: decodeClientFieldOptionAddAPIRoute,
+		}),
+		usecases.WithRoute(usecases.RouteBinding{
+			Surface: usecases.SurfacePrivateUI, Method: http.MethodPost,
+			Path: clientsPrivateUIPrefix + "/settings/client-fields/{fieldId}/options", SuccessStatus: http.StatusCreated,
+			DecodeRequest: decodeClientFieldOptionAddPrivateUIRoute,
+		}),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -271,15 +441,20 @@ func (s *Service) AssistantUseCases() ([]*usecases.Descriptor, error) {
 	return []*usecases.Descriptor{create, valueSet, valueClear, timelineAdd, fieldDefine, fieldArchive, fieldRestore, optionAdd}, nil
 }
 
-func (s *Service) clientFieldStatusUseCase(meta func(string, string, string, string, string, identity.Permission) usecases.Meta, id, title, description, auditAction, recovery string, archive bool) (*usecases.Descriptor, error) {
+func (s *Service) clientFieldStatusUseCase(meta func(string, string, string, string, string, identity.Permission, ...usecases.Surface) usecases.Meta, id, title, description, auditAction, recovery string, archive bool) (*usecases.Descriptor, error) {
 	permission := identity.Permission("client_fields:restore")
 	if archive {
 		permission = "client_fields:archive"
 	}
-	return usecases.Define(meta(id, title, description, auditAction, recovery, permission), func(ctx context.Context, ex usecases.Execution, input clientFieldIDUseCaseInput) (usecases.Reply[clientFieldUseCaseResult], error) {
-		fieldID, err := ParseFieldID(input.FieldID)
+	hostAction := "restore"
+	if archive {
+		hostAction = "archive"
+	}
+	return usecases.Define(meta(id, title, description, auditAction, recovery, permission,
+		usecases.SurfaceAssistant, usecases.SurfaceAPI, usecases.SurfacePrivateUI), func(ctx context.Context, ex usecases.Execution, input clientFieldIDUseCaseInput) (usecases.Reply[any], error) {
+		fieldID, err := parseFieldIDForSurface(ex.Surface, input.FieldID)
 		if err != nil {
-			return usecases.Reply[clientFieldUseCaseResult]{}, fmt.Errorf("%w: fieldId is invalid", usecases.ErrInvalidInput)
+			return usecases.Reply[any]{}, clientUseCaseError(err)
 		}
 		var field Field
 		if archive {
@@ -288,14 +463,40 @@ func (s *Service) clientFieldStatusUseCase(meta func(string, string, string, str
 			field, err = s.RestoreField(ctx, ex.Actor, ex.WorkspaceID, fieldID, identity.AuditContext{RequestID: ex.RequestID})
 		}
 		if err != nil {
-			return usecases.Reply[clientFieldUseCaseResult]{}, clientUseCaseError(err)
+			if ex.Surface == usecases.SurfaceAPI {
+				return s.apiFieldWriteFailure(ctx, ex, err)
+			}
+			return usecases.Reply[any]{}, clientUseCaseError(err)
 		}
-		return usecases.Reply[clientFieldUseCaseResult]{
-			Data:      clientFieldUseCaseResult{FieldID: field.ID.String(), Label: field.Label, Type: field.Type},
-			Summary:   title + " completed.",
-			Reference: &usecases.Reference{Type: "client_field", ID: field.ID.String()},
-		}, nil
-	}, usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
+		summary := title + " completed."
+		reference := &usecases.Reference{Type: "client_field", ID: field.ID.String()}
+		switch ex.Surface {
+		case usecases.SurfaceMCP:
+			return usecases.Reply[any]{Data: field, Summary: summary, Reference: reference}, nil
+		case usecases.SurfaceAPI:
+			return usecases.Reply[any]{Data: apiClientFieldResult{Field: field}, Summary: summary, Reference: reference}, nil
+		case usecases.SurfacePrivateUI:
+			return usecases.Reply[any]{
+				Data:      clientFieldChangeViewFor(field, nil, nil),
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		default:
+			return usecases.Reply[any]{
+				Data:      clientFieldUseCaseResult{FieldID: field.ID.String(), Label: field.Label, Type: field.Type},
+				Summary:   summary,
+				Reference: reference,
+			}, nil
+		}
+	}, usecases.WithRoute(usecases.RouteBinding{
+		Surface: usecases.SurfaceAPI, Method: http.MethodPost,
+		Path: clientsAPIPrefix + "/client-fields/{fieldId}/" + hostAction, SuccessStatus: http.StatusOK,
+		DecodeRequest: decodeClientFieldIDAPIRoute,
+	}), usecases.WithRoute(usecases.RouteBinding{
+		Surface: usecases.SurfacePrivateUI, Method: http.MethodPost,
+		Path: clientsPrivateUIPrefix + "/settings/client-fields/{fieldId}/" + hostAction, SuccessStatus: http.StatusOK,
+		DecodeRequest: decodeClientFieldIDPrivateUIRoute,
+	}), usecases.WithPropose(func(ctx context.Context, ex usecases.Execution, value any) (any, error) {
 		input := value.(clientFieldIDUseCaseInput)
 		fieldID, err := ParseFieldID(input.FieldID)
 		if err != nil {
@@ -362,11 +563,25 @@ func (s *Service) clientProposal(ctx context.Context, ex usecases.Execution, raw
 	}, nil
 }
 
-func clientWriteReply(client Client, summary string) usecases.Reply[clientStatusUseCaseResult] {
-	return usecases.Reply[clientStatusUseCaseResult]{
-		Data:      clientStatusUseCaseResult{ClientID: client.ID.String(), Version: client.Version},
-		Summary:   summary,
-		Reference: &usecases.Reference{Type: "client", ID: client.ID.String()},
+func clientMutationReply(ex usecases.Execution, client Client, summary string) usecases.Reply[any] {
+	reference := &usecases.Reference{Type: "client", ID: client.ID.String()}
+	switch ex.Surface {
+	case usecases.SurfaceMCP:
+		return usecases.Reply[any]{Data: client, Summary: summary, Reference: reference}
+	case usecases.SurfaceAPI:
+		return usecases.Reply[any]{Data: apiClientResult{Client: client}, Summary: summary, Reference: reference}
+	case usecases.SurfacePrivateUI:
+		return usecases.Reply[any]{
+			Data:      clientDetailResultView{Client: clientDetailClientViewOf(client)},
+			Summary:   summary,
+			Reference: reference,
+		}
+	default:
+		return usecases.Reply[any]{
+			Data:      clientStatusUseCaseResult{ClientID: client.ID.String(), Version: client.Version},
+			Summary:   summary,
+			Reference: reference,
+		}
 	}
 }
 
@@ -375,15 +590,15 @@ func clientUseCaseError(err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, identity.ErrForbidden), errors.Is(err, ErrNotFound), errors.Is(err, ErrFieldNotFound), errors.Is(err, ErrOptionNotFound):
-		return fmt.Errorf("%w: %v", identity.ErrForbidden, err)
+		return fmt.Errorf("%w: %w", identity.ErrForbidden, err)
 	case errors.Is(err, ErrInvalidInput), errors.Is(err, ErrDisplayNameRequired), errors.Is(err, ErrInvalidEmail),
 		errors.Is(err, ErrFieldLabelRequired), errors.Is(err, ErrOptionLabelRequired), errors.Is(err, ErrFieldArchived),
 		errors.Is(err, ErrFieldTypeLocked), errors.Is(err, ErrNotChoiceField), errors.Is(err, ErrValueRequired),
 		errors.Is(err, ErrTimelineTextRequired), errors.Is(err, ErrTimelineTextTooLong), errors.Is(err, ErrTimelineType),
 		errors.Is(err, ErrTimelineChannel), errors.Is(err, ErrTimelineCorrection), errors.Is(err, ErrLimit), errors.Is(err, ErrOptionLimit):
 		return fmt.Errorf("%w: %v", usecases.ErrInvalidInput, err)
-	case errors.Is(err, ErrPreconditionFailed):
-		return fmt.Errorf("%w: %v", workspacetools.ErrPreconditionFailed, err)
+	case errors.Is(err, ErrPreconditionFailed), errors.Is(err, ErrFieldNotArchived), errors.Is(err, errInvalidFieldTransition):
+		return fmt.Errorf("%w: %w", workspacetools.ErrPreconditionFailed, err)
 	default:
 		return err
 	}

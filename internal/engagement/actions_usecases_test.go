@@ -72,9 +72,13 @@ func TestActionUseCasesThroughKernel(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		surface, kind := usecases.SurfaceAssistant, usecases.PrincipalAssistantDelegation
+		if id == "engagements_bulk_move_v1" {
+			surface, kind = usecases.SurfaceAPI, usecases.PrincipalAPIToken
+		}
 		return kernel.Execute(ctx, usecases.Request{
-			UseCase: id, Surface: usecases.SurfaceAssistant,
-			PrincipalKind: usecases.PrincipalAssistantDelegation, Actor: owner, WorkspaceID: boot.WorkspaceID,
+			UseCase: id, Surface: surface,
+			PrincipalKind: kind, Actor: owner, WorkspaceID: boot.WorkspaceID,
 			Input: raw,
 		})
 	}

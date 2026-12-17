@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/appctl"
 	appclients "example.com/dynamis-code/apps-template/internal/clients"
@@ -18,6 +19,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/intake"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
+	"example.com/dynamis-code/apps-template/internal/usecases"
 )
 
 func TestClientCapacityRESTAndCLI(t *testing.T) {
@@ -54,6 +56,23 @@ func TestClientCapacityPostgresRESTAndCLI(t *testing.T) {
 		Clients: service, Engagement: engagement.NewService(db, config.Postgres, auth),
 		Intake: intake.NewService(db, config.Postgres, auth, service),
 	}); err != nil {
+		t.Fatal(err)
+	}
+	registry := usecases.NewRegistry()
+	descriptors, err := service.UseCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, descriptor := range descriptors {
+		if err := registry.Register(descriptor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kernel, err := usecases.NewKernel(registry, auth, usecases.WithIdempotencyStore(usecases.NewMemoryIdempotencyStore(nil), time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := httpapi.MountUseCaseAPIRoutes(router, registry, kernel, usecases.Exposure{}); err != nil {
 		t.Fatal(err)
 	}
 	testClientCapacityRESTAndCLI(t, router.Handler(), db, owner.WorkspaceID.String(), token.Secret)

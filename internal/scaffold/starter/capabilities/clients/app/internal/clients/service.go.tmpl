@@ -115,11 +115,42 @@ type Service struct {
 	maxFields   int
 	publisher   EventPublisher
 	emailChange func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error
+	home        ClientDetailHomeProvider
+}
+
+// DetailEngagement is one related engagement shown on the client detail page.
+type DetailEngagement struct {
+	ID        string
+	Name      string
+	StageID   string
+	StageName string
+}
+
+// ClientDetailHomeContext carries the workspace-home facts the legacy client
+// detail page read from the engagement service.
+type ClientDetailHomeContext struct {
+	LabelSingular string
+	LabelPlural   string
+	Enabled       bool
+	HasOpenStage  bool
+	CanReadStages bool
+	Engagements   []DetailEngagement
+}
+
+// ClientDetailHomeProvider is implemented by the engagement service.
+type ClientDetailHomeProvider interface {
+	ClientDetailHome(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID ClientID) (ClientDetailHomeContext, error)
 }
 
 // SetEmailChangeHook registers transactional work for client email changes.
 func (s *Service) SetEmailChangeHook(hook func(context.Context, *sql.Tx, identity.WorkspaceID, ClientID) error) {
 	s.emailChange = hook
+}
+
+// SetClientDetailHome wires the optional engagement facts shown on the
+// private UI client detail page.
+func (s *Service) SetClientDetailHome(home ClientDetailHomeProvider) {
+	s.home = home
 }
 
 // NewService takes at most one publisher. Without one, client changes emit no webhook events.

@@ -37,6 +37,7 @@ type MenuActionItemDef = {
   current?: boolean
   form?: { action: string; method?: 'get' | 'post'; fields: Record<string, string> }
   onSelect?: () => unknown
+  dataOperation?: string
 }
 
 export type MenuItemDef =
@@ -170,6 +171,7 @@ function renderItem(item: MenuItemDef, index: number): ReactNode {
     closeOnSelect: item.closeOnSelect,
     onSelect: item.onSelect ? () => item.onSelect?.() : undefined,
     'aria-current': item.current || undefined,
+    'data-private-ui-operation': item.dataOperation,
     className: menuItemClass,
   }
   if (item.form) {

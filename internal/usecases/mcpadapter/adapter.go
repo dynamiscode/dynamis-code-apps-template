@@ -23,6 +23,11 @@ type Identity struct {
 	IdempotencyKey string
 }
 
+// ToolMiddleware wraps a registry-backed tool handler. The MCP server uses it
+// to apply transport-level confirmation, audit, and argument compatibility
+// without changing the registry descriptor.
+type ToolMiddleware = func(*usecases.Descriptor, *mcp.Tool, mcp.ToolHandler) mcp.ToolHandler
+
 type Adapter struct {
 	Registry *usecases.Registry
 	Kernel   *usecases.Kernel
@@ -60,10 +65,33 @@ func DefaultIdentity(ctx context.Context) (Identity, error) {
 		kind = usecases.PrincipalUser
 	}
 	requestID, _ := info.Extra["requestID"].(string)
-	return Identity{Actor: principal, WorkspaceID: principal.WorkspaceID, PrincipalKind: kind, RequestID: requestID}, nil
+	idempotencyKey, _ := info.Extra["idempotencyKey"].(string)
+	return Identity{
+		Actor: principal, WorkspaceID: principal.WorkspaceID, PrincipalKind: kind,
+		RequestID: requestID, IdempotencyKey: idempotencyKey,
+	}, nil
 }
 
 func (a *Adapter) Register(server *mcp.Server) error {
+	return a.RegisterWithMiddleware(server, nil)
+}
+
+// ToolPermissions returns the scope permissions declared by each exposed MCP
+// descriptor. The MCP transport uses them for its per-tool scope gate.
+func (a *Adapter) ToolPermissions() map[string][]identity.Permission {
+	result := map[string][]identity.Permission{}
+	for _, descriptor := range a.Registry.ForSurface(usecases.SurfaceMCP) {
+		if !a.Exposure.Allows(a.Registry, descriptor, usecases.SurfaceMCP) {
+			continue
+		}
+		result[descriptor.ID] = append([]identity.Permission(nil), descriptor.Permissions...)
+	}
+	return result
+}
+
+// RegisterWithMiddleware registers registry-backed tools and optionally wraps
+// each tool handler with surface middleware.
+func (a *Adapter) RegisterWithMiddleware(server *mcp.Server, middleware ToolMiddleware) error {
 	if server == nil {
 		return fmt.Errorf("MCP server is required")
 	}
@@ -83,7 +111,11 @@ func (a *Adapter) Register(server *mcp.Server) error {
 				IdempotentHint: descriptor.Idempotent,
 			},
 		}
-		server.AddTool(tool, a.handler(descriptor))
+		handler := a.handler(descriptor)
+		if middleware != nil {
+			handler = middleware(descriptor, tool, handler)
+		}
+		server.AddTool(tool, handler)
 	}
 	return nil
 }
@@ -91,11 +123,11 @@ func (a *Adapter) Register(server *mcp.Server) error {
 func (a *Adapter) handler(descriptor *usecases.Descriptor) mcp.ToolHandler {
 	return func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if request == nil || request.Params == nil {
-			return toolError("MCP tool request is missing"), nil
+			return toolError(fmt.Errorf("MCP tool request is missing")), nil
 		}
 		identityContext, err := a.Resolve(ctx)
 		if err != nil {
-			return toolError(err.Error()), nil
+			return toolError(err), nil
 		}
 		response, err := a.Kernel.Execute(ctx, usecases.Request{
 			UseCase: descriptor.ID, Surface: usecases.SurfaceMCP, PrincipalKind: identityContext.PrincipalKind,
@@ -104,11 +136,15 @@ func (a *Adapter) handler(descriptor *usecases.Descriptor) mcp.ToolHandler {
 			IdempotencyKey: identityContext.IdempotencyKey,
 		})
 		if err != nil {
-			return toolError(err.Error()), nil
+			return toolError(err), nil
 		}
-		raw, err := json.Marshal(response)
+		payload := response.Data
+		if payload == nil {
+			payload = response
+		}
+		raw, err := json.Marshal(payload)
 		if err != nil {
-			return toolError("encode tool result failed"), nil
+			return toolError(fmt.Errorf("encode tool result failed")), nil
 		}
 		var structured any
 		_ = json.Unmarshal(raw, &structured)
@@ -119,9 +155,8 @@ func (a *Adapter) handler(descriptor *usecases.Descriptor) mcp.ToolHandler {
 	}
 }
 
-func toolError(message string) *mcp.CallToolResult {
-	return &mcp.CallToolResult{
-		IsError: true,
-		Content: []mcp.Content{&mcp.TextContent{Text: message}},
-	}
+func toolError(err error) *mcp.CallToolResult {
+	result := &mcp.CallToolResult{}
+	result.SetError(err)
+	return result
 }

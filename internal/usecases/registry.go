@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 
@@ -98,6 +97,11 @@ func (r *Registry) ForSurface(surface Surface) []*Descriptor {
 func (r *Registry) Validate() error {
 	all := r.All()
 	for _, descriptor := range all {
+		for _, permission := range descriptor.Permissions {
+			if _, ok := identity.LookupPermission(permission); !ok {
+				return fmt.Errorf("use case %q declares unknown permission %q", descriptor.ID, permission)
+			}
+		}
 		if descriptor.Batch == nil {
 			continue
 		}
@@ -118,28 +122,6 @@ func (r *Registry) Validate() error {
 	return nil
 }
 
-// Permissions returns the authoritative permission catalog derived from the
-// registered use cases, sorted by permission key.
-func (r *Registry) Permissions() []PermissionDefinition {
-	byPermission := make(map[identity.Permission][]string)
-	for _, descriptor := range r.All() {
-		for _, permission := range descriptor.Permissions {
-			byPermission[permission] = append(byPermission[permission], descriptor.ID)
-		}
-	}
-	result := make([]PermissionDefinition, 0, len(byPermission))
-	for permission, ids := range byPermission {
-		sort.Strings(ids)
-		result = append(result, PermissionDefinition{
-			Permission:  permission,
-			Description: fmt.Sprintf("Allows registered use cases: %s.", strings.Join(ids, ", ")),
-			UseCases:    ids,
-		})
-	}
-	sort.Slice(result, func(i, j int) bool { return result[i].Permission < result[j].Permission })
-	return result
-}
-
 func validateDescriptor(descriptor *Descriptor) error {
 	if !identifierPattern.MatchString(descriptor.ID) {
 		return fmt.Errorf("use case id %q must match %s", descriptor.ID, identifierPattern.String())
@@ -156,8 +138,15 @@ func validateDescriptor(descriptor *Descriptor) error {
 	if !descriptor.Scope.Valid() {
 		return fmt.Errorf("use case %q has invalid scope %q", descriptor.ID, descriptor.Scope)
 	}
-	if len(descriptor.Permissions) == 0 {
-		return fmt.Errorf("use case %q must declare at least one permission", descriptor.ID)
+	if descriptor.Scope == ScopeToken {
+		if len(descriptor.Permissions) != 0 {
+			return fmt.Errorf("use case %q with token scope must not declare workspace permissions", descriptor.ID)
+		}
+		if strings.TrimSpace(descriptor.TokenKind) == "" {
+			return fmt.Errorf("use case %q with token scope must declare a token kind", descriptor.ID)
+		}
+	} else if descriptor.Scope != ScopeSelf && len(descriptor.Permissions) == 0 {
+		return fmt.Errorf("use case %q must declare at least one permission for scope %q", descriptor.ID, descriptor.Scope)
 	}
 	seenPermissions := make(map[identity.Permission]bool, len(descriptor.Permissions))
 	for _, permission := range descriptor.Permissions {
@@ -166,6 +155,9 @@ func validateDescriptor(descriptor *Descriptor) error {
 		}
 		if seenPermissions[permission] {
 			return fmt.Errorf("use case %q declares duplicate permission %q", descriptor.ID, permission)
+		}
+		if _, ok := identity.LookupPermission(permission); !ok {
+			return fmt.Errorf("use case %q declares unknown permission %q", descriptor.ID, permission)
 		}
 		seenPermissions[permission] = true
 	}
@@ -179,6 +171,9 @@ func validateDescriptor(descriptor *Descriptor) error {
 		}
 		if seenKinds[kind] {
 			return fmt.Errorf("use case %q declares duplicate principal kind %q", descriptor.ID, kind)
+		}
+		if descriptor.Scope == ScopeToken && kind != PrincipalCapabilityToken {
+			return fmt.Errorf("use case %q with token scope requires capability_token principal kind", descriptor.ID)
 		}
 		seenKinds[kind] = true
 	}

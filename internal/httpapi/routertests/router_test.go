@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,6 +44,30 @@ func TestRouterRegistersOnlyModulesAndRejectsDuplicateOperationIDs(t *testing.T)
 	}
 	if len(document.Paths) != 1 || document.Paths["/health/live"] == nil {
 		t.Fatalf("registered paths = %v", document.Paths)
+	}
+}
+
+func TestRouterRegisterExceptKeepsOpenAPIButSkipsLegacyHandler(t *testing.T) {
+	const spec = `{"openapi":"3.1.0","info":{"title":"test","version":"1"},"paths":{"/api/v1/kept":{"get":{"operationId":"kept"}},"/api/v1/migrated":{"get":{"operationId":"migrated"}}}}`
+	router := testRouter()
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	if err := router.RegisterExcept(json.RawMessage(spec), map[string]http.HandlerFunc{"kept": handler}, map[string]bool{"migrated": true}); err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	router.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/migrated", nil))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("excluded operation status = %d, want %d", response.Code, http.StatusNotFound)
+	}
+	openapi, err := router.OpenAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(openapi), `"/api/v1/migrated"`) || !strings.Contains(string(openapi), `"/api/v1/kept"`) {
+		t.Fatalf("openapi dropped a migrated path: %s", openapi)
+	}
+	if err := router.RegisterExcept(json.RawMessage(`{"openapi":"3.1.0","info":{"title":"test","version":"1"},"paths":{"/api/v1/missing":{"get":{"operationId":"missing"}}}}`), nil, nil); err == nil {
+		t.Fatal("missing handler accepted")
 	}
 }
 

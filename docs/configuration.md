@@ -296,3 +296,28 @@ Set at most one of `USECASE_EXPOSURE_FILE` (path to a JSON file) or
 `USECASE_EXPOSURE_JSON` (inline JSON). Changes require restart. Roles, token
 scopes, workspace membership, and record-scope plans are rechecked at execution
 for every surface.
+
+Example (inline JSON; unknown fields are rejected):
+
+```json
+{
+  "disabledUseCases": ["clients_delete_v1"],
+  "disabledSurfaces": ["assistant"],
+  "useCases": {
+    "engagements_move_v1": { "deny": ["mcp"] },
+    "files_list_v1": { "allow": ["mcp"] }
+  }
+}
+```
+
+Precedence, highest first: `disableAll`, `disabledSurfaces`,
+`disabledUseCases`, then a per-use-case rule (`enabled: false` disables;
+`allow` adds any *supported* surface not already defaulted; `deny` removes
+surfaces from the allowed set), then the descriptor's `DefaultSurfaces`.
+An `allow` entry for a surface the descriptor does not support is a startup
+error, as are unknown use-case IDs and unknown surfaces. Exposure is a
+deployment narrowing only: it cannot grant a permission, widen a token
+scope, or make an unregistered action reachable. See
+[architecture](architecture.md#use-case-registry-and-kernel) for the
+registration and kernel model behind these settings.
+

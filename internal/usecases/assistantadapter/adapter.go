@@ -81,6 +81,13 @@ func (a *Adapter) Tools() []workspacetools.Tool {
 		if !a.Exposure.Allows(a.Registry, descriptor, usecases.SurfaceAssistant) {
 			continue
 		}
+		// A writable assistant tool needs a server-owned proposal handler to
+		// preview exact consequences and preconditions. Descriptors without one
+		// (for example batch wrappers) stay off the assistant catalog instead of
+		// surfacing as an unusable write tool.
+		if descriptor.Writable() && descriptor.Propose() == nil {
+			continue
+		}
 		tool := workspacetools.Tool{
 			Name:        descriptor.ID,
 			Title:       descriptor.Title,

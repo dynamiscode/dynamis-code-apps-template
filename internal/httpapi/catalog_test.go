@@ -16,6 +16,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	schedulingcatalog "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
+	"example.com/dynamis-code/apps-template/internal/usecases"
 )
 
 func TestCatalogArchiveAndDelete(t *testing.T) {
@@ -76,6 +77,23 @@ func TestCatalogDeleteInUse(t *testing.T) {
 			return nil, "UTC", nil
 		}),
 	}); err != nil {
+		t.Fatal(err)
+	}
+	registry := usecases.NewRegistry()
+	descriptors, err := service.UseCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, descriptor := range descriptors {
+		if err := registry.Register(descriptor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kernel, err := usecases.NewKernel(registry, auth, usecases.WithIdempotencyStore(usecases.NewMemoryIdempotencyStore(nil), time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := httpapi.MountUseCaseAPIRoutes(router, registry, kernel, usecases.Exposure{}); err != nil {
 		t.Fatal(err)
 	}
 	response := serveAuthorized(router.Handler(), http.MethodDelete, path+"/"+entry.ID, "", token, nil)

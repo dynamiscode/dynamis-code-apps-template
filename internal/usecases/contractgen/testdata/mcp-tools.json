@@ -1,0 +1,298 @@
+{
+  "contractVersion": "v1",
+  "surface": "mcp",
+  "tools": [
+    {
+      "name": "clients_bulk_archive_v1",
+      "description": "Archive clients in bulk: Archive up to 100 authorized workspace clients in one bounded batch.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "displayName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "displayName"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "string"
+                },
+                "index": {
+                  "type": "integer"
+                },
+                "result": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "clientId": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "clientId",
+                        "displayName"
+                      ],
+                      "type": "object"
+                    },
+                    "reference": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "route": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "workspaceId": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "id"
+                      ],
+                      "type": [
+                        "null",
+                        "object"
+                      ]
+                    },
+                    "summary": {
+                      "type": "string"
+                    }
+                  },
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "index",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "mode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "items"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Archive clients in bulk",
+        "readOnlyHint": false,
+        "idempotentHint": true
+      },
+      "permissions": [
+        "clients:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": true,
+      "requiresIdempotencyKey": false,
+      "batch": {
+        "action": "clients_update_v1",
+        "maxItems": 100,
+        "mode": "partial",
+        "deduplicate": true
+      }
+    },
+    {
+      "name": "clients_list_v1",
+      "description": "List clients: List authorized workspace clients.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "List clients",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      },
+      "permissions": [
+        "clients:read"
+      ],
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false
+    },
+    {
+      "name": "clients_update_v1",
+      "description": "Update client: Update one authorized workspace client.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientId",
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Update client",
+        "readOnlyHint": false,
+        "idempotentHint": true
+      },
+      "permissions": [
+        "clients:update"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "high_risk",
+        "category": "financial",
+        "version": "2026-12-16"
+      },
+      "idempotent": true,
+      "requiresIdempotencyKey": true
+    },
+    {
+      "name": "mcp_only_lookup_v1",
+      "description": "Look up clients: Look up client IDs through MCP.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "found"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Look up clients",
+        "readOnlyHint": true,
+        "idempotentHint": false
+      },
+      "permissions": [
+        "clients:read"
+      ],
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false
+    }
+  ]
+}

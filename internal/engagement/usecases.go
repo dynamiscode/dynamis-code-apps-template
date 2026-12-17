@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/usecases"
@@ -14,8 +15,9 @@ import (
 )
 
 type engagementMoveInput struct {
-	EngagementID string `json:"engagementId"`
-	StageID      string `json:"stageId"`
+	EngagementID    string `json:"engagementId"`
+	StageID         string `json:"stageId"`
+	ExpectedStageID string `json:"expectedStageId,omitempty"`
 }
 
 type engagementRenameInput struct {
@@ -41,13 +43,14 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		return nil, errors.New("engagement use cases require the engagement service")
 	}
 	meta := func(id, title, description, auditAction, recovery string, permissions ...identity.Permission) usecases.Meta {
+		surfaces := []usecases.Surface{usecases.SurfaceAPI, usecases.SurfacePrivateUI, usecases.SurfaceMCP, usecases.SurfaceAssistant}
 		return usecases.Meta{
 			ID: id, Version: "v1", Title: title, Description: description,
 			Permissions: permissions, PrincipalKinds: usecases.UserPrincipalKinds(),
 			Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),
 			AuditAction: auditAction, Recovery: recovery,
-			SupportedSurfaces: []usecases.Surface{usecases.SurfaceMCP, usecases.SurfaceAssistant},
-			DefaultSurfaces:   []usecases.Surface{usecases.SurfaceMCP, usecases.SurfaceAssistant},
+			SupportedSurfaces: surfaces,
+			DefaultSurfaces:   surfaces,
 		}
 	}
 	move, err := usecases.Define(meta(
@@ -55,17 +58,34 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		"Move one authorized engagement to a different active stage.",
 		"engagement.move", "Move the engagement back to its previous stage; stage history records both moves.",
 		"engagements:read", "engagements:update", "engagement_stages:read",
-	), func(ctx context.Context, ex usecases.Execution, input engagementMoveInput) (usecases.Reply[engagementActionResult], error) {
+	), func(ctx context.Context, ex usecases.Execution, input engagementMoveInput) (usecases.Reply[any], error) {
 		engagementID := ParseID(input.EngagementID)
 		stageID := ParseStageID(input.StageID)
+		if engagementID <= 0 && ex.Surface == usecases.SurfacePrivateUI {
+			return usecases.Reply[any]{}, engagementContractError(ex.Surface, ErrNotFound)
+		}
 		if engagementID <= 0 || stageID <= 0 {
-			return usecases.Reply[engagementActionResult]{}, fmt.Errorf("%w: engagementId and stageId are required", usecases.ErrInvalidInput)
+			return usecases.Reply[any]{}, fmt.Errorf("%w: engagementId and stageId are required", usecases.ErrInvalidInput)
 		}
-		if err := s.Move(ctx, ex.Actor, ex.WorkspaceID, engagementID, stageID, identity.AuditContext{RequestID: ex.RequestID}); err != nil {
-			return usecases.Reply[engagementActionResult]{}, engagementUseCaseError(err)
+		audit := identity.AuditContext{RequestID: ex.RequestID}
+		var moveErr error
+		if ex.Surface == usecases.SurfacePrivateUI {
+			moveErr = s.MoveIfStage(ctx, ex.Actor, ex.WorkspaceID, engagementID, stageID, ParseStageID(input.ExpectedStageID), audit)
+		} else {
+			moveErr = s.Move(ctx, ex.Actor, ex.WorkspaceID, engagementID, stageID, audit)
 		}
-		return usecases.Reply[engagementActionResult]{
-			Data:      engagementActionResult{EngagementID: input.EngagementID, Summary: "Engagement moved."},
+		if moveErr != nil {
+			if ex.Surface == usecases.SurfaceAPI || ex.Surface == usecases.SurfacePrivateUI {
+				return usecases.Reply[any]{}, engagementContractError(ex.Surface, moveErr)
+			}
+			return usecases.Reply[any]{}, engagementUseCaseError(moveErr)
+		}
+		var data any = engagementActionResult{EngagementID: input.EngagementID, Summary: "Engagement moved."}
+		if ex.Surface == usecases.SurfacePrivateUI {
+			data = engagementSavedResult{EngagementID: input.EngagementID, Saved: true}
+		}
+		return usecases.Reply[any]{
+			Data:      data,
 			Summary:   "Moved the engagement to the selected stage.",
 			Reference: &usecases.Reference{Type: "engagement", ID: input.EngagementID},
 		}, nil
@@ -77,7 +97,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			return nil, fmt.Errorf("%w: engagementId and stageId are required", usecases.ErrInvalidInput)
 		}
 		return s.moveProposal(ctx, ex, engagementID, stageID, input)
-	}))
+	}), usecases.WithRoute(apiRoute(http.MethodPost, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}/stage", http.StatusNoContent, decodeEngagementMoveAPIRoute)), usecases.WithRoute(uiRoute(http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail/stage", http.StatusOK, decodeEngagementMoveUIRoute)))
 	if err != nil {
 		return nil, err
 	}
@@ -86,16 +106,26 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		"Rename one authorized engagement.",
 		"engagement.name.update", "Rename the engagement again; the prior name is not retained in app history.",
 		"engagements:read", "engagements:update",
-	), func(ctx context.Context, ex usecases.Execution, input engagementRenameInput) (usecases.Reply[engagementActionResult], error) {
+	), func(ctx context.Context, ex usecases.Execution, input engagementRenameInput) (usecases.Reply[any], error) {
 		engagementID := ParseID(input.EngagementID)
 		if engagementID <= 0 {
-			return usecases.Reply[engagementActionResult]{}, fmt.Errorf("%w: engagementId is required", usecases.ErrInvalidInput)
+			if ex.Surface == usecases.SurfaceAPI || ex.Surface == usecases.SurfacePrivateUI {
+				return usecases.Reply[any]{}, engagementContractError(ex.Surface, ErrNotFound)
+			}
+			return usecases.Reply[any]{}, fmt.Errorf("%w: engagementId is required", usecases.ErrInvalidInput)
 		}
 		if err := s.SetName(ctx, ex.Actor, ex.WorkspaceID, engagementID, input.Name, identity.AuditContext{RequestID: ex.RequestID}); err != nil {
-			return usecases.Reply[engagementActionResult]{}, engagementUseCaseError(err)
+			if ex.Surface == usecases.SurfaceAPI || ex.Surface == usecases.SurfacePrivateUI {
+				return usecases.Reply[any]{}, engagementContractError(ex.Surface, err)
+			}
+			return usecases.Reply[any]{}, engagementUseCaseError(err)
 		}
-		return usecases.Reply[engagementActionResult]{
-			Data:      engagementActionResult{EngagementID: input.EngagementID, Summary: "Engagement renamed."},
+		var data any = engagementActionResult{EngagementID: input.EngagementID, Summary: "Engagement renamed."}
+		if ex.Surface == usecases.SurfacePrivateUI {
+			data = engagementSavedResult{EngagementID: input.EngagementID, Saved: true}
+		}
+		return usecases.Reply[any]{
+			Data:      data,
 			Summary:   "Renamed the engagement.",
 			Reference: &usecases.Reference{Type: "engagement", ID: input.EngagementID},
 		}, nil
@@ -106,7 +136,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			return nil, fmt.Errorf("%w: engagementId is required", usecases.ErrInvalidInput)
 		}
 		return s.renameProposal(ctx, ex, engagementID, input)
-	}))
+	}), usecases.WithRoute(apiRoute(http.MethodPut, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}/name", http.StatusNoContent, decodeEngagementRenameAPIRoute)), usecases.WithRoute(uiRoute(http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail/name", http.StatusOK, decodeEngagementRenameUIRoute)))
 	if err != nil {
 		return nil, err
 	}
@@ -115,24 +145,34 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		"Assign one authorized engagement to a workspace member, or clear the assignee with an empty assigneeId.",
 		"engagement.assignee.update", "Assign a different member or clear the assignee.",
 		"engagements:read", "engagements:update",
-	), func(ctx context.Context, ex usecases.Execution, input engagementAssigneeInput) (usecases.Reply[engagementActionResult], error) {
+	), func(ctx context.Context, ex usecases.Execution, input engagementAssigneeInput) (usecases.Reply[any], error) {
 		engagementID := ParseID(input.EngagementID)
 		if engagementID <= 0 {
-			return usecases.Reply[engagementActionResult]{}, fmt.Errorf("%w: engagementId is required", usecases.ErrInvalidInput)
+			if ex.Surface == usecases.SurfaceAPI || ex.Surface == usecases.SurfacePrivateUI {
+				return usecases.Reply[any]{}, engagementContractError(ex.Surface, ErrNotFound)
+			}
+			return usecases.Reply[any]{}, fmt.Errorf("%w: engagementId is required", usecases.ErrInvalidInput)
 		}
 		var assignee identity.UserID
 		if input.AssigneeID != "" {
 			parsed, parseErr := identity.ParseUserID(input.AssigneeID)
 			if parseErr != nil {
-				return usecases.Reply[engagementActionResult]{}, fmt.Errorf("%w: assigneeId is invalid", usecases.ErrInvalidInput)
+				return usecases.Reply[any]{}, fmt.Errorf("%w: assigneeId is invalid", usecases.ErrInvalidInput)
 			}
 			assignee = parsed
 		}
 		if err := s.SetAssignee(ctx, ex.Actor, ex.WorkspaceID, engagementID, assignee, identity.AuditContext{RequestID: ex.RequestID}); err != nil {
-			return usecases.Reply[engagementActionResult]{}, engagementUseCaseError(err)
+			if ex.Surface == usecases.SurfaceAPI || ex.Surface == usecases.SurfacePrivateUI {
+				return usecases.Reply[any]{}, engagementContractError(ex.Surface, err)
+			}
+			return usecases.Reply[any]{}, engagementUseCaseError(err)
 		}
-		return usecases.Reply[engagementActionResult]{
-			Data:      engagementActionResult{EngagementID: input.EngagementID, Summary: "Engagement assignee updated."},
+		var data any = engagementActionResult{EngagementID: input.EngagementID, Summary: "Engagement assignee updated."}
+		if ex.Surface == usecases.SurfacePrivateUI {
+			data = engagementSavedResult{EngagementID: input.EngagementID, Saved: true}
+		}
+		return usecases.Reply[any]{
+			Data:      data,
 			Summary:   "Updated the engagement assignee.",
 			Reference: &usecases.Reference{Type: "engagement", ID: input.EngagementID},
 		}, nil
@@ -148,7 +188,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			}
 		}
 		return s.assigneeProposal(ctx, ex, engagementID, input)
-	}))
+	}), usecases.WithRoute(apiRoute(http.MethodPut, "/api/v1/workspaces/{workspaceId}/engagements/{engagementId}/assignee", http.StatusNoContent, decodeEngagementAssigneeAPIRoute)), usecases.WithRoute(uiRoute(http.MethodPost, "/_internal/ui/v1/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee", http.StatusOK, decodeEngagementAssigneeUIRoute)))
 	if err != nil {
 		return nil, err
 	}

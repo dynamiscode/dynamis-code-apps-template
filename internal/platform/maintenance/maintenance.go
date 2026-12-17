@@ -29,6 +29,7 @@ type Result struct {
 	EmailVerifications   int64 `json:"emailVerifications"`
 	PasswordResets       int64 `json:"passwordResets"`
 	Idempotency          int64 `json:"idempotencyRecords"`
+	UseCaseIdempotency   int64 `json:"useCaseIdempotencyRecords"`
 	ClientRealtimeReplay int64 `json:"clientRealtimeReplay"`
 	Notifications        int64 `json:"notifications"`
 	WebhookDeliveries    int64 `json:"webhookDeliveries"`
@@ -57,6 +58,7 @@ func Run(
 		count *int64
 	}{
 		{"DELETE FROM idempotency_records WHERE expires_at <= ?", []any{stamp(now)}, &result.Idempotency},
+		{"DELETE FROM use_case_idempotency_records WHERE expires_at <= ?", []any{stamp(now)}, &result.UseCaseIdempotency},
 		{"DELETE FROM oidc_transactions WHERE expires_at <= ?", []any{stamp(now)}, &result.OIDCTransactions},
 		{"DELETE FROM invitation_return_handoffs WHERE expires_at <= ?", []any{stamp(now)}, &result.InvitationHandoffs},
 		{`DELETE FROM mfa_challenges WHERE expires_at <= ? OR

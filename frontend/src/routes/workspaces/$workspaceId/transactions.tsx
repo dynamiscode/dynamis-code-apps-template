@@ -33,6 +33,7 @@ import { AskAIButton } from '../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
 import { Checkbox } from '../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../lib/assistant-references'
+import { entityAction } from '../../../lib/record-actions'
 import { ArrowDown, ArrowUp, ChevronsUpDown, Plus, Wallet } from 'lucide-react'
 import { StatCard } from '../../../components/charts'
 import { cn } from '../../../lib/utils'
@@ -1499,7 +1500,7 @@ function WorkspaceTransactionsPage() {
                          <td>
                            <RecordActionsMenu
                              label={entry.description}
-                             items={[{ value: 'details', label: labels.details, href: transactionDetailsHref(entry.id) }]}
+                             items={[entityAction('transaction', 'details', { label: labels.details, href: transactionDetailsHref(entry.id) })]}
                            />
                          </td>
                        </tr>

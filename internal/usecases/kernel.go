@@ -20,6 +20,7 @@ var (
 	ErrPrincipalNotAllowed    = errors.New("principal kind is not allowed for this use case")
 	ErrInvalidInput           = errors.New("use case input is invalid")
 	ErrIdempotencyKeyRequired = errors.New("use case requires an idempotency key")
+	ErrIdempotencyConflict    = errors.New("idempotency key was already used with different input")
 	ErrInvalidAuthorization   = errors.New("use case authorization is invalid")
 	ErrForbidden              = fmt.Errorf("use case forbidden: %w", identity.ErrForbidden)
 )
@@ -28,6 +29,15 @@ var (
 // for a declared permission. identity.Service implements this interface.
 type Authorizer interface {
 	PlanResourceAccess(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, permission identity.Permission) (identity.ResourceAccessPlan, error)
+}
+
+// OwnerRecoveryAuthorizer is an optional extension for authorizers that can
+// preserve owner recovery access for :read and :delete permissions when a
+// managed feature restriction blocks the normal plan. identity.Service
+// implements it. The recovery plan still enforces current membership, owner
+// role, credential scopes, and the :read/:delete boundary.
+type OwnerRecoveryAuthorizer interface {
+	PlanOwnerRecoveryAccess(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, permission identity.Permission) (identity.ResourceAccessPlan, error)
 }
 
 // AuditEvent is emitted for every execution attempt once authorization and
@@ -54,17 +64,45 @@ type AuditSink interface {
 
 // StoredResponse is the JSON-safe idempotency replay record.
 type StoredResponse struct {
-	Response  json.RawMessage
-	ExpiresAt time.Time
+	Response    json.RawMessage
+	RequestHash string
+	ExpiresAt   time.Time
+}
+
+// IdempotencyScope identifies one idempotent operation without the request
+// body. PrincipalKind and PrincipalKey are the authenticating credential's
+// typed identity (user for a session, otherwise the token kind and key).
+type IdempotencyScope struct {
+	PrincipalKind string
+	PrincipalKey  int64
+	WorkspaceID   identity.WorkspaceID
+	Operation     string
+	Key           string
+}
+
+// Hash returns the opaque storage key for the scope. It excludes input, so a
+// retry with different input still finds the stored record and is rejected.
+func (s IdempotencyScope) Hash() string {
+	hash := sha256.New()
+	fmt.Fprintf(hash, "%s\x00%d\x00%d\x00%s\x00%s", s.PrincipalKind, s.PrincipalKey, s.WorkspaceID, s.Operation, s.Key)
+	return hex.EncodeToString(hash.Sum(nil))
 }
 
 // IdempotencyStore persists completed responses keyed by actor/workspace/
-// usecase/idempotency-key/input hash. Implementations should be durable in
-// production; MemoryIdempotencyStore is provided for tests and single-process
-// deployments.
+// usecase/idempotency-key; the stored RequestHash rejects a reused key with a
+// different input. Implementations should be durable in production;
+// MemoryIdempotencyStore is provided for tests and single-process deployments.
 type IdempotencyStore interface {
 	Get(ctx context.Context, key string) (StoredResponse, bool, error)
 	Put(ctx context.Context, key string, value StoredResponse) error
+}
+
+// ScopedIdempotencyStore is an optional extension for durable stores that keep
+// the typed idempotency scope in separate columns. The kernel prefers it when
+// the configured store implements it.
+type ScopedIdempotencyStore interface {
+	GetScoped(ctx context.Context, scope IdempotencyScope) (StoredResponse, bool, error)
+	PutScoped(ctx context.Context, scope IdempotencyScope, value StoredResponse) error
 }
 
 type MemoryIdempotencyStore struct {
@@ -104,7 +142,7 @@ func (s *MemoryIdempotencyStore) Put(ctx context.Context, key string, value Stor
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	copied := append(json.RawMessage(nil), value.Response...)
-	s.entries[key] = StoredResponse{Response: copied, ExpiresAt: value.ExpiresAt}
+	s.entries[key] = StoredResponse{Response: copied, RequestHash: value.RequestHash, ExpiresAt: value.ExpiresAt}
 	return nil
 }
 
@@ -238,24 +276,31 @@ func (k *Kernel) Execute(ctx context.Context, request Request) (Response, error)
 	if err != nil {
 		return Response{}, err
 	}
-	idempotencyComposite := ""
+	var scope IdempotencyScope
+	requestHash := ""
+	useIdempotency := false
 	if descriptor.Idempotent || descriptor.RequiresKey {
 		if descriptor.RequiresKey && request.IdempotencyKey == "" {
 			return Response{}, ErrIdempotencyKeyRequired
 		}
 		if k.idempotency != nil && request.IdempotencyKey != "" {
-			idempotencyComposite = idempotencyKey(descriptor.ID, request, raw)
-			stored, found, err := k.idempotency.Get(ctx, idempotencyComposite)
+			scope = idempotencyScope(descriptor.ID, request)
+			requestHash = hashInput(raw)
+			stored, found, err := k.getIdempotent(ctx, scope)
 			if err != nil {
 				return Response{}, err
 			}
 			if found {
+				if stored.RequestHash != "" && stored.RequestHash != requestHash {
+					return Response{}, ErrIdempotencyConflict
+				}
 				var response Response
 				if err := json.Unmarshal(stored.Response, &response); err != nil {
 					return Response{}, fmt.Errorf("decode idempotent response: %w", err)
 				}
 				return response, nil
 			}
+			useIdempotency = true
 		}
 	}
 	response, execErr := descriptor.invoke(ctx, execution, input)
@@ -263,12 +308,12 @@ func (k *Kernel) Execute(ctx context.Context, request Request) (Response, error)
 		_ = k.recordAudit(ctx, execution, request, start, false, nil, execErr)
 		return Response{}, execErr
 	}
-	if idempotencyComposite != "" {
+	if useIdempotency {
 		encoded, err := json.Marshal(response)
 		if err != nil {
 			return Response{}, err
 		}
-		if err := k.idempotency.Put(ctx, idempotencyComposite, StoredResponse{Response: encoded, ExpiresAt: time.Now().Add(k.idempotencyTTL)}); err != nil {
+		if err := k.putIdempotent(ctx, scope, StoredResponse{Response: encoded, RequestHash: requestHash, ExpiresAt: time.Now().UTC().Add(k.idempotencyTTL)}); err != nil {
 			return Response{}, err
 		}
 	}
@@ -293,6 +338,11 @@ func (k *Kernel) authorize(ctx context.Context, descriptor *Descriptor, request 
 		for _, permission := range descriptor.Permissions {
 			plan, err := k.authorizer.PlanResourceAccess(ctx, request.Actor, request.WorkspaceID, permission)
 			if err != nil {
+				if recovery, ok := k.authorizer.(OwnerRecoveryAuthorizer); ok {
+					plan, err = recovery.PlanOwnerRecoveryAccess(ctx, request.Actor, request.WorkspaceID, permission)
+				}
+			}
+			if err != nil {
 				return Execution{}, fmt.Errorf("%w: %v", ErrForbidden, err)
 			}
 			execution.Plans[permission] = plan
@@ -310,6 +360,15 @@ func (k *Kernel) authorize(ctx context.Context, descriptor *Descriptor, request 
 		if request.PrincipalKind != PrincipalPrivateUIService && request.PrincipalKind != PrincipalManagedService {
 			return Execution{}, ErrForbidden
 		}
+	case ScopeToken:
+		if request.PrincipalKind != PrincipalCapabilityToken {
+			return Execution{}, ErrForbidden
+		}
+		token, err := tokenScopeContext(ctx, descriptor)
+		if err != nil {
+			return Execution{}, err
+		}
+		execution.Token = token
 	default:
 		return Execution{}, ErrInvalidAuthorization
 	}
@@ -396,13 +455,40 @@ func normalizeInput(descriptor *Descriptor, input json.RawMessage) (json.RawMess
 	return json.Marshal(envelope)
 }
 
-func idempotencyKey(useCaseID string, request Request, raw json.RawMessage) string {
+func (k *Kernel) getIdempotent(ctx context.Context, scope IdempotencyScope) (StoredResponse, bool, error) {
+	if store, ok := k.idempotency.(ScopedIdempotencyStore); ok {
+		return store.GetScoped(ctx, scope)
+	}
+	return k.idempotency.Get(ctx, scope.Hash())
+}
+
+func (k *Kernel) putIdempotent(ctx context.Context, scope IdempotencyScope, value StoredResponse) error {
+	if store, ok := k.idempotency.(ScopedIdempotencyStore); ok {
+		return store.PutScoped(ctx, scope, value)
+	}
+	return k.idempotency.Put(ctx, scope.Hash(), value)
+}
+
+func idempotencyScope(useCaseID string, request Request) IdempotencyScope {
+	kind, key := "user", int64(request.Actor.UserID)
+	if request.Actor.TokenKind != "" {
+		kind, key = request.Actor.TokenKind, request.Actor.TokenKey
+	}
+	return IdempotencyScope{
+		PrincipalKind: kind,
+		PrincipalKey:  key,
+		WorkspaceID:   request.WorkspaceID,
+		Operation:     useCaseID,
+		Key:           request.IdempotencyKey,
+	}
+}
+
+func hashInput(raw json.RawMessage) string {
 	var compact bytes.Buffer
-	_ = json.Compact(&compact, raw)
-	hash := sha256.New()
-	fmt.Fprintf(hash, "%s\x00%s\x00%d\x00%d\x00%s\x00", useCaseID, request.Surface, request.Actor.UserID, request.WorkspaceID, request.PrincipalKind)
-	hash.Write([]byte(request.IdempotencyKey))
-	hash.Write([]byte{0})
-	hash.Write(compact.Bytes())
-	return hex.EncodeToString(hash.Sum(nil))
+	if err := json.Compact(&compact, raw); err != nil {
+		compact.Reset()
+		compact.Write(raw)
+	}
+	sum := sha256.Sum256(compact.Bytes())
+	return hex.EncodeToString(sum[:])
 }

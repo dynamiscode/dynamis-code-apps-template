@@ -95,6 +95,8 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		VALUES (?, ?, ?, ?, ?)`, "reset-old", userKey, "reset-secret", old, old)
 	exec(`INSERT INTO idempotency_records (key_hash, principal_kind, principal_key, workspace_id, operation, request_hash, result_json, created_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, "key-old", "user", int64(userKey), workspaceID, "create", "request", "{}", old, old)
+	exec(`INSERT INTO use_case_idempotency_records (key_hash, principal_kind, principal_key, workspace_id, operation, request_hash, result_json, created_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, "usecase-key-old", "user", int64(userKey), workspaceID, "clients_create_v1", "request", "{}", old, old)
 	var clientEventOldID int64
 	if err := db.QueryRowContext(ctx, database.Rebind(driver, `INSERT INTO client_events (workspace_id, client_id, event_type, client_version, occurred_at)
 		VALUES (?, ?, ?, ?, ?) RETURNING id`), workspaceID, 1, "created", 1, old).Scan(&clientEventOldID); err != nil {
@@ -139,7 +141,7 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	}
 	if result.Sessions < 1 || result.Invitations < 1 || result.APITokens < 1 || result.SCIMTokens < 1 || result.EmailVerifications < 1 || result.PasswordResets < 1 || result.InvitationHandoffs < 1 || result.Notifications < 1 ||
 		result.MFAChallenges < 1 ||
-		result.OIDCTransactions < 1 || result.Idempotency < 1 ||
+		result.OIDCTransactions < 1 || result.Idempotency < 1 || result.UseCaseIdempotency < 1 ||
 		result.ClientRealtimeReplay < 1 || result.WebhookDeliveries < 1 || result.BackgroundJobs < 1 || result.AuditEvents < 1 {
 		t.Fatalf("Run() result = %+v", result)
 	}
@@ -148,7 +150,7 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		"invitation_return_handoffs": "handoff-token-hash",
 		"api_tokens":                 tokenID, "scim_tokens": scimOldID, "oidc_transactions": "state-old",
 		"mfa_challenges":      "mfa-challenge-old",
-		"idempotency_records": "key-old", "client_events": clientEventOldID,
+		"idempotency_records": "key-old", "use_case_idempotency_records": "usecase-key-old", "client_events": clientEventOldID,
 		"notifications":       notificationOldID,
 		"email_verifications": "verification-old", "password_resets": "reset-old",
 	} {
@@ -158,7 +160,7 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 			column = "state_hash"
 		} else if table == "invitation_return_handoffs" {
 			column = "token_hash"
-		} else if table == "idempotency_records" {
+		} else if table == "idempotency_records" || table == "use_case_idempotency_records" {
 			column = "key_hash"
 		}
 		query := database.Rebind(driver, fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE %s = ?", table, column))

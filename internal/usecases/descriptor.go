@@ -48,6 +48,8 @@ type Execution struct {
 	// Plans contains the live resource-access plans computed for each declared
 	// permission. Handlers and scope resolvers use them for record containment.
 	Plans map[identity.Permission]identity.ResourceAccessPlan
+	// Token is the verified capability-token context for ScopeToken use cases.
+	Token VerifiedToken
 }
 
 // Handler is one typed workspace use case. The kernel validates input and
@@ -67,10 +69,15 @@ type ProposeHandler func(ctx context.Context, ex Execution, input any) (any, err
 // decoder. DecodeRequest owns only transport framing (path/query/body); the
 // kernel still validates and authorizes the decoded JSON against the schema.
 type RouteBinding struct {
-	Surface       Surface
-	Method        string
-	Path          string
-	SuccessStatus int
+	Surface         Surface
+	Method          string
+	Path            string
+	SuccessStatus   int
+	ResponseHeaders map[string]string
+	// StreamRequest marks binary or multipart routes. The HTTP adapter leaves
+	// the body uncapped; DecodeRequest owns framing and may attach the live
+	// reader to the request context for the use-case handler.
+	StreamRequest bool
 	DecodeRequest func(*http.Request) (json.RawMessage, error)
 }
 
@@ -140,6 +147,7 @@ type Meta struct {
 	ExceptionCandidate bool                  `json:"exceptionCandidate,omitempty"`
 	NonDelegable       bool                  `json:"nonDelegable,omitempty"`
 	Scope              ScopeKind             `json:"scope,omitempty"`
+	TokenKind          string                `json:"tokenKind,omitempty"`
 	SupportedSurfaces  []Surface             `json:"supportedSurfaces,omitempty"`
 	DefaultSurfaces    []Surface             `json:"defaultSurfaces,omitempty"`
 	Batch              *BatchSpec            `json:"batch,omitempty"`

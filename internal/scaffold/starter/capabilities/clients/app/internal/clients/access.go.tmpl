@@ -108,6 +108,13 @@ func (s *Service) authorizedClient(ctx context.Context, tx *sql.Tx, actor identi
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
 	if err != nil {
 		if permission == clientRead {
+			// A managed feature restriction is a workspace-level denial, not
+			// record concealment: surface it as forbidden (as mutations and
+			// non-owner kernel denials already do) instead of masking the
+			// client as missing. Other plan failures stay blind.
+			if available, featureErr := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "clients"); featureErr == nil && !available {
+				return Client{}, identity.ErrForbidden
+			}
 			return Client{}, ErrNotFound
 		}
 		return Client{}, identity.ErrForbidden

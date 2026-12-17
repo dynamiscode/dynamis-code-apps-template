@@ -16,7 +16,7 @@ import (
 
 func TestManagementPresetMCP(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
-	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement())
+	state.handler = managementRegistryHandler(t, state, config.MCP{}, WithManagement())
 	manager := connectClient(t, state.handler, state.token.Secret, true)
 	declining := connectClient(t, state.handler, state.token.Secret, false)
 	input := map[string]any{"workspaceId": state.workspaceID, "name": "Small", "controls": map[string]any{"memberships": map[string]any{"action": "set", "value": 0}, "retainedBytes": map[string]any{"action": "reset"}}}
@@ -51,7 +51,7 @@ func TestManagementPresetMCP(t *testing.T) {
 
 func TestManagementPresetMCPRejectsIncompleteSnapshots(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
-	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement())
+	state.handler = managementRegistryHandler(t, state, config.MCP{}, WithManagement())
 	manager := connectClient(t, state.handler, state.token.Secret, true)
 	invalid := []map[string]any{
 		{"grants": map[string]any{"limits": map[string]any{"exercise": true, "delegate": false}}},
@@ -130,12 +130,12 @@ func TestPostgresManagementPresetNamedScopes(t *testing.T) {
 func testManagementPresetNamedScopes(t *testing.T, state *testState) {
 	t.Helper()
 	ctx := context.Background()
-	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement())
+	state.handler = managementRegistryHandler(t, state, config.MCP{}, WithManagement())
 	server := httptest.NewServer(state.handler)
 	t.Cleanup(server.Close)
-	connect := func(actor identity.Principal, scope identity.Permission) (*mcp.ClientSession, *presetNameTransport) {
+	connect := func(actor identity.Principal, scopes ...identity.Permission) (*mcp.ClientSession, *presetNameTransport) {
 		t.Helper()
-		token, err := state.auth.CreateAPIToken(ctx, actor, string(scope), []identity.Permission{scope}, nil, identity.AuditContext{})
+		token, err := state.auth.CreateAPIToken(ctx, actor, string(scopes[0]), scopes, nil, identity.AuditContext{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -154,6 +154,8 @@ func testManagementPresetNamedScopes(t *testing.T, state *testState) {
 	}
 	read, readTransport := connect(state.actor, "invitations:read")
 	write, writeTransport := connect(state.actor, "invitations:create")
+	previewRead, previewReadTransport := connect(state.actor, identity.WorkspaceRead, "invitations:create")
+	presetWrite, presetWriteTransport := connect(state.actor, identity.WorkspaceUpdate, "invitations:create")
 	call := func(session *mcp.ClientSession, transport *presetNameTransport, name string, args map[string]any) (*mcp.CallToolResult, error) {
 		transport.name = name
 		return session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
@@ -202,14 +204,20 @@ func testManagementPresetNamedScopes(t *testing.T, state *testState) {
 			t.Fatalf("%s with read-only scope: result=%+v error=%v", name, result, err)
 		}
 	}
-	result, err = call(write, writeTransport, "management_preset_preview_v1", review)
+	for name, args := range map[string]map[string]any{"management_preset_preview_v1": review, "management_preset_apply_v1": apply} {
+		result, err := call(write, writeTransport, name, args)
+		if err == nil || !strings.Contains(err.Error(), "Forbidden") {
+			t.Fatalf("%s with invitation-create scope: result=%+v error=%v", name, result, err)
+		}
+	}
+	result, err = call(previewRead, previewReadTransport, "management_preset_preview_v1", review)
 	if err != nil || result.IsError {
-		t.Fatalf("invitation-create preview: result=%+v error=%v", result, err)
+		t.Fatalf("workspace-read preview: result=%+v content=%q error=%v", result, contentText(result), err)
 	}
 	apply["reviewToken"] = decodeOutput[managementPresetReviewOutput](t, result).ReviewToken
-	result, err = call(write, writeTransport, "management_preset_apply_v1", apply)
+	result, err = call(presetWrite, presetWriteTransport, "management_preset_apply_v1", apply)
 	if err != nil || result.IsError {
-		t.Fatalf("invitation-create apply: result=%+v error=%v", result, err)
+		t.Fatalf("workspace-update apply: result=%+v error=%v", result, err)
 	}
 	result, err = call(write, writeTransport, "management_presets_delete_v1", remove)
 	if err != nil || result.IsError {

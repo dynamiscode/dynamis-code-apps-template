@@ -16,7 +16,7 @@ import (
 func TestWorkspaceDeletionApprovalPreservesReview(t *testing.T) {
 	ctx := context.Background()
 	state := newTestStateWith(t, config.MCP{}, true)
-	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement())
+	state.handler = managementRegistryHandler(t, state, config.MCP{}, WithManagement())
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var workspace identity.WorkspaceID
 	if err := state.db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Managed", now).Scan(&workspace); err != nil {

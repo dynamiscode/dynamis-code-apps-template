@@ -1116,6 +1116,30 @@ func (s *Service) Open(ctx context.Context, actor identity.Principal, workspaceI
 	return file, reader, nil
 }
 
+// OpenVersion opens one retained ready version after verifying it belongs to
+// the authorized file's version lineage. It is the binary boundary for version
+// downloads; authorization and version membership checks stay in this service.
+func (s *Service) OpenVersion(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID, versionID FileID) (File, io.ReadCloser, error) {
+	if fileID == 0 || versionID == 0 {
+		return File{}, nil, ErrNotFound
+	}
+	versions, err := s.Versions(ctx, actor, workspaceID, fileID)
+	if err != nil {
+		return File{}, nil, err
+	}
+	member := false
+	for _, version := range versions {
+		if version.ID == versionID {
+			member = true
+			break
+		}
+	}
+	if !member {
+		return File{}, nil, ErrNotFound
+	}
+	return s.Open(ctx, actor, workspaceID, versionID)
+}
+
 // OpenOwnerExport opens retained file content only for an authorized owner export.
 func (s *Service) OpenOwnerExport(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID) (File, io.ReadCloser, error) {
 	file, err := s.get(ctx, actor, workspaceID, fileID, true)

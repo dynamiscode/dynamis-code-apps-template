@@ -16,6 +16,7 @@ import { AskAIButton } from '../../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
+import { entityAction } from '../../../../lib/record-actions'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterConditionEditor, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
 import {
@@ -892,10 +893,10 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                            <RecordActionsMenu
                              label={file.name}
                              items={[
-                               { value: 'open', label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` },
-                               { value: 'download', label: labels.download, href: `${pagePath}/${encodeURIComponent(file.id)}/download` },
-                               { value: 'versions', label: labels.versions, href: `${pagePath}/${encodeURIComponent(file.id)}/versions` },
-                               ...(context.canUpload ? [{ value: 'copy', label: labels.copy, href: `${pagePath}/${encodeURIComponent(file.id)}/copy` }] : []),
+                               entityAction('file', 'open', { label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` }),
+                               entityAction('file', 'download', { label: labels.download, href: `${pagePath}/${encodeURIComponent(file.id)}/download` }),
+                               entityAction('file', 'versions', { label: labels.versions, href: `${pagePath}/${encodeURIComponent(file.id)}/versions` }),
+                               ...(context.canUpload ? [entityAction('file', 'copy', { label: labels.copy, href: `${pagePath}/${encodeURIComponent(file.id)}/copy` })] : []),
                              ]}
                              askAI={{ reference: { kind: 'record', type: 'file', id: file.id }, label: file.name, summary: file.mime }}
                            />

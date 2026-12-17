@@ -35,7 +35,7 @@ func TestClientCapacityPostgresMCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := &testState{db: db, auth: auth, actor: actor, workspaceID: owner.WorkspaceID.String(), workspaceKey: owner.WorkspaceID, token: token, handler: NewHandler(auth, config.MCP{}, nil, WithClients(clients.NewService(db, config.Postgres, auth, 50)))}
+	state := &testState{db: db, auth: auth, actor: actor, workspaceID: owner.WorkspaceID.String(), workspaceKey: owner.WorkspaceID, token: token, handler: managementRegistryHandler(t, &testState{db: db, auth: auth}, config.MCP{}, WithClients(clients.NewService(db, config.Postgres, auth, 50)))}
 	testClientCapacityMCP(t, state)
 }
 

@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/httpapi"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/usecases"
 )
 
 func testHandler(t *testing.T) (http.Handler, *sql.DB, string, string) {
@@ -77,7 +79,25 @@ func testHandlerWithBodyLimit(t *testing.T, storage func(*config.Storage), bodyL
 	service := appfiles.NewService(db, cfg.Database.Driver, auth, objectStore,
 		cfg.Storage.MaxObjectBytes, cfg.Storage.MaxWorkspaceBytes, cfg.Storage.SignedURLTTL, cfg.Storage.S3Prefix)
 	router := httpapi.NewRouter(httpapi.Core{DB: db, Identity: auth, Config: cfg.HTTP, Logger: slog.Default()})
+	router.SetFileHandling(cfg.Storage.MaxObjectBytes, "")
 	if err := Register(router, service); err != nil {
+		t.Fatal(err)
+	}
+	registry := usecases.NewRegistry()
+	descriptors, err := service.UseCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, descriptor := range descriptors {
+		if err := registry.Register(descriptor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kernel, err := usecases.NewKernel(registry, auth, usecases.WithIdempotencyStore(usecases.NewMemoryIdempotencyStore(nil), time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := httpapi.MountUseCaseAPIRoutes(router, registry, kernel, usecases.Exposure{}); err != nil {
 		t.Fatal(err)
 	}
 	return router.Handler(), db, owner.WorkspaceID.String(), token.Secret

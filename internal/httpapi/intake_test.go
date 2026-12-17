@@ -16,6 +16,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
+	"example.com/dynamis-code/apps-template/internal/usecases"
 )
 
 func TestPublicIntakeSubmission(t *testing.T) {
@@ -73,18 +74,34 @@ func TestPublicIntakeSubmission(t *testing.T) {
 	if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
 		t.Fatalf("submit: %d %s", response.Code, response.Body.String())
 	}
+	if response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatalf("submit headers = %v", response.Header())
+	}
 	response = serve(router, http.MethodPost, path, `{"website":"spam"}`, "application/json")
 	var count int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM clients`).Scan(&count); err != nil || response.Code != http.StatusNoContent || count != 1 {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM clients`).Scan(&count); err != nil || response.Code != http.StatusNoContent || response.Body.Len() != 0 || count != 1 {
 		t.Fatalf("honeypot: status %d, clients %d, error %v", response.Code, count, err)
 	}
 	response = serve(router, http.MethodPost, path, `{"name":"Visitor","consent":false}`, "application/json")
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid: %d", response.Code)
 	}
-	response = serve(router, http.MethodPost, "/api/v1/intake/unknown", `{}`, "application/json")
+	response = serve(router, http.MethodPost, path, `{"name":"Visitor","consent":true}`, "text/plain")
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("content type: %d %s", response.Code, response.Body.String())
+	}
+	response = serve(router, http.MethodPost, path, `{"name":"Visitor","consent":true,"token":"body-token"}`, "application/json")
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("body token: %d %s", response.Code, response.Body.String())
+	}
+	oversized := `{"name":"` + strings.Repeat("a", 1<<20) + `","consent":true}`
+	response = serve(router, http.MethodPost, path, oversized, "application/json")
+	if response.Code != http.StatusRequestEntityTooLarge || !strings.Contains(response.Body.String(), `"code":"body-too-large"`) {
+		t.Fatalf("oversized: %d %s", response.Code, response.Body.String())
+	}
+	response = serve(router, http.MethodPost, "/api/v1/intake/unknown", `not-json`, "text/plain")
 	if response.Code != http.StatusNotFound {
-		t.Fatalf("unknown: %d", response.Code)
+		t.Fatalf("unknown: %d %s", response.Code, response.Body.String())
 	}
 }
 
@@ -143,6 +160,23 @@ func intakeHandler(t *testing.T, db *sql.DB, auth *identity.Service, service *in
 		Intake:     service,
 	}
 	if err := httpclients.Register(router, services); err != nil {
+		t.Fatal(err)
+	}
+	registry := usecases.NewRegistry()
+	descriptors, err := service.UseCases()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, descriptor := range descriptors {
+		if err := registry.Register(descriptor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kernel, err := usecases.NewKernel(registry, auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := httpapi.MountUseCaseAPIRoutes(router, registry, kernel, usecases.Exposure{}); err != nil {
 		t.Fatal(err)
 	}
 	return router.Handler()

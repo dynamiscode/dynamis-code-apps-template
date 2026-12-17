@@ -15,7 +15,7 @@ import (
 func TestOAuthWorkspaceDeletionRequiresDeleteScope(t *testing.T) {
 	ctx := context.Background()
 	state := newTestStateWith(t, testOAuthConfig(), true)
-	state.handler = NewHandler(state.auth, testOAuthConfig(), nil, WithManagement())
+	state.handler = managementRegistryHandler(t, state, testOAuthConfig(), WithManagement())
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var child identity.WorkspaceID
 	if err := state.db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Managed", now).Scan(&child); err != nil {

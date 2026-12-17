@@ -36,7 +36,7 @@ type testActor struct {
 
 func actorFixture() testActor {
 	return testActor{
-		principal: identity.Principal{UserID: 7, WorkspaceID: 3, Role: identity.Admin, Permissions: map[identity.Permission]bool{"records:read": true}},
+		principal: identity.Principal{UserID: 7, WorkspaceID: 3, Role: identity.Admin, Permissions: map[identity.Permission]bool{"clients:read": true}},
 		kind:      usecases.PrincipalUser, workspace: 3,
 	}
 }
@@ -44,7 +44,7 @@ func actorFixture() testActor {
 func testMeta(id string) usecases.Meta {
 	return usecases.Meta{
 		ID: id, Title: "List records", Description: "List records for the workspace.",
-		Permissions: []identity.Permission{"records:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
+		Permissions: []identity.Permission{"clients:read"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskRead, Classification: usecases.ActionClassification{},
 	}
 }
@@ -69,7 +69,7 @@ func TestKernelAuthorizesAndRunsTypedUseCase(t *testing.T) {
 	if err := registry.Register(descriptor); err != nil {
 		t.Fatal(err)
 	}
-	authorizer := &fakeAuthorizer{allowed: map[identity.Permission]bool{"records:read": true}}
+	authorizer := &fakeAuthorizer{allowed: map[identity.Permission]bool{"clients:read": true}}
 	kernel, err := usecases.NewKernel(registry, authorizer)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestKernelAuthorizesAndRunsTypedUseCase(t *testing.T) {
 	if response.Summary != "Greeted" || response.Reference == nil || response.Reference.ID != "42" {
 		t.Fatalf("unexpected response: %#v", response)
 	}
-	if len(authorizer.calls) != 1 || authorizer.calls[0] != "records:read" {
+	if len(authorizer.calls) != 1 || authorizer.calls[0] != "clients:read" {
 		t.Fatalf("expected one permission check, got %#v", authorizer.calls)
 	}
 }
@@ -104,7 +104,7 @@ func TestKernelRejectsInvalidInputAndWrongWorkspace(t *testing.T) {
 	if err := registry.Register(descriptor); err != nil {
 		t.Fatal(err)
 	}
-	kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"records:read": true}})
+	kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"clients:read": true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,13 +196,13 @@ func TestKernelIdempotencyAuditAndScopeResolver(t *testing.T) {
 	sawPlan := false
 	descriptor, err := usecases.Define[input, string](usecases.Meta{
 		ID: "records_create_v1", Title: "Create record", Description: "Create a record.",
-		Permissions: []identity.Permission{"records:write"}, PrincipalKinds: usecases.UserPrincipalKinds(),
+		Permissions: []identity.Permission{"clients:update"}, PrincipalKinds: usecases.UserPrincipalKinds(),
 		Risk: usecases.RiskWrite, Classification: usecases.OrdinaryAction(),
 		Idempotent: true, RequiresKey: true,
 		AuditAction: "records.record.created",
 	}, func(_ context.Context, ex usecases.Execution, in input) (usecases.Reply[string], error) {
 		calls++
-		sawPlan = ex.Plans["records:write"].UserID == 7
+		sawPlan = ex.Plans["clients:update"].UserID == 7
 		return usecases.Reply[string]{Data: "created-" + in.ID, Summary: "Created record", Reference: &usecases.Reference{Type: "record", ID: in.ID}}, nil
 	}, usecases.WithScopeResolver(func(_ context.Context, ex usecases.Execution, value any) error {
 		if value.(input).ID == "" {
@@ -218,7 +218,7 @@ func TestKernelIdempotencyAuditAndScopeResolver(t *testing.T) {
 	}
 	audit := &memoryAudit{}
 	store := usecases.NewMemoryIdempotencyStore(func() time.Time { return time.Unix(100, 0) })
-	kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"records:write": true}}, usecases.WithAuditSink(audit), usecases.WithIdempotencyStore(store, time.Hour))
+	kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"clients:update": true}}, usecases.WithAuditSink(audit), usecases.WithIdempotencyStore(store, time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestBatchDeduplicatesEnforcesLimitAndReportsItems(t *testing.T) {
 	if err := registry.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"records:read": true}})
+	kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"clients:read": true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestHTTPAdapterUsesSurfaceExposureAndAuth(t *testing.T) {
 	if err := exposure.Validate(registry); err != nil {
 		t.Fatal(err)
 	}
-	kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"records:read": true}}, usecases.WithExposure(exposure))
+	kernel, err := usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"clients:read": true}}, usecases.WithExposure(exposure))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +357,7 @@ func TestHTTPAdapterUsesSurfaceExposureAndAuth(t *testing.T) {
 	}
 
 	enabledExposure := usecases.Exposure{}
-	kernel, err = usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"records:read": true}}, usecases.WithExposure(enabledExposure))
+	kernel, err = usecases.NewKernel(registry, &fakeAuthorizer{allowed: map[identity.Permission]bool{"clients:read": true}}, usecases.WithExposure(enabledExposure))
 	if err != nil {
 		t.Fatal(err)
 	}

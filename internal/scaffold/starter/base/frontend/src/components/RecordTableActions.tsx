@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react'
 import { MoreHorizontal, Sparkles } from 'lucide-react'
 import { Button } from './ui/button'
 import { Menu, type MenuItemDef } from './ui/menu'
 import { useAssistantLauncher } from '../lib/assistant-launcher'
 import { createLabels, useLabels } from '../lib/locale'
 import type { AssistantReferenceInput } from '../lib/assistant-references'
+import type { RecordActionItem } from '../lib/record-actions'
+import { cn } from '../lib/utils'
 
 const LABELS = createLabels({
   moreActions: 'More actions: {label}',
@@ -21,15 +24,7 @@ const LABELS = createLabels({
   askAISelected: 'Preguntar a IA sobre seleccionados',
 })
 
-export type RecordActionItem = {
-  value: string
-  label: string
-  icon?: React.ReactNode
-  href?: string
-  onSelect?: () => void
-  disabled?: boolean
-  destructive?: boolean
-}
+export type { RecordActionItem } from '../lib/record-actions'
 
 export type RecordAskAI = {
   reference: AssistantReferenceInput
@@ -56,6 +51,7 @@ export function RecordActionsMenu({
     onSelect: item.onSelect,
     disabled: item.disabled,
     destructive: item.destructive,
+    dataOperation: item.operationId,
   }))
   if (askAI && launcher.available) {
     menuItems.push({
@@ -80,18 +76,28 @@ export function RecordSelectionBar({
   count,
   onClear,
   askAI = [],
+  actions,
+  className,
+  disabled = false,
+  summary,
 }: {
   count: number
   onClear: () => void
   askAI?: RecordAskAI[]
+  actions?: ReactNode
+  className?: string
+  disabled?: boolean
+  summary?: string
 }) {
   const launcher = useAssistantLauncher()
   const copy = useLabels(LABELS)
   if (count === 0) return null
   return (
-    <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm">
-      <span className="font-medium">{copy.selected.replace('{count}', String(count))}</span>
-      <Button type="button" variant="ghost" size="sm" className="min-h-9" onClick={onClear}>
+    <div className={cn('flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm', className)}>
+      <span role="status" aria-live="polite" className="font-medium">
+        {summary ?? copy.selected.replace('{count}', String(count))}
+      </span>
+      <Button type="button" variant="ghost" size="sm" className="min-h-9" disabled={disabled} onClick={onClear}>
         {copy.clearSelection}
       </Button>
       {askAI.length > 0 && launcher.available ? (
@@ -100,6 +106,7 @@ export function RecordSelectionBar({
           variant="outline"
           size="sm"
           className="min-h-9"
+          disabled={disabled}
           onClick={() => {
             for (const item of askAI) launcher.openWithReference(item.reference, item.label, item.summary)
           }}
@@ -108,6 +115,7 @@ export function RecordSelectionBar({
           {copy.askAISelected}
         </Button>
       ) : null}
+      {actions}
     </div>
   )
 }

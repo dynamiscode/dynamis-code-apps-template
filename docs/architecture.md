@@ -152,6 +152,161 @@ attempt counts or lease boundaries inline. State transitions are verified
 across attempt boundaries (initial attempt, retry backoff, exhaustion, and
 stale lease reclamation) with unit tests before persistence updates.
 
+## Use-case registry and kernel
+
+Actions that have migrated to the shared execution path are registered use
+cases in `internal/usecases`. Registration, not the handler, declares the
+contract every surface shares for those actions; unmigrated routes remain
+legacy handlers (see exclusions below).
+
+
+### Registering a use case
+
+- Define the action with `usecases.Define[TIn, TOut]`, `usecases.DefineBatch`
+  (first-class batch), or `usecases.DefineRaw` (compatibility adapters only;
+  prefer `Define`). Schemas are derived from the typed input/output at
+  composition time, so surfaces never hand-maintain schema copies.
+- `usecases.Meta` carries: `ID` (stable snake-case, e.g.
+  `clients_archive_v1`), `Version`, `Title`, `Description`, `Permissions`,
+  `PrincipalKinds`, `Risk` (`read` or `write`), server-owned
+  `Classification` (`OrdinaryAction()` or `HighRiskAction(category)`; stale or
+  unknown metadata fails closed as unclassified), `AuditAction`, `Recovery`,
+  `Idempotent` / `RequiresKey`, `ExceptionCandidate`, `NonDelegable`,
+  `Scope` (`workspace`, `self`, `platform`, or `token`), `TokenKind` (token
+  scope only), `SupportedSurfaces`, `DefaultSurfaces`, and optional `Batch`.
+- Attach transport with options: `WithRoute` (HTTP method/path plus a
+  `DecodeRequest` framing decoder), `WithScopeResolver` (resource-level
+  narrowing of the decoded input), and `WithPropose` (exact pre-change
+  preview for approval-gated surfaces). The handler owns domain transactions
+  and row-level application of plans; it never re-checks transport-level
+  exposure or principal kind.
+- Compose once in `internal/appmodules/root`: domain packages return their
+  descriptors, root registers them in one `usecases.Registry`, then builds
+  one kernel. `Registry.Register` rejects duplicate IDs and duplicate
+  surface routes; `Registry.Validate` (run by `NewKernel`) rejects unknown
+  permissions and batch metadata that does not inherit scope, risk, and
+  permissions from its parent action.
+
+### Surfaces
+
+Four surfaces exist: `api` (public `/api/v1`), `private_ui` (the TanStack
+frontend's private API), `mcp`, and `assistant`. `SupportedSurfaces` declares
+where a descriptor *may* run; `DefaultSurfaces` (falling back to supported)
+declares where it runs unless deployment exposure narrows it. Thin adapters
+translate each transport to the same kernel `Request` and never duplicate
+business logic: `httpadapter` (both HTTP surfaces, route bindings, error
+classification), `mcpadapter` (tool definitions from input schemas), and
+`assistantadapter` (workspace assistant tools).
+
+### Exposure configuration
+
+Deployment policy narrows exposure; it never grants a permission, supplies a
+handler, or enables an unsupported surface. Set at most one of
+`USECASE_EXPOSURE_FILE` or `USECASE_EXPOSURE_JSON` (see
+[configuration](configuration.md#use-case-exposure)); startup fails on
+unknown use-case IDs, unknown or duplicate surfaces, or an `allow` entry for
+an unsupported surface. Precedence: global disable, disabled surfaces,
+disabled use cases, descriptor defaults, then per-use-case `allow`/`deny`
+rules. Changes require restart.
+
+### Kernel execution
+
+`Kernel.Execute` is the single execution path for all surfaces, in this
+order: lookup, exposure allow-check, principal-kind allow-check,
+authorization, input normalization and schema validation, decode, optional
+scope resolution, then the handler.
+
+- **Authorization** is scope-driven. `workspace` requires a live actor in the
+  target workspace and a `PlanResourceAccess` plan for *every* declared
+  permission (with the owner-recovery plan as fallback for `:read`/`:delete`
+  under a managed restriction). `self` requires an authenticated actor and
+  any declared permissions on the principal itself. `platform` requires a
+  service principal. `token` requires a verified capability-token context
+  (for example invitation proof or public intake link), carries no workspace
+  permissions, and requires no membership. Deny is the default.
+- **Idempotency**: a descriptor with `Idempotent` (or `RequiresKey`, which
+  also rejects a missing key) and a supplied key is replayed from the durable
+  SQL store (`use_case_idempotency_records`, 24-hour TTL) when the request
+  hash matches; reusing the key with different input is a conflict.
+- **Audit**: after authorization and decoding succeed, the kernel records
+  success or failure through the SQL audit sink into the shared
+  `audit_events` table, so existing retention, export, and audit history
+  apply. Pre-authorization rejections write no execution audit.
+- **Proposals**: `Kernel.Propose` runs the same checks and then calls the
+  descriptor's proposal handler. It mutates nothing and writes no execution
+  audit.
+
+### Batch use cases
+
+A batch over an existing action is a wrapper descriptor built with
+`usecases.DefineBatchActions` / `DefineBatchActionsForIDs`: it inherits
+scope, risk, permissions, principal kinds, and classification from its
+parent, reuses the parent's per-item input schema, and declares bounded
+semantics in `BatchSpec` (`Action`, `MaxItems` 1–100, `Mode` `atomic` or
+`partial`, `Deduplicate`). Each item is validated and executed independently
+and reported with its own status; `atomic` pre-validates all items and stops
+at the first failure. The wrapper invokes the parent handler directly — it
+does **not** nest `Kernel.Execute` per item, so items get no individual
+idempotency replay or audit records; the batch as a whole is audited once.
+On the assistant surface, a batch wrapper is exposed only when its parent
+carries a proposal handler: the wrapper then derives an exact aggregate
+proposal from the per-item parent proposals. Without a parent proposal the
+wrapper stays off the assistant surface whenever the parent also supports
+another transport (see exclusions below).
+
+### Permission catalog
+
+`identity.PermissionDeclarations` is the single declarative source for
+workspace permissions. `Registry.Permissions()` derives the authoritative
+catalog (group, action, grantable flag, supported conditions, plus the use
+cases, scopes, and scope resolvers that require each permission), and
+`Registry.RoleCatalog()` derives role-editor options from it; composition
+installs it with `Identity.SetPermissionCatalog`. Declaring an unknown
+permission fails registry validation. Add a permission by adding one
+declaration there, not a new hardcoded list in a handler or editor.
+
+### Contract generation
+
+`internal/usecases/contractgen.GenerateArtifacts(registry, exposure)`
+renders deterministic, exposure-filtered contracts for every surface:
+public API JSON, private-UI TypeScript types, MCP tool definitions, and
+assistant tool definitions. The composed-registry snapshots live in
+`internal/appmodules/root/testdata/contracts/`; regenerate them with
+`UPDATE_CONTRACT_SNAPSHOTS=1 go test ./internal/appmodules/root -run
+TestComposedContractsMatchSnapshots`. `make generate-check` additionally
+regenerates `api/contract.gen.go` (`go generate ./api`) and fails if it
+drifts. Registration order does not affect output.
+
+### Deliberate exclusions and legacy boundaries
+
+Migration to the registry is per-surface and not claimed complete. Recorded
+boundaries:
+
+- **Assistant proposals**: writable descriptors without an exact
+  `WithPropose` handler are omitted from the assistant catalog rather than
+  exposed as un-previewable writes. Batch wrappers inherit a synthesized
+  aggregate proposal only when the parent action has one; otherwise they
+  stay off the assistant surface (when the parent supports another transport).
+
+- **Binary and multipart transport** stays a route-decoder hook, not kernel
+  JSON input: file upload/download decoders attach the live stream to the
+  request context and hand the kernel only JSON metadata. MCP and assistant
+  tools carry no binary payloads.
+- **Legacy HTTP/private-UI handlers** remain for routes not yet registered;
+  exact registry route patterns are mounted alongside the legacy private-UI
+  prefix and win in `ServeMux`, with everything else falling back.
+  Parity tests (`internal/usecases/parity`) fail on any overlap between
+  legacy and registry routes and on duplicate MCP identifiers.
+- **MCP compatibility envelope**: a fixed set of legacy MCP tool IDs
+  (`registryCompatTools` in `internal/mcpserver/usecase_tools.go`) keeps the
+  legacy `workspaceId` argument envelope and legacy safe-error mapping, and
+  destructive IDs additionally pass the human-approval gate
+  (`registryApprovalTools`). Legacy MCP tools that have no descriptor remain
+  direct calls into application services.
+- **Token-scoped actions** (invitation proof/landing/continuation, public
+  intake submit/check) are registered with `ScopeToken` and no workspace
+  permissions; they are never given workspace permissions to fit the kernel.
+
 ## Profile composition
 
 Generated applications require Core and Identity. Identity remains included

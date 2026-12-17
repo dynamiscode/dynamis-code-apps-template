@@ -49,6 +49,8 @@ type Service struct {
 	workspaceDeleted        func(context.Context, *sql.Tx, WorkspaceID, time.Time) error
 	workspaceCleanupCheck   func(context.Context, *sql.Tx, WorkspaceID, time.Time) error
 	workspaceDeletedEffect  func(context.Context, WorkspaceID)
+	permissionCatalogMu     sync.RWMutex
+	permissionCatalog       []RoleCatalogEntry
 }
 
 // SetMembershipRevokedHook registers an in-transaction callback for dependent

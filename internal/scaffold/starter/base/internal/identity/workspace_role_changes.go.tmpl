@@ -179,7 +179,7 @@ func roleChangePermission(kind RoleChangeKind) (Permission, error) {
 	}
 }
 
-func roleChangedGraph(before map[WorkspaceRoleID]WorkspaceRole, change RoleChange) (map[WorkspaceRoleID]WorkspaceRole, WorkspaceRoleID, error) {
+func roleChangedGraph(before map[WorkspaceRoleID]WorkspaceRole, change RoleChange, catalogEntries []RoleCatalogEntry) (map[WorkspaceRoleID]WorkspaceRole, WorkspaceRoleID, error) {
 	graph := make(map[WorkspaceRoleID]WorkspaceRole, len(before)+1)
 	for id, role := range before {
 		graph[id] = role
@@ -221,8 +221,8 @@ func roleChangedGraph(before map[WorkspaceRoleID]WorkspaceRole, change RoleChang
 				return nil, "", fmt.Errorf("%w: duplicate name", ErrInvalidRole)
 			}
 		}
-		catalog := make(map[Permission]RoleCatalogEntry)
-		for _, entry := range roleCatalog() {
+		catalog := make(map[Permission]RoleCatalogEntry, len(catalogEntries))
+		for _, entry := range catalogEntries {
 			catalog[entry.Permission] = entry
 		}
 		for _, grant := range change.Draft.Grants {
@@ -621,7 +621,7 @@ func (s *Service) PreviewWorkspaceRoleChange(ctx context.Context, actor Principa
 	if err != nil {
 		return RoleImpact{}, err
 	}
-	after, id, err := roleChangedGraph(snapshot.Roles, change)
+	after, id, err := roleChangedGraph(snapshot.Roles, change, s.roleCatalog())
 	if err != nil {
 		return RoleImpact{}, err
 	}
@@ -723,7 +723,7 @@ func (s *Service) ApplyWorkspaceRoleChange(ctx context.Context, actor Principal,
 	if stateHash != storedState {
 		return ErrRoleConflict
 	}
-	after, id, err := roleChangedGraph(snapshot.Roles, change)
+	after, id, err := roleChangedGraph(snapshot.Roles, change, s.roleCatalog())
 	if err != nil {
 		return err
 	}

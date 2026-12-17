@@ -2,10 +2,6 @@
 // kernel, exposure policy, and batch conventions shared by every API surface.
 package usecases
 
-import (
-	"example.com/dynamis-code/apps-template/internal/identity"
-)
-
 type Surface string
 
 const (
@@ -36,11 +32,15 @@ const (
 	PrincipalManagedService      PrincipalKind = "managed_service"
 	PrincipalAssistantDelegation PrincipalKind = "assistant_delegation"
 	PrincipalPrivateUIService    PrincipalKind = "private_ui_service"
+	// PrincipalCapabilityToken represents a request authorized solely by a
+	// verified capability token such as an invitation proof or public intake
+	// link. It carries no workspace membership or user identity.
+	PrincipalCapabilityToken PrincipalKind = "capability_token"
 )
 
 func (p PrincipalKind) Valid() bool {
 	switch p {
-	case PrincipalUser, PrincipalAPIToken, PrincipalManagedService, PrincipalAssistantDelegation, PrincipalPrivateUIService:
+	case PrincipalUser, PrincipalAPIToken, PrincipalManagedService, PrincipalAssistantDelegation, PrincipalPrivateUIService, PrincipalCapabilityToken:
 		return true
 	default:
 		return false
@@ -57,17 +57,25 @@ type ScopeKind string
 
 const (
 	// ScopeWorkspace requires a live workspace membership and role/token
-	// permission check for the actor and target workspace.
+	// permission check for the actor and target workspace, and at least one
+	// declared workspace permission.
 	ScopeWorkspace ScopeKind = "workspace"
-	// ScopeSelf covers account-scoped operations that only touch the actor.
+	// ScopeSelf covers account-scoped operations that only touch the actor. It
+	// requires an authenticated actor (UserID > 0) and may declare zero
+	// workspace permissions when the operation only needs that authentication.
 	ScopeSelf ScopeKind = "self"
 	// ScopePlatform is reserved for operator/service-only use cases.
 	ScopePlatform ScopeKind = "platform"
+	// ScopeToken covers capability-token operations such as invitation
+	// proof/landing/continuation and public intake links. It declares zero
+	// workspace permissions and a non-empty TokenKind; the kernel requires a
+	// matching verified token context and no actor workspace membership.
+	ScopeToken ScopeKind = "token"
 )
 
 func (s ScopeKind) Valid() bool {
 	switch s {
-	case ScopeWorkspace, ScopeSelf, ScopePlatform:
+	case ScopeWorkspace, ScopeSelf, ScopePlatform, ScopeToken:
 		return true
 	default:
 		return false
@@ -153,12 +161,4 @@ func (c ActionClassification) Effective(writable bool) ActionClassification {
 	default:
 		return ActionClassification{Class: ActionClassUnclassified}
 	}
-}
-
-// PermissionDefinition describes one concrete permission discovered from the
-// registered use cases. The registry is the authoritative permission catalog.
-type PermissionDefinition struct {
-	Permission  identity.Permission `json:"permission"`
-	Description string              `json:"description"`
-	UseCases    []string            `json:"useCases"`
 }

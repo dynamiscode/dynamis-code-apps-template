@@ -28,9 +28,9 @@ func Register(router *httpapi.Router, service *catalogclients.Service) error {
 		return err
 	}
 	h := &handler{Core: router.Core(), service: service}
-	return router.Register(spec, map[string]http.HandlerFunc{
+	return router.RegisterExcept(spec, map[string]http.HandlerFunc{
 		"setSchedulingEngagement": h.setSchedulingEngagement,
-	})
+	}, map[string]bool{"setSchedulingEngagement": true})
 }
 
 func (h *handler) setSchedulingEngagement(w http.ResponseWriter, r *http.Request) {

@@ -15,6 +15,8 @@ import (
 
 	"{{.Module}}/internal/identity"
 	"{{.Module}}/internal/platform/config"
+	"{{.Module}}/internal/usecases"
+	"{{.Module}}/internal/usecases/mcpadapter"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -41,9 +43,14 @@ var (
 )
 
 type handler struct {
-	identity *identity.Service
-	logger   *slog.Logger
-	tools    map[string]*mcp.Tool
+	identity      *identity.Service
+	logger        *slog.Logger
+	tools         map[string]*mcp.Tool
+	useCaseScopes map[string][]identity.Permission
+	// registeredUseCases tracks descriptor IDs already registered as MCP
+	// tools so overlapping adapters (optional-profile adapters plus the
+	// composed full registry) never register a tool twice.
+	registeredUseCases map[string]bool
 }
 
 // Contract types. The SDK derives each tool schema from these Go types, so the
@@ -119,6 +126,100 @@ func recordFor(ctx context.Context) *callRecord {
 // Option adds tools for a composed profile.
 type Option func(h *handler, server *mcp.Server)
 
+// UseCaseRegistrar adds tools generated from the central use-case registry.
+type UseCaseRegistrar interface {
+	Register(*mcp.Server) error
+}
+
+// UseCaseMiddlewareRegistrar optionally supplies the MCP transport middleware
+// for each registry-backed tool (confirmation, audit, argument compatibility).
+type UseCaseMiddlewareRegistrar interface {
+	RegisterWithMiddleware(*mcp.Server, func(*usecases.Descriptor, *mcp.Tool, mcp.ToolHandler) mcp.ToolHandler) error
+}
+
+// WithUseCases adds registry-backed MCP tools. The adapter registers the
+// descriptors and mcpserver supplies the transport middleware when supported.
+func WithUseCases(registrar UseCaseRegistrar) Option {
+	return func(h *handler, server *mcp.Server) {
+		if registrar == nil {
+			return
+		}
+		if adapter, ok := registrar.(*mcpadapter.Adapter); ok {
+			h.registerAdapter(server, adapter)
+			return
+		}
+		if provider, ok := registrar.(interface {
+			ToolPermissions() map[string][]identity.Permission
+		}); ok {
+			h.useCaseScopes = provider.ToolPermissions()
+		}
+		var err error
+		if middlewareRegistrar, ok := registrar.(UseCaseMiddlewareRegistrar); ok {
+			err = middlewareRegistrar.RegisterWithMiddleware(server, h.useCaseTool)
+		} else {
+			err = registrar.Register(server)
+		}
+		if err != nil {
+			h.logger.Error("register use-case MCP tools", "error", err)
+		}
+	}
+}
+
+// registerAdapter registers only the descriptors no earlier adapter has
+// registered, then merges their scope permissions. The kernel keeps the
+// adapter's original registry, so execution is unchanged.
+func (h *handler) registerAdapter(server *mcp.Server, adapter *mcpadapter.Adapter) {
+	if h.registeredUseCases == nil {
+		h.registeredUseCases = map[string]bool{}
+	}
+	filtered := usecases.NewRegistry()
+	for _, descriptor := range adapter.Registry.All() {
+		if h.registeredUseCases[descriptor.ID] {
+			continue
+		}
+		h.registeredUseCases[descriptor.ID] = true
+		if err := filtered.Register(descriptor); err != nil {
+			h.logger.Error("register filtered use-case MCP tools", "error", err)
+			return
+		}
+	}
+	scoped := &mcpadapter.Adapter{Registry: filtered, Kernel: adapter.Kernel, Exposure: adapter.Exposure, Resolve: adapter.Resolve}
+	for name, permissions := range scoped.ToolPermissions() {
+		h.useCaseScopes[name] = permissions
+	}
+	if err := scoped.RegisterWithMiddleware(server, h.useCaseTool); err != nil {
+		h.logger.Error("register use-case MCP tools", "error", err)
+	}
+}
+
+// registerServiceUseCases builds a registry adapter for one optional
+// profile's descriptors so composing that profile alone exposes its tools.
+func registerServiceUseCases(h *handler, server *mcp.Server, load func() ([]*usecases.Descriptor, error)) {
+	descriptors, err := load()
+	if err != nil {
+		h.logger.Error("load profile use cases", "error", err)
+		return
+	}
+	registry := usecases.NewRegistry()
+	for _, descriptor := range descriptors {
+		if err := registry.Register(descriptor); err != nil {
+			h.logger.Error("register profile use cases", "error", err)
+			return
+		}
+	}
+	kernel, err := usecases.NewKernel(registry, h.identity)
+	if err != nil {
+		h.logger.Error("compose profile use-case kernel", "error", err)
+		return
+	}
+	adapter, err := mcpadapter.New(registry, kernel, usecases.Exposure{}, nil)
+	if err != nil {
+		h.logger.Error("compose profile MCP adapter", "error", err)
+		return
+	}
+	h.registerAdapter(server, adapter)
+}
+
 func NewHandler(
 	identityService *identity.Service,
 	cfg config.MCP,
@@ -128,7 +229,7 @@ func NewHandler(
 	if logger == nil {
 		logger = slog.Default()
 	}
-	h := &handler{identity: identityService, logger: logger, tools: map[string]*mcp.Tool{}}
+	h := &handler{identity: identityService, logger: logger, tools: map[string]*mcp.Tool{}, useCaseScopes: map[string][]identity.Permission{}, registeredUseCases: map[string]bool{}}
 	server := mcp.NewServer(&mcp.Implementation{
 		Name: "dynamis-code-apps-template", Version: "0.1.0",
 	}, &mcp.ServerOptions{
@@ -187,20 +288,40 @@ func NewHandler(
 		}
 		return &auth.TokenInfo{
 			Scopes: scopes, UserID: principal.UserID.String(),
-			Extra: map[string]any{"principal": principal, "sourceAddress": sourceHost(request.RemoteAddr)},
+			Extra: map[string]any{
+				"principal": principal, "sourceAddress": sourceHost(request.RemoteAddr),
+				"requestID": request.Header.Get("X-Request-ID"), "idempotencyKey": request.Header.Get("Idempotency-Key"),
+			},
 		}, nil
 	}
 	authenticated := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{
 		AllowMissingExpiration: true,
 		ResourceMetadataURL:    protectedResourceMetadataURL(cfg),
-	})(scopeMiddleware(streamable, insufficientScopeChallenge(cfg)))
+	})(scopeMiddleware(h, streamable, insufficientScopeChallenge(cfg)))
 	return originMiddleware(invalidTokenChallengeMiddleware(authenticated, cfg), cfg.AllowedOrigins)
 }
 
-func scopeMiddleware(next http.Handler, challenge string) http.Handler {
+func scopeMiddleware(h *handler, next http.Handler, challenge string) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		token := auth.TokenInfoFromContext(request.Context())
 		name := request.Header.Get("Mcp-Name")
+		if needed, ok := h.useCaseScopes[name]; ok {
+			allowed := make(map[string]bool, len(token.Scopes))
+			for _, scope := range token.Scopes {
+				allowed[scope] = true
+			}
+			for _, scope := range needed {
+				if !allowed[string(scope)] {
+					if challenge != "" {
+						writer.Header().Set("WWW-Authenticate", challenge)
+					}
+					http.Error(writer, "insufficient scope", http.StatusForbidden)
+					return
+				}
+			}
+			next.ServeHTTP(writer, request)
+			return
+		}
 		needed, known := clientToolScopes[name]
 		if scope, ok := managementToolScopes[name]; ok {
 			needed, known = scope, true

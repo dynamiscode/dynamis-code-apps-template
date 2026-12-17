@@ -13,9 +13,11 @@ import (
 	httpapi "example.com/dynamis-code/apps-template/internal/httpapi"
 	httpcore "example.com/dynamis-code/apps-template/internal/httpapi/core"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	identityusecases "example.com/dynamis-code/apps-template/internal/identity/usecases"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/scheduling"
+	"example.com/dynamis-code/apps-template/internal/usecases"
 	"example.com/dynamis-code/apps-template/internal/workspaceemail"
 )
 
@@ -46,6 +48,23 @@ func TestInvitationRESTNarrowTokenScopes(t *testing.T) {
 		RequestsPerMinute: 1000, AuthRequestsPerMin: 100, MaxConcurrent: 10, MaxBodyBytes: 1024, RequestTimeout: time.Second,
 	}})
 	if err := httpcore.Register(router, auth, nil, scheduling.NewService(db, auth), nil, managedEmail); err != nil {
+		t.Fatal(err)
+	}
+	registry := usecases.NewRegistry()
+	descriptors, err := identityusecases.UseCases(auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, descriptor := range descriptors {
+		if err := registry.Register(descriptor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kernel, err := usecases.NewKernel(registry, auth, usecases.WithIdempotencyStore(usecases.NewMemoryIdempotencyStore(nil), time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := httpapi.MountUseCaseAPIRoutes(router, registry, kernel, usecases.Exposure{}); err != nil {
 		t.Fatal(err)
 	}
 	mux := router.Handler()

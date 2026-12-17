@@ -37,6 +37,7 @@ import { AskAIButton } from '../../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
+import { entityAction } from '../../../../lib/record-actions'
 import { StatCard } from '../../../../components/charts'
 import { Archive, Users } from 'lucide-react'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -1210,7 +1211,7 @@ function WorkspaceClientsPage() {
                          <td>
                            <RecordActionsMenu
                              label={client.displayName}
-                             items={[{ value: 'open', label: labels.open, href: `${base}/clients/${client.id}` }]}
+                             items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}` })]}
                              askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
                            />
                          </td>
@@ -1243,11 +1244,11 @@ function WorkspaceClientsPage() {
                         {client.displayName}
                         {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
                       </span>
-                      <RecordActionsMenu
-                        label={client.displayName}
-                        items={[{ value: 'open', label: labels.open, href: `${base}/clients/${client.id}` }]}
-                        askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
-                      />
+                       <RecordActionsMenu
+                         label={client.displayName}
+                         items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}` })]}
+                         askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
+                       />
                     </div>
                     <dl className="space-y-2">
                       {shownColumns.filter((column) => column.key !== 'displayName').map((column) => (
