@@ -64,6 +64,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     forbidden: 'You do not have permission to make this change.',
     failure: 'The scheduling request could not be completed. Review the current schedule and try again.',
     resourceId: 'Resource ID',
+    backToBookings: 'Back to client bookings', missingBooking: 'This booking is no longer available.',
   },
   es: {
     title: 'Recursos reservables',
@@ -100,6 +101,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     forbidden: 'No tienes permiso para hacer este cambio.',
     failure: 'La solicitud de agenda no se pudo completar. Revisa la agenda actual e inténtalo de nuevo.',
     resourceId: 'ID del recurso',
+    backToBookings: 'Volver a las reservas del cliente', missingBooking: 'Esta reserva ya no está disponible.',
   },
 }
 
@@ -107,7 +109,14 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
   server: { handlers: { POST: ({ request, params }) => handleSchedulingCreate(request, params.workspaceId) } },
-  validateSearch: (search: Record<string, unknown>): { saved?: string } => ({ saved: search.saved === '1' ? '1' : undefined }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    saved: search.saved === '1' ? '1' : undefined,
+    client: typeof search.client === 'string' ? search.client : undefined,
+    list: typeof search.list === 'string' ? search.list : undefined,
+    period: search.period === 'past' ? 'past' : 'upcoming',
+    page: typeof search.page === 'string' ? search.page : undefined,
+    booking: typeof search.booking === 'string' ? search.booking : undefined,
+  }),
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -129,6 +138,11 @@ function SchedulingPage() {
   const data = Route.useLoaderData()
   const params = Route.useParams()
   const search = Route.useSearch()
+  const scheduleAction = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling?${new URLSearchParams({
+    ...(search.client ? { client: search.client } : {}), ...(search.list ? { list: search.list } : {}),
+    period: search.period, ...(search.page ? { page: search.page } : {}),
+    ...(search.booking ? { booking: search.booking } : {}),
+  })}`
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -337,6 +351,8 @@ function SchedulingPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {search.client ? <p><a className="underline underline-offset-4" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(search.client)}?${new URLSearchParams({ bookings: 'all', ...(search.list ? { list: search.list } : {}), period: search.period, ...(search.page ? { booking_page: search.page } : {}) })}`}>{labels.backToBookings}</a></p> : null}
+      {search.booking && !resources.some((resource) => resource.bookings.some((booking) => booking.id === search.booking)) ? <p role="status">{labels.missingBooking}</p> : null}
       <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-bold">{labels.title}</h1>
       </div>
@@ -368,7 +384,7 @@ function SchedulingPage() {
         <section aria-labelledby="scheduling-zone-title" className="rounded-lg border border-border bg-surface text-foreground shadow-xl max-w-xl">
           <div className="flex flex-col gap-4 p-6">
             <h2 id="scheduling-zone-title" className="text-lg font-semibold">{labels.zone}</h2>
-            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onZone}>
+            <form method="post" action={scheduleAction} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onZone}>
               <input type="hidden" name="csrf" value={csrf} />
               <input type="hidden" name="intent" value="zone" />
               <div>
@@ -389,7 +405,7 @@ function SchedulingPage() {
           <Button className="min-h-11 w-fit" onClick={() => { setError(null); setCreateOpen(true) }}>{labels.createResource}</Button>
           <Dialog open={createOpen} onClose={() => { setCreateOpen(false); setError(null) }} title={labels.createResource} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
             {error ? <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">{error}</div> : null}
-            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onCreate}>
+            <form method="post" action={scheduleAction} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onCreate}>
               <input type="hidden" name="csrf" value={csrf} />
               <div>
                 <label htmlFor="scheduling-create-name" className="mt-1 block font-medium">{labels.name}</label>
@@ -414,7 +430,7 @@ function SchedulingPage() {
         <section aria-labelledby="scheduling-target-title" className="rounded-lg border border-border bg-surface text-foreground shadow-xl max-w-xl">
           <div className="flex flex-col gap-4 p-6">
             <h2 id="scheduling-target-title" className="text-lg font-semibold">{labels.edit}</h2>
-            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onTarget}>
+            <form method="post" action={scheduleAction} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onTarget}>
               <input type="hidden" name="csrf" value={csrf} />
               <input type="hidden" name="intent" value="edit" />
               <div>
@@ -457,7 +473,7 @@ function SchedulingPage() {
                       ) : (
                         <ul className="flex flex-col gap-4">
                           {resource.bookings.map((booking) => (
-                            <li key={booking.id} className="flex flex-col gap-2">
+                            <li key={booking.id} id={`booking-${booking.id}`} className="flex flex-col gap-2 scroll-mt-4">
                               <p className="break-words">
                                 {booking.startLabel}–{booking.endLabel}: {booking.entryName} ({booking.status})
                               </p>
@@ -488,7 +504,7 @@ function SchedulingPage() {
                                 </p>
                               ) : null}
                               {booking.canMove && enabled ? (
-                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(e) => onMove(e, resource.id, booking.id, booking.startInput)}>
+                                <form method="post" action={scheduleAction} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(e) => onMove(e, resource.id, booking.id, booking.startInput)}>
                                   <input type="hidden" name="csrf" value={csrf} />
                                   <input type="hidden" name="intent" value="move" />
                                   <input type="hidden" name="resource_id" value={resource.id} />
@@ -509,7 +525,7 @@ function SchedulingPage() {
                                 </form>
                               ) : null}
                               {context.canUpdateBooking && context.canChangeEngagement && engagements.length > 0 && enabled ? (
-                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(e) => onEngagement(e, booking.id, booking.engagementId ?? '')}>
+                                <form method="post" action={scheduleAction} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(e) => onEngagement(e, booking.id, booking.engagementId ?? '')}>
                                   <input type="hidden" name="csrf" value={csrf} />
                                   <input type="hidden" name="intent" value="engagement" />
                                   <input type="hidden" name="booking_id" value={booking.id} />
@@ -522,7 +538,7 @@ function SchedulingPage() {
                                 </form>
                               ) : null}
                               {booking.canStatus && enabled ? (
-                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="flex flex-wrap gap-2" onSubmit={(event) => {
+                                <form method="post" action={scheduleAction} className="flex flex-wrap gap-2" onSubmit={(event) => {
                                   event.preventDefault()
                                   const submitter = (event.nativeEvent as SubmitEvent).submitter
                                   if (submitter instanceof HTMLButtonElement) onStatus(resource.id, booking.id, submitter.value)
@@ -548,7 +564,7 @@ function SchedulingPage() {
                       <Button variant="secondary" size="sm" className="min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{labels.book}</Button>
                       <Dialog open={bookingResource === resource.id} onClose={() => { setBookingResource(null); setError(null) }} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
                         {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">{error}</div> : null}
-                      <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onBook(e, resource)}>
+                      <form method="post" action={scheduleAction} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onBook(e, resource)}>
                         <input type="hidden" name="csrf" value={csrf} />
                         <input type="hidden" name="intent" value="book" />
                         <input type="hidden" name="resource_id" value={resource.id} />
@@ -609,7 +625,7 @@ function SchedulingPage() {
                   {canUpdateHours ? (
                     <HoursEditor
                       resourceId={resource.id}
-                      action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
+                      action={scheduleAction}
                       csrf={csrf}
                       initial={resource.workingHours}
                       labels={labels}
@@ -631,7 +647,7 @@ function SchedulingPage() {
 
                   {canUpdateResource ? (
                     <Collapsible trigger={labels.edit} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
-                      <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onEdit(e, resource)}>
+                      <form method="post" action={scheduleAction} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onEdit(e, resource)}>
                         <input type="hidden" name="csrf" value={csrf} />
                         <input type="hidden" name="intent" value="edit" />
                         <input type="hidden" name="resource_id" value={resource.id} />

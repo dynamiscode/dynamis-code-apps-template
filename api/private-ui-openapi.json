@@ -27946,7 +27946,11 @@
           "id",
           "name",
           "stageId",
-          "stageName"
+          "stageName",
+          "open",
+          "nextActionText",
+          "nextActionDueDate",
+          "nextActionOwner"
         ],
         "properties": {
           "id": {
@@ -27959,6 +27963,18 @@
             "type": "string"
           },
           "stageName": {
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "nextActionText": {
+            "type": "string"
+          },
+          "nextActionDueDate": {
+            "type": "string"
+          },
+          "nextActionOwner": {
             "type": "string"
           }
         }

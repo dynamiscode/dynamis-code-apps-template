@@ -425,7 +425,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	}
 	if h.schedulingResources != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling", h.schedulingContext)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/context", h.schedulingContext)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/next-booking", h.schedulingNextBooking)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/scheduling/clients/{clientId}/bookings", h.clientBookings)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling", h.createSchedulingResource)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/time-zone", h.updateSchedulingTimeZone)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/scheduling/{resourceId}/edit", h.updateSchedulingResource)

@@ -142,7 +142,8 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const headers = { 'Cache-Control': 'private, no-store' }
   const workspaceId = Number(rawWorkspaceId)
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !clientId) return new Response('Invalid client', { status: 400, headers })
-  const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/clients/${encodeURIComponent(clientId)}`
+  const list = new URL(request.url).searchParams.get('list')
+  const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/clients/${encodeURIComponent(clientId)}${list ? `?${new URLSearchParams({ list })}` : ''}`
   const cookies = getCookies()
   const login = () => new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
   if (!cookies[sessionCookieName]) return login()

@@ -18,6 +18,7 @@ import {
   updateClientField,
 } from '../../../../server/client-detail'
 import type { ClientDetailOutcome } from '../../../../server/client-detail'
+import { loadClientBookings } from '../../../../server/client-bookings'
 import type { ClientDetailValue } from '../../../../server/private-ui-types'
 import { createLabels, withCommonLabels, useLocale, type Locale, useLabels } from '../../../../lib/locale'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
@@ -58,6 +59,9 @@ const LABELS = withCommonLabels({
   timelineCorrectionError: 'Choose an entry from this client.', timelineInvalid: 'The entry is invalid.',
   previous: 'Previous page', next: 'Next page', reload: 'Reload',
   engagements: 'Engagements', engagementsEmpty: 'No work yet.', stage: 'Stage',
+  nextAction: 'Next action', noNextAction: 'No next action set', due: 'Due', owner: 'Owner',
+  bookings: 'Upcoming bookings', bookingsAll: 'Client bookings', bookingsEmpty: 'No bookings found.',
+  viewBookings: 'View all bookings', upcoming: 'Upcoming', past: 'Past', backSummary: 'Back to client',
   newEngagement: 'Create engagement', noOpenStage: 'The workspace has no open stage.',
   setupStages: 'Set up stages', askAdmin: 'Ask a workspace administrator to set up an open stage.',
 }, {
@@ -86,6 +90,9 @@ const LABELS = withCommonLabels({
   timelineCorrectionError: 'Elige una entrada de este cliente.', timelineInvalid: 'La entrada no es válida.',
   previous: 'Página anterior', next: 'Página siguiente', reload: 'Recargar',
   engagements: 'Gestiones', engagementsEmpty: 'Aún no hay trabajo.', stage: 'Etapa',
+  nextAction: 'Próxima acción', noNextAction: 'No se ha establecido una próxima acción', due: 'Fecha límite', owner: 'Responsable',
+  bookings: 'Próximas reservas', bookingsAll: 'Reservas del cliente', bookingsEmpty: 'No se encontraron reservas.',
+  viewBookings: 'Ver todas las reservas', upcoming: 'Próximas', past: 'Pasadas', backSummary: 'Volver al cliente',
   newEngagement: 'Crear gestión', noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.',
   setupStages: 'Configurar etapas', askAdmin: 'Pide a un administrador del espacio de trabajo que agregue una etapa abierta.',
 })
@@ -98,6 +105,9 @@ const CHANNEL_LABELS = createLabels({ '': 'None', phone: 'Phone', whatsapp: 'Wha
 const clientDetailSearchSchema = z.object({
   timeline_page: z.string().transform((value) => Number(value)).pipe(z.union([z.number().positive(), z.literal(Infinity)])).catch(1).prefault('1'),
   list: z.string().optional().catch(undefined),
+  bookings: z.literal('all').optional().catch(undefined),
+  period: z.enum(['upcoming', 'past']).catch('upcoming').prefault('upcoming'),
+  booking_page: z.coerce.number().int().min(1).max(100000).catch(1).prefault(1),
 })
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
@@ -106,7 +116,7 @@ const clientDetailSearchSchema = z.object({
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId')({
   pendingComponent: RoutePending,
   validateSearch: clientDetailSearchSchema,
-  loaderDeps: ({ search }) => ({ timelinePage: search.timeline_page }),
+  loaderDeps: ({ search }) => ({ timelinePage: search.timeline_page, bookings: search.bookings, period: search.period, bookingPage: search.booking_page }),
   loader: async ({ params, deps, context }) => {
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(params.clientId)}`
     // QUERY-17: client detail is critical page data, so await (no .catch
@@ -119,7 +129,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
     }
     // loadClientDetail collapses 403/404 to 'denied'; both surface as not-found.
     if (result.status === 'denied') throw notFound()
-    if (result.status === 'ok') return { ...result, headTitle: result.context.client.displayName }
+    if (result.status === 'ok') {
+      const bookings = await loadClientBookings({ data: {
+        workspaceId: Number(params.workspaceId), clientId: params.clientId,
+        period: deps.bookings ? deps.period : 'upcoming', page: deps.bookings ? deps.bookingPage : 1,
+        limit: deps.bookings ? 20 : 5,
+      } })
+      if (bookings.status === 'signed-out') throwSignedOut({ returnTo })
+      return { ...result, bookings, headTitle: result.context.client.displayName }
+    }
     return result
   },
   head: ({ loaderData }) => ({
@@ -210,7 +228,7 @@ function ClientDetailPage() {
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const version = context.client.version
   const base = `/workspaces/${encodeURIComponent(params.workspaceId)}`
-  const native: NativeFormProps = { actionPath: `${base}/clients/${encodeURIComponent(clientId)}`, csrf, locale, version }
+  const native: NativeFormProps = { actionPath: `${base}/clients/${encodeURIComponent(clientId)}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`, csrf, locale, version }
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['client-detail', { workspaceId, clientId }] })
 
   async function run<T>(action: () => Promise<ClientDetailOutcome<T>>, kind: 'field' | 'value' | 'timeline'): Promise<boolean> {
@@ -233,6 +251,11 @@ function ClientDetailPage() {
   }
 
   const archived = Boolean(context.client.archivedAt)
+  const bookingResult = loaderData.status === 'ok' ? loaderData.bookings : null
+  const bookingParams = (extra: Record<string, string>) => new URLSearchParams({
+    ...(search.list ? { list: search.list } : {}), ...extra,
+  }).toString()
+  const clientURL = `${base}/clients/${encodeURIComponent(clientId)}`
 
   return (
     <div className="flex flex-col gap-4">
@@ -396,6 +419,40 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
+      {bookingResult?.status === 'ok' ? (
+        <section aria-labelledby="bookings-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
+          <h2 id="bookings-heading" className="text-xl font-bold">{search.bookings ? labels.bookingsAll : labels.bookings}</h2>
+          {search.bookings ? (
+            <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
+              <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: 'upcoming' })}`} aria-current={search.period === 'upcoming' ? 'page' : undefined}>{labels.upcoming}</a>
+              <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: 'past' })}`} aria-current={search.period === 'past' ? 'page' : undefined}>{labels.past}</a>
+            </nav>
+          ) : null}
+          {bookingResult.data.bookings.length === 0 ? <p className="mt-2">{labels.bookingsEmpty}</p> : (
+            <ul className="mt-3 flex flex-col gap-2">
+              {bookingResult.data.bookings.map((booking) => (
+                <li key={booking.id}>
+                  <a className="block break-words underline underline-offset-2" href={`${base}/scheduling?${new URLSearchParams({
+                    client: clientId, ...(search.list ? { list: search.list } : {}),
+                    period: search.bookings ? search.period : 'upcoming',
+                    page: String(search.bookings ? search.booking_page : 1), booking: booking.id,
+                  })}#booking-${encodeURIComponent(booking.id)}`}>
+                    {booking.start.replace('T', ' ')} · {booking.resourceName}{booking.entryName ? ` · ${booking.entryName}` : ''}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {search.bookings ? (
+            <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
+              {search.booking_page > 1 ? <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: search.period, booking_page: String(search.booking_page - 1) })}`}>{labels.previous}</a> : null}
+              {bookingResult.data.hasNext ? <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: search.period, booking_page: String(search.booking_page + 1) })}`}>{labels.next}</a> : null}
+              <a href={`${clientURL}?${bookingParams({})}`}>{labels.backSummary}</a>
+            </nav>
+          ) : <p className="mt-3"><a href={`${clientURL}?${bookingParams({ bookings: 'all' })}`}>{labels.viewBookings}</a></p>}
+        </section>
+      ) : null}
+
       {context.engagementsEnabled ? (
         <section aria-labelledby="engagement-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -420,10 +477,17 @@ function ClientDetailPage() {
             <ul className="mt-3 flex flex-col gap-2">
               {context.engagements.map((item) => (
                 <li key={item.id}>
-                  <a href={`${base}/engagements/${encodeURIComponent(item.id)}`} className="block rounded-2xl border border-border p-4 no-underline hover:bg-muted focus-visible:bg-muted">
+                  <a href={`${base}/engagements/${encodeURIComponent(item.id)}${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`} className="block rounded-2xl border border-border p-4 no-underline hover:bg-muted focus-visible:bg-muted">
                     <span className="block break-words font-semibold">{item.name}</span>
                     {item.stageName ? (
                       <span className="mt-1 block break-words text-sm">{labels.stage}: {item.stageName}</span>
+                    ) : null}
+                    {item.open ? (
+                      <span className="mt-1 block break-words text-sm">
+                        {item.nextActionText ? `${labels.nextAction}: ${item.nextActionText}` : labels.noNextAction}
+                        {item.nextActionDueDate ? ` · ${labels.due}: ${item.nextActionDueDate}` : ''}
+                        {item.nextActionOwner ? ` · ${labels.owner}: ${item.nextActionOwner}` : ''}
+                      </span>
                     ) : null}
                   </a>
                 </li>

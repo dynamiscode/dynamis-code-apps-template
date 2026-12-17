@@ -33,7 +33,7 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' }).middlew
     const result = await loadAuthedGet<WorkspaceSchedulingContext, false, { status: 'unavailable' }>(
       context,
       {
-        path: schedulingPath(data.workspaceId),
+        path: `${schedulingPath(data.workspaceId)}/context`,
         deniedStatuses: [403],
         mapStatus: (status) => (status === 404 ? { status: 'unavailable' } : null),
         errorMessage: 'Unable to load scheduling',

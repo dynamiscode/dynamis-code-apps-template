@@ -33,7 +33,7 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' })
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
     const response = await privateUIFetch({
-      path: schedulingPath(data.workspaceId),
+        path: `${schedulingPath(data.workspaceId)}/context`,
       method: 'GET',
       session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),

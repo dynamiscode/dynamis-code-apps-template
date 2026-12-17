@@ -9,6 +9,13 @@ const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<',
 export const handleSchedulingCreate = createServerOnlyFn(async (request: Request, workspace: string): Promise<Response> => {
   const workspaceId = Number(workspace)
   const base = `/workspaces/${encodeURIComponent(workspace)}/scheduling`
+  const savedParams = new URLSearchParams()
+  const requestParams = new URL(request.url).searchParams
+  for (const key of ['client', 'list', 'period', 'page', 'booking']) {
+    const value = requestParams.get(key)
+    if (value) savedParams.set(key, value)
+  }
+  savedParams.set('saved', '1')
   const headers = { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'same-origin' }
   const fail = (status: number, message: string) => new Response(escape(message), { status, headers })
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
@@ -25,7 +32,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
   const requestId = request.headers.get('x-request-id') ?? undefined
   let context: WorkspaceSchedulingContext
   try {
-    const response = await privateUIFetch({ path, method: 'GET', session, requestId })
+    const response = await privateUIFetch({ path: `${path}/context`, method: 'GET', session, requestId })
     if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
     if (!response.ok) return fail(response.status, 'Scheduling is unavailable.')
     context = await response.json() as WorkspaceSchedulingContext
@@ -108,7 +115,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
     try {
       const response = await privateUIFetch({ path: target, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify(body) })
       if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
-      if (response.ok) return redirect(`${base}?saved=1`)
+      if (response.ok) return redirect(`${base}?${savedParams}`)
       const problem = await readProblem(response)
       const messages: Record<string, string> = {
         'booking-overlap': t('The booking overlaps another booking.', 'La reserva coincide con otra reserva.'),
@@ -138,7 +145,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
   try {
     const response = await privateUIFetch({ path, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify({ name, userId: userId || null }) })
     if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
-    if (response.ok) return redirect(`${base}?saved=1`)
+    if (response.ok) return redirect(`${base}?${savedParams}`)
     const problem = await readProblem(response)
     const message = problem?.code === 'scheduling-invalid' ? t('Check the resource name and linked member and try again.', 'Comprueba el nombre y el miembro vinculado e inténtalo de nuevo.') : t('The scheduling request could not be completed. Try again.', 'La solicitud de agenda no se pudo completar. Inténtalo de nuevo.')
     return retry(response.status, message)

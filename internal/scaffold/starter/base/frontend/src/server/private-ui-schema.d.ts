@@ -6173,6 +6173,10 @@ export interface components {
             name: string;
             stageId: string;
             stageName: string;
+            open: boolean;
+            nextActionText: string;
+            nextActionDueDate: string;
+            nextActionOwner: string;
         };
         ClientDetailContext: {
             workspaceId: number;

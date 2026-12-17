@@ -120,10 +120,14 @@ type Service struct {
 
 // DetailEngagement is one related engagement shown on the client detail page.
 type DetailEngagement struct {
-	ID        string
-	Name      string
-	StageID   string
-	StageName string
+	ID                string
+	Name              string
+	StageID           string
+	StageName         string
+	Open              bool
+	NextActionText    string
+	NextActionDueDate string
+	NextActionOwner   string
 }
 
 // ClientDetailHomeContext carries the workspace-home facts the legacy client

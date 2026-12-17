@@ -57,10 +57,14 @@ type clientDetailValueView struct {
 }
 
 type clientDetailEngagementView struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	StageID   string `json:"stageId"`
-	StageName string `json:"stageName"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	StageID           string `json:"stageId"`
+	StageName         string `json:"stageName"`
+	Open              bool   `json:"open"`
+	NextActionText    string `json:"nextActionText"`
+	NextActionDueDate string `json:"nextActionDueDate"`
+	NextActionOwner   string `json:"nextActionOwner"`
 }
 
 type clientDetailContextView struct {
@@ -549,6 +553,8 @@ func (s *Service) privateUIClientDetailContext(ctx context.Context, ex usecases.
 			for _, item := range home.Engagements {
 				result.Engagements = append(result.Engagements, clientDetailEngagementView{
 					ID: item.ID, Name: item.Name, StageID: item.StageID, StageName: item.StageName,
+					Open: item.Open, NextActionText: item.NextActionText,
+					NextActionDueDate: item.NextActionDueDate, NextActionOwner: item.NextActionOwner,
 				})
 			}
 		}
