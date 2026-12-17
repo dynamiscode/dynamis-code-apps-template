@@ -119,6 +119,24 @@ func recordFor(ctx context.Context) *callRecord {
 // Option adds tools for a composed profile.
 type Option func(h *handler, server *mcp.Server)
 
+// UseCaseRegistrar adds tools generated from the central use-case registry.
+type UseCaseRegistrar interface {
+	Register(*mcp.Server) error
+}
+
+// WithUseCases adds registry-backed MCP tools without replacing the legacy
+// typed tool registrations. Use distinct tool IDs while both catalogs coexist.
+func WithUseCases(registrar UseCaseRegistrar) Option {
+	return func(h *handler, server *mcp.Server) {
+		if registrar == nil {
+			return
+		}
+		if err := registrar.Register(server); err != nil {
+			h.logger.Error("register use-case MCP tools", "error", err)
+		}
+	}
+}
+
 func NewHandler(
 	identityService *identity.Service,
 	cfg config.MCP,

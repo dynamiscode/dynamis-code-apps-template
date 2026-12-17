@@ -28,6 +28,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/assistantrefs"
 	"example.com/dynamis-code/apps-template/internal/bootstrap"
 	"example.com/dynamis-code/apps-template/internal/i18n"
+	"example.com/dynamis-code/apps-template/internal/mcpserver"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
@@ -35,6 +36,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/uiapi"
 	"example.com/dynamis-code/apps-template/internal/usecases"
 	"example.com/dynamis-code/apps-template/internal/usecases/assistantadapter"
+	"example.com/dynamis-code/apps-template/internal/usecases/mcpadapter"
 	"example.com/dynamis-code/apps-template/internal/workspacetools"
 )
 
@@ -116,6 +118,15 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 			return err
 		}
 	}
+	bulkUseCases, err := clientServices.Clients.BulkUseCases()
+	if err != nil {
+		return fmt.Errorf("register client bulk use cases: %w", err)
+	}
+	for _, descriptor := range bulkUseCases {
+		if err := useCaseRegistry.Register(descriptor); err != nil {
+			return err
+		}
+	}
 	exposure, err := usecases.LoadExposureFromEnv(os.LookupEnv)
 	if err != nil {
 		return fmt.Errorf("load use-case exposure: %w", err)
@@ -129,6 +140,13 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return fmt.Errorf("compose assistant use-case adapter: %w", err)
 	}
 	aiServices.Assistant.RegisterTools(assistantToolsAdapter.Tools()...)
+	if err := mountUseCaseAPIRoutes(shared, useCaseRegistry, useCaseKernel, exposure); err != nil {
+		return err
+	}
+	mcpUseCaseAdapter, err := mcpadapter.New(useCaseRegistry, useCaseKernel, exposure, nil)
+	if err != nil {
+		return fmt.Errorf("compose MCP use-case adapter: %w", err)
+	}
 	aiServices.Settings.SetUnrestrictedCatalog(aiServices.Assistant.RegisteredTools)
 	aiServices.Settings.SetUnrestrictedCatalogFixture(unrestrictedActivationFixture())
 	referenceResolver := assistantrefs.NewResolver()
@@ -145,6 +163,9 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return err
 	}
 	if err := agent.ComposeTransactions(agentServices, transactionServices.Transactions); err != nil {
+		return err
+	}
+	if err := agent.AddMCPOptions(agentServices, mcpserver.WithUseCases(mcpUseCaseAdapter)); err != nil {
 		return err
 	}
 	if err := agent.Register(shared, agentServices); err != nil {
