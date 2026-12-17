@@ -19,6 +19,9 @@ const LABELS = withCommonLabels({
     slowGuidance: 'Large exports may take a while. Keep this page open until the download starts; if it fails, try again.',
     download: 'Download JSON', downloading: 'Preparing download…',
     downloadFailed: 'The export could not be downloaded. Please try again.',
+    exportLimit: 'This workspace exceeds the export limit of 1,000 records or 4 MiB. Contact your administrator for a separate backup.',
+    exportDenied: 'You do not have the access needed to export this workspace.',
+    exclusions: 'File contents are not included. Back up files separately. Credentials, webhook secrets, and inaccessible data are excluded.',
     sessionEnded: 'Your session has ended. Sign in again to download the export.',
     signedOut: 'Sign in to view workspace export settings.',
     denied: 'Export not available',    unavailable: 'Export unavailable', unavailableBody: 'Workspace export is not available.',
@@ -29,6 +32,9 @@ const LABELS = withCommonLabels({
     slowGuidance: 'Las exportaciones grandes pueden tardar. Mantén esta página abierta hasta que comience la descarga; si falla, inténtalo de nuevo.',
     download: 'Descargar JSON', downloading: 'Preparando la descarga…',
     downloadFailed: 'No se pudo descargar la exportación. Inténtalo de nuevo.',
+    exportLimit: 'Este espacio de trabajo supera el límite de exportación de 1.000 registros o 4 MiB. Contacta con tu administrador para obtener una copia de seguridad por separado.',
+    exportDenied: 'No tienes el acceso necesario para exportar este espacio de trabajo.',
+    exclusions: 'El contenido de los archivos no está incluido. Haz una copia de seguridad de los archivos por separado. Se excluyen las credenciales, los secretos de webhooks y los datos inaccesibles.',
     sessionEnded: 'Tu sesión terminó. Inicia sesión de nuevo para descargar la exportación.',
     signedOut: 'Inicia sesión para ver los ajustes de exportación del espacio de trabajo.',
     denied: 'Exportación no disponible',    unavailable: 'Exportación no disponible', unavailableBody: 'La exportación del espacio de trabajo no está disponible.',
@@ -112,7 +118,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
     try {
       const response = await fetch(downloadHref, { credentials: 'same-origin' })
       if (!response.ok) {
-        setDownloadError(response.status === 401 ? labels.sessionEnded : labels.downloadFailed)
+        setDownloadError(response.status === 401 ? labels.sessionEnded : response.status === 403 ? labels.exportDenied : response.status === 409 ? labels.exportLimit : labels.downloadFailed)
         return
       }
       const blob = await response.blob()
@@ -145,6 +151,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
       <section aria-label={labels.title} className={panelVariants({ className: 'p-0' })}>
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <p>{labels.slowGuidance}</p>
+          <p>{labels.exclusions}</p>
           {downloadError ? (
             <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-4">
               <span>{downloadError}</span>

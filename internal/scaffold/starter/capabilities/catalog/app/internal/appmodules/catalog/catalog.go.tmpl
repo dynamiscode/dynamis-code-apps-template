@@ -9,6 +9,7 @@ import (
 	appcatalog "{{.Module}}/internal/catalog"
 	httpcatalog "{{.Module}}/internal/httpapi/catalog"
 	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/portability"
 	schedulingcatalog "{{.Module}}/internal/scheduling/catalog"
 )
 
@@ -33,6 +34,10 @@ func Compose(shared *base.Services) (*Services, error) {
 	})
 	services := &Services{Catalog: catalogService, Scheduling: schedulingService}
 	return services, nil
+}
+
+func AttachPortability(services *Services, exporter *portability.Service) {
+	exporter.AddSource(services.Catalog)
 }
 
 func Register(shared *base.Services, services *Services, scheduleList httpcatalog.ScheduleList) error {

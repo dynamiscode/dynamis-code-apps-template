@@ -782,6 +782,20 @@ func TestPrivateUIDeletionAndExportContractsThroughRegistry(t *testing.T) {
 	if err := json.Unmarshal(download.Body.Bytes(), &exportBody); err != nil || exportBody["formatVersion"] == nil {
 		t.Fatalf("export download body = %s %v", download.Body.String(), err)
 	}
+	for _, key := range []string{"currencies", "catalogEntries", "schedulingResources", "schedulingBookings", "transactions", "files"} {
+		if _, ok := exportBody[key]; !ok {
+			t.Fatalf("export missing %s", key)
+		}
+	}
+	if _, err := f.app.DB.Exec(`WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<1001)
+		INSERT INTO audit_events (event_type, auth_method, workspace_id, target_type, action, outcome, metadata, created_at)
+		SELECT 'fixture.limit', 'test', ?, 'workspace', 'fixture', 'success', '{}', '2026-01-01T00:00:00Z' FROM n`, f.a.id); err != nil {
+		t.Fatal(err)
+	}
+	limited := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodGet, path: exportDownloadPath})
+	if limited.Code != http.StatusConflict || !bytes.Contains(limited.Body.Bytes(), []byte(`"code":"export-limit"`)) || bytes.Contains(limited.Body.Bytes(), []byte(`"catalogEntries"`)) {
+		t.Fatalf("over-limit download = %d %s", limited.Code, limited.Body.String())
+	}
 	viewer := newClientAuthorizationFixture(t, identity.Viewer, false)
 	viewerExport := serveMatrixWeb(viewer.app.Handler, viewer.actor, matrixRequest{method: http.MethodGet, path: fmt.Sprintf("/_internal/ui/v1/workspaces/%d/settings/export", viewer.a.id)})
 	if viewerExport.Code != http.StatusForbidden || !bytes.Contains(viewerExport.Body.Bytes(), []byte(`"code":"workspace-export-denied"`)) {

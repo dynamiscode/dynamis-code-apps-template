@@ -86,14 +86,19 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return err
 	}
 	files.AttachEngagement(clientServices.Engagement, fileServices.Files)
+	coreServices.Portability.AddSource(coreServices.Scheduling)
+	coreServices.Portability.AddSource(fileServices.Files)
 	catalogServices, err := catalog.Compose(shared)
 	if err != nil {
 		return err
 	}
+	catalog.AttachPortability(catalogServices, coreServices.Portability)
+	coreServices.Portability.AddSource(catalogServices.Scheduling)
 	catalogClientScheduling, err := catalogclients.Compose(shared, coreServices, catalogServices, clientServices)
 	if err != nil {
 		return err
 	}
+	coreServices.Portability.AddSource(catalogClientScheduling)
 	scheduleList := catalog.NewScheduleListAdapter(catalogServices.Scheduling)
 	if catalogClientScheduling != nil {
 		scheduleList = catalogclients.NewScheduleListAdapter(catalogClientScheduling)
@@ -105,6 +110,7 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	if err != nil {
 		return err
 	}
+	coreServices.Portability.AddSource(transactionServices.Transactions)
 	aiServices, err := ai.Compose(shared, cfg.AIConfig)
 	if err != nil {
 		return fmt.Errorf("compose AI: %w", err)

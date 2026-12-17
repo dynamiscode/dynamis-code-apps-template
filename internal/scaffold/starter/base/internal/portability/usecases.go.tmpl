@@ -22,6 +22,14 @@ type workspaceExportSettingsView struct {
 
 type workspaceExportDownloadInput struct{}
 
+type exportLimitProblem struct{}
+
+func (exportLimitProblem) Error() string { return ErrLimit.Error() }
+func (exportLimitProblem) Unwrap() error { return ErrLimit }
+func (exportLimitProblem) HTTPProblem() (int, string, string) {
+	return http.StatusConflict, "export-limit", "The workspace export limit was reached."
+}
+
 func exportMeta(id, title, description string, surfaces ...usecases.Surface) usecases.Meta {
 	return usecases.Meta{
 		ID: id, Version: "v1", Title: title, Description: description,
@@ -76,20 +84,23 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		exportMeta("workspace_export_download_v1", "Download workspace export",
 			"Build and return the workspace export document for an authorized exporter. Excluded credential and session data stays out of the document.",
 			usecases.SurfacePrivateUI, usecases.SurfaceAPI),
-		func(ctx context.Context, ex usecases.Execution, _ workspaceExportDownloadInput) (usecases.Reply[Export], error) {
+		func(ctx context.Context, ex usecases.Execution, _ workspaceExportDownloadInput) (usecases.Reply[json.RawMessage], error) {
 			encoded, err := s.Export(ctx, ex.Actor, ex.WorkspaceID, identity.AuditContext{RequestID: ex.RequestID})
 			if err != nil {
 				if errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
-					return usecases.Reply[Export]{}, identity.ErrForbidden
+					return usecases.Reply[json.RawMessage]{}, identity.ErrForbidden
 				}
-				return usecases.Reply[Export]{}, err
+				if errors.Is(err, ErrLimit) {
+					return usecases.Reply[json.RawMessage]{}, exportLimitProblem{}
+				}
+				return usecases.Reply[json.RawMessage]{}, err
 			}
 			var document Export
 			if err := json.Unmarshal(encoded, &document); err != nil {
-				return usecases.Reply[Export]{}, err
+				return usecases.Reply[json.RawMessage]{}, err
 			}
-			return usecases.Reply[Export]{
-				Data: document, Summary: "Built the " + document.FormatVersion + " workspace export.",
+			return usecases.Reply[json.RawMessage]{
+				Data: json.RawMessage(encoded), Summary: "Built the " + document.FormatVersion + " workspace export.",
 				Reference: &usecases.Reference{Type: "workspace", ID: ex.WorkspaceID.String(), Title: document.Workspace.Name, WorkspaceID: int64(ex.WorkspaceID)},
 			}, nil
 		},

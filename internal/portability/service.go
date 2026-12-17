@@ -39,6 +39,11 @@ type ClientSource interface {
 	ExportClients(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (ClientExport, error)
 }
 
+// Source contributes authorized, additive sections within the export transaction.
+type Source interface {
+	ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (map[string]any, int, error)
+}
+
 // ClientExport is the additive client section of dynamis-code.workspace/v1.
 // Its keys are documented in docs/data-lifecycle.md.
 type ClientExport struct {
@@ -128,6 +133,7 @@ type Service struct {
 	driver     config.DatabaseDriver
 	identity   *identity.Service
 	clients    ClientSource
+	sources    []Source
 	maxRecords int
 	maxBytes   int
 	now        func() time.Time
@@ -152,6 +158,10 @@ func NewService(
 
 func (s *Service) SetClientSource(source ClientSource) {
 	s.clients = source
+}
+
+func (s *Service) AddSource(source Source) {
+	s.sources = append(s.sources, source)
 }
 
 func (s *Service) Export(
@@ -199,7 +209,7 @@ func (s *Service) Export(
 			"privateAssistantConversations", "assistantConversationContent",
 			"assistantRunEvents", "assistantApprovals", "assistantToolActivity",
 			"assistantDelegations", "assistantProviderCredentials",
-			"assistantDeletionTombstones",
+			"assistantDeletionTombstones", "fileBytes",
 		},
 	}
 	var createdAt string
@@ -308,8 +318,44 @@ func (s *Service) Export(
 	if result.ClientExport != nil {
 		records += len(result.Clients) + len(result.ClientFields) + len(result.ClientFieldOptions) + len(result.Engagements) + len(result.EngagementNextActions) + len(result.EngagementActionHistory) + len(result.EngagementStageHistory)
 	}
-	encoded, encodeErr := json.Marshal(result)
-	if records > s.maxRecords || (encodeErr == nil && len(encoded) > s.maxBytes) {
+	base, encodeErr := json.Marshal(result)
+	if encodeErr != nil {
+		return nil, encodeErr
+	}
+	var sections map[string]json.RawMessage
+	if err := json.Unmarshal(base, &sections); err != nil {
+		return nil, err
+	}
+	overLimit := records > s.maxRecords
+	for _, source := range s.sources {
+		if overLimit {
+			break
+		}
+		values, count, err := source.ExportSection(ctx, tx, actor, workspaceID, s.maxRecords-records+1)
+		if errors.Is(err, ErrLimit) {
+			overLimit = true
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		records += count
+		if records > s.maxRecords {
+			overLimit = true
+			break
+		}
+		for key, value := range values {
+			if _, exists := sections[key]; exists {
+				return nil, fmt.Errorf("duplicate workspace export section %q", key)
+			}
+			sections[key], err = json.Marshal(value)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	encoded, encodeErr := json.Marshal(sections)
+	if overLimit || (encodeErr == nil && len(encoded) > s.maxBytes) {
 		if err := s.recordAudit(ctx, tx, actor, workspaceID, "failure", audit, result.ExportedAt); err != nil {
 			return nil, err
 		}

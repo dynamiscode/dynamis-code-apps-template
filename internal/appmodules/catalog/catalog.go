@@ -9,6 +9,7 @@ import (
 	appcatalog "example.com/dynamis-code/apps-template/internal/catalog"
 	httpcatalog "example.com/dynamis-code/apps-template/internal/httpapi/catalog"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/portability"
 	schedulingcatalog "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
 )
 
@@ -33,6 +34,10 @@ func Compose(shared *base.Services) (*Services, error) {
 	})
 	services := &Services{Catalog: catalogService, Scheduling: schedulingService}
 	return services, nil
+}
+
+func AttachPortability(services *Services, exporter *portability.Service) {
+	exporter.AddSource(services.Catalog)
 }
 
 func Register(shared *base.Services, services *Services, scheduleList httpcatalog.ScheduleList) error {

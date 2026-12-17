@@ -15,6 +15,12 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
+type sourceFunc func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int) (map[string]any, int, error)
+
+func (source sourceFunc) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (map[string]any, int, error) {
+	return source(ctx, tx, actor, workspace, limit)
+}
+
 type clientSourceFunc func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int) (ClientExport, error)
 
 func (source clientSourceFunc) ExportClients(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, limit int) (ClientExport, error) {
@@ -65,6 +71,47 @@ func TestClientSourceCanBeAttachedAfterCoreComposition(t *testing.T) {
 	}
 	if result.ClientExport == nil || len(result.Clients) != 1 || result.Clients[0].DisplayName != "Ada" {
 		t.Fatalf("export client section = %+v", result.ClientExport)
+	}
+
+	// Reset the synthetic audit history so each boundary sees the same snapshot.
+	clearAudit := func() {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `DELETE FROM audit_events WHERE event_type = 'workspace.exported'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clearAudit()
+	service.now = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+	service.maxRecords = 1000
+	service.maxBytes = 4 << 20
+	payload := ""
+	sourceCount := 997 // workspace, member and client occupy three records.
+	service.AddSource(sourceFunc(func(_ context.Context, _ *sql.Tx, _ identity.Principal, _ identity.WorkspaceID, limit int) (map[string]any, int, error) {
+		if limit < sourceCount {
+			return nil, sourceCount, nil
+		}
+		return map[string]any{"futureRecords": payload}, sourceCount, nil
+	}))
+	baseline, err := service.Export(ctx, actor, workspaceID, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clearAudit()
+	payload = strings.Repeat("x", (4<<20)-len(baseline))
+	exact, err := service.Export(ctx, actor, workspaceID, identity.AuditContext{})
+	if err != nil || len(exact) != 4<<20 {
+		t.Fatalf("exact 1000-record, 4 MiB export: bytes=%d err=%v", len(exact), err)
+	}
+	clearAudit()
+	payload += "x"
+	if partial, err := service.Export(ctx, actor, workspaceID, identity.AuditContext{}); !errors.Is(err, ErrLimit) || partial != nil {
+		t.Fatalf("one byte over limit: bytes=%d err=%v", len(partial), err)
+	}
+	clearAudit()
+	payload = ""
+	sourceCount++
+	if partial, err := service.Export(ctx, actor, workspaceID, identity.AuditContext{}); !errors.Is(err, ErrLimit) || partial != nil {
+		t.Fatalf("1001 records: bytes=%d err=%v", len(partial), err)
 	}
 }
 

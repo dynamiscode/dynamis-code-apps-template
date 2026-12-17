@@ -2,8 +2,10 @@ package portability
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -64,6 +66,9 @@ func TestWorkspaceExportUseCasesThroughKernel(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := NewService(db, config.SQLite, auth, 1000, 1<<20, nil)
+	service.AddSource(sourceFunc(func(context.Context, *sql.Tx, identity.Principal, identity.WorkspaceID, int) (map[string]any, int, error) {
+		return map[string]any{"futureRecords": []string{"preserved"}}, 1, nil
+	}))
 	descriptors, err := service.UseCases()
 	if err != nil {
 		t.Fatal(err)
@@ -107,8 +112,9 @@ func TestWorkspaceExportUseCasesThroughKernel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	document, ok := download.Data.(Export)
-	if !ok || document.FormatVersion != FormatVersion || document.Workspace.Name != "Portable" {
+	raw, ok := download.Data.(json.RawMessage)
+	var document Export
+	if !ok || json.Unmarshal(raw, &document) != nil || document.FormatVersion != FormatVersion || document.Workspace.Name != "Portable" || !strings.Contains(string(raw), `"futureRecords":["preserved"]`) {
 		t.Fatalf("export document = %#v", download.Data)
 	}
 	foundExclusion := false

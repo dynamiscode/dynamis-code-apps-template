@@ -63,6 +63,10 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	if err != nil {
 		return err
 	}
+	coreServices.Portability.AddSource(coreServices.Scheduling)
+{{if .Catalog}}	catalog.AttachPortability(catalogServices, coreServices.Portability)
+	coreServices.Portability.AddSource(catalogServices.Scheduling)
+{{end}}
 {{if .AI}}	aiServices, err := ai.Compose(baseServices, aiConfig)
 	if err != nil {
 		return err
@@ -72,6 +76,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	if err != nil {
 		return err
 	}
+	coreServices.Portability.AddSource(fileServices.Files)
 {{end}}{{if .Clients}}	clientServices, err := clients.Compose(baseServices, coreServices, clientsConfig)
 	if err != nil {
 		return err
@@ -81,6 +86,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	if err != nil {
 		return err
 	}
+	coreServices.Portability.AddSource(clientCatalogScheduling)
 {{end}}{{if .Catalog}}{{if .Clients}}	scheduleList := catalogclients.NewScheduleListAdapter(clientCatalogScheduling)
 {{else}}	scheduleList := catalog.NewScheduleListAdapter(catalogServices.Scheduling)
 {{end}}	if err := catalog.Register(baseServices, catalogServices, scheduleList); err != nil {
@@ -91,6 +97,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	if err != nil {
 		return err
 	}
+	coreServices.Portability.AddSource(transactionServices.Transactions)
 {{end}}
 	useCaseRegistry := usecases.NewRegistry()
 	for _, declaration := range identity.PermissionDeclarations() {
