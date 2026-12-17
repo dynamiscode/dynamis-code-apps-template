@@ -63,6 +63,8 @@ Keep action audit separate from private conversation content, with the existing 
 
 AI is a JavaScript enhancement. With JavaScript disabled, existing routes retain their server-rendered content and the AI affordance is absent or inert. AI does not replace URL-addressable navigation, pagination, or native forms. Browser conversation storage remains default-deny under ADR 0023 unless separately approved. ADR 0021's private network, service credential, session, CSRF, origin, and current authorization requirements remain unchanged.
 
+[ADR 0032](0032-reply-draft-policy.md) permits a non-streaming no-JavaScript form and result only for DCS-440 reply drafts, subject to its safeguards. This exception does not change the existing DCS-483 assistant's no-JavaScript behavior or its shared policy.
+
 ## Release and evidence gates
 
 Architecture approval is not evidence that implementation or deployment is ready. Before enabling a provider or releasing the feature:
