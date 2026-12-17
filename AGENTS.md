@@ -42,13 +42,21 @@ maintainable, and evidenced.
 
 - For test design, test removal, or CI changes, follow
   [test and CI practices](docs/development.md#test-and-ci-practices).
+- Before opening a PR, run `make pre-pr` on a clean committed tree. Watch PR checks
+  with `node scripts/watch-pr-checks.mjs` (see [development](docs/development.md#pull-requests-and-merge-guidance)).
 - Changes to `frontend/src/server` with a starter counterpart must sync `internal/scaffold/starter/base/frontend/` in the same commit (grep the twin for changed literals).
+- After editing `internal/scaffold/**/*.tmpl`, run `make scaffold-smoke`; its generated
+  frontend build catches template syntax errors. `make lint` also runs the fast
+  `scripts/check-scaffold-frontend-syntax.mjs` generated-TSX check.
 
 - For new browser journeys or meaningful interaction or visual changes, follow
   [UX review](docs/ux-review.md). Missing rendered-browser evidence blocks
   completion; automated checks alone do not establish usability.
-- For browser work, exercise the TanStack frontend against the Go service.
-  Keep synthetic fixtures out of production.
+- For browser work, exercise the TanStack frontend against the Go service using
+  `node scripts/table-browser-fixture.mjs` and its printed origin. Keep synthetic
+  fixtures out of production. Stage editor or engagement settings changes must run
+  `make browser-regression`; `TestSSRRemainingNativeFormsNoJavaScript` covers the
+  stage editor.
 
 - When working in parallel agent worktrees or swarms, do not edit CHANGELOG.md
   directly on feature branches; changelog updates are aggregated at release or
