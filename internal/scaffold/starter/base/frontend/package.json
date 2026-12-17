@@ -11,6 +11,9 @@
     "storybook:screenshot": "node .storybook/screenshot.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@fontsource/geist-serif": "5.2.2",
     "@tanstack/react-form": "1.33.6",
     "@tanstack/react-query": "5.108.7",
     "@tanstack/react-router": "1.171.0",
@@ -25,6 +28,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
+    "rehype-highlight": "7.0.2",
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0",
     "tailwind-merge": "3.7.3",

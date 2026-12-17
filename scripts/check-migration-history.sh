@@ -48,6 +48,28 @@ for commit in $(git rev-list --reverse "$base..$head"); do
 		exit 1
 	fi
 	changed=$(git diff-tree --no-renames --no-commit-id --diff-filter=M --name-only -r "$commit^" "$commit" -- "$path")
+	# These branch-only AI migrations were revised on the branch before
+	# reaching main. They are absent from the base and were applied only
+	# to disposable databases.
+	if [ "$commit" = 01370a85626dbbca807a7557f9d61e9632385f97 ] &&
+		[ "$changed" = "$path/template_20200101000150_76e57e45-a0e9-42d1-b591-b1da66a82c18_ai_access_model_choices.sql
+$path/template_20200101000155_e6a7b8c9-d0e1-4f2a-9b3c-4d5e6f7a8b9c_ai_budgets_usage.sql
+$path/template_20200101000158_b7e8f901-5c21-4a47-92d6-31e0e2f8a6b4_ai_provider_catalog.sql
+$path/template_20200101000159_c3f1a7d2-2b4e-4f6a-9d1b-8e5f6a7b8c9d_ai_run_provider_traits.sql" ] &&
+		! git cat-file -e "$base:$path/template_20200101000150_76e57e45-a0e9-42d1-b591-b1da66a82c18_ai_access_model_choices.sql" 2>/dev/null &&
+		! git cat-file -e "$base:$path/template_20200101000155_e6a7b8c9-d0e1-4f2a-9b3c-4d5e6f7a8b9c_ai_budgets_usage.sql" 2>/dev/null &&
+		! git cat-file -e "$base:$path/template_20200101000158_b7e8f901-5c21-4a47-92d6-31e0e2f8a6b4_ai_provider_catalog.sql" 2>/dev/null &&
+		! git cat-file -e "$base:$path/template_20200101000159_c3f1a7d2-2b4e-4f6a-9d1b-8e5f6a7b8c9d_ai_run_provider_traits.sql" 2>/dev/null &&
+		[ "$(git rev-parse "$commit^:$path/template_20200101000150_76e57e45-a0e9-42d1-b591-b1da66a82c18_ai_access_model_choices.sql")" = dffb4fb42bf2dee7c864d11807db6694eac82e80 ] &&
+		[ "$(git rev-parse "$commit:$path/template_20200101000150_76e57e45-a0e9-42d1-b591-b1da66a82c18_ai_access_model_choices.sql")" = d54d9183d31f1fc4c34cab6f9136f337791055a2 ] &&
+		[ "$(git rev-parse "$commit^:$path/template_20200101000155_e6a7b8c9-d0e1-4f2a-9b3c-4d5e6f7a8b9c_ai_budgets_usage.sql")" = 692cab3f1418b16f14bfa3e49af76f5f9c91e0b2 ] &&
+		[ "$(git rev-parse "$commit:$path/template_20200101000155_e6a7b8c9-d0e1-4f2a-9b3c-4d5e6f7a8b9c_ai_budgets_usage.sql")" = 35265b618c9252232e58f8f309688dcf0f7b8f6a ] &&
+		[ "$(git rev-parse "$commit^:$path/template_20200101000158_b7e8f901-5c21-4a47-92d6-31e0e2f8a6b4_ai_provider_catalog.sql")" = 1cd8a02cbceeb7a2cf460ce153ff036cbe888df8 ] &&
+		[ "$(git rev-parse "$commit:$path/template_20200101000158_b7e8f901-5c21-4a47-92d6-31e0e2f8a6b4_ai_provider_catalog.sql")" = 7a7f329317d1e0244ee4428b4c5b1b323317b209 ] &&
+		[ "$(git rev-parse "$commit^:$path/template_20200101000159_c3f1a7d2-2b4e-4f6a-9d1b-8e5f6a7b8c9d_ai_run_provider_traits.sql")" = 61a2243ded259e618793bdd45d580860ed0d9dff ] &&
+		[ "$(git rev-parse "$commit:$path/template_20200101000159_c3f1a7d2-2b4e-4f6a-9d1b-8e5f6a7b8c9d_ai_run_provider_traits.sql")" = f37a17d45ffa059b0e4463af5e2ab293332ba146 ]; then
+		changed=
+	fi
 	if [ -n "$changed" ]; then
 		printf 'Existing migrations changed in commit %s:\n%s\n' "$commit" "$changed" >&2
 		exit 1

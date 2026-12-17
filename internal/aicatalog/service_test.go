@@ -79,6 +79,28 @@ func TestSyncNormalizesSourcesAndServesSearchableSnapshot(t *testing.T) {
 	}
 }
 
+func TestListClampsOversizedLimit(t *testing.T) {
+	db := newCatalogTestDB(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"openai":{"models":{"gpt-test":{"id":"gpt-test","limit":{"context":1000},"cost":{"input":1,"output":1}}}}}`))
+	}))
+	defer server.Close()
+	service := New(db, config.SQLite, Options{ModelsDevURL: server.URL + "/models", Client: server.Client()})
+	if _, err := service.Sync(context.Background(), "test"); err != nil {
+		t.Fatal(err)
+	}
+	for _, limit := range []int{1 << 30, -1, 0} {
+		result, err := service.List(context.Background(), Query{Limit: limit})
+		if err != nil {
+			t.Fatalf("limit %d: %v", limit, err)
+		}
+		if len(result.Models) > maxListLimit {
+			t.Fatalf("limit %d returned %d models, want at most %d", limit, len(result.Models), maxListLimit)
+		}
+	}
+}
+
 func TestFailedSyncKeepsPreviousSnapshot(t *testing.T) {
 	db := newCatalogTestDB(t)
 	ok := true

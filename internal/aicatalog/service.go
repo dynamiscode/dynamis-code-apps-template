@@ -30,6 +30,9 @@ const (
 	SyncInterval = 15 * time.Minute
 	StaleAfter   = 30 * time.Minute
 	MaxSnapshots = 30
+
+	defaultListLimit = 50
+	maxListLimit     = 100
 )
 
 type Model struct {
@@ -433,10 +436,10 @@ func (s *Service) List(ctx context.Context, query Query) (Result, error) {
 		return Result{Models: []Model{}, SnapshotID: 0}, nil
 	}
 	if query.Limit <= 0 {
-		query.Limit = 50
+		query.Limit = defaultListLimit
 	}
-	if query.Limit > 100 {
-		query.Limit = 100
+	if query.Limit > maxListLimit {
+		query.Limit = maxListLimit
 	}
 	if query.Offset < 0 {
 		query.Offset = 0
@@ -538,7 +541,14 @@ func (s *Service) List(ctx context.Context, query Query) (Result, error) {
 		return Result{}, err
 	}
 	defer rows.Close()
-	models := make([]Model, 0, query.Limit)
+	capacity := query.Limit
+	if capacity > maxListLimit {
+		capacity = maxListLimit
+	}
+	if capacity < 0 {
+		capacity = 0
+	}
+	models := make([]Model, 0, capacity)
 	for rows.Next() {
 		var model Model
 		var tools, vision, streaming, structured int

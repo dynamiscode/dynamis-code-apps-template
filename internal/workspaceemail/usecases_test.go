@@ -2,6 +2,8 @@ package workspaceemail
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -112,6 +114,18 @@ func TestWorkspaceEmailUseCasesMaskSecretsAndPropose(t *testing.T) {
 		if !strings.Contains(proposalText, field) {
 			t.Fatalf("proposal missing %s: %s", field, proposalText)
 		}
+	}
+	// The precondition fingerprint covers masked settings only (secret values
+	// are never hashed): provider|sender|name|host|port|username|passwordSet|tokenSet.
+	var decodedProposal struct {
+		PreconditionHash string `json:"PreconditionHash"`
+	}
+	if err := json.Unmarshal(proposalJSON, &decodedProposal); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("smtp|mailer@alpha.example|Alpha|smtp.alpha.example|587|alpha|true|false"))
+	if decodedProposal.PreconditionHash != hex.EncodeToString(sum[:]) {
+		t.Fatalf("precondition hash = %q, want masked-settings fingerprint %q", decodedProposal.PreconditionHash, hex.EncodeToString(sum[:]))
 	}
 
 	// A member without the email permissions is rejected by the kernel.

@@ -202,9 +202,19 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 			if err != nil {
 				return nil, err
 			}
+			// The fingerprint covers masked settings only: provider, sender,
+			// host, port, username, and whether each secret is configured.
+			// No secret value is ever hashed.
+			flag1, flag2 := "false", "false"
+			if current.PasswordSet {
+				flag1 = "true"
+			}
+			if current.AccountTokenSet {
+				flag2 = "true"
+			}
 			precondition := strings.Join([]string{
 				current.Provider, current.SenderAddress, current.SenderName, current.Host,
-				fmt.Sprint(current.Port), current.Username, fmt.Sprint(current.PasswordSet), fmt.Sprint(current.AccountTokenSet),
+				fmt.Sprint(current.Port), current.Username, flag1, flag2,
 			}, "|")
 			sum := sha256.Sum256([]byte(precondition))
 			return workspacetools.Proposal{
