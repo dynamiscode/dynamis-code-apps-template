@@ -97,6 +97,15 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return fmt.Errorf("compose AI: %w", err)
 	}
 	useCaseRegistry := usecases.NewRegistry()
+	transactionAssistantUseCases, err := transactionServices.Transactions.AssistantUseCases()
+	if err != nil {
+		return fmt.Errorf("register transaction assistant use cases: %w", err)
+	}
+	for _, descriptor := range transactionAssistantUseCases {
+		if err := useCaseRegistry.Register(descriptor); err != nil {
+			return err
+		}
+	}
 	registerAssistantTools := func(tools ...workspacetools.Tool) error {
 		for _, tool := range tools {
 			descriptor, err := assistantadapter.FromWorkspaceTool(tool)
@@ -128,11 +137,29 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 			return err
 		}
 	}
+	clientAssistantUseCases, err := clientServices.Clients.AssistantUseCases()
+	if err != nil {
+		return fmt.Errorf("register client assistant use cases: %w", err)
+	}
+	for _, descriptor := range clientAssistantUseCases {
+		if err := useCaseRegistry.Register(descriptor); err != nil {
+			return err
+		}
+	}
 	engagementUseCases, err := clientServices.Engagement.UseCases()
 	if err != nil {
 		return fmt.Errorf("register engagement use cases: %w", err)
 	}
 	for _, descriptor := range engagementUseCases {
+		if err := useCaseRegistry.Register(descriptor); err != nil {
+			return err
+		}
+	}
+	engagementAdditionalUseCases, err := clientServices.Engagement.AdditionalUseCases()
+	if err != nil {
+		return fmt.Errorf("register additional engagement use cases: %w", err)
+	}
+	for _, descriptor := range engagementAdditionalUseCases {
 		if err := useCaseRegistry.Register(descriptor); err != nil {
 			return err
 		}
