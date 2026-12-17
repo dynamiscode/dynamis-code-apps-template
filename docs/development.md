@@ -127,8 +127,14 @@ The pre-push hook runs `make scaffold-preflight-quick`, except when every pushed
 
 ```sh
 make scaffold-preflight-quick
+make scaffold-frontend-check
 make scaffold-smoke
 ```
+
+`make scaffold-frontend-check` renders the full generated starter and parses its
+TypeScript/TSX with the frontend TypeScript compiler, catching malformed template
+braces without a full generated-app build. `make lint` runs it after installing
+frontend dependencies.
 
 Run `make verify` before release or merge. The scaffold smoke check also
 verifies that the core-only selection omits optional capability files.

@@ -2,7 +2,7 @@ GOVULNCHECK_VERSION ?= v1.7.0
 ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
 
-.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-check frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-compile-check webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-preflight scaffold-preflight-quick verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check
+.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check build frontend-build frontend-check frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-regression browser-compile-check webmcp-smoke starter-webmcp-smoke scaffold-smoke scaffold-preflight scaffold-preflight-quick scaffold-frontend-check verify test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook submitbutton-check
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
@@ -41,7 +41,7 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: fmt-check vet doc-links logger-injection commit-msg-hook browser-compile-check migration-history-guard scaffold-preflight-quick frontend-check submitbutton-check
+lint: fmt-check vet doc-links logger-injection commit-msg-hook browser-compile-check migration-history-guard scaffold-preflight-quick frontend-check scaffold-frontend-check submitbutton-check
 
 submitbutton-check:
 	./scripts/check-submitbutton-appform.sh
@@ -136,6 +136,9 @@ scaffold-preflight:
 
 scaffold-preflight-quick:
 	go test ./internal/scaffold ./cmd/scaffold
+
+scaffold-frontend-check: frontend-check
+	node scripts/check-scaffold-frontend-syntax.mjs
 
 scaffold-smoke:
 	sh scripts/scaffold-smoke.sh
