@@ -164,6 +164,15 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 			return err
 		}
 	}
+	engagementActionUseCases, err := clientServices.Engagement.ActionUseCases()
+	if err != nil {
+		return fmt.Errorf("register engagement action use cases: %w", err)
+	}
+	for _, descriptor := range engagementActionUseCases {
+		if err := useCaseRegistry.Register(descriptor); err != nil {
+			return err
+		}
+	}
 	for _, descriptor := range useCaseRegistry.All() {
 		for _, permission := range descriptor.Permissions {
 			if !identity.KnownPermission(permission) {
