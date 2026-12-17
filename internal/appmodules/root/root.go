@@ -128,6 +128,15 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 			return err
 		}
 	}
+	fileUseCases, err := fileServices.Files.UseCases()
+	if err != nil {
+		return fmt.Errorf("register file use cases: %w", err)
+	}
+	for _, descriptor := range fileUseCases {
+		if err := useCaseRegistry.Register(descriptor); err != nil {
+			return err
+		}
+	}
 	bulkUseCases, err := clientServices.Clients.BulkUseCases()
 	if err != nil {
 		return fmt.Errorf("register client bulk use cases: %w", err)
