@@ -132,6 +132,18 @@ func roleCatalog() []RoleCatalogEntry {
 	return result
 }
 
+// KnownPermission reports whether the identity permission catalog defines a
+// concrete permission. Use-case registration validates against this catalog so
+// typos and undeclared scopes fail startup.
+func KnownPermission(permission Permission) bool {
+	for _, entry := range roleCatalog() {
+		if entry.Permission == permission {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) ListWorkspaceRoleCatalog(ctx context.Context, actor Principal) ([]RoleCatalogEntry, error) {
 	for _, permission := range []Permission{RolesRead, RolesCreate, RolesUpdate, RolesDelete, RolesAssign} {
 		if _, err := s.AuthorizePrincipal(ctx, actor, actor.WorkspaceID, permission); err == nil {

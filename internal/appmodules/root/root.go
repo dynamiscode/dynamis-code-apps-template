@@ -28,6 +28,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/assistantrefs"
 	"example.com/dynamis-code/apps-template/internal/bootstrap"
 	"example.com/dynamis-code/apps-template/internal/i18n"
+	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/mcpserver"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
@@ -125,6 +126,22 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	for _, descriptor := range bulkUseCases {
 		if err := useCaseRegistry.Register(descriptor); err != nil {
 			return err
+		}
+	}
+	engagementUseCases, err := clientServices.Engagement.UseCases()
+	if err != nil {
+		return fmt.Errorf("register engagement use cases: %w", err)
+	}
+	for _, descriptor := range engagementUseCases {
+		if err := useCaseRegistry.Register(descriptor); err != nil {
+			return err
+		}
+	}
+	for _, descriptor := range useCaseRegistry.All() {
+		for _, permission := range descriptor.Permissions {
+			if !identity.KnownPermission(permission) {
+				return fmt.Errorf("use case %q declares unknown permission %q", descriptor.ID, permission)
+			}
 		}
 	}
 	exposure, err := usecases.LoadExposureFromEnv(os.LookupEnv)
