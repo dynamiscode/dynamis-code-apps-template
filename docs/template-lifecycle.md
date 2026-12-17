@@ -30,6 +30,13 @@ links to bookings. Transactions adds audited money-in and money-out behavior.
 Core retains resource and hours scheduling plus currency defaults when Catalog
 or Transactions is absent.
 
+### Approved future composition
+
+[ADR 0034](decisions/0034-finance-inventory-boundaries.md) specifies planned
+optional finance, inventory and related capability dependencies. They are not
+currently selectable generator profiles. Implementations must preserve the
+existing graph above and omit unavailable routes and dependencies cleanly.
+
 The generated repository keeps the Go module at its root and the TanStack Start
 service in `frontend/`. Build and start the Go service with `go build ./cmd/...`
 and `go run ./cmd/server`. Build and start the frontend from `frontend/` with

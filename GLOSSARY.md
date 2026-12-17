@@ -73,6 +73,23 @@ the source that owns the behavior; when they disagree, the source wins.
 | Exception | An approved, time-limited deviation from a normative standard. Security exceptions need security-owner approval. Expired exceptions are non-conforming. | [Exceptions](docs/decisions/exceptions/README.md) |
 | Decision record | A durable architecture choice in `docs/decisions/NNNN-title.md`. Status: proposed, accepted, or superseded. | [Decisions](docs/decisions/README.md) |
 
+## Planned finance and inventory terms
+
+These terms describe the approved model, not implemented capabilities.
+
+| Term | Meaning | Source |
+|---|---|---|
+| Account | A cash or bank location whose balance represents available funds, not a general-ledger account. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Receivable | An amount owed to the workspace, distinct from a receipt of money. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Payable | An obligation the workspace owes, such as a supplier bill, distinct from its payment. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Supplier | A distinct workspace party supplying goods or services; a client link is explicit. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Debt | Principal owed by or to the workspace, distinct from interest and fees. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Collection in transit | An identified collection not yet settled into a bank account. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Deposit | An evidenced bank receipt settling identified collections and their reconciled fees and adjustments. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Card liability | An amount owed on a card, not bank cash. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| Stock movement | A recorded change in a product's physical quantity, including receipt, sale, consumption, return or correction. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+| FIFO cost lot | A purchase quantity with its exact unit cost, consumed in first-in, first-out order. | [Finance and inventory decision](docs/decisions/0034-finance-inventory-boundaries.md) |
+
 ## Target application terms
 
 Vocabulary for the new reusable application scaffold and its UI/backend boundary.
