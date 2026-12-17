@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/appmodules/agent"
@@ -32,6 +33,9 @@ import (
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 	"example.com/dynamis-code/apps-template/internal/realtime"
 	"example.com/dynamis-code/apps-template/internal/uiapi"
+	"example.com/dynamis-code/apps-template/internal/usecases"
+	"example.com/dynamis-code/apps-template/internal/usecases/assistantadapter"
+	"example.com/dynamis-code/apps-template/internal/workspacetools"
 )
 
 type handlerSlot struct{ handler http.Handler }
@@ -89,10 +93,42 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	if err != nil {
 		return fmt.Errorf("compose AI: %w", err)
 	}
-	aiServices.Assistant.RegisterTools(clientServices.Clients.AssistantTools()...)
-	aiServices.Assistant.RegisterTools(clientServices.Engagement.AssistantTools()...)
-	aiServices.Assistant.RegisterTools(fileServices.Files.AssistantTools()...)
-	aiServices.Assistant.RegisterTools(transactionServices.Transactions.AssistantTools()...)
+	useCaseRegistry := usecases.NewRegistry()
+	registerAssistantTools := func(tools ...workspacetools.Tool) error {
+		for _, tool := range tools {
+			descriptor, err := assistantadapter.FromWorkspaceTool(tool)
+			if err != nil {
+				return fmt.Errorf("register assistant tool %q: %w", tool.Name, err)
+			}
+			if err := useCaseRegistry.Register(descriptor); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for _, group := range [][]workspacetools.Tool{
+		clientServices.Clients.AssistantTools(),
+		clientServices.Engagement.AssistantTools(),
+		fileServices.Files.AssistantTools(),
+		transactionServices.Transactions.AssistantTools(),
+	} {
+		if err := registerAssistantTools(group...); err != nil {
+			return err
+		}
+	}
+	exposure, err := usecases.LoadExposureFromEnv(os.LookupEnv)
+	if err != nil {
+		return fmt.Errorf("load use-case exposure: %w", err)
+	}
+	useCaseKernel, err := usecases.NewKernel(useCaseRegistry, shared.Identity, usecases.WithExposure(exposure))
+	if err != nil {
+		return fmt.Errorf("compose use-case kernel: %w", err)
+	}
+	assistantToolsAdapter, err := assistantadapter.New(useCaseRegistry, useCaseKernel, exposure)
+	if err != nil {
+		return fmt.Errorf("compose assistant use-case adapter: %w", err)
+	}
+	aiServices.Assistant.RegisterTools(assistantToolsAdapter.Tools()...)
 	aiServices.Settings.SetUnrestrictedCatalog(aiServices.Assistant.RegisteredTools)
 	aiServices.Settings.SetUnrestrictedCatalogFixture(unrestrictedActivationFixture())
 	referenceResolver := assistantrefs.NewResolver()

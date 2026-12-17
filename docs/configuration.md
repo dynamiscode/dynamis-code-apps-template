@@ -282,3 +282,17 @@ Reports contain only non-secret observations and are redacted before rendering.
 The harness never accepts release evidence and never changes
 `AI_ACTIVATION_VERIFIED`. See [AI deployment verification](ai-deployment-verification.md)
 for the complete runbook and status meanings.
+
+## Use-case exposure
+
+Registered API-service use cases declare their supported and default surfaces
+(`api`, `private_ui`, `mcp`, `assistant`), required permissions, principal
+kinds, risk classification, batch semantics, and request/response schemas.
+Deployment config may narrow those defaults or enable a declared non-default
+surface, but it never grants permissions or replaces handlers. Unknown use-case
+IDs, unknown surfaces, or an allow entry for an unsupported surface stop startup.
+
+Set at most one of `USECASE_EXPOSURE_FILE` (path to a JSON file) or
+`USECASE_EXPOSURE_JSON` (inline JSON). Changes require restart. Roles, token
+scopes, workspace membership, and record-scope plans are rechecked at execution
+for every surface.
