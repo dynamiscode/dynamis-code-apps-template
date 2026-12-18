@@ -3,7 +3,7 @@
 // Go provides the permission, role, and feature facts; each target page
 // re-validates access. This catalog only decides which links to render.
 
-export type Feature = 'clients' | 'transactions' | 'files' | 'ai'
+export type Feature = 'clients' | 'transactions' | 'files' | 'ai' | 'finance'
 
 export type SettingsTo =
   | '/workspaces/$workspaceId/settings/general'
