@@ -42,6 +42,8 @@ import (
 {{end}}{{if .Catalog}}	"{{.Module}}/internal/appmodules/catalog"
 	catalogmigrations "{{.Module}}/internal/appmodules/catalog/migrations"
 	domaincatalog "{{.Module}}/internal/catalog"
+{{end}}{{if .GroupSessions}}	groupsessionmigrations "{{.Module}}/internal/appmodules/groupsessions/migrations"
+	groupcatalog "{{.Module}}/internal/scheduling/catalog"
 {{end}}{{if and .Clients .Catalog}}	catalogclients "{{.Module}}/internal/appmodules/catalog/clients"
 	catalogclientmigrations "{{.Module}}/internal/appmodules/catalog/clients/migrations"
 	domainbookings "{{.Module}}/internal/scheduling/catalog/clients"
@@ -70,6 +72,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	coreServices.Portability.AddSource(coreServices.Scheduling)
 {{if .Catalog}}	catalog.AttachPortability(catalogServices, coreServices.Portability)
 	coreServices.Portability.AddSource(catalogServices.Scheduling)
+{{end}}{{if .GroupSessions}}	coreServices.Portability.AddSource(groupcatalog.GroupExportSource{Service: catalogServices.Scheduling})
 {{end}}
 {{if .AI}}	aiServices, err := ai.Compose(baseServices, aiConfig)
 	if err != nil {
@@ -296,6 +299,8 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithAIManagement(aiServices.Catalog, aiServices.Providers),
 		uiapi.WithAssistant(aiServices.Assistant, aiConfig.WorkerServiceCredential),
 {{end}}		uiapi.WithWorkspaceExport(coreServices.Portability),
+{{if .GroupSessions}}		uiapi.WithGroupScheduling(catalogServices.Scheduling),
+{{end}}
 		uiapi.WithProvisioningPublicURL(baseServices.Config.PublicURL),
 		uiapi.WithCurrencySettings(coreServices.Currency),
 		uiapi.WithListViews(coreServices.ListViews, coreServices.ListPreferences),
@@ -352,6 +357,7 @@ func Migrations() []database.MigrationSource {
 {{end}}{{if .Files}}		filesmigrations.Migrations(),
 {{end}}{{if .Clients}}		clientsmigrations.Migrations(),
 {{end}}{{if and .Clients .Catalog}}		catalogclientmigrations.Migrations(),
+{{end}}{{if .GroupSessions}}		groupsessionmigrations.Migrations(),
 {{end}}{{if .Transactions}}		transactionmigrations.Migrations(),
 {{end}}{{if .Finance}}		financemigrations.Migrations(),
 {{end}}	}
