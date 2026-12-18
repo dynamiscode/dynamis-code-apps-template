@@ -21,7 +21,7 @@ func debtRepaymentProjection(ctx context.Context, tx *sql.Tx, workspace identity
 		return DebtRepaymentPreview{}, err
 	}
 	if maximum > debt.PrincipalMinor {
-		return DebtRepaymentPreview{}, ErrConflict
+		return DebtRepaymentPreview{}, ErrInvalidInput
 	}
 	var paid int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(r.amount_minor),0) FROM finance_debt_repayments r WHERE r.workspace_id=$1 AND r.debt_id=$2 AND r.effective_on<=$3 AND NOT EXISTS (SELECT 1 FROM finance_debt_repayment_reversals x WHERE x.workspace_id=r.workspace_id AND x.repayment_id=r.id AND x.effective_on<=$3)`, workspace, debt.ID, effective).Scan(&paid); err != nil {

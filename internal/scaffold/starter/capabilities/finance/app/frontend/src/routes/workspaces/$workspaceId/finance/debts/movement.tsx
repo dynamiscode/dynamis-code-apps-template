@@ -7,7 +7,7 @@ import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/debts/movement')({
- validateSearch:z.object({returnTo:z.string().optional().catch(undefined),page:z.coerce.number().int().min(1).max(10000).optional().catch(undefined)}),
+ validateSearch:z.object({returnTo:z.union([z.string(),z.number()]).transform(String).optional().catch(undefined),page:z.coerce.number().int().min(1).max(10000).optional().catch(undefined)}),
  loaderDeps:({search})=>({page:search.page??1}), server:{handlers:{POST:({request,params})=>handlePrincipalForm(request,params.workspaceId)}}, staleTime:0,
  loader:async({params,deps})=>{const workspaceId=Number(params.workspaceId);if(!Number.isSafeInteger(workspaceId)||workspaceId<1)return {status:'denied' as const};const result=await loadFinanceList({data:{workspaceId,archived:false,page:deps.page}});if(result.status==='signed-out')throwSignedOut({returnTo:`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/debts/movement`});return result},component:MovementPage,
 })

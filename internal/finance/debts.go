@@ -344,7 +344,13 @@ func (s *Service) checkDebtMovement(ctx context.Context, tx *sql.Tx, actor ident
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT SUM(r.amount_minor) FROM finance_debt_repayments r WHERE r.workspace_id=$1 AND r.movement_id=$2 AND NOT EXISTS (SELECT 1 FROM finance_debt_repayment_reversals x WHERE x.workspace_id=r.workspace_id AND x.repayment_id=r.id)),0),EXISTS(SELECT 1 FROM finance_debts WHERE workspace_id=$1 AND loan_movement_id=$2)`, workspace, movement).Scan(&used, &loanUsed); err != nil {
 		return err
 	}
-	if loanUsed || loan && (used != 0 || amount != signed) || !loan && (used > signed || amount > signed-used) {
+	if loanUsed || loan && (used != 0 || amount != signed) || used > signed {
+		return ErrConflict
+	}
+	if !loan && amount > signed-used {
+		if used == 0 {
+			return ErrInvalidInput
+		}
 		return ErrConflict
 	}
 	return nil

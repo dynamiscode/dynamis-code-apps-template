@@ -213,7 +213,7 @@ func testDebtRepayment(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	}
 	invalid := input
 	invalid.Amount = "50.01"
-	if _, err := s.PreviewDebtRepayment(ctx, actor, owner.WorkspaceID, debt.ID, invalid); !errors.Is(err, ErrConflict) {
+	if _, err := s.PreviewDebtRepayment(ctx, actor, owner.WorkspaceID, debt.ID, invalid); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("preview beyond movement: %v", err)
 	}
 	var wg sync.WaitGroup
