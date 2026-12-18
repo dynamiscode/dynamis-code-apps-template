@@ -68,6 +68,32 @@ func TestSQLiteClientExportRecordLimitCountsClientRecords(t *testing.T) {
 	}
 }
 
+func TestSQLiteClientExportCountsTimelineEntries(t *testing.T) {
+	ctx := context.Background()
+	db := openExportDB(t, config.SQLite)
+	auth, actor, workspaceID := newExportWorkspace(t, db, config.SQLite)
+	clientService := NewService(db, config.SQLite, auth, 50)
+	client, err := clientService.Create(ctx, actor, workspaceID, Input{DisplayName: "Conversation"}, identity.AuditContext{})
+	exportCheck(t, err)
+	_, err = clientService.AddTimelineEntry(ctx, actor, workspaceID, client.ID, TimelineInput{Type: "message", Direction: "incoming", Channel: "email", Text: "Recorded", RequestKey: "export-message"}, identity.AuditContext{})
+	exportCheck(t, err)
+	audit := identity.AuditContext{RequestID: "timeline-limit"}
+	count := exportRecordCount(t, db, config.SQLite, workspaceID)
+	under := portability.NewService(db, config.SQLite, auth, count, 1<<20, clientService)
+	if _, err := under.Export(ctx, actor, workspaceID, audit); !errors.Is(err, portability.ErrLimit) {
+		t.Fatalf("timeline over limit = %v; want ErrLimit", err)
+	}
+	count = exportRecordCount(t, db, config.SQLite, workspaceID)
+	exact := portability.NewService(db, config.SQLite, auth, count+1, 1<<20, clientService)
+	encoded, err := exact.Export(ctx, actor, workspaceID, audit)
+	exportCheck(t, err)
+	var result portability.Export
+	exportCheck(t, json.Unmarshal(encoded, &result))
+	if len(result.ClientTimeline) != 1 || result.ClientTimeline[0].Text != "Recorded" || result.ClientTimeline[0].Direction != "incoming" {
+		t.Fatalf("timeline export = %+v", result.ClientTimeline)
+	}
+}
+
 // runClientExportContract seeds clients and checks the export contents.
 func runClientExportContract(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	t.Helper()

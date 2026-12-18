@@ -459,15 +459,16 @@ function ClientDetailPage() {
                 <TimelineMarker />
                 <TimelineConnector />
                 <TimelineTitle className="flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary"><strong>{TYPE_LABELS[locale][entry.type] ?? entry.type}</strong></Badge>
+                  <Badge variant="secondary"><strong>{entry.type === 'message' ? (locale === 'es' ? 'Mensaje registrado' : 'Recorded message') : (TYPE_LABELS[locale][entry.type] ?? entry.type)}</strong></Badge>
+                  {entry.direction ? <span>{entry.direction === 'incoming' ? (locale === 'es' ? 'Entrante' : 'Incoming') : (locale === 'es' ? 'Saliente' : 'Outgoing')}</span> : null}
                   {entry.channel ? <span className="text-sm font-normal">{CHANNEL_LABELS[locale][entry.channel] ?? entry.channel}</span> : null}
                 </TimelineTitle>
-                <TimelineTime dateTime={entry.createdAt}>{entry.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</TimelineTime>
+                <TimelineTime dateTime={entry.createdAt}>{entry.type === 'message' ? (locale === 'es' ? 'Registrado: ' : 'Recorded: ') : ''}{entry.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</TimelineTime>
                 <TimelineDescription className="whitespace-pre-wrap break-words text-foreground">{entry.text}</TimelineDescription>
                 {entry.correctsId ? (
                   <TimelineDescription>
                     {labels.timelineCorrects}:{' '}
-                    <a href={`#timeline-${entry.correctsId}`} className="underline underline-offset-2">{entry.correctsId}</a>
+                    <a href={`?timeline_page=${entry.correctsPage ?? search.timeline_page}#timeline-${entry.correctsId}`} className="underline underline-offset-2">{entry.correctsId}</a>
                   </TimelineDescription>
                 ) : null}
                 <TimelineDescription>
@@ -486,6 +487,9 @@ function ClientDetailPage() {
           ) : null}
         </nav>
 
+        {context.canUpdate && data.status === 'ok' ? (
+          <RecordMessageForm native={native} requestKey={data.messageRequestKey} correctionOptions={context.timeline} />
+        ) : null}
         {context.canUpdate ? (
           <TimelineForm
             native={native} labels={labels} locale={locale} busy={busy}
@@ -710,6 +714,40 @@ function CustomValueField(props: {
         )}
       </dd>
     </div>
+  )
+}
+
+function RecordMessageForm({ native, requestKey, correctionOptions }: { native: NativeFormProps; requestKey: string; correctionOptions: { id: string; text: string }[] }) {
+  const es = native.locale === 'es'
+  return (
+    <form method="post" action={native.actionPath} className="mt-6 border-t border-border pt-4">
+      <input type="hidden" name="csrf" value={native.csrf} />
+      <input type="hidden" name="locale" value={native.locale} />
+      <input type="hidden" name="operation" value="timeline" />
+      <input type="hidden" name="type" value="message" />
+      <input type="hidden" name="requestKey" value={requestKey} />
+      <h3 className={headingSectionClass}>{es ? 'Registrar mensaje' : 'Record message'}</h3>
+      <p className="mt-2">{es ? 'Esto registra el mensaje; no lo envía.' : 'This records the message; it does not send it.'}</p>
+      <label className="mt-3 block" htmlFor="message-direction">{es ? 'Dirección' : 'Direction'}</label>
+      <select id="message-direction" name="direction" required defaultValue="" className="mt-1 min-h-11 w-full rounded border border-border bg-background px-3">
+        <option value="" disabled>{es ? 'Elige una dirección' : 'Choose a direction'}</option>
+        <option value="incoming">{es ? 'Entrante' : 'Incoming'}</option>
+        <option value="outgoing">{es ? 'Saliente' : 'Outgoing'}</option>
+      </select>
+      <label className="mt-3 block" htmlFor="message-channel">{es ? 'Canal' : 'Channel'}</label>
+      <select id="message-channel" name="channel" required defaultValue="" className="mt-1 min-h-11 w-full rounded border border-border bg-background px-3">
+        <option value="" disabled>{es ? 'Elige un canal' : 'Choose a channel'}</option>
+        {Object.entries(CHANNEL_LABELS[native.locale]).filter(([value]) => value !== '').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+      <label className="mt-3 block" htmlFor="message-text">{es ? 'Texto' : 'Text'}</label>
+      <textarea id="message-text" name="text" required maxLength={2000} className="mt-1 min-h-32 w-full rounded border border-border bg-background p-3" />
+      <label className="mt-3 block" htmlFor="message-corrects">{es ? 'Corrige la entrada (opcional)' : 'Corrects entry (optional)'}</label>
+      <select id="message-corrects" name="correctsId" defaultValue="" className="mt-1 min-h-11 w-full rounded border border-border bg-background px-3">
+        <option value="">{es ? 'Ninguna' : 'None'}</option>
+        {correctionOptions.map((entry) => <option key={entry.id} value={entry.id}>{entry.id} — {entry.text}</option>)}
+      </select>
+      <button type="submit" className={buttonVariants({ className: 'mt-3 min-h-11' })}>{es ? 'Registrar mensaje' : 'Record message'}</button>
+    </form>
   )
 }
 

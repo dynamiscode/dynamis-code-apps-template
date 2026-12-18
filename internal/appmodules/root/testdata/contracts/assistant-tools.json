@@ -2180,6 +2180,12 @@
               "string"
             ]
           },
+          "direction": {
+            "type": "string"
+          },
+          "requestKey": {
+            "type": "string"
+          },
           "text": {
             "type": "string"
           },
@@ -2233,6 +2239,12 @@
                     "null",
                     "string"
                   ]
+                },
+                "direction": {
+                  "type": "string"
+                },
+                "requestKey": {
+                  "type": "string"
                 },
                 "text": {
                   "type": "string"

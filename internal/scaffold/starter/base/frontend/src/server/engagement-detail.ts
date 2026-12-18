@@ -4,6 +4,8 @@ import type { components } from './private-ui-schema'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
+export type IntakeOfferingRequest = components['schemas']['IntakeOfferingRequest']
+
 type Context = components['schemas']['EngagementDetailContext']
 type Problem = components['schemas']['EngagementDetailValidationProblem']
 type Result = components['schemas']['EngagementDetailResult']
@@ -21,7 +23,7 @@ const path = (workspaceId: number, engagementId: string) =>
 
 export const loadEngagementDetail = createServerFn({ method: 'GET' })
   .validator((input: { workspaceId: number; engagementId: string; activityPage: number; agreementPage: number }) => input)
-  .handler(async ({ data }): Promise<{ status: 'ok'; context: Context; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }> => {
+  .handler(async ({ data }): Promise<{ status: 'ok'; context: Context; csrf: string | null; offering: IntakeOfferingRequest | null } | { status: 'signed-out' } | { status: 'denied' }> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
     const response = await privateUIFetch({
@@ -31,7 +33,12 @@ export const loadEngagementDetail = createServerFn({ method: 'GET' })
     if (response.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
     if (response.status === 403 || response.status === 404) return { status: 'denied' }
     if (!response.ok) throw new Error((await readProblem(response))?.detail ?? 'Unable to load the engagement')
-    return { status: 'ok', context: (await response.json()) as Context, csrf: cookies[csrfCookieName] ?? null }
+    const detail = (await response.json()) as Context
+    const offeringResponse = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${data.workspaceId}/engagements/${encodeURIComponent(data.engagementId)}/intake-offering`, method: 'GET', session: cookies[sessionCookieName], requestId: getRequestHeader('x-request-id') })
+    if (offeringResponse.status === 401) { clearSessionCookies(); return { status: 'signed-out' } }
+    if (!offeringResponse.ok && offeringResponse.status !== 404 && offeringResponse.status !== 403) throw new Error('Unable to load the offering request')
+    const offering = offeringResponse.ok ? (await offeringResponse.json()) as IntakeOfferingRequest : null
+    return { status: 'ok', context: detail, csrf: cookies[csrfCookieName] ?? null, offering }
   })
 
 export const mutateEngagementDetail = createServerFn({ method: 'POST' })

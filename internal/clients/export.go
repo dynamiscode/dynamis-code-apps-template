@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -24,11 +25,14 @@ func (s *Service) ExportClients(
 ) (portability.ClientExport, error) {
 	var result portability.ClientExport
 	var slotIDs map[string]string
-	_, fieldsErr := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead)
-	if fieldsErr != nil {
-		_, fieldsErr = s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, clientFieldsRead)
+	fieldsPlan, fieldsErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientFieldsRead)
+	if errors.Is(fieldsErr, identity.ErrForbidden) {
+		fieldsPlan, fieldsErr = s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, clientFieldsRead)
 	}
-	if fieldsErr == nil {
+	if fieldsErr != nil && !errors.Is(fieldsErr, identity.ErrForbidden) {
+		return portability.ClientExport{}, fieldsErr
+	}
+	if fieldsErr == nil && fieldsPlan.Allows(identity.ResourceAttributes{}) {
 		var err error
 		result.ClientFields, slotIDs, err = s.exportFields(ctx, tx, workspaceID, limit)
 		if err != nil {
@@ -40,20 +44,35 @@ func (s *Service) ExportClients(
 		}
 	}
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
-	if err != nil {
+	if errors.Is(err, identity.ErrForbidden) {
 		plan, err = s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, clientRead)
 	}
-	if err != nil {
+	if errors.Is(err, identity.ErrForbidden) {
 		return result, nil
+	}
+	if err != nil {
+		return portability.ClientExport{}, err
 	}
 	result.Clients, err = s.exportClientRecords(ctx, tx, workspaceID, slotIDs, limit, plan)
 	if err != nil {
 		return portability.ClientExport{}, err
 	}
-	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
+	members, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "members:read")
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
+		return portability.ClientExport{}, err
+	}
+	readMembers := err == nil && members.Allows(identity.ResourceAttributes{})
+	readAll := false
+	result.ClientTimeline, err = s.exportTimeline(ctx, tx, actor, workspaceID, limit, plan, readMembers)
+	if err != nil {
+		return portability.ClientExport{}, err
+	}
 	preferences, prefErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "communication_preferences:read")
-	if prefErr != nil {
+	if errors.Is(prefErr, identity.ErrForbidden) {
 		preferences, prefErr = s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, "communication_preferences:read")
+	}
+	if prefErr != nil && !errors.Is(prefErr, identity.ErrForbidden) {
+		return portability.ClientExport{}, prefErr
 	}
 	if prefErr == nil {
 		result.CommunicationPreferences, err = s.exportCommunicationPreferences(ctx, tx, actor, workspaceID, limit, plan, preferences, readMembers)
@@ -166,7 +185,9 @@ func (s *Service) exportOptions(
 ) ([]portability.ClientFieldOption, error) {
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
 		SELECT id, field_id, label, created_at
-		FROM client_field_options WHERE workspace_id = ? ORDER BY field_id, slot LIMIT ?
+		FROM client_field_options o WHERE workspace_id = ?
+			AND EXISTS (SELECT 1 FROM client_fields f WHERE f.id = o.field_id AND f.workspace_id = o.workspace_id)
+		ORDER BY field_id, slot LIMIT ?
 	`), workspaceID, limit)
 	if err != nil {
 		return nil, err
@@ -247,6 +268,45 @@ func (s *Service) exportClientRecords(
 			return nil, err
 		}
 		result = append(result, value)
+	}
+	return result, rows.Err()
+}
+
+func (s *Service) exportTimeline(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int, plan identity.ResourceAccessPlan, readMembers bool) ([]portability.ClientTimelineEntry, error) {
+	predicate, args := clientPredicate(plan)
+	args = append([]any{workspaceID, workspaceID}, args...)
+	args = append(args, limit)
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, client_id, author_id, entry_type, channel, direction, text,
+		CASE WHEN EXISTS (SELECT 1 FROM client_timeline_entries original WHERE original.id = entry.corrects_id AND original.workspace_id = entry.workspace_id AND original.client_id = entry.client_id) THEN corrects_id END,
+		created_at FROM client_timeline_entries entry WHERE workspace_id = ? AND client_id IN (SELECT id FROM clients WHERE workspace_id = ? AND `+predicate+`) ORDER BY created_at, id LIMIT ?`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]portability.ClientTimelineEntry, 0)
+	for rows.Next() {
+		var entry portability.ClientTimelineEntry
+		var id TimelineEntryID
+		var clientID ClientID
+		var author, corrects sql.NullInt64
+		var created string
+		if err := rows.Scan(&id, &clientID, &author, &entry.Type, &entry.Channel, &entry.Direction, &entry.Text, &corrects, &created); err != nil {
+			return nil, err
+		}
+		entry.ID, entry.ClientID = id.String(), clientID.String()
+		if author.Valid && (readMembers || identity.UserID(author.Int64) == actor.UserID) {
+			value := identity.UserID(author.Int64)
+			entry.AuthorID = &value
+		}
+		if corrects.Valid {
+			value := TimelineEntryID(corrects.Int64).String()
+			entry.CorrectsID = &value
+		}
+		entry.CreatedAt, err = parseTime(created)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, entry)
 	}
 	return result, rows.Err()
 }

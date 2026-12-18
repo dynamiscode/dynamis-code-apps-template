@@ -36,6 +36,8 @@ type TimelineInput struct {
 	Type       string
 	Channel    string
 	Text       string
+	Direction  string
+	RequestKey string
 	CorrectsID *TimelineEntryID
 }
 
@@ -45,6 +47,7 @@ type TimelineEntry struct {
 	AuthorID   *identity.UserID `json:"authorId"`
 	Type       string           `json:"type"`
 	Channel    string           `json:"channel"`
+	Direction  string           `json:"direction,omitempty"`
 	Text       string           `json:"text"`
 	CorrectsID *TimelineEntryID `json:"correctsId"`
 	CreatedAt  time.Time        `json:"createdAt"`
@@ -52,7 +55,7 @@ type TimelineEntry struct {
 
 func (s *Service) AddTimelineEntry(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, clientID ClientID, input TimelineInput, audit identity.AuditContext) (TimelineEntry, error) {
 	switch input.Type {
-	case "note", "call", "visit", "document", "update", "change", "delay":
+	case "note", "call", "visit", "document", "update", "change", "delay", "message":
 	default:
 		return TimelineEntry{}, ErrTimelineType
 	}
@@ -60,6 +63,13 @@ func (s *Service) AddTimelineEntry(ctx context.Context, actor identity.Principal
 	case "", "phone", "whatsapp", "email", "in_person", "other":
 	default:
 		return TimelineEntry{}, ErrTimelineChannel
+	}
+	if input.Type == "message" {
+		if (input.Direction != "incoming" && input.Direction != "outgoing") || input.Channel == "" || len(input.RequestKey) == 0 || len(input.RequestKey) > 128 {
+			return TimelineEntry{}, ErrInvalidInput
+		}
+	} else if input.Direction != "" || input.RequestKey != "" {
+		return TimelineEntry{}, ErrInvalidInput
 	}
 	input.Text = strings.TrimSpace(input.Text)
 	if input.Text == "" {
@@ -98,8 +108,32 @@ func (s *Service) AddTimelineEntry(ctx context.Context, actor identity.Principal
 		}
 	}
 	now := s.now().UTC()
-	entry := TimelineEntry{ClientID: clientID, AuthorID: &actor.UserID, Type: input.Type, Channel: input.Channel, Text: input.Text, CorrectsID: input.CorrectsID, CreatedAt: now}
-	if err = s.queryRow(ctx, tx, `INSERT INTO client_timeline_entries (workspace_id, client_id, author_id, entry_type, channel, text, corrects_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, workspaceID, clientID, actor.UserID, input.Type, input.Channel, input.Text, input.CorrectsID, formatTime(now)).Scan(&entry.ID); err != nil {
+	entry := TimelineEntry{ClientID: clientID, AuthorID: &actor.UserID, Type: input.Type, Channel: input.Channel, Direction: input.Direction, Text: input.Text, CorrectsID: input.CorrectsID, CreatedAt: now}
+	var requestKey any
+	if input.RequestKey != "" {
+		requestKey = input.RequestKey
+	}
+	err = s.queryRow(ctx, tx, `INSERT INTO client_timeline_entries (workspace_id, client_id, author_id, entry_type, channel, direction, text, corrects_id, created_at, request_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (workspace_id, client_id, request_key) WHERE request_key IS NOT NULL DO NOTHING RETURNING id`, workspaceID, clientID, actor.UserID, input.Type, input.Channel, input.Direction, input.Text, input.CorrectsID, formatTime(now), requestKey).Scan(&entry.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		var author, corrects sql.NullInt64
+		var kind, channel, direction, text, created string
+		err = s.queryRow(ctx, tx, `SELECT id, author_id, entry_type, channel, direction, text, corrects_id, created_at FROM client_timeline_entries WHERE workspace_id = ? AND client_id = ? AND request_key = ?`, workspaceID, clientID, input.RequestKey).Scan(&entry.ID, &author, &kind, &channel, &direction, &text, &corrects, &created)
+		if err != nil {
+			return TimelineEntry{}, err
+		}
+		if !author.Valid || identity.UserID(author.Int64) != actor.UserID || kind != input.Type || channel != input.Channel || direction != input.Direction || text != input.Text || corrects.Valid != (input.CorrectsID != nil) || (corrects.Valid && corrects.Int64 != int64(*input.CorrectsID)) {
+			return TimelineEntry{}, ErrInvalidInput
+		}
+		entry.CreatedAt, err = parseTime(created)
+		if err != nil {
+			return TimelineEntry{}, err
+		}
+		if !readable {
+			return TimelineEntry{}, nil
+		}
+		return entry, nil
+	}
+	if err != nil {
 		return TimelineEntry{}, err
 	}
 	if _, err = s.recordChange(ctx, tx, workspaceID, clientID, "timeline_added", client.Version, now); err != nil {
@@ -199,7 +233,7 @@ func (s *Service) listTimelineEntries(ctx context.Context, actor identity.Princi
 	}
 	memberPlan, memberErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "members:read")
 	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})
-	query := `SELECT id, author_id, entry_type, channel, text, corrects_id, created_at FROM client_timeline_entries WHERE workspace_id = ? AND client_id = ?`
+	query := `SELECT id, author_id, entry_type, channel, direction, text, corrects_id, created_at FROM client_timeline_entries WHERE workspace_id = ? AND client_id = ?`
 	args := []any{workspaceID, clientID}
 	if search != "" {
 		query += ` AND LOWER(text) LIKE LOWER(?) ESCAPE '!'`
@@ -225,7 +259,7 @@ func (s *Service) listTimelineEntries(ctx context.Context, actor identity.Princi
 		var entry TimelineEntry
 		var author, corrects sql.NullInt64
 		var created string
-		if err = rows.Scan(&entry.ID, &author, &entry.Type, &entry.Channel, &entry.Text, &corrects, &created); err != nil {
+		if err = rows.Scan(&entry.ID, &author, &entry.Type, &entry.Channel, &entry.Direction, &entry.Text, &corrects, &created); err != nil {
 			return nil, err
 		}
 		entry.ClientID = clientID
