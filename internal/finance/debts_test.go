@@ -3,7 +3,9 @@ package finance
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -46,6 +48,17 @@ func testOpeningDebt(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	debt, err := service.CreateDebt(ctx, actor, owner.WorkspaceID, input)
 	if err != nil || debt.PrincipalMinor != 10025 || debt.OutstandingMinor != 10025 {
 		t.Fatalf("opening: %+v %v", debt, err)
+	}
+	largeInput := input
+	largeInput.Principal = "90071992547409.93"
+	largeInput.OperationKey = "large-debt"
+	largeDebt, err := service.CreateDebt(ctx, actor, owner.WorkspaceID, largeInput)
+	if err != nil || largeDebt.PrincipalMinor != 9007199254740993 {
+		t.Fatalf("large debt: %+v %v", largeDebt, err)
+	}
+	encoded, err := json.Marshal(largeDebt)
+	if err != nil || !strings.Contains(string(encoded), `"principalMinor":"9007199254740993"`) {
+		t.Fatalf("large debt JSON: %s %v", encoded, err)
 	}
 	again, err := service.CreateDebt(ctx, actor, owner.WorkspaceID, input)
 	if err != nil || again.ID != debt.ID {
@@ -133,6 +146,20 @@ func testOpeningDebt(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	}
 }
 
+func TestDebtMoneyJSON(t *testing.T) {
+	const large int64 = 9007199254740993
+	values := []any{Debt{PrincipalMinor: large, OutstandingMinor: large}, DebtRepayment{AmountMinor: large}, DebtRepaymentPreview{OutstandingBeforeMinor: large, OutstandingAfterMinor: large}}
+	for _, value := range values {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(encoded), `"9007199254740993"`) {
+			t.Fatalf("money lost precision: %s", encoded)
+		}
+	}
+}
+
 func TestDebtRepaymentSQLite(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
@@ -168,7 +195,7 @@ func testDebtRepayment(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	movement, err := s.RecordPrincipal(ctx, actor, owner.WorkspaceID, PrincipalInput{AccountID: account.ID, Direction: "out", Amount: "40.00", Locale: "en", EffectiveOn: "2024-01-02", Reference: "Bank transfer", OperationKey: "movement", ExpectedBalanceMinor: "50000", ExpectedRevision: "1"})
+	movement, err := s.RecordPrincipal(ctx, actor, owner.WorkspaceID, PrincipalInput{AccountID: account.ID, Direction: "out", Amount: "40.00", Locale: "en", EffectiveOn: "2024-01-02", Reference: "Bank transfer", Reason: "Recorded from statement", OperationKey: "movement", ExpectedBalanceMinor: "50000", ExpectedRevision: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +204,15 @@ func testDebtRepayment(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		t.Fatal(err)
 	}
 	input := DebtRepaymentInput{MovementID: movement, Amount: "30.00", Locale: "en", OperationKey: "repayment", ExpectedRevision: 1}
+	preview, err := s.PreviewDebtRepayment(ctx, actor, owner.WorkspaceID, debt.ID, input)
+	if err != nil || preview.EffectiveOn != "2024-01-02" || preview.OutstandingBeforeMinor != 5000 || preview.OutstandingAfterMinor != 2000 {
+		t.Fatalf("repayment preview: %+v %v", preview, err)
+	}
+	invalid := input
+	invalid.Amount = "50.01"
+	if _, err := s.PreviewDebtRepayment(ctx, actor, owner.WorkspaceID, debt.ID, invalid); !errors.Is(err, ErrConflict) {
+		t.Fatalf("preview beyond movement: %v", err)
+	}
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 	for _, key := range []string{"repayment", "second"} {
@@ -247,5 +283,21 @@ func testDebtRepayment(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		if !r.Reversed {
 			t.Fatalf("unreversed allocation: %+v", r)
 		}
+	}
+	first, err := s.RecordPrincipal(ctx, actor, owner.WorkspaceID, PrincipalInput{AccountID: account.ID, Direction: "out", Amount: "10.00", Locale: "en", EffectiveOn: "9998-01-01", Reference: "Scheduled transfer 1", OperationKey: "future-1", ExpectedBalanceMinor: "50000", ExpectedRevision: "3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.RecordPrincipal(ctx, actor, owner.WorkspaceID, PrincipalInput{AccountID: account.ID, Direction: "out", Amount: "10.00", Locale: "en", EffectiveOn: "9999-01-01", Reference: "Scheduled transfer 2", OperationKey: "future-2", ExpectedBalanceMinor: "50000", ExpectedRevision: "4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err = s.RepayDebt(ctx, actor, owner.WorkspaceID, debt.ID, DebtRepaymentInput{MovementID: first, Amount: "10.00", Locale: "en", OperationKey: "future-repay-1", ExpectedRevision: d.Revision})
+	if err != nil || d.OutstandingMinor != 5000 {
+		t.Fatalf("scheduled repayment: %+v %v", d, err)
+	}
+	preview, err = s.PreviewDebtRepayment(ctx, actor, owner.WorkspaceID, debt.ID, DebtRepaymentInput{MovementID: second, Amount: "10.00", Locale: "en", ExpectedRevision: d.Revision})
+	if err != nil || preview.EffectiveOn != "9999-01-01" || preview.OutstandingBeforeMinor != 4000 || preview.OutstandingAfterMinor != 3000 {
+		t.Fatalf("scheduled preview: %+v %v", preview, err)
 	}
 }

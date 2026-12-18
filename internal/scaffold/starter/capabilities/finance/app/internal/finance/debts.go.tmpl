@@ -21,8 +21,8 @@ type Debt struct {
 	ClientID         *int64          `json:"clientId,omitempty"`
 	SupplierID       *SupplierID     `json:"supplierId,omitempty"`
 	Direction        string          `json:"direction"`
-	PrincipalMinor   int64           `json:"principalMinor"`
-	OutstandingMinor int64           `json:"outstandingMinor"`
+	PrincipalMinor   int64           `json:"principalMinor,string"`
+	OutstandingMinor int64           `json:"outstandingMinor,string"`
 	Currency         string          `json:"currency"`
 	StartOn          string          `json:"startOn"`
 	MovementID       *MovementID     `json:"movementId,omitempty"`
@@ -40,7 +40,7 @@ type DebtInput struct {
 type DebtRepayment struct {
 	ID          int64           `json:"id"`
 	MovementID  MovementID      `json:"movementId"`
-	AmountMinor int64           `json:"amountMinor"`
+	AmountMinor int64           `json:"amountMinor,string"`
 	EffectiveOn string          `json:"effectiveOn"`
 	Reversed    bool            `json:"reversed"`
 	CreatedBy   identity.UserID `json:"createdBy"`
@@ -583,12 +583,8 @@ func (s *Service) repayDebt(ctx context.Context, actor identity.Principal, works
 	if err := tx.QueryRowContext(ctx, `SELECT effective_on FROM finance_account_movements WHERE workspace_id=$1 AND id=$2`, workspace, input.MovementID).Scan(&effective); err != nil {
 		return Debt{}, err
 	}
-	var maximum int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(running),0) FROM (SELECT effective_on,SUM(delta) OVER (ORDER BY effective_on ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running FROM (SELECT effective_on,SUM(delta) AS delta FROM (SELECT r.effective_on,r.amount_minor AS delta FROM finance_debt_repayments r WHERE r.workspace_id=$1 AND r.debt_id=$2 UNION ALL SELECT x.effective_on,-r.amount_minor FROM finance_debt_repayment_reversals x JOIN finance_debt_repayments r ON r.workspace_id=x.workspace_id AND r.id=x.repayment_id WHERE r.workspace_id=$1 AND r.debt_id=$2 UNION ALL SELECT $3,$4) changes GROUP BY effective_on) daily) balances WHERE effective_on >= $3`, workspace, id, effective, amount).Scan(&maximum); err != nil {
+	if _, err := debtRepaymentProjection(ctx, tx, workspace, d, effective, amount); err != nil {
 		return Debt{}, err
-	}
-	if maximum > d.PrincipalMinor {
-		return Debt{}, ErrConflict
 	}
 	if err := debtOutstanding(ctx, tx, workspace, &d); err != nil {
 		return Debt{}, err
