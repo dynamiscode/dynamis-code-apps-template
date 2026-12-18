@@ -966,9 +966,7 @@ func TestRestrictedCatalogOwnerRecoveryRespectsExposure(t *testing.T) {
 				noCSRF := httptest.NewRequest(http.MethodPost, target, strings.NewReader(`{"confirm":true}`))
 				noCSRF.Header.Set("Authorization", "Bearer matrix-service-secret")
 				noCSRF.Header.Set("Origin", "https://matrix.example")
-				for _, cookie := range f.actor.cookies {
-					noCSRF.AddCookie(cookie)
-				}
+				noCSRF.AddCookie(&http.Cookie{Name: "session", Value: f.actor.cookies[0].Value})
 				noCSRFResponse := httptest.NewRecorder()
 				f.app.Handler.ServeHTTP(noCSRFResponse, noCSRF)
 				if noCSRFResponse.Code != http.StatusForbidden {
