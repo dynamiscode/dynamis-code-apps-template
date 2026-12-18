@@ -40,6 +40,14 @@ func TestExportSectionPreservesResourcesAndHours(t *testing.T) {
 	if err := service.SetWorkingHours(ctx, actor, owner.WorkspaceID, resource.ID, []WorkingHours{{Weekday: 1, Start: "09:00", End: "17:00"}}); err != nil {
 		t.Fatal(err)
 	}
+	token, err := auth.CreateAPIToken(ctx, actor, "schedule-only", []identity.Permission{"scheduling_resources:read", "workspace:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited, err := auth.AuthenticateAPIToken(ctx, token.Secret, "scheduling_resources:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +56,16 @@ func TestExportSectionPreservesResourcesAndHours(t *testing.T) {
 	section, count, err := service.ExportSection(ctx, tx, actor, owner.WorkspaceID, 2)
 	if err != nil || count != 2 {
 		t.Fatalf("export: count=%d err=%v", count, err)
+	}
+	limitedSection, limitedCount, err := service.ExportSection(ctx, tx, limited, owner.WorkspaceID, 2)
+	if err != nil || limitedCount != 1 {
+		t.Fatalf("limited export: count=%d err=%v", limitedCount, err)
+	}
+	if _, ok := limitedSection["schedulingWorkingHours"]; ok {
+		t.Fatal("export included inaccessible working hours")
+	}
+	if values, count, err := service.ExportSection(ctx, tx, actor, owner.WorkspaceID, 1); err != nil || count != 1 || values != nil {
+		t.Fatalf("record limit: values=%v count=%d err=%v", values, count, err)
 	}
 	hours := section["schedulingWorkingHours"].([]exportHours)
 	if len(hours) != 1 || hours[0].ResourceID != resource.ID || hours[0].Start != "09:00" {

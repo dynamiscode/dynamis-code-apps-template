@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -52,6 +53,14 @@ func TestExportSectionPreservesBookingReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	token, err := auth.CreateAPIToken(ctx, actor, "bookings-only", []identity.Permission{"bookings:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited, err := auth.AuthenticateAPIToken(ctx, token.Secret, "bookings:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +69,12 @@ func TestExportSectionPreservesBookingReferences(t *testing.T) {
 	section, count, err := service.ExportSection(ctx, tx, actor, owner.WorkspaceID, 2)
 	if err != nil || count != 1 {
 		t.Fatalf("export: count=%d err=%v", count, err)
+	}
+	if _, _, err := service.ExportSection(ctx, tx, limited, owner.WorkspaceID, 2); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("booking with inaccessible references: %v", err)
+	}
+	if values, count, err := service.ExportSection(ctx, tx, actor, owner.WorkspaceID, 1); err != nil || count != 1 || values != nil {
+		t.Fatalf("record limit: values=%v count=%d err=%v", values, count, err)
 	}
 	bookings := section["schedulingBookings"].([]exportBooking)
 	if len(bookings) != 1 || bookings[0].ID != booking.ID || bookings[0].ResourceID != resource.ID || bookings[0].EntryID != entry.ID {

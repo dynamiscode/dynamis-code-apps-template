@@ -157,6 +157,49 @@ func TestPublishedOfferingSubmission(t *testing.T) {
 	if err != nil || count != 2 || exported["intakeOfferingRequests"] == nil || exported["intakePublishedOfferings"] == nil {
 		t.Fatalf("export: %v %d %v", exported, count, err)
 	}
+	catalogToken, err := auth.CreateAPIToken(ctx, owner, "catalog-only", []identity.Permission{"catalog_entries:read", "prices:read", "currencies:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalogActor, err := auth.AuthenticateAPIToken(ctx, catalogToken.Secret, "catalog_entries:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err = db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exported, count, err = s.ExportSection(ctx, tx, catalogActor, boot.WorkspaceID, 100)
+	tx.Rollback()
+	if err != nil || count != 1 || exported["intakePublishedOfferings"] == nil || exported["intakeOfferingRequests"] != nil {
+		t.Fatalf("catalog-only export: %v %d %v", exported, count, err)
+	}
+	tx, err = db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, count, err = s.ExportSection(ctx, tx, owner, boot.WorkspaceID, 1)
+	tx.Rollback()
+	if err != nil || count != 1 {
+		t.Fatalf("limited export: %d %v", count, err)
+	}
+	otherEntry, err := catalog.NewService(db, auth, nil).Create(ctx, owner, boot.WorkspaceID, "Other", nil, []catalog.PriceOption{{Mode: "fixed", Amount: &amount, Currency: "USD", Variant: "Standard"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err = db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`UPDATE intake_offering_requests SET price_id = ? WHERE engagement_id = ?`, otherEntry.Prices[0].ID, engagementID); err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	_, _, err = s.ExportSection(ctx, tx, owner, boot.WorkspaceID, 100)
+	tx.Rollback()
+	if !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("mismatched offering reference: %v", err)
+	}
 	if _, err := s.GetOfferingRequest(ctx, owner, boot.WorkspaceID+1, engagement.ID(engagementID)); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("foreign snapshot: %v", err)
 	}
