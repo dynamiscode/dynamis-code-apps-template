@@ -3015,6 +3015,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/clients/{clientId}/detail/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeClientOnboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/clients/{clientId}/detail/timeline": {
         parameters: {
             query?: never;
@@ -6367,6 +6383,26 @@ export interface components {
             hasOpenStage: boolean;
             canCreateEngagement: boolean;
             canReadStages: boolean;
+            canUpdateOnboarding?: boolean;
+            onboardingTransactions?: boolean;
+            onboarding?: {
+                status: string;
+                agreement: boolean;
+                payment: boolean;
+                activated: boolean;
+                orientation: boolean;
+                welcome: boolean;
+                history: {
+                    type: string;
+                    actorId: string | null;
+                    actorName?: string;
+                    /** Format: date-time */
+                    createdAt: string;
+                    evidenceType?: string;
+                    evidenceReference?: string;
+                    engagementId?: string;
+                }[];
+            };
             workItemLabelSingular?: string;
             workItemLabelPlural?: string;
         };
@@ -14071,6 +14107,48 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             412: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    changeClientOnboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "agreement" | "payment" | "revoke_agreement" | "revoke_payment" | "activate" | "orientation" | "welcome";
+                    evidenceType?: string;
+                    evidenceReference?: string;
+                    engagementId?: string;
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Action recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };

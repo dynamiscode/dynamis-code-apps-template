@@ -394,6 +394,7 @@ export type BulkMoveEngagementsRequest = components['schemas']['BulkMoveEngageme
 export type BulkMoveEngagementsResult = components['schemas']['BulkMoveEngagementsResult']
 
 export type ClientDetailContext = components['schemas']['ClientDetailContext']
+export type OnboardingState = NonNullable<ClientDetailContext['onboarding']>
 export type ClientDetailClient = components['schemas']['ClientDetailClient']
 export type ClientDetailValue = components['schemas']['ClientDetailValue']
 export type ClientDetailChoice = components['schemas']['ClientDetailChoice']

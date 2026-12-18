@@ -101,7 +101,8 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		return err
 	}
 	coreServices.Portability.AddSource(transactionServices.Transactions)
-{{end}}{{if .Finance}}	financeService := finance.Compose(baseServices)
+{{if .Onboarding}}	clientServices.Clients.SetOnboardingPaymentSource(transactionServices.Transactions)
+{{end}}{{end}}{{if .Finance}}	financeService := finance.Compose(baseServices)
 	coreServices.Portability.AddSource(financeService)
 {{end}}
 	useCaseRegistry := usecases.NewRegistry()
