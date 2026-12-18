@@ -1,7 +1,9 @@
 package clients
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -69,6 +71,75 @@ func testCustomerGrant(t *testing.T, f fixture) {
 	}
 	if successes != 1 {
 		t.Fatalf("accepted %d times", successes)
+	}
+	export := func(actor identity.Principal) []map[string]any {
+		t.Helper()
+		tx, err := f.db.BeginTx(f.ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		sections, _, err := f.service.ExportSection(f.ctx, tx, actor, f.workspaceID, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grants, _ := sections["customerGrants"].([]map[string]any)
+		return grants
+	}
+	visible := export(f.owner)
+	if len(visible) != 1 || visible[0]["attestedBy"] != f.owner.UserID || visible[0]["acceptedBy"] != nil {
+		t.Fatalf("authorized grant actors = %+v", visible)
+	}
+	encoded, err := json.Marshal(visible)
+	if err != nil || strings.Contains(string(encoded), grant.Code) || strings.Contains(string(encoded), identity.SecretHash(grant.Code)) {
+		t.Fatalf("grant export contains a secret or could not be encoded: %v", err)
+	}
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Grant export reader", Grants: []identity.RoleGrant{{Permission: clientRead}}}}
+	preview, err := f.auth.PreviewWorkspaceRoleChange(f.ctx, f.owner, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.auth.ApplyWorkspaceRoleChange(f.ctx, f.owner, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := f.auth.ListWorkspaceRoles(f.ctx, f.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var role identity.WorkspaceRoleID
+	for _, r := range roles {
+		if r.Name == "Grant export reader" {
+			role = r.ID
+		}
+	}
+	var member identity.MemberID
+	if err := f.db.QueryRowContext(f.ctx, `SELECT id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, f.workspaceID, f.viewer.UserID).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.auth.SetMemberWorkspaceRoles(f.ctx, f.owner, member, []identity.WorkspaceRoleID{role}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	restricted := export(f.viewer)
+	if len(restricted) != 1 || restricted[0]["attestedBy"] != nil || restricted[0]["acceptedBy"] != nil {
+		t.Fatalf("restricted grant export leaked actors: %+v", restricted)
+	}
+	if err := f.auth.AddMember(f.ctx, f.owner, user, identity.Member, identity.AuditContext{}, role); err != nil {
+		t.Fatal(err)
+	}
+	self := export(identity.Principal{UserID: user, WorkspaceID: f.workspaceID, AuthMethod: "test"})
+	if len(self) != 1 || self[0]["acceptedBy"] != user || self[0]["attestedBy"] != nil {
+		t.Fatalf("self grant export = %+v", self)
+	}
+	visible = export(f.owner)
+	if len(visible) != 1 || visible[0]["acceptedBy"] != user {
+		t.Fatalf("member grant actor missing: %+v", visible)
+	}
+	if _, err := f.db.ExecContext(f.ctx, `DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, f.workspaceID, user); err != nil {
+		t.Fatal(err)
+	}
+	visible = export(f.owner)
+	if len(visible) != 1 || visible[0]["acceptedBy"] != nil {
+		t.Fatalf("removed member grant actor leaked: %+v", visible)
 	}
 	if !f.service.CustomerCanAccessClient(f.ctx, user, f.workspaceID, client.ID) {
 		t.Fatal("accepted customer cannot access own client")
@@ -141,6 +212,23 @@ func testCustomerGrant(t *testing.T, f fixture) {
 	}
 	if f.service.CustomerCanAccessClient(f.ctx, user, f.workspaceID, other.ID) {
 		t.Fatal("restoring address revived revoked grant")
+	}
+	pending, err := f.service.Create(f.ctx, f.owner, f.workspaceID, Input{DisplayName: "Pending client", Email: address}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pendingGrant, err := f.service.IssueCustomerGrant(f.ctx, f.owner, f.workspaceID, pending.ID, "identity checked")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 20 {
+		_, _ = f.service.ReviewCustomerGrant(f.ctx, f.owner.UserID, "")
+	}
+	if err := f.service.customerGrantAttempt(f.ctx, f.owner.UserID); err == nil {
+		t.Fatal("principal exceeded redemption limit")
+	}
+	if _, err := f.service.ReviewCustomerGrant(f.ctx, user, pendingGrant.Code); err != nil {
+		t.Fatalf("other principal blocked by exhausted limit: %v", err)
 	}
 	var stale int
 	if err := f.db.QueryRowContext(f.ctx, `SELECT COUNT(*) FROM customer_grant_attempts WHERE window_start < $1`, verificationTime(now.Add(-24*time.Hour))).Scan(&stale); err != nil {

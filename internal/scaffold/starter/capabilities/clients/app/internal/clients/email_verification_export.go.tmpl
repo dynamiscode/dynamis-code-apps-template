@@ -75,7 +75,10 @@ func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.
 	grants := make([]map[string]any, 0)
 	grantArgs := append([]any{workspace}, args[1:len(args)-1]...)
 	grantArgs = append(grantArgs, limit-len(values))
-	grantRows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT g.client_id, g.email, g.evidence, g.created_at, g.expires_at, g.accepted_at, g.revoked_at FROM customer_grants g JOIN clients c ON c.workspace_id = g.workspace_id AND c.id = g.client_id WHERE g.workspace_id = ? AND `+predicate+` ORDER BY g.created_at, g.token_hash LIMIT ?`), grantArgs...)
+	grantRows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT g.client_id, g.email, g.evidence, g.created_at, g.expires_at, g.accepted_at, g.revoked_at, g.attested_by, g.user_id,
+		EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = g.workspace_id AND m.user_id = g.attested_by),
+		EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = g.workspace_id AND m.user_id = g.user_id)
+		FROM customer_grants g JOIN clients c ON c.workspace_id = g.workspace_id AND c.id = g.client_id WHERE g.workspace_id = ? AND `+predicate+` ORDER BY g.created_at, g.token_hash LIMIT ?`), grantArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -83,10 +86,18 @@ func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.
 	for grantRows.Next() {
 		var client ClientID
 		var value customerGrantExport
-		if err := grantRows.Scan(&client, &value.Email, &value.Evidence, &value.CreatedAt, &value.ExpiresAt, &value.AcceptedAt, &value.RevokedAt); err != nil {
+		var attestedBy, acceptedBy sql.NullInt64
+		var attesterMember, accepterMember bool
+		if err := grantRows.Scan(&client, &value.Email, &value.Evidence, &value.CreatedAt, &value.ExpiresAt, &value.AcceptedAt, &value.RevokedAt, &attestedBy, &acceptedBy, &attesterMember, &accepterMember); err != nil {
 			return nil, 0, err
 		}
 		row := map[string]any{"clientId": client.String(), "email": value.Email, "evidence": value.Evidence, "createdAt": value.CreatedAt, "expiresAt": value.ExpiresAt}
+		if attestedBy.Valid && (readMembers && attesterMember || identity.UserID(attestedBy.Int64) == actor.UserID) {
+			row["attestedBy"] = identity.UserID(attestedBy.Int64)
+		}
+		if acceptedBy.Valid && (readMembers && accepterMember || identity.UserID(acceptedBy.Int64) == actor.UserID) {
+			row["acceptedBy"] = identity.UserID(acceptedBy.Int64)
+		}
 		if value.AcceptedAt.Valid {
 			row["acceptedAt"] = value.AcceptedAt.String
 		}

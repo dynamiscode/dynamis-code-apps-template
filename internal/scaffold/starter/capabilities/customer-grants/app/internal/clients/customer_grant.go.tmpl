@@ -173,13 +173,13 @@ func (s *Service) CustomerCanAccessClient(ctx context.Context, user identity.Use
 	return err == nil && allowed == 1 && tx.Commit() == nil
 }
 
-func (s *Service) customerGrantAttempt(ctx context.Context) error {
+func (s *Service) customerGrantAttempt(ctx context.Context, user identity.UserID) error {
 	now := s.now().UTC().Truncate(time.Minute)
 	if _, err := s.exec(ctx, s.db, `DELETE FROM customer_grant_attempts WHERE window_start < ?`, verificationTime(now.Add(-24*time.Hour))); err != nil {
 		return ErrCustomerGrant
 	}
 	window := verificationTime(now)
-	result, err := s.exec(ctx, s.db, `INSERT INTO customer_grant_attempts (window_start, attempts) VALUES (?, 1) ON CONFLICT (window_start) DO UPDATE SET attempts = customer_grant_attempts.attempts + 1 WHERE customer_grant_attempts.attempts < 20`, window)
+	result, err := s.exec(ctx, s.db, `INSERT INTO customer_grant_attempts (user_id, window_start, attempts) VALUES (?, ?, 1) ON CONFLICT (user_id, window_start) DO UPDATE SET attempts = customer_grant_attempts.attempts + 1 WHERE customer_grant_attempts.attempts < 20`, user, window)
 	if err != nil {
 		return ErrCustomerGrant
 	}
@@ -191,7 +191,7 @@ func (s *Service) customerGrantAttempt(ctx context.Context) error {
 }
 
 func (s *Service) ReviewCustomerGrant(ctx context.Context, user identity.UserID, code string) (CustomerGrantReview, error) {
-	if s.customerGrantAttempt(ctx) != nil || len(code) != 43 {
+	if s.customerGrantAttempt(ctx, user) != nil || len(code) != 43 {
 		return CustomerGrantReview{}, ErrCustomerGrant
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -213,7 +213,7 @@ func (s *Service) ReviewCustomerGrant(ctx context.Context, user identity.UserID,
 }
 
 func (s *Service) AcceptCustomerGrant(ctx context.Context, user identity.UserID, code string) error {
-	if s.customerGrantAttempt(ctx) != nil || len(code) != 43 {
+	if s.customerGrantAttempt(ctx, user) != nil || len(code) != 43 {
 		return ErrCustomerGrant
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
