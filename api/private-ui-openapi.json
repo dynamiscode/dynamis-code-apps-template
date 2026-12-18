@@ -15,6 +15,80 @@
     }
   ],
   "paths": {
+    "/workspaces/{workspaceId}/stripe": {
+      "parameters": [
+        { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } }
+      ],
+      "get": {
+        "operationId": "getStripeSettings",
+        "description": "Read one page of Stripe intake reviews. Requires finance_accounts:read; connection details require webhooks:manage.",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "Stripe connection and up to 50 reviews", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StripeSettings" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "post": {
+        "operationId": "connectStripe",
+        "description": "Connect a Stripe account. The endpoint token is returned only once.",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StripeConnectRequest" } } } },
+        "responses": {
+          "201": { "description": "Connection created; endpoint token is shown once", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StripeConnectResponse" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/stripe/disconnect": {
+      "post": {
+        "operationId": "disconnectStripe",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Connection disconnected", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StripeMutationResponse" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/stripe/reviews/{reviewId}/reconcile": {
+      "post": {
+        "operationId": "reconcileStripeReview",
+        "description": "Record a manual review status and note; does not create financial movements.",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "reviewId", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StripeReconcileRequest" } } } },
+        "responses": {
+          "200": { "description": "Review recorded", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StripeMutationResponse" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/session": {
       "get": {
         "operationId": "getCurrentSession",
@@ -20036,12 +20110,80 @@
         },
         "additionalProperties": false
       },
+      "StripeSettings": {
+        "type": "object",
+        "required": ["connection", "reviews", "canManage", "canRead", "canReconcile", "page", "hasNext"],
+        "properties": {
+          "connection": { "$ref": "#/components/schemas/StripeConnection" },
+          "reviews": { "type": "array", "items": { "$ref": "#/components/schemas/StripeReview" } },
+          "canManage": { "type": "boolean" },
+          "canRead": { "type": "boolean" },
+          "canReconcile": { "type": "boolean" },
+          "page": { "type": "integer", "minimum": 1, "maximum": 10000 },
+          "hasNext": { "type": "boolean" }
+        }
+      },
+      "StripeConnection": {
+        "type": "object",
+        "required": ["connected", "accountId", "environment"],
+        "properties": {
+          "connected": { "type": "boolean" },
+          "accountId": { "type": "string" },
+          "environment": { "type": "string" }
+        }
+      },
+      "StripeReview": {
+        "type": "object",
+        "required": ["id", "objectType", "objectId", "amountMinor", "currency", "paymentIntentId", "chargeId", "providerStatus", "reconciliationStatus", "originalEventId", "latestEventId", "reviewNote"],
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "objectType": { "type": "string" },
+          "objectId": { "type": "string" },
+          "amountMinor": { "type": ["integer", "null"], "format": "int64" },
+          "currency": { "type": "string" },
+          "paymentIntentId": { "type": "string" },
+          "chargeId": { "type": "string" },
+          "providerStatus": { "type": "string" },
+          "reconciliationStatus": { "type": "string" },
+          "originalEventId": { "type": "string" },
+          "latestEventId": { "type": "string" },
+          "reviewNote": { "type": "string" }
+        }
+      },
+      "StripeConnectRequest": {
+        "type": "object",
+        "required": ["environment", "apiKey", "webhookSecret"],
+        "properties": {
+          "environment": { "type": "string", "enum": ["test", "live"] },
+          "apiKey": { "type": "string", "writeOnly": true },
+          "webhookSecret": { "type": "string", "writeOnly": true }
+        }
+      },
+      "StripeConnectResponse": {
+        "type": "object",
+        "required": ["endpointToken"],
+        "properties": { "endpointToken": { "type": "string", "description": "One-time webhook endpoint token." } }
+      },
+      "StripeReconcileRequest": {
+        "type": "object",
+        "required": ["status", "note"],
+        "properties": {
+          "status": { "type": "string", "enum": ["reviewed", "unmatched", "unknown"] },
+          "note": { "type": "string", "maxLength": 1000 }
+        }
+      },
+      "StripeMutationResponse": {
+        "type": "object",
+        "required": ["ok"],
+        "properties": { "ok": { "const": true } }
+      },
       "WorkspaceSettingsFeatures": {
         "type": "object",
         "required": [
           "clients",
           "transactions",
-          "files"
+          "files",
+          "finance"
         ],
         "additionalProperties": false,
         "properties": {
@@ -20052,6 +20194,9 @@
             "type": "boolean"
           },
           "files": {
+            "type": "boolean"
+          },
+          "finance": {
             "type": "boolean"
           },
           "ai": {

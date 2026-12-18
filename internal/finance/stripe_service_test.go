@@ -1,0 +1,294 @@
+package finance
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
+)
+
+type stripeServiceReader struct {
+	mu           sync.Mutex
+	refund       stripeResource
+	err          error
+	calls        int
+	accountCalls int
+	onAccount    func()
+}
+
+func (r *stripeServiceReader) Account(context.Context, string) (stripeResource, error) {
+	r.accountCalls++
+	if r.onAccount != nil {
+		r.onAccount()
+	}
+	return stripeResource{ID: "acct_1", Object: "account"}, nil
+}
+func (r *stripeServiceReader) Refund(context.Context, string, string) (stripeResource, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls++
+	return r.refund, r.err
+}
+
+func TestStripeIntakeLifecycle(t *testing.T) {
+	t.Run("sqlite", func(t *testing.T) {
+		ctx := context.Background()
+		db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if err = database.Migrate(ctx, db, config.SQLite); err != nil {
+			t.Fatal(err)
+		}
+		testStripeIntakeLifecycle(t, db, config.SQLite)
+	})
+	t.Run("postgres", func(t *testing.T) { testStripeIntakeLifecycle(t, testdb.Postgres(t), config.Postgres) })
+}
+func testStripeIntakeLifecycle(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	auth, err := identity.NewService(db, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "stripe-intake@example.com", Password: "long-enough-password", WorkspaceName: "Stripe"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.WebhooksManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1)
+	service := NewStripeService(db, auth, &keys)
+	reader := &stripeServiceReader{refund: stripeResource{ID: "re_1", Object: "refund", Status: "pending", Amount: 1250, Currency: "usd", PaymentIntent: "pi_1", Charge: "ch_1"}}
+	service.reader = reader
+	if _, err = service.Connect(ctx, actor, owner.WorkspaceID, StripeConnectInput{APIKey: "sk_test_synthetic", WebhookSecret: stripeTestSecret, Environment: "test"}); !errors.Is(err, ErrStripeInvalid) {
+		t.Fatalf("unrestricted key accepted: %v", err)
+	}
+	connection, err := service.Connect(ctx, actor, owner.WorkspaceID, StripeConnectInput{APIKey: "rk_test_synthetic", WebhookSecret: stripeTestSecret, Environment: "test"})
+	if err != nil || connection.EndpointToken == "" {
+		t.Fatalf("connect: %+v %v", connection, err)
+	}
+	stored, err := service.Connection(ctx, actor, owner.WorkspaceID)
+	if err != nil || stored.EndpointToken != "" || stored.AccountID != "acct_1" {
+		t.Fatalf("connection: %+v %v", stored, err)
+	}
+	if _, err = service.Reviews(ctx, actor, owner.WorkspaceID, 0); !errors.Is(err, ErrStripeInvalid) {
+		t.Fatalf("invalid page: %v", err)
+	}
+	if _, err = service.Reviews(ctx, actor, owner.WorkspaceID, 10001); !errors.Is(err, ErrStripeInvalid) {
+		t.Fatalf("oversized page: %v", err)
+	}
+	if reviews, err := service.Reviews(ctx, actor, owner.WorkspaceID, 2); err != nil || len(reviews) != 0 {
+		t.Fatalf("empty page: %+v %v", reviews, err)
+	}
+	ingest := func(body string) error {
+		return service.Ingest(ctx, connection.EndpointToken, stripeTestSignature(body, time.Now().Unix()), []byte(body))
+	}
+	if err = ingest(strings.Replace(stripeTestBody, `"account":"acct_1"`, `"account":"acct_other"`, 1)); !errors.Is(err, ErrStripeInvalid) {
+		t.Fatalf("foreign account: %v", err)
+	}
+	if err = ingest(strings.Replace(stripeTestBody, `"livemode":false,`, "", 1)); !errors.Is(err, ErrStripeInvalid) {
+		t.Fatalf("missing mode: %v", err)
+	}
+	if err = ingest(strings.Replace(stripeTestBody, `"livemode":false`, `"livemode":true`, 1)); !errors.Is(err, ErrStripeInvalid) {
+		t.Fatalf("wrong environment: %v", err)
+	}
+	if err = ingest(stripeTestBody); err != nil {
+		t.Fatal(err)
+	}
+	if err = ingest(stripeTestBody); err != nil {
+		t.Fatal(err)
+	}
+	reviews, err := service.Reviews(ctx, actor, owner.WorkspaceID, 1)
+	if err != nil || len(reviews) != 1 || reviews[0].ProviderStatus != "pending" {
+		t.Fatalf("reviews: %+v %v", reviews, err)
+	}
+	other, err := auth.CreateWorkspace(ctx, actor, identity.WorkspaceCreateInput{Name: "Other"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherActor, err := auth.Authorize(ctx, owner.UserID, other, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := service.Reviews(ctx, otherActor, other, 1)
+	if err != nil || len(foreign) != 0 {
+		t.Fatalf("cross-workspace reviews: %+v %v", foreign, err)
+	}
+	if err = service.Reconcile(ctx, otherActor, other, reviews[0].ID, "reviewed", "foreign"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("cross-workspace reconcile: %v", err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO managed_workspace_relationships (workspace_id,managing_workspace_id,created_at) VALUES ($1,$2,$3)`, owner.WorkspaceID, other, stripeNow()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO managed_feature_restrictions (workspace_id,feature) VALUES ($1,'finance')`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	beforeCalls := reader.calls
+	if err = ingest(strings.Replace(stripeTestBody, "evt_1", "evt_disabled", 1)); !errors.Is(err, identity.ErrForbidden) || reader.calls != beforeCalls {
+		t.Fatalf("disabled feature called provider: %v", err)
+	}
+	if _, err = db.ExecContext(ctx, `DELETE FROM managed_workspace_relationships WHERE workspace_id=$1`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	reader.refund.Amount = 0
+	if err = ingest(strings.Replace(stripeTestBody, "evt_1", "evt_partial", 1)); err != nil {
+		t.Fatal(err)
+	}
+	partial, err := service.Reviews(ctx, actor, owner.WorkspaceID, 1)
+	if err != nil || len(partial) != 1 || partial[0].ProviderStatus != "unknown" {
+		t.Fatalf("partial refund response: %+v %v", partial, err)
+	}
+	reader.refund.Amount = 1250
+	reader.refund.Status = "succeeded"
+	old := strings.Replace(strings.Replace(stripeTestBody, "evt_1", "evt_reordered", 1), "1700000000", "1600000000", 1)
+	if err = ingest(old); err != nil {
+		t.Fatal(err)
+	}
+	reviews, err = service.Reviews(ctx, actor, owner.WorkspaceID, 1)
+	if err != nil || len(reviews) != 1 || reviews[0].ProviderStatus != "succeeded" || reviews[0].LatestEventID != "evt_reordered" {
+		t.Fatalf("reordered refund: %+v %v", reviews, err)
+	}
+	raceBody := strings.Replace(stripeTestBody, "evt_1", "evt_race", 1)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() { defer wg.Done(); _ = ingest(raceBody) }()
+	}
+	wg.Wait()
+	if err = ingest(raceBody); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance_stripe_events WHERE workspace_id=$1 AND event_id=$2`, owner.WorkspaceID, "evt_race").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("duplicate event count: %d %v", count, err)
+	}
+	if err = service.Reconcile(ctx, actor, owner.WorkspaceID, reviews[0].ID, "matched", "bank statement"); !errors.Is(err, ErrStripeInvalid) {
+		t.Fatalf("unlinked match: %v", err)
+	}
+	if err = service.Reconcile(ctx, actor, owner.WorkspaceID, reviews[0].ID, "unmatched", "first evidence"); err != nil {
+		t.Fatal(err)
+	}
+	if err = service.Reconcile(ctx, actor, owner.WorkspaceID, reviews[0].ID, "reviewed", "bank statement"); err != nil {
+		t.Fatal(err)
+	}
+	unsupported := strings.Replace(strings.Replace(stripeTestBody, "evt_1", "evt_unsupported", 1), "refund.updated", "refund.future", 1)
+	if err = ingest(unsupported); err != nil {
+		t.Fatal(err)
+	}
+	reviews, err = service.Reviews(ctx, actor, owner.WorkspaceID, 1)
+	if err != nil || len(reviews) != 2 || reviews[0].ObjectType != "event" || reviews[0].ObjectID != "evt_unsupported" || reviews[1].ProviderStatus != "succeeded" || reviews[1].ReconciliationStatus != "reviewed" {
+		t.Fatalf("unsupported update replaced evidence: %+v %v", reviews, err)
+	}
+	reader.err = errors.New("timeout")
+	if err = ingest(strings.Replace(stripeTestBody, "evt_1", "evt_2", 1)); err != nil {
+		t.Fatal(err)
+	}
+	reviews, err = service.Reviews(ctx, actor, owner.WorkspaceID, 1)
+	if err != nil || len(reviews) != 2 || reviews[1].ProviderStatus != "unknown" || reviews[1].ReconciliationStatus != "unknown" || reviews[1].LatestEventID != "evt_2" {
+		t.Fatalf("timeout review: %+v %v", reviews, err)
+	}
+	for i := range 50 {
+		if err = ingest(strings.Replace(unsupported, "evt_unsupported", fmt.Sprintf("evt_extra_%d", i), 1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := service.Reviews(ctx, actor, owner.WorkspaceID, 1)
+	if err != nil || len(first) != 51 {
+		t.Fatalf("first page: %d %v", len(first), err)
+	}
+	second, err := service.Reviews(ctx, actor, owner.WorkspaceID, 2)
+	if err != nil || len(second) != 2 || first[50].ID != second[0].ID {
+		t.Fatalf("second page: %+v %v", second, err)
+	}
+	dispute := `{"id":"evt_dispute_closed","type":"charge.dispute.closed","account":"acct_1","livemode":false,"created":1700000000,"api_version":"2026-10-28.endive","data":{"object":{"id":"dp_1","object":"dispute","status":"won","amount":1250,"currency":"usd","charge":"ch_1"}}}`
+	if err = ingest(dispute); err != nil {
+		t.Fatal(err)
+	}
+	earlier := strings.Replace(strings.Replace(strings.Replace(dispute, "evt_dispute_closed", "evt_dispute_created", 1), "charge.dispute.closed", "charge.dispute.created", 1), `"status":"won"`, `"status":"needs_response"`, 1)
+	if err = ingest(earlier); err != nil {
+		t.Fatal(err)
+	}
+	disputeReviews, err := service.Reviews(ctx, actor, owner.WorkspaceID, 1)
+	if err != nil || len(disputeReviews) < 1 || disputeReviews[0].ObjectType != "dispute" || disputeReviews[0].ObjectID != "dp_1" || disputeReviews[0].ProviderStatus != "unknown" {
+		t.Fatalf("dispute review: %+v %v", disputeReviews, err)
+	}
+	if err = service.Disconnect(ctx, actor, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	var auditCount int
+	if err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id=$1 AND actor_user_id=$2 AND outcome='success' AND event_type IN ('finance.stripe.connected','finance.stripe.disconnected','finance.stripe.reviewed')`, owner.WorkspaceID, owner.UserID).Scan(&auditCount); err != nil || auditCount != 4 {
+		t.Fatalf("audit trail: %d %v", auditCount, err)
+	}
+	rows, err := db.QueryContext(ctx, `SELECT metadata FROM audit_events WHERE workspace_id=$1 AND event_type='finance.stripe.reviewed' ORDER BY id`, owner.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var history []string
+	for rows.Next() {
+		var metadata string
+		if err = rows.Scan(&metadata); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		history = append(history, metadata)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		t.Fatal(err)
+	}
+	rows.Close()
+	if len(history) != 2 || !strings.Contains(history[0], stripeHash("first evidence")) || !strings.Contains(history[1], stripeHash("bank statement")) || strings.Contains(strings.Join(history, ""), "evidence") || strings.Contains(strings.Join(history, ""), "bank statement") || strings.Contains(strings.Join(history, ""), stripeTestSecret) {
+		t.Fatalf("redacted review history: %v", history)
+	}
+	if err = ingest(stripeTestBody); !errors.Is(err, ErrStripeInvalid) {
+		t.Fatalf("disconnected intake: %v", err)
+	}
+	var api, secret *string
+	if err = db.QueryRowContext(ctx, `SELECT encrypted_api_key,encrypted_webhook_secret FROM finance_stripe_connections WHERE workspace_id=$1`, owner.WorkspaceID).Scan(&api, &secret); err != nil || api != nil || secret != nil {
+		t.Fatalf("credentials retained: %v %v %v", api, secret, err)
+	}
+	reviews, err = service.Reviews(ctx, actor, owner.WorkspaceID, 1)
+	if err != nil || len(reviews) != 51 {
+		t.Fatalf("history lost: %+v %v", reviews, err)
+	}
+	before := reader.accountCalls
+	input := StripeConnectInput{APIKey: "rk_test_synthetic", WebhookSecret: stripeTestSecret, Environment: "test"}
+	if _, err = service.Connect(ctx, identity.Principal{}, owner.WorkspaceID, input); err == nil || reader.accountCalls != before {
+		t.Fatalf("unauthorized provider access: %v", err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE workspace_members SET role='member' WHERE workspace_id=$1 AND user_id=$2`, owner.WorkspaceID, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.Connect(ctx, actor, owner.WorkspaceID, input); !errors.Is(err, identity.ErrForbidden) || reader.accountCalls != before {
+		t.Fatalf("revoked configuration access: %v", err)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE workspace_members SET role='owner' WHERE workspace_id=$1 AND user_id=$2`, owner.WorkspaceID, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	reader.onAccount = func() {
+		if err := service.Disconnect(ctx, actor, owner.WorkspaceID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = service.Connect(ctx, actor, owner.WorkspaceID, input); !errors.Is(err, ErrConflict) {
+		t.Fatalf("disconnect during verification: %v", err)
+	}
+	stored, err = service.Connection(ctx, actor, owner.WorkspaceID)
+	if err != nil || stored.Active {
+		t.Fatalf("connection revived after disconnect: %+v %v", stored, err)
+	}
+}

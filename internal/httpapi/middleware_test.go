@@ -199,6 +199,7 @@ func TestPublicSharePathIsRedactedFromLogs(t *testing.T) {
 	for path, want := range map[string]string{
 		"/intake/intake-secret":                    "/intake/[redacted]",
 		"/api/v1/intake/intake-secret":             "/api/v1/intake/[redacted]",
+		"/webhooks/stripe/endpoint-token":          "/webhooks/stripe/[redacted]",
 		"/invitations/invite-secret":               "/invitations/[redacted]",
 		"/invitations/invite-secret/sign-in":       "/invitations/[redacted]/sign-in",
 		"/invitations/proof-secret/verify":         "/invitations/[redacted]",

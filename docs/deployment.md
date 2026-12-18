@@ -36,6 +36,29 @@ Secure cookies and HSTS are enabled by default, including when `APP_PUBLIC_URL`
 is unset. Railway terminates TLS before forwarding to the application. Do not
 set `HTTP_SECURE=false` on Railway or any public deployment.
 
+## Optional Stripe intake
+
+Stripe intake is disabled by default. Production enablement requires the
+approved provider, legal, pilot and operational reviews; setting a flag does
+not satisfy those gates. To enable a reviewed deployment, configure
+`ENCRYPTION_KEY` and set `STRIPE_INTAKE_ENABLED=1`. Route
+`/webhooks/stripe/*` from the public HTTPS origin to the application backend,
+without changing the request body. Redact the endpoint path token from reverse
+proxy and observability logs.
+
+Configure one workspace-owned Stripe account in workspace settings. Use a
+restricted key limited to account and refund reads, a signing secret for the
+snapshot endpoint, and API version `2026-10-28.endive`. Subscribe to
+`payment_intent.succeeded`, `refund.created`, `refund.updated`,
+`refund.failed`, `charge.dispute.created`, and `charge.dispute.closed`.
+Confirm the actual Stripe account, environment, key permissions and endpoint
+configuration before enabling intake. The app cannot verify that a restricted
+key has only the intended permissions.
+
+Disconnect stops intake and removes stored credentials; review records remain.
+A Stripe event is not evidence of a bank deposit. Back up the database and
+encryption keys according to the deployment's retention and recovery policy.
+
 ## SQLite: one instance
 
 ```sh
