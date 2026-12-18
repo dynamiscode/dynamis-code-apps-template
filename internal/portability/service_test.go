@@ -229,7 +229,7 @@ func runExportContract(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err := json.Unmarshal(encoded, &keys); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"clients", "clientFields", "clientFieldOptions", "engagements", "engagementNextActions", "engagementActionHistory", "engagementStageHistory"} {
+	for _, key := range []string{"clients", "clientTimeline", "clientFields", "clientFieldOptions", "engagements", "engagementNextActions", "engagementActionHistory", "engagementStageHistory"} {
 		if _, ok := keys[key]; ok {
 			t.Fatalf("export without a client source has key %q", key)
 		}
@@ -263,7 +263,7 @@ func runExportContract(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if len(wantTargets) != 0 {
 		t.Fatalf("missing audit targets: %v", wantTargets)
 	}
-	if !strings.Contains(string(encoded), `"clientTimelineEntriesExceptReviewCaseSources"`) {
+	if !strings.Contains(string(encoded), `"clientTimelineEntries"`) {
 		t.Fatal("export must disclose excluded client timeline entries")
 	}
 	for _, excluded := range []string{"privateAssistantConversations", "assistantConversationContent", "assistantDelegations"} {

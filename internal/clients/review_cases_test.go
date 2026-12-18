@@ -87,13 +87,13 @@ func exerciseReviewCases(t *testing.T, f fixture) {
 	if err := f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM engagement_stages WHERE workspace_id = $1`, workspace).Scan(&stages); err != nil {
 		t.Fatal(err)
 	}
-	bound := exportRecordCount(t, f.db, f.service.driver, workspace) + stages + 4
+	bound := exportRecordCount(t, f.db, f.service.driver, workspace) + stages + 5
 	exact := portability.NewService(f.db, f.service.driver, f.auth, bound, 4<<20, f.service)
 	exact.AddSource(f.service)
 	if _, err := exact.Export(ctx, f.owner, workspace, audit); err != nil {
 		t.Fatalf("exact record limit: %v", err)
 	}
-	bound = exportRecordCount(t, f.db, f.service.driver, workspace) + stages + 4
+	bound = exportRecordCount(t, f.db, f.service.driver, workspace) + stages + 5
 	limited := portability.NewService(f.db, f.service.driver, f.auth, bound-1, 4<<20, f.service)
 	limited.AddSource(f.service)
 	if result, err := limited.Export(ctx, f.owner, workspace, audit); !errors.Is(err, portability.ErrLimit) || len(result) != 0 {
