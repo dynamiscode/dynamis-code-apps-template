@@ -461,6 +461,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee", h.setEngagementDetailAssignee)
 	}
 	if h.clientDetail != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/customer-grant", h.customerGrantStatus)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/customer-grant/{action}", h.customerGrantAction)
+		mux.HandleFunc("POST "+prefix+"/customer-grants/{action}", h.customerGrantCustomerAction)
 		mux.HandleFunc("POST "+prefix+"/public/client-email-verification/{workspaceId}", h.completeClientEmailVerification)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/email-verification", h.clientEmailVerificationStatus)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/email-verification/{action}", h.clientEmailVerificationAction)

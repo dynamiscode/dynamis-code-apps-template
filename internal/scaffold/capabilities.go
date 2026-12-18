@@ -3,15 +3,16 @@ package scaffold
 type CapabilityID string
 
 const (
-	CapabilityCore         CapabilityID = "Core"
-	CapabilityIdentity     CapabilityID = "Identity"
-	CapabilityAgent        CapabilityID = "Agent"
-	CapabilityFiles        CapabilityID = "Files"
-	CapabilityClients      CapabilityID = "Clients"
-	CapabilityCatalog      CapabilityID = "Catalog"
-	CapabilityTransactions CapabilityID = "Transactions"
-	CapabilityFinance      CapabilityID = "Finance"
-	CapabilityAI           CapabilityID = "AI"
+	CapabilityCore           CapabilityID = "Core"
+	CapabilityIdentity       CapabilityID = "Identity"
+	CapabilityAgent          CapabilityID = "Agent"
+	CapabilityFiles          CapabilityID = "Files"
+	CapabilityClients        CapabilityID = "Clients"
+	CapabilityCustomerGrants CapabilityID = "CustomerGrants"
+	CapabilityCatalog        CapabilityID = "Catalog"
+	CapabilityTransactions   CapabilityID = "Transactions"
+	CapabilityFinance        CapabilityID = "Finance"
+	CapabilityAI             CapabilityID = "AI"
 )
 
 type capabilityDefinition struct {
@@ -32,6 +33,7 @@ var capabilityCatalog = []capabilityDefinition{
 	{id: CapabilityAgent, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/agent/app"},
 	{id: CapabilityFiles, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/files/app"},
 	{id: CapabilityClients, requires: []CapabilityID{CapabilityIdentity, CapabilityAgent}, assetTree: "starter/capabilities/clients/app"},
+	{id: CapabilityCustomerGrants, requires: []CapabilityID{CapabilityClients}, assetTree: "starter/capabilities/customer-grants/app"},
 	{id: CapabilityCatalog, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/catalog/app"},
 	{id: CapabilityTransactions, requires: []CapabilityID{CapabilityIdentity, CapabilityClients}, assetTree: "starter/capabilities/transactions/app"},
 	{id: CapabilityFinance, requires: []CapabilityID{CapabilityTransactions}, assetTree: "starter/capabilities/finance/app"},

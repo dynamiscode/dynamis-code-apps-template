@@ -1,4 +1,5 @@
 import { Alert } from '../../../../components/ui/alert'
+import { CustomerGrantSection } from '../../../../components/CustomerGrantSection'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Collapsible } from '../../../../components/ui/collapsible'
@@ -346,6 +347,8 @@ function ClientDetailPage() {
         />
       ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
+
+      <CustomerGrantSection grant={data.customerGrant} action={native.actionPath} csrf={csrf} locale={locale} />
 
       <section aria-labelledby="client-heading" className="flex flex-col rounded-lg border border-border bg-card p-6 shadow-card">
         <h2 id="client-heading" className="sr-only">{context.client.displayName}</h2>

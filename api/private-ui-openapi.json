@@ -13241,6 +13241,64 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/clients/{clientId}/customer-grant": {
+      "get": {
+        "operationId": "getCustomerGrant",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "clientId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Customer link status", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["email", "status", "canManage"], "properties": {
+              "email": { "type": "string" }, "status": { "type": "string", "enum": ["none", "pending", "accepted", "expired", "revoked"] }, "canManage": { "type": "boolean" }
+            }
+          } } } },
+          "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" }, "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/clients/{clientId}/customer-grant/{action}": {
+      "post": {
+        "operationId": "manageCustomerGrant",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "clientId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "action", "in": "path", "required": true, "schema": { "type": "string", "enum": ["issue", "revoke"] } },
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": false, "content": { "application/json": { "schema": { "type": "object", "properties": { "evidence": { "type": "string" } } } } } },
+        "responses": {
+          "200": { "description": "Issued or revoked", "content": { "application/json": { "schema": { "oneOf": [
+            { "type": "object", "required": ["code", "expiresAt"], "properties": { "code": { "type": "string" }, "expiresAt": { "type": "string" } } },
+            { "type": "object", "required": ["revoked"], "properties": { "revoked": { "type": "boolean" } } }
+          ] } } } },
+          "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" }, "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/customer-grants/{action}": {
+      "post": {
+        "operationId": "customerGrantAction",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "action", "in": "path", "required": true, "schema": { "type": "string", "enum": ["review", "accept"] } },
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["code"], "properties": { "code": { "type": "string" } } } } } },
+        "responses": {
+          "200": { "description": "Review or acceptance", "content": { "application/json": { "schema": { "oneOf": [
+            { "type": "object", "required": ["workspaceName", "clientName", "email"], "properties": { "workspaceName": { "type": "string" }, "clientName": { "type": "string" }, "email": { "type": "string" } } },
+            { "type": "object", "required": ["accepted"], "properties": { "accepted": { "type": "boolean" } } }
+          ] } } } },
+          "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" }, "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/public/client-email-verification/{workspaceId}": {
       "post": {
         "operationId": "completeClientEmailVerification",

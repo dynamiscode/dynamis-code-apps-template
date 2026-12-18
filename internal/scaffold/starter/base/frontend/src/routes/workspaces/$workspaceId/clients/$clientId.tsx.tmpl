@@ -1,4 +1,6 @@
 import { cardClass } from '../../../../components/ui/card'
+{{if .CustomerGrants}}import { CustomerGrantSection } from '../../../../components/CustomerGrantSection'
+{{end}}
 import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
 import { Combobox } from '../../../../components/ui/combobox'
@@ -294,6 +296,8 @@ function ClientDetailPage() {
         <p role="status" className="status-line">{labels.archivedStatus}</p>
       ) : null}
       {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
+
+      {{if .CustomerGrants}}<CustomerGrantSection grant={data.customerGrant} action={native.actionPath} csrf={csrf} locale={locale} />{{end}}
 
       <section aria-labelledby="client-heading" className={`${cardClass} p-6`}>
         <h2 id="client-heading" className="sr-only">{context.client.displayName}</h2>
