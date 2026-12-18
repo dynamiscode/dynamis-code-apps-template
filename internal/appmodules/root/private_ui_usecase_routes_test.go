@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -833,7 +834,9 @@ func TestCatalogPageAndIndependentArchiveExposure(t *testing.T) {
 				t.Fatalf("archive facts = %+v", context)
 			}
 			created := request(http.MethodPost, base, fmt.Sprintf(`{"name":"Visit","price":{"currency":%q}}`, context.Currencies[0].Code))
-			var entry struct{ ID string `json:"id"` }
+			var entry struct {
+				ID string `json:"id"`
+			}
 			if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &entry) != nil || entry.ID == "" {
 				t.Fatalf("create catalog = %d %s", created.Code, created.Body.String())
 			}
@@ -842,6 +845,10 @@ func TestCatalogPageAndIndependentArchiveExposure(t *testing.T) {
 				incorrect := request(http.MethodPost, path+"/archive", `{"archived":false}`)
 				if incorrect.Code < 400 {
 					t.Fatalf("restore request archived entry: %d %s", incorrect.Code, incorrect.Body.String())
+				}
+				page = request(http.MethodGet, base+"/context", "")
+				if page.Code != http.StatusOK || json.Unmarshal(page.Body.Bytes(), &context) != nil || len(context.Entries) != 1 || context.Entries[0].Archived {
+					t.Fatalf("rejected restore changed catalog: %d %s", page.Code, page.Body.String())
 				}
 			}
 			archive := request(http.MethodPost, path+"/archive", `{"archived":true}`)
@@ -933,7 +940,9 @@ func TestRestrictedCatalogOwnerRecoveryRespectsExposure(t *testing.T) {
 			viewer := matrixSignIn(t, f.app.Identity, viewerID, f.a.id)
 			base := fmt.Sprintf("/_internal/ui/v1/workspaces/%d/catalog", f.a.id)
 			created := serveMatrixWeb(f.app.Handler, f.actor, matrixRequest{method: http.MethodPost, path: base, body: `{"name":"Recovery","price":{"currency":"USD"}}`})
-			var entry struct{ ID string `json:"id"` }
+			var entry struct {
+				ID string `json:"id"`
+			}
 			if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &entry) != nil || entry.ID == "" {
 				t.Fatalf("create catalog = %d %s", created.Code, created.Body.String())
 			}
