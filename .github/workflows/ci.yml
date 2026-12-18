@@ -354,7 +354,6 @@ jobs:
           set -euo pipefail
           bin="$RUNNER_TEMP/pg18-bin"
           mkdir -p "$bin"
-          image='postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df'
           cat > "$bin/pg_dump" <<'WRAPPER'
           #!/usr/bin/env bash
           set -euo pipefail
