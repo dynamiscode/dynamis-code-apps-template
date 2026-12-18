@@ -464,7 +464,8 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               <input type="hidden" name="csrf" value={csrf} />
               <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" required /></label>
               <label className={formLabelClass}>{labels.user}<select className={FIELD_CLASS} name="user_id">
-                {memberOptions.map((member) => <option key={member.value} value={member.value}>{member.label}</option>)}
+                <option value="">{labels.noUser}</option>
+                {members.map((member) => <option key={member.id} value={member.id}>{member.email}</option>)}
               </select></label>
               <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.createResource}</button>
             </form>
@@ -715,7 +716,8 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                       <input type="hidden" name="resource_id" value={resource.id} />
                       <label className={formLabelClass}>{labels.name}<input className={FIELD_CLASS} name="name" defaultValue={resource.name} required /></label>
                       <label className={formLabelClass}>{labels.user}<select className={FIELD_CLASS} name="user_id" defaultValue={resource.userId ?? ''}>
-                        {memberOptions.map((member) => <option key={member.value} value={member.value}>{member.label}</option>)}
+                        <option value="">{labels.noUser}</option>
+                        {members.map((member) => <option key={member.id} value={member.id}>{member.email}</option>)}
                       </select></label>
                       <button className={buttonVariants({ className: 'min-h-11 w-fit' })} type="submit">{labels.save}</button>
                     </form>
