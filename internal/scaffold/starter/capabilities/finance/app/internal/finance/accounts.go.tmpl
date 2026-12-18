@@ -42,20 +42,20 @@ type Account struct {
 	ID                 AccountID       `json:"id"`
 	Name               string          `json:"name"`
 	Currency           string          `json:"currency"`
-	OpeningAmountMinor int64           `json:"openingAmountMinor"`
+	OpeningAmountMinor int64           `json:"openingAmountMinor,string"`
 	OpeningOn          string          `json:"openingOn"`
 	OpeningReference   string          `json:"openingReference"`
 	CreatedBy          identity.UserID `json:"createdBy"`
 	CreatedAt          string          `json:"createdAt"`
 	Archived           bool            `json:"archived"`
 	Revision           int64           `json:"revision"`
-	BalanceMinor       int64           `json:"balanceMinor"`
+	BalanceMinor       int64           `json:"balanceMinor,string"`
 }
 
 type Movement struct {
 	ID                 MovementID               `json:"id"`
 	AccountID          AccountID                `json:"accountId"`
-	AmountMinor        int64                    `json:"amountMinor"`
+	AmountMinor        int64                    `json:"amountMinor,string"`
 	EffectiveOn        string                   `json:"effectiveOn"`
 	SourceType         string                   `json:"sourceType"`
 	SourceID           string                   `json:"sourceId"`
@@ -68,6 +68,9 @@ type Movement struct {
 	Corrected          bool                     `json:"corrected"`
 	Reason             string                   `json:"reason,omitempty"`
 	OriginalMovementID MovementID               `json:"originalMovementId,omitempty"`
+	TransferID MovementID `json:"transferId,omitempty"`
+	CounterpartAccountID AccountID `json:"counterpartAccountId,omitempty"`
+	CounterpartMovementID MovementID `json:"counterpartMovementId,omitempty"`
 }
 
 type CreateInput struct {
@@ -339,11 +342,63 @@ func workspaceToday(ctx context.Context, tx *sql.Tx, workspace identity.Workspac
 }
 
 func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, accountID int64) error {
+	if accountID == 0 {
+		return s.requireAccountSources(ctx, tx, actor, workspace, 0)
+	}
+	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE related(id) AS (
+		SELECT CAST($2 AS BIGINT)
+		UNION
+		SELECT CASE WHEN t.source_account_id = related.id THEN t.destination_account_id ELSE t.source_account_id END
+		FROM finance_transfers t JOIN related ON t.source_account_id = related.id OR t.destination_account_id = related.id
+		WHERE t.workspace_id = $1
+	) SELECT id FROM related`, workspace, accountID)
+	if err != nil {
+		return err
+	}
+	var accounts []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		accounts = append(accounts, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, id := range accounts {
+		if err := s.requireAccountSources(ctx, tx, actor, workspace, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, accountID int64) error {
 	var unknown bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
 		SELECT 1 FROM finance_account_movements m
 		WHERE m.workspace_id = $1 AND ($2 = 0 OR m.account_id = $2) AND m.source_type <> 'opening'
-		AND (m.source_type NOT IN ('direct', 'direct_correction') OR NOT EXISTS (
+		AND NOT ((m.source_type IN ('transfer', 'transfer_correction') AND EXISTS (
+			SELECT 1 FROM finance_transfers t
+			JOIN finance_accounts a ON a.workspace_id=t.workspace_id AND a.id=t.source_account_id
+			JOIN finance_accounts b ON b.workspace_id=t.workspace_id AND b.id=t.destination_account_id
+			JOIN finance_account_movements x ON x.workspace_id=t.workspace_id AND x.id=t.source_movement_id
+			JOIN finance_account_movements y ON y.workspace_id=t.workspace_id AND y.id=t.destination_movement_id
+			WHERE t.workspace_id=m.workspace_id AND CAST(t.id AS TEXT)=m.source_id
+			AND a.currency=b.currency AND x.account_id=t.source_account_id AND y.account_id=t.destination_account_id
+			AND x.source_id=m.source_id AND y.source_id=m.source_id AND x.source_type=m.source_type AND y.source_type=m.source_type
+			AND x.effective_on=t.effective_on AND y.effective_on=t.effective_on
+			AND ((m.id=x.id AND m.account_id=t.source_account_id) OR (m.id=y.id AND m.account_id=t.destination_account_id))
+			AND ((m.source_type='transfer' AND t.correction_of IS NULL AND x.amount_minor=-t.amount_minor AND y.amount_minor=t.amount_minor)
+			OR (m.source_type='transfer_correction' AND t.correction_of IS NOT NULL AND x.amount_minor=t.amount_minor AND y.amount_minor=-t.amount_minor
+				AND EXISTS (SELECT 1 FROM finance_transfers o WHERE o.workspace_id=t.workspace_id AND o.id=t.correction_of AND o.correction_of IS NULL AND o.source_account_id=t.source_account_id AND o.destination_account_id=t.destination_account_id AND o.amount_minor=t.amount_minor AND t.effective_on>=o.effective_on)))
+		)) OR (m.source_type IN ('direct', 'direct_correction') AND EXISTS (
 			SELECT 1 FROM finance_direct_movements d
 			JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id
 			JOIN finance_accounts a ON a.workspace_id = d.workspace_id AND a.id = d.account_id
@@ -361,7 +416,7 @@ func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor ide
 				AND original.transaction_id = d.transaction_id AND l.source_id = CAST(original.id AS TEXT)
 				AND original_m.source_type = 'direct' AND original_m.amount_minor = -m.amount_minor AND m.effective_on >= original_m.effective_on
 			)))
-		))
+		)))
 	)`, workspace, accountID).Scan(&unknown); err != nil {
 		return err
 	}
@@ -506,6 +561,19 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspace i
 	}
 	if err := rows.Close(); err != nil {
 		return Account{}, nil, err
+	}
+	for i := range movements {
+		m := &movements[i]
+		if m.SourceType != "transfer" && m.SourceType != "transfer_correction" {
+			continue
+		}
+		var sourceAccount AccountID
+		var sourceMovement, destinationMovement MovementID
+		var originalSource, originalDestination MovementID
+		err := tx.QueryRowContext(ctx, `SELECT t.source_account_id,t.source_movement_id,t.destination_movement_id,CASE WHEN t.source_account_id=$3 THEN t.destination_account_id ELSE t.source_account_id END,t.reason,COALESCE(o.source_movement_id,0),COALESCE(o.destination_movement_id,0),EXISTS(SELECT 1 FROM finance_transfers c WHERE c.workspace_id=t.workspace_id AND c.correction_of=t.id) FROM finance_transfers t LEFT JOIN finance_transfers o ON o.workspace_id=t.workspace_id AND o.id=t.correction_of WHERE t.workspace_id=$1 AND CAST(t.id AS TEXT)=$2`, workspace, m.SourceID, id).Scan(&sourceAccount, &sourceMovement, &destinationMovement, &m.CounterpartAccountID, &m.Reason, &originalSource, &originalDestination, &m.Corrected)
+		if err != nil { return Account{}, nil, err }
+		m.TransferID = sourceMovement
+		if id == sourceAccount { m.CounterpartMovementID = destinationMovement; m.OriginalMovementID = originalSource } else { m.CounterpartMovementID = sourceMovement; m.OriginalMovementID = originalDestination }
 	}
 	if err := tx.Commit(); err != nil {
 		return Account{}, nil, err
