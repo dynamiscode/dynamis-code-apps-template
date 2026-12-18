@@ -308,13 +308,20 @@ func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, w
 			if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
 				return identity.ErrForbidden
 			}
-			query := `SELECT currency, FALSE FROM finance_accounts WHERE workspace_id = $1`
+			query := `SELECT currency, FALSE, FALSE FROM finance_accounts WHERE workspace_id = $1`
 			var hasReceivables bool
 			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = $1)`, "61100000-0000-4000-8000-000000000445").Scan(&hasReceivables); err != nil {
 				return err
 			}
 			if hasReceivables {
-				query += ` UNION SELECT currency, TRUE FROM finance_receivables WHERE workspace_id = $1 UNION SELECT currency, TRUE FROM finance_receivable_revisions WHERE workspace_id = $1`
+				query += ` UNION SELECT currency, TRUE, FALSE FROM finance_receivables WHERE workspace_id = $1 UNION SELECT currency, TRUE, FALSE FROM finance_receivable_revisions WHERE workspace_id = $1`
+			}
+			var hasPayables bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = $1)`, "61100000-0000-4000-8000-000000000447").Scan(&hasPayables); err != nil {
+				return err
+			}
+			if hasPayables {
+				query += ` UNION SELECT currency, FALSE, TRUE FROM finance_payables WHERE workspace_id = $1 UNION SELECT currency, FALSE, TRUE FROM finance_payable_revisions WHERE workspace_id = $1`
 			}
 			rows, err := tx.QueryContext(ctx, query, workspaceID)
 			if err != nil {
@@ -322,8 +329,8 @@ func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, w
 			}
 			for rows.Next() {
 				var code string
-				var receivable bool
-				if err := rows.Scan(&code, &receivable); err != nil {
+				var receivable, payable bool
+				if err := rows.Scan(&code, &receivable, &payable); err != nil {
 					rows.Close()
 					return err
 				}
@@ -343,6 +350,14 @@ func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, w
 								}
 							}
 							if !unrestricted {
+								return ErrInvalidInput
+							}
+						}
+					}
+					if payable {
+						for _, permission := range []identity.Permission{"suppliers:read", "payables:read"} {
+							access, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
+							if err != nil || !access.Allows(identity.ResourceAttributes{}) {
 								return ErrInvalidInput
 							}
 						}

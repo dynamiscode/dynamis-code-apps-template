@@ -254,7 +254,7 @@ func featureForPermission(permission Permission) string {
 		"payment_methods:read", "payment_methods:create", "payment_methods:update",
 		"expense_categories:read", "expense_categories:create", "expense_categories:update", "expense_categories:archive":
 		return "transactions"
-	case "finance_accounts:read", "finance_accounts:create", "finance_accounts:update":
+	case "finance_accounts:read", "finance_accounts:create", "finance_accounts:update", "payables:read", "payables:create", "payables:update":
 		return "finance"
 	case "files:read", "files:create":
 		return "files"

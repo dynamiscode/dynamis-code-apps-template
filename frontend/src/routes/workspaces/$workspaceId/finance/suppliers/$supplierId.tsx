@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { handleSupplierForm, loadSupplierDetail } from '../../../../../server/finance-suppliers'
+import { loadPayables } from '../../../../../server/finance-payables'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
@@ -15,7 +16,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/suppliers
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const }
     const result = await loadSupplierDetail({ data: { workspaceId, supplierId: params.supplierId } })
     if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/suppliers/${encodeURIComponent(params.supplierId)}` })
-    return result
+    if (result.status !== 'ok') return result
+    const bills = await loadPayables({ data: { workspaceId } })
+    return { ...result, bills: bills.status === 'ok' ? bills.data.payables.filter(item => item.supplierId === params.supplierId) : null }
   },
   component: SupplierPage,
 })
@@ -31,7 +34,7 @@ function SupplierPage() {
     {search.saved === '1' && <p role="status">{es ? 'Proveedor guardado.' : 'Supplier saved.'}</p>}
     <p>{supplier.archived ? (es ? 'Archivado' : 'Archived') : (es ? 'Activo' : 'Active')}</p>
     <dl className="space-y-2"><dt>{es ? 'Correo electrónico' : 'Email'}</dt><dd>{supplier.email || '—'}</dd><dt>{es ? 'Teléfono' : 'Phone'}</dt><dd>{supplier.phone || '—'}</dd><dt>{es ? 'Notas' : 'Notes'}</dt><dd className="whitespace-pre-wrap">{supplier.notes || '—'}</dd></dl>
-    <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Historial financiero' : 'Financial history'}</h2><p>{es ? 'Las obligaciones de proveedores no están disponibles en esta versión.' : 'Supplier obligations are not available in this version.'}</p></section>
+    {result.bills !== null && <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Facturas del proveedor' : 'Supplier bills'}</h2>{result.bills.length ? <ul>{result.bills.map(bill => <li key={bill.id}><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(bill.id)}`}>{bill.dueOn} — {bill.outstanding} {bill.currency} — {bill.status}</a></li>)}</ul> : <p>{es ? 'No hay facturas visibles.' : 'No visible bills.'}</p>}</section>}
     <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Clientes vinculados' : 'Linked clients'}</h2>{links.length ? <ul className="space-y-2">{links.map(link => <li key={link.clientId}><a href={`/workspaces/${encodeURIComponent(workspaceId)}/clients/${encodeURIComponent(link.clientId)}`}>{link.name}</a></li>)}</ul> : <p>{es ? 'No hay vínculos visibles.' : 'No visible links.'}</p>}
       {canLink && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/clients`}>{es ? 'Buscar un cliente' : 'Find a client'}</a>{es ? ' y copia el ID de su dirección.' : ' and copy the ID from its address.'}</p>}
       {canLink && result.csrf && <form method="post" className="space-y-3"><input type="hidden" name="csrf" value={result.csrf}/><input type="hidden" name="locale" value={es ? 'es' : 'en'}/><input type="hidden" name="returnArchived" value={search.archived === '1' ? '1' : ''}/><input type="hidden" name="revision" value={supplier.revision}/><input type="hidden" name="action" value="link"/><div><label htmlFor="client-id">{es ? 'ID del cliente existente' : 'Existing client ID'}</label><Input id="client-id" name="clientId" required /></div><p>{es ? 'El vínculo no concede permisos adicionales.' : 'Linking does not grant additional permissions.'}</p><button className={buttonVariants()} type="submit">{es ? 'Vincular cliente' : 'Link client'}</button></form>}

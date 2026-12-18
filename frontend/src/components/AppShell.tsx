@@ -42,7 +42,7 @@ const LABELS = createLabels({
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
     switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb', busy: 'Working…',
     catalog: 'Catalog', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', reviewCases: 'Review cases', files: 'Files',
-    scheduling: 'Scheduling', transactions: 'Transactions', financeAccounts: 'Accounts', receivables: 'Receivables', suppliers: 'Suppliers', webhooks: 'Webhooks', tokens: 'API tokens',
+    scheduling: 'Scheduling', transactions: 'Transactions', financeAccounts: 'Accounts', receivables: 'Receivables', payables: 'Payables', suppliers: 'Suppliers', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', new: 'New', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
     askAI: 'Ask AI', ai: 'AI preferences', conversations: 'Conversations',
@@ -54,7 +54,7 @@ const LABELS = createLabels({
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
     switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación', busy: 'Trabajando…',
     catalog: 'Catálogo', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', reviewCases: 'Casos de revisión', files: 'Archivos',
-    scheduling: 'Programación', transactions: 'Transacciones', financeAccounts: 'Cuentas', receivables: 'Cuentas por cobrar', suppliers: 'Proveedores', webhooks: 'Webhooks', tokens: 'Tokens de API',
+    scheduling: 'Programación', transactions: 'Transacciones', financeAccounts: 'Cuentas', receivables: 'Cuentas por cobrar', payables: 'Cuentas por pagar', suppliers: 'Proveedores', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', new: 'Nuevo', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
     askAI: 'Preguntar a IA', ai: 'Preferencias de IA', conversations: 'Conversaciones',
@@ -633,6 +633,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                     <NavList links={group.links} onSelect={closeSidebar} />
                     {group.group === 2 && current && features.has('finance') && (can('finance_accounts:read') || can('finance_accounts:create')) && <NavLink href={`/workspaces/${current.id}/finance/accounts`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/accounts`)} icon={ArrowLeftRight}>{labels.financeAccounts}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && can('finance_accounts:read') && <NavLink href={`/workspaces/${current.id}/finance/receivables`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/receivables`)} icon={ArrowLeftRight}>{labels.receivables}</NavLink>}
+                    {group.group === 2 && current && features.has('finance') && can('payables:read') && <NavLink href={`/workspaces/${current.id}/finance/payables`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/payables`)} icon={ArrowLeftRight}>{labels.payables}</NavLink>}
                     {group.group === 2 && current && features.has('finance') && (can('suppliers:read') || can('suppliers:create')) && <NavLink href={`/workspaces/${current.id}/finance/suppliers`} onClick={closeSidebar} active={pathname.startsWith(`/workspaces/${current.id}/finance/suppliers`)} icon={Users}>{labels.suppliers}</NavLink>}
                   </ul>
                 </div>

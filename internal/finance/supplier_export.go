@@ -89,5 +89,5 @@ func (s *Service) ExportSection(ctx context.Context, tx *sql.Tx, actor identity.
 	}
 	sections["suppliers"] = suppliers
 	sections["supplierClientLinks"] = links
-	return sections, count, nil
+	return s.exportPayables(ctx, tx, actor, workspace, sections, count, limit)
 }

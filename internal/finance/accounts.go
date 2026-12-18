@@ -343,6 +343,21 @@ func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor ide
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
 		SELECT 1 FROM finance_account_movements m
 		WHERE m.workspace_id = $1 AND ($2 = 0 OR m.account_id = $2) AND m.source_type <> 'opening'
+		AND NOT EXISTS (
+			SELECT 1 FROM finance_payable_payments p
+			JOIN finance_payables b ON b.workspace_id=p.workspace_id AND b.id=p.payable_id
+			JOIN finance_accounts a ON a.workspace_id=p.workspace_id AND a.id=p.account_id
+			JOIN transactions_entries e ON e.workspace_id=p.workspace_id AND e.id=p.transaction_id
+			JOIN transactions_entry_links l ON l.workspace_id=e.workspace_id AND l.entry_id=e.id AND l.source_type='payable_payment'
+			WHERE p.workspace_id=m.workspace_id AND p.account_id=m.account_id AND p.movement_id=m.id
+			AND CAST(p.id AS TEXT)=m.source_id AND a.currency=b.currency AND e.currency=b.currency
+			AND e.direction='out' AND e.amount_minor=p.amount_minor AND e.voided_at IS NULL
+			AND ((m.source_type='payable_payment' AND p.correction_of IS NULL AND l.source_id=CAST(p.id AS TEXT) AND m.amount_minor=-p.amount_minor AND m.effective_on=p.effective_on AND e.occurred_on=p.effective_on)
+			OR (m.source_type='payable_payment_correction' AND p.correction_of IS NOT NULL AND m.amount_minor=p.amount_minor AND EXISTS (
+				SELECT 1 FROM finance_payable_payments orig JOIN transactions_entry_corrections c ON c.workspace_id=orig.workspace_id AND c.entry_id=orig.transaction_id
+				WHERE orig.workspace_id=p.workspace_id AND orig.id=p.correction_of AND orig.payable_id=p.payable_id AND orig.account_id=p.account_id AND orig.transaction_id=p.transaction_id AND orig.amount_minor=p.amount_minor AND l.source_id=CAST(orig.id AS TEXT) AND c.effective_on=p.effective_on AND m.effective_on=p.effective_on AND p.effective_on>=orig.effective_on
+			)))
+		)
 		AND (m.source_type NOT IN ('direct', 'direct_correction') OR NOT EXISTS (
 			SELECT 1 FROM finance_direct_movements d
 			JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id
@@ -368,7 +383,8 @@ func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor ide
 	if unknown {
 		return identity.ErrForbidden
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id WHERE m.workspace_id = $1 AND ($2 = 0 OR m.account_id = $2) AND m.source_type IN ('direct','direct_correction')`, workspace, accountID)
+	rows, err := tx.QueryContext(ctx, `SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_direct_movements d ON d.workspace_id = m.workspace_id AND d.movement_id = m.id JOIN transactions_entries e ON e.workspace_id = d.workspace_id AND e.id = d.transaction_id WHERE m.workspace_id = $1 AND ($2 = 0 OR m.account_id = $2) AND m.source_type IN ('direct','direct_correction')
+		UNION ALL SELECT e.created_by, e.category_id FROM finance_account_movements m JOIN finance_payable_payments p ON p.workspace_id=m.workspace_id AND p.movement_id=m.id JOIN transactions_entries e ON e.workspace_id=p.workspace_id AND e.id=p.transaction_id WHERE m.workspace_id=$1 AND ($2=0 OR m.account_id=$2) AND m.source_type IN ('payable_payment','payable_payment_correction')`, workspace, accountID)
 	if err != nil {
 		return err
 	}
@@ -401,6 +417,17 @@ func (s *Service) requireKnownSources(ctx context.Context, tx *sql.Tx, actor ide
 			}
 		}
 		for _, permission := range []identity.Permission{"currencies:read", "payment_methods:read"} {
+			if err := s.authorize(ctx, tx, actor, workspace, permission); err != nil {
+				return err
+			}
+		}
+	}
+	var payableSources bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM finance_account_movements WHERE workspace_id=$1 AND ($2=0 OR account_id=$2) AND source_type IN ('payable_payment','payable_payment_correction'))`, workspace, accountID).Scan(&payableSources); err != nil {
+		return err
+	}
+	if payableSources {
+		for _, permission := range []identity.Permission{"suppliers:read", "payables:read"} {
 			if err := s.authorize(ctx, tx, actor, workspace, permission); err != nil {
 				return err
 			}
