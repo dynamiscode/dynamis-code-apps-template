@@ -118,6 +118,30 @@ func testCustomerGrant(t *testing.T, f fixture) {
 	if err := f.service.AcceptCustomerGrant(f.ctx, user, grant.Code); err == nil {
 		t.Fatal("old address accepted")
 	}
+	other, err := f.service.Create(f.ctx, f.owner, f.workspaceID, Input{DisplayName: "Other client", Email: address}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherGrant, err := f.service.IssueCustomerGrant(f.ctx, f.owner, f.workspaceID, other.ID, "identity checked")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.AcceptCustomerGrant(f.ctx, user, otherGrant.Code); err != nil {
+		t.Fatal(err)
+	}
+	other, err = f.service.Update(f.ctx, f.owner, f.workspaceID, other.ID, other.Version, UpdateInput{Email: &email}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.service.CustomerCanAccessClient(f.ctx, user, f.workspaceID, other.ID) {
+		t.Fatal("address change did not revoke accepted grant")
+	}
+	if _, err := f.service.Update(f.ctx, f.owner, f.workspaceID, other.ID, other.Version, UpdateInput{Email: &address}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if f.service.CustomerCanAccessClient(f.ctx, user, f.workspaceID, other.ID) {
+		t.Fatal("restoring address revived revoked grant")
+	}
 	var stale int
 	if err := f.db.QueryRowContext(f.ctx, `SELECT COUNT(*) FROM customer_grant_attempts WHERE window_start < $1`, verificationTime(now.Add(-24*time.Hour))).Scan(&stale); err != nil {
 		t.Fatal(err)
